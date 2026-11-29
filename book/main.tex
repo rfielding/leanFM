@@ -110,10 +110,12 @@
 \definecolor{leangray}{RGB}{90,90,90}
 \definecolor{leangold}{RGB}{226,185,75}
 \definecolor{covernavy}{RGB}{30,58,94}
+\definecolor{leanstring}{RGB}{150,80,0}
 \ifdefined\darkmode
   \definecolor{leanblue}{RGB}{126,174,255}
   \definecolor{leangreen}{RGB}{109,211,154}
   \definecolor{leangray}{RGB}{190,190,198}
+  \definecolor{leanstring}{RGB}{226,185,75}
 \fi
 \lstdefinelanguage{Lean}{
   morekeywords={abbrev,def,deriving,inductive,namespace,structure,theorem,where,
@@ -132,12 +134,46 @@
     sorry,hint,require,reach,reaches,within,by,every,deriving,record,version,refines,status,
     probability,fresh,accept,given,otherwise,continue,join,group,with,using,over,per,most,least,
     always,never,possibly,eventually,inevitably,leadsTo,stronglyImplies,weaklyImplies,implies,
-    ifEver,precedes,follows,outcomes,transition,final,state,start,stop},
+    ifEver,precedes,follows,outcomes,transition,final,state,start,stop,send,receive,offer,select,
+    call,returns,end},
   morekeywords=[2]{String,Nat,Int,Bool,Float,List,Option,Bytes,Time,Duration},
   sensitive=true,
   morecomment=[l]{--},
   morecomment=[s]{/-}{-/},
   morestring=[s]{"}{"}
+}
+% MCP exchanges: a call line, the JSON it takes, and the JSON it answers.
+\lstdefinelanguage{MCP}{
+  morekeywords={tools/call,resources/read,initialize,answer,excerpt,returns},
+  morekeywords=[2]{true,false,null},
+  alsoletter={/},
+  sensitive=true,
+  morestring=[s]{"}{"}
+}
+% YAML (OpenAPI documents): the OpenAPI words, literals, strings and comments.
+\lstdefinelanguage{YAML}{
+  morekeywords={openapi,info,title,version,description,paths,components,schemas,parameters,
+    requestBody,responses,content,schema,type,properties,required,items,operationId,in,name,
+    get,post,put,delete,patch,servers,url,enum,format,oneOf,allOf,anyOf,additionalProperties},
+  morekeywords=[2]{true,false,null},
+  alsoletter={\$},
+  sensitive=true,
+  morecomment=[l]{\#},
+  morestring=[s]{"}{"}
+}
+% TypeScript (the generated skeletons).
+\lstdefinelanguage{TypeScript}{
+  morekeywords={abstract,as,async,await,break,case,catch,class,const,constructor,continue,default,
+    else,enum,export,extends,finally,for,from,function,if,implements,import,in,instanceof,interface,
+    let,new,of,private,protected,public,readonly,return,static,super,switch,this,throw,try,type,
+    typeof,while,yield,null,undefined,true,false},
+  morekeywords=[2]{string,number,boolean,void,never,unknown,any,object,Promise,Array,Record},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[s]{"}{"},
+  morestring=[s]{'}{'},
+  morestring=[s]{`}{`}
 }
 % Protocol buffer listings.
 \lstdefinelanguage{Protobuf}{
@@ -182,7 +218,7 @@
   keywordstyle=\color{leanblue}\bfseries,
   keywordstyle=[2]\color{leangreen},
   commentstyle=\color{leangreen},
-  stringstyle=\color{leangold},
+  stringstyle=\color{leanstring},
   showstringspaces=false,
   columns=fullflexible,
   keepspaces=true,

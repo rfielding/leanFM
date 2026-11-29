@@ -242,7 +242,8 @@ def main : IO Unit := do
       write s!"ctl-{name}-{theme}.svg" (str d "svg")
   let c ← tool "session_check" (check (withLean order))
   let proj := c.getObjValD "projections"
-  write "ctl-placeorder-locals.tex" (listing ("\n\n".intercalate (["Client", "Shop", "Bank"].map fun r => s!"-- {r}\n" ++ str (proj.getObjValD r) "local")))
+  write "ctl-placeorder-locals.tex" (LeanFM.BookListing.projectionListings ",basicstyle=\\ttfamily\\footnotesize,breaklines=true"
+    (["Client", "Shop", "Bank"].map fun r => (r, str (proj.getObjValD r) "local")))
   write "ctl-placeorder-check.tex" (listing (str c "reading"))
   -- the standards a protocol already is: the server's HTTP API as OpenAPI, the messages as protobuf
   let imgApi ← tool "session_openapi" (openapi (withLean images [("role", Json.str "Server")]))

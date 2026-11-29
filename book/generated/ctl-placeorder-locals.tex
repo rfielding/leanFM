@@ -1,5 +1,4 @@
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize,breaklines=true]
--- Client
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true,title={\textbf{Client}: its own file, owned by Client}]
 send CreateOrder to Shop;
 offer {
   receive Quote from Shop;
@@ -12,8 +11,9 @@ offer {
 } or {
   receive SoldOut from Shop;
 }
-
--- Shop
+\end{lstlisting}
+\smallskip
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true,title={\textbf{Shop}: its own file, owned by Shop}]
 receive CreateOrder from Client;
 select {
   send Quote to Client;
@@ -29,8 +29,9 @@ select {
 } or {
   send SoldOut to Client;
 }
-
--- Bank
+\end{lstlisting}
+\smallskip
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true,title={\textbf{Bank}: its own file, owned by Bank}]
 offer {
   receive Charge from Shop;
   select {
@@ -41,3 +42,4 @@ offer {
 } or {
 }
 \end{lstlisting}
+\smallskip

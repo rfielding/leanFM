@@ -57,7 +57,7 @@ setup-help:
 
 build: needs-build ui-build
 	@python3 scripts/invalidate_include_str.py
-	lake build leanfm-server leanfm-mcp LeanFM.BookListing
+	lake build leanfm-server leanfm-mcp LeanFM
 
 # Every Lean library module and executable, not just the server's imports.
 lean: build
@@ -186,7 +186,7 @@ paxos-check: build
 chatui-browser-check: build
 	LEANFM_TEST_BROWSER=1 bash scripts/chatui_http_check.sh
 
-validate:
+validate: build
 	@lake exe leanfm | rg 'Per-task FSM CTL checks|CTL from initial observation|AF terminal|AG capacity'
 	@lake exe leanfm-validate | rg '^ok: all generated requirements'
 	@lake exe leanfm-validate | rg '^ok: generated implementation plan'
@@ -339,6 +339,11 @@ book-structure-check:
 	python3 -I scripts/book_structure_check.py --strict
 
 # Every listing of LeanFM text in the book passes the checker as printed (selfhost.book.listings).
+.PHONY: ci-clean
+# CI's steps in a clean copy of the working tree: nothing built locally can hide a CI failure
+ci-clean:
+	bash scripts/ci_clean.sh
+
 .PHONY: book-listings-check
 book-listings-check: build
 	lake env lean --run BookListingsCheck.lean --self-test
@@ -370,13 +375,13 @@ run-log-check:
 	python3 -I scripts/mcp_run_log.py
 
 external-project-check:
-	lake build leanfm-server leanfm-mcp LeanFM.BookListing
+	lake build leanfm-server leanfm-mcp LeanFM
 	python3 -I scripts/external_project_check.py
 
 # The LeanFM-Limits header raises limits for one HTTP request (clause selfhost.mcp.limits).
 .PHONY: header-limits-check
 header-limits-check:
-	lake build leanfm-server leanfm-mcp LeanFM.BookListing
+	lake build leanfm-server leanfm-mcp LeanFM
 	python3 -I scripts/header_limits_check.py
 
 .PHONY: env-registry-check

@@ -4,6 +4,8 @@ defaultTargets = ["leanfm"]
 
 [[lean_lib]]
 name = "LeanFM"
+# every module under LeanFM/, so a module only a script or test imports is built too
+globs = ["LeanFM.*"]
 
 [[lean_exe]]
 name = "leanfm"

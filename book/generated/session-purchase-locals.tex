@@ -1,5 +1,5 @@
 \noindent\textbf{Client}
-\begin{lstlisting}[language={}]
+\begin{lstlisting}[language=LeanFM]
 send Order to Shop;
 offer {
   receive Quote from Shop;
@@ -11,7 +11,7 @@ offer {
 \end{lstlisting}
 
 \noindent\textbf{Shop}
-\begin{lstlisting}[language={}]
+\begin{lstlisting}[language=LeanFM]
 receive Order from Client;
 select {
   send Quote to Client;
@@ -23,7 +23,7 @@ select {
 \end{lstlisting}
 
 \noindent\textbf{Bank}
-\begin{lstlisting}[language={}]
+\begin{lstlisting}[language=LeanFM]
 offer {
   receive Pay from Client;
   send Paid to Shop;

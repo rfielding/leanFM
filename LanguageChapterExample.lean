@@ -63,8 +63,8 @@ def main : IO Unit := do
   -- Chapter: what a protocol means
   let c ← tool "session_check" (check (withOrder))
   let proj := c.getObjValD "projections"
-  let locals := ["Client", "Shop", "Bank"].map fun r => s!"-- {r}\n" ++ str (proj.getObjValD r) "local"
-  write "lang-placeorder-locals.tex" (listing ("\n\n".intercalate locals))
+  write "lang-placeorder-locals.tex" (LeanFM.BookListing.projectionListings ",basicstyle=\\ttfamily\\footnotesize,breaklines=true"
+    (["Client", "Shop", "Bank"].map fun r => (r, str (proj.getObjValD r) "local")))
   write "lang-placeorder-typestate.tex" (listing (str (proj.getObjValD "Client") "typestate"))
   write "lang-placeorder-calls.tex" (listing (str c "callsText"))
   write "lang-placeorder-check.tex" (listing (str c "reading"))

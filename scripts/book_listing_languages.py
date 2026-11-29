@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """The book's listings are highlighted by their text (clause selfhost.book.listings).
 
-The rule is LeanFM.BookListing.languageOf's: LeanFM when a line starts a structure, protocol,
+The rule is LeanFM.BookListing.languageOf's: MCP when the first line is tools/call or resources/read;
+LeanFM when a line starts a structure, protocol,
 requirements, implementation or deployment block or the first line is -- from a .leanfm or
 .protocol file; Protobuf when a line declares the syntax or starts a message, enum or service block or
 the first line is a from line naming a .proto file; Lean when a line starts a Lean declaration or command or the first line is -- from a
-.lean file; JSON when the text, or every nonempty line of it, parses
+.lean file; TypeScript when a line starts an exported declaration, an interface or an import from;
+YAML for an OpenAPI document or lines of keys and list items; Python when a line is def name(args):; JSON when a line begins with {" or the text, or every nonempty line of it, parses
 as JSON and it starts with { or [; Lisp when it starts with ( and, outside strings and ; comments, is
 parenthesized forms that balance; otherwise no language. Reads book/chapters/*.tex and
 book/generated/*.tex and reports each lstlisting whose language= disagrees (a listing with no
@@ -67,7 +69,8 @@ def starts_block(l):
 def is_leanfm(body):
     lines = body.strip().split("\n")
     first = lines[0].rstrip() if lines else ""
-    return any(starts_block(l) for l in lines) or (
+    local_step = lambda t: (t.startswith(("send ", "receive ")) and t.endswith(";") and (" to " in t or " from " in t))
+    return any(starts_block(l) for l in lines) or any(local_step(l.strip()) for l in lines) or (
         first.startswith("-- from ") and (first.endswith(".leanfm") or first.endswith(".protocol")))
 
 
@@ -91,9 +94,52 @@ def is_proto(body):
         first.startswith(("// from ", "-- from ")) and first.endswith(".proto"))
 
 
+def is_mcp(body):
+    return body.strip().startswith(("tools/call ", "resources/read "))
+
+
+def is_python(body):
+    for l in body.split("\n"):
+        l = l.lstrip()
+        if l.startswith("def ") and "(" in l[4:].split(" ")[0] and l.split("#")[0].rstrip().endswith(":"):
+            return True
+    return False
+
+
+def has_json_line(body):
+    return any(l.lstrip().startswith('{"') for l in body.split("\n"))
+
+
+def is_yaml(body):
+    lines = [l for l in body.strip().split("\n") if l.strip()]
+
+    def key(l):
+        t = l.lstrip()
+        if t.startswith("- "):
+            t = t[2:]
+        k, sep, r = t.partition(":")
+        return bool(k) and bool(sep) and " " not in k and not k.startswith(("{", "(")) and (r == "" or r.startswith(" "))
+
+    if any(l.startswith("openapi:") for l in lines):
+        return True
+    nested = any(l.startswith((" ", "- ")) for l in lines)
+    return (len(lines) >= 2 and nested and not lines[0].startswith(" ") and key(lines[0]) and
+            all(key(l) or l.lstrip().startswith("- ") for l in lines))
+
+
+TS_STARTS = ("export class ", "export interface ", "export function ", "export const ", "export type ", "interface ",
+             "export abstract class ", "export default ")
+
+
+def is_typescript(body):
+    return any(l.startswith(TS_STARTS) or (l.startswith("import ") and " from " in l) for l in body.split("\n"))
+
+
 def language_of(body):
-    return ("LeanFM" if is_leanfm(body) else "Protobuf" if is_proto(body) else "Lean" if is_lean(body) else "JSON" if is_json(body) else
-            "Lisp" if is_lisp(body) else "{}")
+    return ("MCP" if is_mcp(body) else "LeanFM" if is_leanfm(body) else "Protobuf" if is_proto(body) else
+            "Lean" if is_lean(body) else "Python" if is_python(body) else
+            "TypeScript" if is_typescript(body) else "YAML" if is_yaml(body) else
+            "JSON" if is_json(body) or has_json_line(body) else "Lisp" if is_lisp(body) else "{}")
 
 
 def opts_language(opts):
@@ -135,9 +181,17 @@ def self_test():
     assert language_of("protocol Ping(A, B) {\n  A -> B : Ping\n}") == "LeanFM"
     assert language_of('-- from x/Y.leanfm\n  "R" => proof "T";') == "LeanFM"
     assert language_of("structure S where\n  x : Nat") == "LeanFM"
+    assert language_of("send CreateOrder to Shop;\noffer {\n  receive Quote from Shop;\n}") == "LeanFM"
     assert language_of("theorem t : 1 = 1 := rfl") == "Lean"
+    assert language_of('tools/call session_check\n{"lean": "x"}\n\nanswer (excerpt)\n{"verdict": "ok"}') == "MCP"
     assert language_of('syntax = "proto3";\nmessage Ping {\n  string id = 1;\n}') == "Protobuf"
-    assert language_of("def sat(f):   # pseudocode") == "{}"
+    assert language_of("def sat(f):   # pseudocode") == "Python"
+    assert language_of('openapi: "3.1.0"\ninfo:\n  title: "x"') == "YAML"
+    assert language_of("export class A extends B {\n}") == "TypeScript"
+    assert language_of("a:\n  b: 1\n  - c") == "YAML"
+    assert language_of("A: the first\nB: the second") == "{}"
+    assert language_of("Note: a sentence with spaces here") == "{}"
+    assert language_of('a log:\n{"id": "e1"}') == "JSON"
     assert language_of("-- from LeanFM/CTL.lean\n  | .ex f => x") == "Lean"
     assert language_of("{ not json") == "{}"
     print("ok: book_listing_languages self-test")

@@ -89,7 +89,7 @@ first.
 Read this way, the table is a pattern matcher over the event stream, like a regular
 expression run over text. Feed it a log one message at a time; each row says which messages
 may come next, so a message the row does not list is caught the moment it arrives:
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize]
 def follows(log, table):                     # table: the rows above
     at = "start"
     for m in log:                            # the events, oldest first
@@ -206,7 +206,7 @@ and true just after NotFound because a final state's next state is itself. (4), 
 come from the recursive equations, and the only question for a recursive column is how
 to start the loop:
 
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize]
 def sat(f):                                  # the set of states where f holds
     match f:
         on(m):         return {s for s in States if s.last == m}

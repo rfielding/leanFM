@@ -181,7 +181,7 @@ The same idea checks a whole candidate system in one pass. Walk the candidate fr
 start, pair each of its states with the protocol's typestate it should be, and check at
 each pair that the two have the same label and the same moves:
 
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize]
 def walk(candidate, protocol):             # is the candidate faithful?
     pair = {candidate.start: protocol.start}
     queue = [candidate.start]
