@@ -30,7 +30,8 @@ LeanFM writes for it and as LeanFM reads that formula back, with the verdict:
 
 \ToolOutput{generated/req-orders-explained.tex}
 
-A pointer is one of three kinds:
+A pointer is one of four kinds. The double turnstile $\models$ is read \emph{satisfies}:
+\texttt{PlaceOrder} $\models$ \texttt{($\varphi$)} says that PlaceOrder satisfies $\varphi$.
 
 \begin{center}
 \begin{tabular}{@{}lp{.62\textwidth}@{}}
@@ -38,7 +39,8 @@ A pointer is one of three kinds:
 pointer & converts to \\
 \midrule
 \texttt{P} & the faithful rules of protocol $P$ (Chapter~\ref{ch:faithful}): exactly $P$'s conversation \\
-\texttt{P} $\models$ \texttt{($\varphi$)} & the formula $\varphi$, decided over the state graph of $P$ \\
+\texttt{P} $\models$ \texttt{($\varphi$)} & $P$ satisfies $\varphi$: the formula, decided over the state graph of $P$ \\
+\texttt{signal ($\psi$)} & a claim $\psi$ about measured values, decided over samples (Section~\ref{sec:service-levels}) \\
 \texttt{sorry} & nothing yet \\
 \bottomrule
 \end{tabular}
@@ -62,7 +64,7 @@ a Refund message and a deadline, and replacing the sorry with a formula over it.
 to a kind with no transform yet, such as an SLA block, whose claims are probabilistic, is
 a sorry too.
 
-\section{Service levels}
+\section{Service levels}\label{sec:service-levels}
 
 Most service levels are claims about measured values, not message order: throughput stays
 above a floor, a reading stays in a band. A requirement may be such a claim, in signal temporal
