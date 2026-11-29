@@ -54,7 +54,7 @@ def itemChars : Nat := 8000
 def textPageChars : Nat := 40000
 /-- A page of text is also at most this long once escaped as a JSON string, so a page of quotes and
 backslashes cannot push an answer past maxAnswerChars. -/
-def textPageJsonChars : Nat := 48000
+def textPageJsonChars : Nat := 40000
 
 /-- The page of `chars` from `offset`: at most textPageChars characters and at most textPageJsonChars
 once escaped as JSON (cut shorter when escaping grows it), with the offset of the next page. -/
