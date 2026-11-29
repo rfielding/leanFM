@@ -168,6 +168,29 @@ def main : IO Unit := do
   expect "5000-state draft yields resource-limit, never proved" (verdictOf big == "resource-limit")
   expect "predicate atom yields unknown, never proved"
     (verdictOf (call "check_ctl" "{\"task\": \"mcp_logic_consult\", \"formula\": {\"AG\": {\"predicate\": \"cache is consistent\"}}}") == "unknown")
+  -- logic-bounds-honest: a model cut short is refused, a bound hit in the vacuity check is reported
+  match (canonicalTasks.head?.map ofRequirement).bind (buildModel ·) with
+  | none => throw <| IO.userError "the first canonical task builds no model"
+  | some m =>
+    expect "a built model is closed" m.closedB
+    expect "a model missing a successor list is not closed" (!({ m with succ := m.succ.pop }).closedB)
+    expect "a model with a successor outside it is not closed"
+      (!({ m with succ := m.succ.set! 0 #[m.nodes.size] }).closedB)
+    let cond := (parseBounded (parseJ "{\"on\": \"LogicConsultRequested\"}")).toOption.getD .tt
+    expect "unreached stops at the truth-set bound, deciding nothing"
+      (match unreached m [cond] { bounds with maxTruthBytes := 0 } with | .error _ => true | .ok _ => false)
+    expect "unreached under the default bounds decides" (match unreached m [cond] bounds with | .ok _ => true | .error _ => false)
+  for (t, fs) in (canonicalTasks.take 1).flatMap (fun t => formulas.map (t, ·)) do
+    let f := (parseBounded (parseJ fs)).toOption.getD .tt
+    let o := ctlOutcome (ofRequirement t) f { bounds with maxTruthBytes := 0 }
+    expect s!"with no room for truth sets {fs} is resource-limit" (o.verdict == "resource-limit")
+  let task := (resolveTask (Json.str "mcp_logic_consult")).toOption
+  let atoms : List Formula := [.atState "answered", .after "LogicVerdict", .after "Nope", .terminal, .field "LogicVerdict" "verdict" "proved",
+    .derived "consistent", .predicate "the cache is consistent", .predicate "LogicVerdict count stays below 10", .claimed "x", .unsupported "K"]
+  expect "classify_requirement's class is atomClass for every kind of atom"
+    (atoms.all fun a => (classifyAtom task a).getObjValD "class" == Json.str (atomClass task a))
+  expect "no predicate or derived atom is classed observable"
+    (atoms.all fun a => match a with | .predicate _ | .derived _ => atomClass task a != "observable" | _ => true)
   expect "K yields unsupported"
     (verdictOf (call "check_ctl" "{\"task\": \"mcp_logic_consult\", \"formula\": {\"K\": \"stop\"}}") == "unsupported")
   expect "misspelled message is rejected, not false"

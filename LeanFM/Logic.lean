@@ -1401,7 +1401,7 @@ def nodeKey (n : Node) : String :=
 
 /-- Breadth-first construction; `none` when the node bound is exceeded. Transitions are indexed by
 their source and nodes by their key, so building is linear in the model, not quadratic. -/
-def buildModel (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.run do
+def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.run do
   let start := t.knowers.map fun (_, init, _) => canonTerms (LeanFM.Session.Knowledge.analz init)
   let first : Node := { state := t.initial, message := none, knowledge := start }
   let mut nodes : Array Node := #[first]
@@ -1445,6 +1445,15 @@ def buildModel (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.run d
     succ := succ.push next
     i := i + 1
   return some { task := t, nodes, succ, deadlocks }
+
+/-- A model is closed when every node has its successor list and every successor is a node: a
+construction that stopped before visiting every node is not (selfhost.mcp.logic.bounds-honest). -/
+def Model.closedB (m : Model) : Bool :=
+  m.succ.size == m.nodes.size && m.succ.all (·.all (· < m.nodes.size))
+
+/-- The model of a task, `none` past the node bound or when the construction is not closed. -/
+def buildModel (t : TaskModel) (b : Bounds := bounds) : Option Model :=
+  (buildModelRaw t b).filter Model.closedB
 
 namespace Model
 
@@ -1798,8 +1807,8 @@ def satE (m : Model) (f : Formula) (b : Bounds := bounds) : Except String (Array
 
 /-- Satisfaction sets: the shared evaluation (satE). Past the truth-set bound it gives no node;
 check_ctl calls satE and says the check stopped. -/
-def sat (m : Model) (f : Formula) : Array Bool :=
-  match satE m f with
+def sat (m : Model) (f : Formula) (b : Bounds := bounds) : Array Bool :=
+  match satE m f b with
   | .ok a => a
   | .error _ => m.all false
 
@@ -1865,8 +1874,8 @@ def extend (e : Evidence) (more : Option Evidence) : Evidence :=
 
 open Model in
 /-- `holds = true`: explain why `f` holds at node `i`; `false`: why it fails. -/
-partial def evidence (m : Model) (i : Nat) (holds : Bool) (f : Formula) : Option Evidence :=
-  let sat := Model.sat m
+partial def evidence (m : Model) (i : Nat) (holds : Bool) (f : Formula) (bd : Bounds := bounds) : Option Evidence :=
+  let sat := fun g => Model.sat m g bd
   let reach := fun (goal : Formula) (kind : String) =>
     (m.bfs i (fun _ => true) (get (sat goal))).map fun p => { kind, path := p }
   let reachThrough := fun (a b : Formula) (kind : String) =>
@@ -1876,19 +1885,19 @@ partial def evidence (m : Model) (i : Nat) (holds : Bool) (f : Formula) : Option
   let step := fun (goal : Formula) (kind : String) =>
     ((m.succ[i]?.getD #[]).find? (get (sat goal))).map fun j => { kind, path := [i, j] }
   match holds, f with
-  | _, .not g => evidence m i (!holds) g
+  | _, .not g => evidence (bd := bd) m i (!holds) g
   | true, .ef g => reach g "witness"
   | true, .ex g => step g "witness"
   | true, .eu a b => reachThrough a b "witness"
   | true, .eg g => loop g "witness"
   | true, .ew a b => if get (sat (.eu a b)) i then reachThrough a b "witness" else loop a "witness"
   | true, .stronglyImplies a _ => reach a "witness"
-  | true, .or fs => (fs.find? (fun g => get (sat g) i)).bind (evidence m i true)
-  | true, .implies a b | true, .ifEver a b => if get (sat b) i then evidence m i true b else evidence m i false a
+  | true, .or fs => (fs.find? (fun g => get (sat g) i)).bind (evidence (bd := bd) m i true)
+  | true, .implies a b | true, .ifEver a b => if get (sat b) i then evidence (bd := bd) m i true b else evidence (bd := bd) m i false a
   -- reach the state where g fails (or, for never, holds), then show why with g's own evidence
   -- from there, so a nested AG(p -> AG q) ends at the step that breaks q, not at p
-  | false, .ag g => (reach (.not g) "counterexample").map fun e => extend e (evidence m (e.path.getLastD i) false g)
-  | false, .never g => (reach g "counterexample").map fun e => extend e (evidence m (e.path.getLastD i) true g)
+  | false, .ag g => (reach (.not g) "counterexample").map fun e => extend e (evidence (bd := bd) m (e.path.getLastD i) false g)
+  | false, .never g => (reach g "counterexample").map fun e => extend e (evidence (bd := bd) m (e.path.getLastD i) true g)
   | false, .ax g => step (.not g) "counterexample"
   | false, .af g => loop (.not g) "counterexample"
   | false, .au a b =>
@@ -1903,10 +1912,10 @@ partial def evidence (m : Model) (i : Nat) (holds : Bool) (f : Formula) : Option
   | false, .outcomes fs =>
     match fs.find? (fun g => !get (sat (.ef g)) i) with
     | some g => some { kind := "unreachable", path := [i], note := s!"the outcome {g.symbols} can never happen" }
-    | none => evidence m i false (.af (.or fs))
-  | false, .and fs => (fs.find? (fun g => !get (sat g) i)).bind (evidence m i false)
-  | h, f@(.follows ..) | h, f@(.leadsTo ..) | h, f@(.precedes ..) | h, f@(.word ..) | h, f@(.transition ..) | h, f@(.final _) => evidence m i h f.expand
-  | false, .implies a b => (evidence m i true a).orElse fun _ => evidence m i false b
+    | none => evidence (bd := bd) m i false (.af (.or fs))
+  | false, .and fs => (fs.find? (fun g => !get (sat g) i)).bind (evidence (bd := bd) m i false)
+  | h, f@(.follows ..) | h, f@(.leadsTo ..) | h, f@(.precedes ..) | h, f@(.word ..) | h, f@(.transition ..) | h, f@(.final _) => evidence (bd := bd) m i h f.expand
+  | false, .implies a b => (evidence (bd := bd) m i true a).orElse fun _ => evidence (bd := bd) m i false b
   | _, _ => none
 
 def nodeJson (m : Model) (i : Nat) : Json :=
@@ -2026,6 +2035,48 @@ def explainFormula (args : Json) : ToolOutcome := do
     , ("unobservableAtoms", Json.arr ((unobservableIn f).map Json.str).toArray)
     , ("lints", Json.arr ((lints f sentence).map Json.str).toArray) ]
 
+/-- What check_ctl decides, before any answer is written (selfhost.mcp.logic.bounds-honest). -/
+inductive CtlOutcome where
+  | unsupported (ops : List String)
+  | unobservable (atoms : List String)
+  | modelTooLarge
+  | cut (reason : String)
+  | checked (m : Model) (holds : Bool) (empty never : List Formula)
+
+def CtlOutcome.verdict : CtlOutcome → String
+  | .unsupported _ => "unsupported"
+  | .unobservable _ => "unknown"
+  | .modelTooLarge => "resource-limit"
+  | .cut _ => "resource-limit"
+  | .checked _ holds empty _ => if !holds then "disproved" else if empty.isEmpty then "proved" else "vacuous"
+
+/-- The conditions among `cs` that no path from the start reaches; the first bound hit stops it. -/
+def unreached (m : Model) (cs : List Formula) (b : Bounds) : Except String (List Formula) :=
+  cs.filterMapM fun c => do
+    let s ← Model.satE m (.ef c) b
+    pure (if Model.get s 0 then none else some c)
+
+/-- check_ctl's decision: unsupported and unobservable atoms first, then the model within its node
+bound, then the formula within the truth-set bound, then (when it holds) whether each condition it
+leans on can happen, each step that hits a bound giving no verdict but resource-limit. -/
+def ctlOutcome (t : TaskModel) (f : Formula) (b : Bounds) : CtlOutcome :=
+  let unsupported := unsupportedIn f
+  if !unsupported.isEmpty then .unsupported unsupported else
+  let unobservable := unobservableIn f
+  if !unobservable.isEmpty then .unobservable unobservable else
+  match buildModel t b with
+  | none => .modelTooLarge
+  | some m =>
+    match Model.satE m f b with
+    | .error e => .cut e
+    | .ok sats =>
+      let holds := Model.get sats 0
+      match (if holds then unreached m f.leanConditions b else .ok []) with
+      | .error e => .cut e
+      | .ok empty =>
+        let never := if holds && empty.isEmpty then ((unreached m f.neverConditions b).toOption.getD []) else []
+        .checked m holds empty never
+
 /-- The most nodes a formula may have, written out as a tree, for an answer to write it as one. -/
 def treeLimit : Nat := 4096
 
@@ -2050,54 +2101,37 @@ def checkCtl (args : Json) (b : Bounds := bounds) : ToolOutcome := do
     [("task", t.id), ("formula", if asTree then f.toJson else Json.str dag.toSexpr),
      ("notation", if asTree then f.symbols else dag.toSexprPretty), ("mode", Formula.mode f), ("terminalConvention", terminalConvention),
      ("readingIndented", if dag.size ≤ treeLimit then Json.str dag.toReadingIndented else Json.null)]
-  let unsupported := unsupportedIn f
-  if !unsupported.isEmpty then
-    return verdictJson "check_ctl" "unsupported" reading <| common ++
-      [("unsupportedOperators", Json.arr (unsupported.map Json.str).toArray),
-       ("evidence", Json.mkObj [("kind", "none"), ("note", "knowledge, obligation, permission and probability modalities are not evaluated by these tools yet")])]
-  let unobservable := unobservableIn f
-  if !unobservable.isEmpty then
-    return verdictJson "check_ctl" "unknown" reading <| common ++
-      [("unobservableAtoms", Json.arr (unobservable.map Json.str).toArray),
-       ("evidence", Json.mkObj [("kind", "none"), ("note", "the task model cannot decide these atoms; run classify_requirement to restate them over events")])]
-  match buildModel t b with
-  | none =>
-    return verdictJson "check_ctl" "resource-limit" reading <| common ++
-      [("evidence", Json.mkObj [("kind", "none"), ("note", s!"the reachable model exceeds {b.maxModelNodes} nodes; nothing was proved{b.hint "model"}")])]
-  | some m =>
-    match Model.satE m f b with
-    | .error e =>
-      return verdictJson "check_ctl" "resource-limit" reading <| common ++
-        [("evidence", Json.mkObj [("kind", "none"), ("note", e)])]
-    | .ok sats =>
-    let holds := Model.get sats 0
-    let ev := evidence m 0 holds f
-    let evJson := match ev with
-      | some e => evidenceJson m e
-      | none => Json.mkObj [("kind", "exhaustive"), ("note", s!"evaluated over all {m.size} reachable nodes")]
-    -- a proof that leans on a condition that never happens says nothing (selfhost.mcp.logic.vacuity)
-    let empty := if !holds then [] else f.leanConditions.filter fun c =>
-      match Model.satE m (.ef c) b with
-      | .ok s => !(Model.get s 0)
-      | .error _ => false
-    let verdict := if !holds then "disproved" else if empty.isEmpty then "proved" else "vacuous"
-    let reading := if empty.isEmpty then reading else
-      s!"proved only because {" and ".intercalate (empty.map fun c => "(" ++ c.reading ++ ")")} never happens: " ++ reading
-    -- an ifEver condition may never happen; that is said, not counted against the proof
-    let never := if verdict != "proved" then [] else f.neverConditions.filter fun c =>
-      match Model.satE m (.ef c) b with
-      | .ok s => !(Model.get s 0)
-      | .error _ => false
-    let reading := if never.isEmpty then reading else
-      reading ++ s!" ({" and ".intercalate (never.map fun c => "(" ++ c.reading ++ ")")} never happens)"
-    return verdictJson "check_ctl" verdict reading <| common ++
-      (if empty.isEmpty then [] else [("vacuousParts", Json.arr (empty.map fun c =>
-        Json.mkObj [("notation", Json.str c.symbols), ("reading", Json.str c.reading)]).toArray)]) ++
-      (if never.isEmpty then [] else [("neverHappens", Json.arr (never.map fun c =>
-        Json.mkObj [("notation", Json.str c.symbols), ("reading", Json.str c.reading)]).toArray)]) ++
-      [ ("reachableNodes", toJson m.size)
-      , ("deadlocks", Json.arr (m.deadlocks.map Json.str).toArray)
-      , ("evidence", evJson) ]
+  let o := ctlOutcome t f b
+  let (reading, extra) : String × List (String × Json) := match o with
+    | .unsupported ops => (reading,
+      [("unsupportedOperators", Json.arr (ops.map Json.str).toArray),
+       ("evidence", Json.mkObj [("kind", "none"), ("note", "knowledge, obligation, permission and probability modalities are not evaluated by these tools yet")])])
+    | .unobservable atoms => (reading,
+      [("unobservableAtoms", Json.arr (atoms.map Json.str).toArray),
+       ("evidence", Json.mkObj [("kind", "none"), ("note", "the task model cannot decide these atoms; run classify_requirement to restate them over events")])])
+    | .modelTooLarge => (reading,
+      [("evidence", Json.mkObj [("kind", "none"), ("note", s!"the reachable model exceeds {b.maxModelNodes} nodes; nothing was proved{b.hint "model"}")])])
+    | .cut e => (reading, [("evidence", Json.mkObj [("kind", "none"), ("note", e)])])
+    | .checked m holds empty never =>
+      let evJson := match evidence m 0 holds f b with
+        | some e => evidenceJson m e
+        | none => Json.mkObj [("kind", "exhaustive"), ("note", s!"evaluated over all {m.size} reachable nodes")]
+      -- a proof that leans on a condition that never happens says nothing (selfhost.mcp.logic.vacuity)
+      let reading := if empty.isEmpty then reading else
+        s!"proved only because {" and ".intercalate (empty.map fun c => "(" ++ c.reading ++ ")")} never happens: " ++ reading
+      -- an ifEver condition may never happen; that is said, not counted against the proof
+      let reading := if never.isEmpty then reading else
+        reading ++ s!" ({" and ".intercalate (never.map fun c => "(" ++ c.reading ++ ")")} never happens)"
+      (reading,
+        (if empty.isEmpty then [] else [("vacuousParts", Json.arr (empty.map fun c =>
+          Json.mkObj [("notation", Json.str c.symbols), ("reading", Json.str c.reading)]).toArray)]) ++
+        (if never.isEmpty then [] else [("neverHappens", Json.arr (never.map fun c =>
+          Json.mkObj [("notation", Json.str c.symbols), ("reading", Json.str c.reading)]).toArray)]) ++
+        [ ("reachableNodes", toJson m.size)
+        , ("deadlocks", Json.arr (m.deadlocks.map Json.str).toArray)
+        , ("evidence", evJson) ])
+  -- the one answer: its verdict is the outcome's (selfhost.mcp.logic.bounds-honest)
+  return verdictJson "check_ctl" o.verdict reading (common ++ extra)
 
 /-! ## Traces -/
 
@@ -2277,25 +2311,45 @@ def proposedEventName (text : String) : String :=
 def tokens (text : String) : List String :=
   ((text.splitOn " ").map fun w => String.ofList (w.toList.filter fun c => c.isAlphanum || c == '_')).filter (!·.isEmpty)
 
-def classifyText (task : Option TaskModel) (text : String) : Json :=
+/-- The declared names a predicate text mentions. -/
+def mentionedNames (task : Option TaskModel) (text : String) : List String :=
   let names := match task with
     | some t => t.messages ++ t.states
     | none => canonicalMessages.map (fun (m : MessageSchema) => m.name)
-  let mentioned := (tokens text).filter (names.contains ·) |>.eraseDups
+  (tokens text).filter (names.contains ·) |>.eraseDups
+
+/-- The class of a predicate text: derived when it mentions declared names, implementation-only
+otherwise, never observable (selfhost.mcp.logic.bounds-honest). -/
+def textClass (task : Option TaskModel) (text : String) : String :=
+  if (mentionedNames task text).isEmpty then "implementation-only" else "derived"
+
+def classifyText (task : Option TaskModel) (text : String) : Json :=
+  let mentioned := mentionedNames task text
   if !mentioned.isEmpty then
-    Json.mkObj [("atom", text), ("class", "derived"),
+    Json.mkObj [("atom", text), ("class", textClass task text),
       ("reason", "the text refers to declared events or states, but a predicate over them is computed, not observed"),
       ("needs", "a reducer declaration over " ++ ", ".intercalate mentioned ++ " (state it in Requirements.lean as a derived predicate), then use {\"derived\": name}")]
   else
     let ev := proposedEventName text
-    Json.mkObj [("atom", text), ("class", "implementation-only"),
+    Json.mkObj [("atom", text), ("class", textClass task text),
       ("reason", "no declared message or state reveals this; no event trace can test it"),
       ("advice", "move it to Implementation.lean as an internal invariant, or restate it over an event that exposes it"),
       ("proposedEvent", Json.mkObj [("message", ev), ("from", "the actor that owns this state"), ("to", "an observer that can check it"),
         ("fields", Json.arr #["subject", "holds", "observed_at"])]),
       ("restated", (Formula.ag (.implies (.after ev) (.field ev "holds" "true"))).toJson)]
 
-def classifyAtom (task : Option TaskModel) : Formula → Json
+/-- The class classify_requirement gives an atom. -/
+def atomClass (task : Option TaskModel) : Formula → String
+  | .atState s => if task.map (·.states.contains s) |>.getD true then "observable" else "unknown name"
+  | .after m => if task.map (·.messages.contains m) |>.getD true then "observable" else "unknown name"
+  | .derived _ => "derived"
+  | .predicate t => textClass task t
+  | .claimed c => if task.map (·.transitions.any (·.claim == some c)) |>.getD true then "observable" else "unknown name"
+  | .knows a _ => if task.map (·.knowers.any (·.1 == a)) |>.getD false then "observable" else "derived"
+  | .unsupported _ => "derived"
+  | _ => "observable"
+
+def classifyAtomBody (task : Option TaskModel) : Formula → Json
   | .atState s =>
     let ok := task.map (·.states.contains s) |>.getD true
     Json.mkObj [("atom", "at " ++ s), ("class", if ok then "observable" else "unknown name"),
@@ -2326,6 +2380,10 @@ def classifyAtom (task : Option TaskModel) : Formula → Json
     let tool := if ["K", "B", "believes", "C", "common"].contains op then "; for what an actor can derive, use the knows atom or the knows tool" else ""
     Json.mkObj [("atom", op), ("class", "derived"), ("needs", kind ++ tool)]
   | f => Json.mkObj [("atom", f.reading), ("class", "observable")]
+
+/-- An atom's classification, its class always atomClass's. -/
+def classifyAtom (task : Option TaskModel) (f : Formula) : Json :=
+  (classifyAtomBody task f).setObjVal! "class" (Json.str (atomClass task f))
 
 def classifyRequirement (args : Json) : ToolOutcome := do
   let task ← match (args.getObjVal? "task").toOption with

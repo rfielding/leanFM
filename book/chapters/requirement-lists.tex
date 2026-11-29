@@ -294,6 +294,19 @@ Checking that assumption found a crash. Lean's name parser also accepts an antiq
 without antiquotations throughout. \texttt{make selfhost-check} walks the 5{,}713 definitions its
 parsers can reach and fails if any reads the environment.
 
+\subsection{A cut search never proves}
+
+A check that stopped at a bound has decided nothing, and \texttt{check\_ctl} is proved to say so.
+It decides its outcome in one function before writing any answer. Lean proves that proved,
+disproved or vacuous comes only from a model built within its node bound and closed, and a formula
+evaluated within the truth-set bound. A formula over a predicate, a derived name or a field is
+answered unknown, and \texttt{classify\_requirement} never classes such an atom observable.
+
+Stating the theorem found a gap. The vacuity check asks whether each condition a formula leans on
+can happen. When that question hit the truth-set bound, the condition was counted as reachable, and
+the answer was proved. Now it is resource-limit. The model builder also checks that every node got
+its successors, so a build that ran out of steps can't pass as complete.
+
 A requirement an implementation does not name counts as sorry for it. The shop:
 
 \ToolOutput{generated/req-orders-summary.tex}

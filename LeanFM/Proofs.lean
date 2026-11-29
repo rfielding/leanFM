@@ -5,6 +5,7 @@ import LeanFM.LimitProofs
 import LeanFM.StartupProofs
 import LeanFM.CheckerProofs
 import LeanFM.ReduceProofs
+import LeanFM.LogicProofs
 
 /-! The theorems LeanFM's implementations name as evidence (clause selfhost.requirements.proofs):
 ProofCheck.lean imports this module and checks each one with Lean's kernel. -/
