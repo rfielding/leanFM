@@ -95,4 +95,28 @@ def bookExample := include_str "../book/examples/shop.reduce"
 #guard match parseTicks none with | .ok n => n == defaultTicks | .error _ => false
 #guard match parseTicks (some "5000") with | .ok n => n == 5000 | .error _ => false
 
+-- scatter, stacked and gantt (selfhost.mcp.logic.reduce); caused? and session
+#guard (outputs "(map caused? (events \"Order\"))") == [Json.arr #[Json.bool false, Json.bool false, Json.bool false]]
+#guard (outputs "(caused? (first (events \"Pay\")))") == [Json.bool true]
+#guard (outputs "(session (first (events)))") == [Json.str ""]
+#guard match outputs "(scatter \"s\" \"x\" \"y\" (list (list 1 2) (list 3 4)))" with
+  | [c] => c.getObjValD "kind" == "scatter" && ((c.getObjValD "data").getArr?.toOption.map (·.size)) == some 2 | _ => false
+#guard match ask "(scatter \"s\" \"x\" \"y\" (list (list 1 2) (list 3 4)))" [("theme", "light")] with
+  | .ok j => ((((((j.getObjValD "outputs").getArr?.toOption.getD #[])[0]!).getObjValAs? String "svg").toOption.getD "").splitOn "<circle").length == 3
+  | .error _ => false
+#guard match outputs "(stacked \"t\" \"x\" \"y\" (list (list \"a\" (list (list 0 1) (list 1 2))) (list \"b\" (list (list 0 3) (list 1 4)))))" with
+  | [c] => c.getObjValD "kind" == "stacked" && ((c.getObjValD "series").getArr?.toOption.map (·.size)) == some 2 | _ => false
+#guard refused "(stacked \"t\" \"x\" \"y\" (list (list \"a\" (list (list 0 1))) (list \"b\" (list (list 5 3)))))" "series b does not have the same x values"
+#guard match outputs "(gantt \"g\" \"s\" (map (lambda (e) (list (label (cause e)) (label e) (time (cause e)) (time e))) (filter caused? (events))))" with
+  | [c] => c.getObjValD "kind" == "gantt" && ((c.getObjValD "data").getArr?.toOption.map (·.size)) == some 5 | _ => false
+#guard refused "(gantt \"g\" \"s\" (list (list \"a\" \"late\" 5 2)))" "bar late ends (2) before it starts (5)"
+-- the gallery's program draws every chart kind over LeanFM's own recorded run (book/examples/gallery.reduce)
+def galleryProgram := include_str "../book/examples/gallery.reduce"
+def galleryRun : Json := Json.arr ((((include_str "../book/examples/leanfm-mcp-run.jsonl").splitOn "\n").filter (!·.isEmpty)).filterMap
+  (fun l => (Json.parse l).toOption)).toArray
+#guard match check (Json.mkObj [("program", Json.str galleryProgram), ("events", galleryRun)]) with
+  | .ok j => (((j.getObjValD "outputs").getArr?.toOption.getD #[]).toList.map fun o => ((o.getObjValD "value").getObjValAs? String "kind").toOption.getD "")
+      == ["pie", "xy", "histogram", "scatter", "stacked", "gantt"]
+  | .error _ => false
+
 end LeanFM.ReduceTests

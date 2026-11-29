@@ -1,0 +1,14 @@
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true]
+-- from LeanFM/LLMGenerated/LeanFM.leanfm
+protocol ServerStart (Shell, Server) {
+  l: Launch from Shell to Server;
+  clock launched = time(l);
+  obligation StartsQuickly on Server {
+    trigger launched;
+    require MainEntered within 1000 ms;
+    on breach record SlowStart;
+  }
+  MainEntered from Server to Shell cause l;
+  Listening from Server to Shell cause l;
+}
+\end{lstlisting}

@@ -154,6 +154,8 @@ structure Ev where
   time : Rat
   fields : List (String × Value)
   cause : Option Nat
+  /-- the session its event line names, or the empty string -/
+  session : String := ""
   deriving Inhabited
 
 def ratText (q : Rat) : String := if q.den == 1 then toString q.num else s!"{q.num}/{q.den}"
@@ -172,7 +174,7 @@ partial def ofJson : Json → Value
 def primitives : List String :=
   ["+", "-", "*", "/", "=", "<", "<=", ">", ">=", "not", "zero?", "list", "cons", "first", "rest", "empty?",
    "length", "append", "map", "filter", "fold", "sum", "count", "min", "max", "countBy", "sumBy", "field",
-   "has?", "label", "time", "cause", "events", "pie", "xy", "histogram"]
+   "has?", "label", "time", "cause", "caused?", "session", "events", "pie", "xy", "histogram", "scatter", "stacked", "gantt"]
 
 def special : List String := ["define", "lambda", "if", "let", "and", "or"]
 
@@ -406,6 +408,8 @@ partial def prim (run : Array Ev) (p : String) (args : List Value) (d : Nat) (at
     | none => throw s!"{w}: event {ev.id} ({ev.label}) has no field {name}; test with has? first"
   | "has?", [e, n] => do pure (.bool ((← evOf e).fields.lookup (← asStr w n)).isSome)
   | "label", [e] => do pure (.str (← evOf e).label)
+  | "session", [e] => do pure (.str (← evOf e).session)
+  | "caused?", [e] => do pure (.bool (← evOf e).cause.isSome)
   | "time", [e] => do pure (.num (← evOf e).time)
   | "cause", [e] => do
     let ev ← evOf e
@@ -432,6 +436,42 @@ partial def prim (run : Array Ev) (p : String) (args : List Value) (d : Nat) (at
     let (data, cut) := cutPoints pts
     pure (.chart (Json.mkObj [("kind", "xy"), ("title", Json.str (← asStr w t)), ("xunit", Json.str (← asStr w xu)),
       ("yunit", Json.str (← asStr w yu)), ("data", data), ("cut", cut)]))
+  | "scatter", [t, xu, yu, ps] => do
+    let pts ← (← asList w ps).mapM fun pr => do match pr with
+      | .list [x, y] => do pure (Json.mkObj [("x", numJson (← asNum w x)), ("y", numJson (← asNum w y))])
+      | v => throw s!"{w}: a scatter plot takes (x y) points, not {typeName v}"
+    let (data, cut) := cutPoints pts
+    pure (.chart (Json.mkObj [("kind", "scatter"), ("title", Json.str (← asStr w t)), ("xunit", Json.str (← asStr w xu)),
+      ("yunit", Json.str (← asStr w yu)), ("data", data), ("cut", cut)]))
+  | "stacked", [t, xu, yu, ss] => do
+    let series ← (← asList w ss).mapM fun sr => do match sr with
+      | .list [n, ps] => do
+        let pts ← (← asList w ps).mapM fun pr => do match pr with
+          | .list [x, y] => do pure (← asNum w x, ← asNum w y)
+          | v => throw s!"{w}: a series takes (x y) points, not {typeName v}"
+        pure (keyText n, pts)
+      | v => throw s!"{w}: stacked takes (name points) series, not {typeName v}"
+    match series with
+    | [] => throw s!"{w}: stacked needs at least one series"
+    | (_, first) :: _ =>
+      if let some (n, _) := series.find? (fun (_, pts) => pts.map (·.1) != first.map (·.1)) then
+        throw s!"{w}: series {n} does not have the same x values, in the same order, as the first series"
+      tick (series.length * first.length)
+      let rows := series.map fun (n, pts) =>
+        let (data, _) := cutPoints (pts.map fun (x, y) => Json.mkObj [("x", numJson x), ("y", numJson y)])
+        Json.mkObj [("name", Json.str n), ("data", data)]
+      let cut := first.length - min first.length maxPoints
+      pure (.chart (Json.mkObj [("kind", "stacked"), ("title", Json.str (← asStr w t)), ("xunit", Json.str (← asStr w xu)),
+        ("yunit", Json.str (← asStr w yu)), ("series", Json.arr rows.toArray), ("cut", toJson cut)]))
+  | "gantt", [t, u, bs] => do
+    let bars ← (← asList w bs).mapM fun br => do match br with
+      | .list [g, l, a, b] => do
+        let (qa, qb) := (← asNum w a, ← asNum w b)
+        if qb < qa then throw s!"{w}: bar {keyText l} ends ({ratText qb}) before it starts ({ratText qa})"
+        pure (Json.mkObj [("group", Json.str (keyText g)), ("label", Json.str (keyText l)), ("start", numJson qa), ("end", numJson qb)])
+      | v => throw s!"{w}: a gantt chart takes (group label start end) bars, not {typeName v}"
+    let (data, cut) := cutPoints bars
+    pure (.chart (Json.mkObj [("kind", "gantt"), ("title", Json.str (← asStr w t)), ("unit", Json.str (← asStr w u)), ("data", data), ("cut", cut)]))
   | "histogram", [t, u, width, vs] => do
     let bw ← asNum w width
     if bw ≤ 0 then throw s!"{w}: a histogram's bin width must be above zero"
@@ -491,8 +531,9 @@ def svg (spec : Json) (dark : Bool) : String := Id.run do
   let kind := (spec.getObjValAs? String "kind").toOption.getD ""
   let title := esc ((spec.getObjValAs? String "title").toOption.getD "")
   let data := ((spec.getObjValD "data").getArr?).toOption.getD #[]
-  let w := 640.0; let h := 360.0
-  let mut out := s!"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"360\" viewBox=\"0 0 640 360\" role=\"img\" aria-label=\"{title}\"><rect width=\"640\" height=\"360\" fill=\"{bg}\"/><text x=\"20\" y=\"24\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"16\">{title}</text>"
+  -- a gantt chart grows a row per bar, so every label stays readable
+  let w := 640.0; let h := if kind == "gantt" then max 360 (90 + 18 * data.size.toFloat) else 360.0
+  let mut out := s!"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"{fmt h}\" viewBox=\"0 0 640 {fmt h}\" role=\"img\" aria-label=\"{title}\"><rect width=\"640\" height=\"{fmt h}\" fill=\"{bg}\"/><text x=\"20\" y=\"24\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"16\">{title}</text>"
   if kind == "pie" then
     let vals := data.map (getF · "value")
     let total := vals.foldl (· + ·) 0
@@ -513,9 +554,61 @@ def svg (spec : Json) (dark : Bool) : String := Id.run do
         a := b
       let ly := 70.0 + 24.0 * i.toFloat
       out := out ++ s!"<rect x=\"350\" y=\"{fmt (ly - 12)}\" width=\"14\" height=\"14\" fill=\"{col}\"/><text x=\"372\" y=\"{fmt ly}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"13\">{lab}: {fmt v} ({fmt pct}%)</text>"
+  else if kind == "stacked" then
+    let series := ((spec.getObjValD "series").getArr?).toOption.getD #[]
+    let ptsOf := fun (sr : Json) => (((sr.getObjValD "data").getArr?).toOption.getD #[]).map fun p => (getF p "x", getF p "y")
+    let xs := ((series[0]?.map ptsOf).getD #[]).map (·.1)
+    -- the running totals, one array per series: band i lies between totals i-1 and i
+    let totals : Array (Array Float) := series.foldl (fun acc sr =>
+      let ys := (ptsOf sr).map (·.2)
+      let below := acc.back?.getD (xs.map fun _ => 0)
+      acc.push ((Array.range xs.size).map fun i => below[i]! + ys[i]!)) #[]
+    let x0 := xs.foldl min (xs[0]?.getD 0); let x1 := xs.foldl max (xs[0]?.getD 1)
+    let y1 := ((totals.back?.getD #[]).foldl max 0)
+    let sx := fun (x : Float) => 60 + (if x1 > x0 then (x - x0) / (x1 - x0) else 0.5) * (w - 230)
+    let sy := fun (y : Float) => h - 40 - (if y1 > 0 then y / y1 else 0.5) * (h - 90)
+    out := out ++ s!"<line x1=\"60\" y1=\"{fmt (h - 40)}\" x2=\"{fmt (w - 170)}\" y2=\"{fmt (h - 40)}\" stroke=\"{axis}\"/><line x1=\"60\" y1=\"50\" x2=\"60\" y2=\"{fmt (h - 40)}\" stroke=\"{axis}\"/>"
+    out := out ++ s!"<text x=\"60\" y=\"{fmt (h - 20)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\">{fmt x0}</text><text x=\"{fmt (w - 170)}\" y=\"{fmt (h - 20)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"end\">{fmt x1}</text><text x=\"55\" y=\"55\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"end\">{fmt y1}</text><text x=\"55\" y=\"{fmt (h - 40)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"end\">0</text>"
+    let xu := esc ((spec.getObjValAs? String "xunit").toOption.getD "")
+    let yu := esc ((spec.getObjValAs? String "yunit").toOption.getD "")
+    out := out ++ s!"<text x=\"{fmt ((w - 110) / 2)}\" y=\"{fmt (h - 8)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"middle\">{xu}</text><text x=\"64\" y=\"44\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\">{yu}</text>"
+    for i in [0:totals.size] do
+      let top := (Array.range xs.size).toList.map fun k => s!"{fmt (sx xs[k]!)},{fmt (sy totals[i]![k]!)}"
+      let below := if i == 0 then xs.toList.reverse.map (fun x => s!"{fmt (sx x)},{fmt (sy 0)}")
+        else (Array.range xs.size).toList.reverse.map fun k => s!"{fmt (sx xs[k]!)},{fmt (sy totals[i - 1]![k]!)}"
+      let col := palette[i % palette.length]!
+      let name := esc ((series[i]!.getObjValAs? String "name").toOption.getD "")
+      out := out ++ s!"<polygon points=\"{" ".intercalate (top ++ below)}\" fill=\"{col}\" fill-opacity=\"0.85\" stroke=\"{bg}\"/>"
+      let ly := 70.0 + 22.0 * (totals.size - 1 - i).toFloat
+      out := out ++ s!"<rect x=\"{fmt (w - 150)}\" y=\"{fmt (ly - 12)}\" width=\"14\" height=\"14\" fill=\"{col}\"/><text x=\"{fmt (w - 130)}\" y=\"{fmt ly}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"13\">{name}</text>"
+  else if kind == "gantt" then
+    let starts := data.map (getF · "start"); let ends := data.map (getF · "end")
+    let t0 := starts.foldl min (starts[0]?.getD 0); let t1 := ends.foldl max (ends[0]?.getD 1)
+    let n := data.size
+    let rowH := if n == 0 then 20 else min 22 ((h - 90) / n.toFloat)
+    let left := 190.0
+    let sx := fun (t : Float) => left + (if t1 > t0 then (t - t0) / (t1 - t0) else 0) * (w - left - 30)
+    let groups := (data.toList.map fun b => (b.getObjValAs? String "group").toOption.getD "").eraseDups
+    out := out ++ s!"<line x1=\"{fmt left}\" y1=\"{fmt (h - 40)}\" x2=\"{fmt (w - 30)}\" y2=\"{fmt (h - 40)}\" stroke=\"{axis}\"/>"
+    out := out ++ s!"<text x=\"{fmt left}\" y=\"{fmt (h - 22)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\">{fmt t0}</text><text x=\"{fmt (w - 30)}\" y=\"{fmt (h - 22)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"end\">{fmt t1}</text>"
+    let u := esc ((spec.getObjValAs? String "unit").toOption.getD "")
+    out := out ++ s!"<text x=\"{fmt ((left + w - 30) / 2)}\" y=\"{fmt (h - 8)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"middle\">{u}</text>"
+    let mut prev := ""
+    for i in [0:n] do
+      let b := data[i]!
+      let g := (b.getObjValAs? String "group").toOption.getD ""
+      let lab := esc ((b.getObjValAs? String "label").toOption.getD "")
+      let gi := (groups.findIdx? (· == g)).getD 0
+      let col := palette[gi % palette.length]!
+      let y := 45 + rowH * i.toFloat
+      let x := sx starts[i]!
+      let bw := max 2 (sx ends[i]! - x)
+      let name := if g != prev then s!"{esc g}: {lab}" else lab
+      prev := g
+      out := out ++ s!"<text x=\"{fmt (left - 6)}\" y=\"{fmt (y + rowH * 0.7)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"{fmt (min 12 (rowH * 0.75))}\" text-anchor=\"end\">{name}</text><rect x=\"{fmt x}\" y=\"{fmt (y + 2)}\" width=\"{fmt bw}\" height=\"{fmt (max 1 (rowH - 4))}\" fill=\"{col}\"/>"
   else
-    -- xy and histogram share axes
-    let pts : Array (Float × Float × Float) := if kind == "xy" then data.map fun p => (getF p "x", getF p "x", getF p "y")
+    -- xy, scatter and histogram share axes
+    let pts : Array (Float × Float × Float) := if kind == "xy" || kind == "scatter" then data.map fun p => (getF p "x", getF p "x", getF p "y")
       else data.map fun p => (getF p "from", getF p "to", ((p.getObjValD "count").getNat?.toOption.getD 0).toFloat)
     let col (f : Float × Float × Float → Float) (pick : Float → Float → Float) (dflt : Float) : Float :=
       match pts.toList.map f with
@@ -530,10 +623,13 @@ def svg (spec : Json) (dark : Bool) : String := Id.run do
     out := out ++ s!"<line x1=\"60\" y1=\"{fmt (h - 40)}\" x2=\"{fmt (w - 30)}\" y2=\"{fmt (h - 40)}\" stroke=\"{axis}\"/><line x1=\"60\" y1=\"50\" x2=\"60\" y2=\"{fmt (h - 40)}\" stroke=\"{axis}\"/>"
     out := out ++ s!"<text x=\"60\" y=\"{fmt (h - 20)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\">{fmt x0}</text><text x=\"{fmt (w - 30)}\" y=\"{fmt (h - 20)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"end\">{fmt x1}</text>"
     out := out ++ s!"<text x=\"55\" y=\"{fmt (h - 40)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"end\">{fmt y0}</text><text x=\"55\" y=\"55\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"end\">{fmt y1}</text>"
-    let xu := esc ((spec.getObjValAs? String (if kind == "xy" then "xunit" else "unit")).toOption.getD "")
-    let yu := if kind == "xy" then esc ((spec.getObjValAs? String "yunit").toOption.getD "") else "count"
+    let xu := esc ((spec.getObjValAs? String (if kind == "histogram" then "unit" else "xunit")).toOption.getD "")
+    let yu := if kind == "histogram" then "count" else esc ((spec.getObjValAs? String "yunit").toOption.getD "")
     out := out ++ s!"<text x=\"{fmt ((w + 30) / 2)}\" y=\"{fmt (h - 8)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"middle\">{xu}</text><text x=\"64\" y=\"44\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\">{yu}</text>"
-    if kind == "xy" then
+    if kind == "scatter" then
+      for (x, _, y) in pts do
+        out := out ++ s!"<circle cx=\"{fmt (sx x)}\" cy=\"{fmt (sy y)}\" r=\"4\" fill=\"{palette[0]!}\" fill-opacity=\"0.8\"/>"
+    else if kind == "xy" then
       let line := " ".intercalate (pts.toList.map fun (x, _, y) => s!"{fmt (sx x)},{fmt (sy y)}")
       out := out ++ s!"<polyline points=\"{line}\" fill=\"none\" stroke=\"{palette[0]!}\" stroke-width=\"2\"/>"
     else
@@ -566,7 +662,8 @@ def runOf (raw : Array Json) : Except String (Array Ev) := do
     let cause := match j.getObjValD "cause" with
       | .str c => ids.findIdx? (· == c)
       | _ => none
-    pure ({ id := ids[i]!, label, time, fields, cause } : Ev)
+    let session := (j.getObjValAs? String "session").toOption.getD ""
+    pure ({ id := ids[i]!, label, time, fields, cause, session } : Ev)
   return evs
 
 def logLines (text : String) : Except String (Array Json) :=

@@ -1,0 +1,18 @@
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\footnotesize,breaklines=true]
+; from book/examples/gallery.reduce
+; LeanFM's own MCP conversation (book/examples/leanfm-mcp-run.jsonl), in milliseconds from its start
+(define t0 (time (first (events))))
+(define (ms e) (* 1000 (- (time e) t0)))
+(define answers (filter caused? (events)))
+(define (latency e) (- (ms e) (ms (cause e))))
+(define (running es n) (if (empty? es) (list) (cons (list (ms (first es)) n) (running (rest es) (+ n 1)))))
+(define (upTo e pick) (count (filter (lambda (x) (and (<= (ms x) (ms e)) (pick x))) (events))))
+(pie "answer time by request" "ms" (sumBy (lambda (e) (label (cause e))) latency answers))
+(xy "messages so far" "ms" "messages" (running (events) 1))
+(histogram "answer latency" "ms" 25 (map latency answers))
+(scatter "latency against when it was asked" "ms asked" "ms to answer" (map (lambda (e) (list (ms (cause e)) (latency e))) answers))
+(stacked "requests and answers so far" "ms" "messages"
+  (list (list "requests" (map (lambda (e) (list (ms e) (upTo e (lambda (x) (not (caused? x)))))) (events)))
+        (list "answers" (map (lambda (e) (list (ms e) (upTo e caused?))) (events)))))
+(gantt "each answer, from its request" "ms" (map (lambda (e) (list (label (cause e)) (label e) (ms (cause e)) (ms e))) answers))
+\end{lstlisting}
