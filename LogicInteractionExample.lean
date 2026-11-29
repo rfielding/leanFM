@@ -2,9 +2,13 @@ import LeanFM.Artifacts
 import LeanFM.MDPDiagram
 import LeanFM.LLMGenerated.SelfHosting
 import LeanFM.Logic
+import LeanFM.BookListing
 
 namespace LogicInteractionExample
 open LeanFM
+
+/-- Where a response's Mermaid diagram starts, split off into its own listing. -/
+def mermaidMark : String := "\n%%MERMAID%%\n"
 open LeanFM.LLMGenerated.SelfHosting
 
 /-- Flatten the accepted grammar; choice branches are labelled rather than drawn as frames. -/
@@ -39,13 +43,16 @@ def answer (tool args : String) : String :=
     | .obj kvs => Json.mkObj (kvs.toList.filter fun (k, _) => !hidden.contains k)
     | j => j
   let diagram := match (json.getObjVal? "sequenceDiagram").toOption.bind (·.getStr?.toOption) with
-    | some text => "\n\\end{lstlisting}\n\\noindent with the generated Mermaid sequence diagram\n\\begin{lstlisting}[language={},breaklines=true]\n" ++ text
+    | some text => mermaidMark ++ text
     | none => ""
   trimmed.pretty 72 ++ diagram
 
 def listing (caption request response : String) : String :=
-  "\\medskip\\noindent\\textbf{" ++ caption ++ "}\\par\\nopagebreak\n\\begin{lstlisting}[language={},breaklines=true]\n" ++ request ++
-  "\n\\end{lstlisting}\n\\noindent returns\n\\begin{lstlisting}[language={},breaklines=true]\n" ++ response ++ "\n\\end{lstlisting}\n\n"
+  let (answer, diagram) := match response.splitOn mermaidMark with
+    | [a, d] => (a, "\\noindent with the generated Mermaid sequence diagram\n" ++ LeanFM.BookListing.listingWith ",breaklines=true" d)
+    | _ => (response, "")
+  "\\medskip\\noindent\\textbf{" ++ caption ++ "}\\par\\nopagebreak\n" ++ LeanFM.BookListing.listingWith ",breaklines=true" request ++
+  "\\noindent returns\n" ++ LeanFM.BookListing.listingWith ",breaklines=true" answer ++ diagram ++ "\n"
 
 def examples : List (String × String × String) :=
   [ ("A never-claim that fails", "check_ctl",

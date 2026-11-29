@@ -47,7 +47,7 @@ answer answers, which matters for logs (Chapter~\ref{ch:where}).
 
 Properties of a protocol are consequences, not extra axioms. Take ``every request is
 answered'': after a request $q$, one of its answers $r_1$ or $r_2$ is sure to come.
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\footnotesize]
 (always (implies (on q) (inevitably (or (on r1) (on r2)))))
 \end{lstlisting}
 If it is true of the protocol, it is true of every system that obeys the protocol's rules,
@@ -121,7 +121,7 @@ and from a seat's four child sessions running side by side.
 A response is tied to its request by \texttt{cause}, and the view folds the pair into one
 arrow. Some runs of messages have no such tie: the frames that carry one HTTP message, the
 steps of a handshake. Where to bracket them is a choice, so the protocol writes it:
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize]
 protocol Upload (Client, Server, Log) {
   group Request {
     q: Headers from Client to Server;

@@ -341,7 +341,7 @@ An Arduino reads the water bottle, the food bowl and the temperature every ten m
 food dispenser says when it runs, and a webcam over the cage reports how much the guinea pigs
 move. The three devices and the hub they report to are a protocol like any other, each device
 reporting until it is switched off:
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize]
 -- from examples/guinea-pigs/GuineaPigCage.leanfm
 protocol GuineaPigCage (Arduino, Dispenser, Webcam, Hub) {
   parallel {
@@ -447,7 +447,7 @@ Most of the CTL in a project is never written by hand.
 \item \textbf{From protocols:} every protocol yields its transition table, as above.
 \item \textbf{From requirements:} a requirements map adds formulas no diagram shows
   (Chapter~\ref{ch:lists}), such as
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\footnotesize]
 (leadsTo (on Pay) (on Charge))
 (always (implies (on SoldOut) (never (on Charge))))
 \end{lstlisting}

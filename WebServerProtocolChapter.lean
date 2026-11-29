@@ -1,3 +1,4 @@
+import LeanFM.BookListing
 import LeanFM.ChatUI.Requirements
 import LeanFM.ChatUI.Implementation
 import LeanFM.MDPDiagram
@@ -64,9 +65,7 @@ def protobufTex : String :=
   "\\begin{description}[style=nextline,leftmargin=0pt]\n" ++ String.join rows ++ "\\end{description}\n"
 
 def protobufSchemaTex : String :=
-  "\\begin{lstlisting}[language={},basicstyle=\\ttfamily\\tiny,breaklines=true]\n" ++
-    Requirements.protoSource ++
-  "\\end{lstlisting}\n"
+  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\tiny,breaklines=true" Requirements.protoSource.trimAsciiEnd.toString
 
 structure RunningRoute where
   method : String

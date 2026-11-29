@@ -228,7 +228,7 @@ conversation could not end at all until LeanFM answered Bye.\par}
 A run shows what one path can. A Lean theorem shows a property of the code for every input, and
 Lean's kernel checks it. An implementation may name a theorem as evidence:
 
-\begin{lstlisting}[language={}]
+\begin{lstlisting}[language=LeanFM]
 -- from LeanFM/LLMGenerated/LeanFMImplementation.leanfm
   "selfhost.requirements.standing" => proof "LeanFM.RunCheck.Proofs.standing_laws";
 \end{lstlisting}
@@ -306,6 +306,13 @@ Stating the theorem found a gap. The vacuity check asks whether each condition a
 can happen. When that question hit the truth-set bound, the condition was counted as reachable, and
 the answer was proved. Now it is resource-limit. The model builder also checks that every node got
 its successors, so a build that ran out of steps can't pass as complete.
+
+The same holds for \texttt{check\_protocol} and \texttt{check\_reassembly}, which generate their
+model before \texttt{check\_ctl} decides it. After the search, each checks that every move of every
+state has its edge in the model, and marks the model cut when one is missing. Lean proves that a
+model not marked cut holds every move, and that a verdict over a cut model is resource-limit. A
+secret is kept or leaked only when \texttt{check\_ctl} decided it, and a protocol is proved
+secure only when every secret was kept.
 
 A requirement an implementation does not name counts as sorry for it. The shop:
 

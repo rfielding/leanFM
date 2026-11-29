@@ -125,6 +125,48 @@
   % remainder of a Lean line styled as a string after its closing quote.
   morestring=[s]{"}{"}
 }
+% LeanFM listings: protocols, structures, requirement lists, implementations and deployments.
+\lstdefinelanguage{LeanFM}{
+  morekeywords={protocol,structure,where,requirements,implementation,deployment,of,from,to,choice,
+    rec,loop,par,parallel,include,internal,on,at,after,and,or,not,proof,pure,readonly,conform,test,
+    sorry,hint,require,reach,reaches,within,by,every,deriving,record,version,refines,status,
+    probability,fresh,accept,given,otherwise,continue,join,group,with,using,over,per,most,least,
+    always,never,possibly,eventually,inevitably,leadsTo,stronglyImplies,weaklyImplies,implies,
+    ifEver,precedes,follows,outcomes,transition,final,state,start,stop},
+  morekeywords=[2]{String,Nat,Int,Bool,Float,List,Option,Bytes,Time,Duration},
+  sensitive=true,
+  morecomment=[l]{--},
+  morecomment=[s]{/-}{-/},
+  morestring=[s]{"}{"}
+}
+% Protocol buffer listings.
+\lstdefinelanguage{Protobuf}{
+  morekeywords={syntax,package,import,option,message,enum,service,rpc,returns,stream,repeated,
+    optional,required,oneof,map,reserved,extend,true,false},
+  morekeywords=[2]{double,float,int32,int64,uint32,uint64,sint32,sint64,fixed32,fixed64,sfixed32,
+    sfixed64,bool,string,bytes},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[s]{"}{"}
+}
+% JSON and LISP listings (LeanFM.BookListing picks the language from the text): strings, the
+% literals and, for LISP, the words of Requirements Logic and reduce_run.
+\lstdefinelanguage{JSON}{
+  morekeywords={true,false,null},
+  sensitive=true,
+  morestring=[s]{"}{"}
+}
+\lstdefinelanguage{Lisp}{
+  morekeywords={always,never,possibly,eventually,inevitably,leadsTo,stronglyImplies,weaklyImplies,
+    implies,ifEver,precedes,follows,outcomes,transition,final,state,start,stop,on,at,not,and,or,
+    allNext,someNext,allUntil,someUntil,allUnless,someUnless,someAlways,knows,claimed,secret,
+    define,lambda,let,if,cond,quote,true,false},
+  alsoletter={?-},
+  sensitive=true,
+  morecomment=[l]{;},
+  morestring=[s]{"}{"}
+}
 % A listing that fits on a page is kept whole, moving to the next page when it does not fit where
 % it is; one taller than a page may break, line by line (it is typeset into a box and measured).
 \usepackage{etoolbox}
@@ -138,6 +180,7 @@
   language=Lean,
   basicstyle=\ttfamily\small,
   keywordstyle=\color{leanblue}\bfseries,
+  keywordstyle=[2]\color{leangreen},
   commentstyle=\color{leangreen},
   stringstyle=\color{leangold},
   showstringspaces=false,
@@ -392,7 +435,7 @@ happen, LeanFM reports it as vacuous, not proved.}}
 
 \noindent\textbf{Reading the boxes.} A single blue rule surrounds a \emph{source}: something a
 person or an agent wrote, such as a protocol, a requirement or a program.
-\begin{lstlisting}[language={}]
+\begin{lstlisting}[language=Lisp]
 (always (<= refundRate 1/20))
 \end{lstlisting}
 A double gray rule surrounds what a \emph{tool} answered from a source: a verdict, a value, a

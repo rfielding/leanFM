@@ -1,3 +1,4 @@
+import LeanFM.BookListing
 import LeanFM.SessionTools
 import LeanFM.MCP
 import LeanFM.Logic
@@ -22,7 +23,7 @@ open Lean LeanFM.SessionTools
 def out := "book/generated/"
 
 def listing (body : String) : String :=
-  "\\begin{lstlisting}[language={},basicstyle=\\ttfamily\\footnotesize,breaklines=true]\n" ++ body.trimAscii.toString ++ "\n\\end{lstlisting}\n"
+  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" (body.trimAscii.toString)
 
 def str (j : Json) (k : String) : String := (j.getObjValD k).getStr?.toOption.getD ""
 

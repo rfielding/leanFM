@@ -319,7 +319,7 @@ structure Model where
   truncated : Bool := false
 
 /-- Breadth-first over the declared protocol; stops adding states at `limit`. -/
-def Protocol.explore (p : Protocol) (limit : Nat := 4096) : Model := Id.run do
+def Protocol.exploreRaw (p : Protocol) (limit : Nat := 4096) : Model := Id.run do
   let init : World := { threads := p.roles.map (fun _ => {}), attacker := canon (analz p.attackerKnows) }
   let mut states : Array World := #[init]
   let mut edges : List (Nat × Nat × Move) := []
@@ -336,6 +336,25 @@ def Protocol.explore (p : Protocol) (limit : Nat := 4096) : Model := Id.run do
         else truncated := true
     i := i + 1
   return { states, edges := edges.reverse, truncated }
+
+/-- The edges leaving each state, as (target, label), built in one pass over the edges. -/
+def Model.outs (m : Model) : Array (List (Nat × String)) :=
+  m.edges.foldl (fun acc (i, j, mv) => if i < acc.size then acc.modify i ((j, mv.label) :: ·) else acc)
+    (Array.replicate m.states.size [])
+
+/-- Every move of every state has an edge with its label to a state equal to the move's world: the
+model is the whole move relation over its states (selfhost.mcp.logic.bounds-honest). -/
+def Model.closedUnder (p : Protocol) (m : Model) : Bool :=
+  let outs := m.outs
+  (Array.range m.states.size).all fun i =>
+    (p.moves m.states[i]!).all fun mv =>
+      (outs[i]?.getD []).any fun (j, l) => l == mv.label && m.states[j]? == some mv.next
+
+/-- The protocol's model, marked truncated when the search stopped at `limit` or, checked after the
+search, when some move of some state has no edge in it: a verdict over it proves nothing. -/
+def Protocol.explore (p : Protocol) (limit : Nat := 4096) : Model :=
+  let m := p.exploreRaw limit
+  { m with truncated := m.truncated || !m.closedUnder p }
 
 def termJson : Msg → Json
   | .atom n => Json.mkObj [("atom", n)]

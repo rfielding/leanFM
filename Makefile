@@ -57,7 +57,7 @@ setup-help:
 
 build: needs-build ui-build
 	@python3 scripts/invalidate_include_str.py
-	lake build leanfm-server leanfm-mcp
+	lake build leanfm-server leanfm-mcp LeanFM.BookListing
 
 # Every Lean library module and executable, not just the server's imports.
 lean: build
@@ -271,6 +271,7 @@ book: needs-book lean
 	lake env lean --run RunChapterExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/run-*.svg
 	lake env lean --run BookListingsCheck.lean
+	python3 scripts/book_listing_languages.py
 	$(MAKE) -C book
 
 .PHONY: tla-toolchain tla-check
@@ -341,7 +342,9 @@ book-structure-check:
 .PHONY: book-listings-check
 book-listings-check: build
 	lake env lean --run BookListingsCheck.lean --self-test
+	python3 scripts/book_listing_languages.py --self-test
 	lake env lean --run BookListingsCheck.lean
+	python3 scripts/book_listing_languages.py
 
 .PHONY: constructors-check
 constructors-check:
@@ -367,13 +370,13 @@ run-log-check:
 	python3 -I scripts/mcp_run_log.py
 
 external-project-check:
-	lake build leanfm-server leanfm-mcp
+	lake build leanfm-server leanfm-mcp LeanFM.BookListing
 	python3 -I scripts/external_project_check.py
 
 # The LeanFM-Limits header raises limits for one HTTP request (clause selfhost.mcp.limits).
 .PHONY: header-limits-check
 header-limits-check:
-	lake build leanfm-server leanfm-mcp
+	lake build leanfm-server leanfm-mcp LeanFM.BookListing
 	python3 -I scripts/header_limits_check.py
 
 .PHONY: env-registry-check

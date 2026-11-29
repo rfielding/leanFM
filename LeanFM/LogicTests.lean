@@ -451,6 +451,22 @@ def main : IO Unit := do
   let agreement := json% {never: {and: [{claimed: "commit(B, A)"}, {not: {claimed: "running(A, B)"}}]}}
   let proto := fun (lowe : Bool) (f : Json) => (run "check_protocol" (nsArgs lowe f)).getD (.error "no tool")
   let attack := proto false secrecy
+  -- logic-bounds-honest: the generated model is closed under its moves, and without its edges it is not
+  match parseProtocol (nsArgs false secrecy) with
+  | .error e => throw <| IO.userError s!"the 1978 protocol does not parse: {e}"
+  | .ok np =>
+    let nm := np.explore
+    expect "an explored protocol model is closed under its moves" (!nm.truncated && nm.closedUnder np)
+    expect "a protocol model without its edges is not closed" (!({ nm with edges := [] }).closedUnder np)
+  let rc : LeanFM.Session.Reassembly.Config := { signature := "EVIL" }
+  let rm := rc.explore
+  expect "an explored reassembly model is closed under its steps" (!rm.truncated && rm.closedUnder rc)
+  expect "a reassembly model without its edges is not closed" (!({ rm with edges := [] }).closedUnder rc)
+  expect "secretVerdict: a cut model keeps and leaks nothing"
+    (secretVerdict true (.error "x") == "resource-limit" && secretVerdict false (.error "x") == "resource-limit")
+  expect "secretsVerdict: proved only when all were kept, disproved when one leaked"
+    (secretsVerdict ["kept", "kept"] == "proved" && secretsVerdict ["kept", "resource-limit"] == "resource-limit" &&
+     secretsVerdict ["resource-limit", "leaked"] == "disproved" && secretsVerdict ["kept", "unknown"] == "resource-limit")
   expect "check_protocol: the 1978 protocol leaks Bob's nonce" (verdictOf attack == "disproved")
   expect "check_protocol: the attack is Lowe's, through Ivo" (match attack with
     | .ok j => let w := (j.getObjValD "wire").compress

@@ -115,7 +115,7 @@ structure Model where
   edges : List (Nat × Nat × Segment × List String)
   truncated : Bool := false
 
-def Config.explore (c : Config) (limit : Nat := 4096) : Model := Id.run do
+def Config.exploreRaw (c : Config) (limit : Nat := 4096) : Model := Id.run do
   let n := c.length
   let init : State := { box := List.replicate n .empty, host := List.replicate n .empty }
   let segs := c.segments
@@ -144,6 +144,27 @@ def Config.explore (c : Config) (limit : Nat := 4096) : Model := Id.run do
             edges := edges.push (i, j, seg, claims)
     i := i + 1
   return { states, edges := edges.toList, truncated }
+
+/-- The targets of the edges leaving each state, built in one pass over the edges. -/
+def Model.outs (m : Model) : Array (List Nat) :=
+  m.edges.foldl (fun acc (i, j, _) => if i < acc.size then acc.modify i (j :: ·) else acc)
+    (Array.replicate m.states.size [])
+
+/-- Every segment's step from every state stays in place or has an edge to a state equal to its
+result: the model is the whole step relation over its states (selfhost.mcp.logic.bounds-honest). -/
+def Model.closedUnder (c : Config) (m : Model) : Bool :=
+  let outs := m.outs
+  (Array.range m.states.size).all fun i =>
+    c.segments.all fun seg =>
+      match c.step m.states[i]! seg with
+      | none => true
+      | some (t, _) => m.states[i]? == some t || (outs[i]?.getD []).any fun j => m.states[j]? == some t
+
+/-- The model, marked truncated when the search stopped at `limit` or, checked after it, when some
+step has no edge in it: a verdict over it proves nothing. -/
+def Config.explore (c : Config) (limit : Nat := 4096) : Model :=
+  let m := c.exploreRaw limit
+  { m with truncated := m.truncated || !m.closedUnder c }
 
 /-- The model as a `check_ctl` draft. A segment that makes two claims at once (a passive defender
 and the host completing on the same segment) is drawn as two transitions through a midpoint. Both

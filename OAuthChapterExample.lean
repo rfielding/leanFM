@@ -1,3 +1,4 @@
+import LeanFM.BookListing
 import LeanFM.SessionTools
 import Lean.Data.Json.Elab
 
@@ -12,7 +13,7 @@ open Lean LeanFM LeanFM.SessionTools
 def out := "book/generated/"
 
 def listing (body : String) : String :=
-  "\\begin{lstlisting}[language={},basicstyle=\\ttfamily\\scriptsize,breaklines=true]\n" ++ body.trimAscii.toString ++ "\n\\end{lstlisting}\n"
+  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\scriptsize,breaklines=true" (body.trimAscii.toString)
 
 def str (j : Json) (k : String) : String := (j.getObjValD k).getStr?.toOption.getD ""
 

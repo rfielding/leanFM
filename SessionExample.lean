@@ -1,3 +1,4 @@
+import LeanFM.BookListing
 import LeanFM.Session
 
 /-!
@@ -284,7 +285,7 @@ def block (src name : String) : String :=
   | none => panic! s!"no block {name}"
 
 def listing (body : String) : String :=
-  "\\begin{lstlisting}[language={}]\n" ++ body ++ "\n\\end{lstlisting}\n"
+  LeanFM.BookListing.listingWith "" (body)
 
 def localsTeX (g : Global Role) (roles : List Role) : String :=
   "\n".intercalate (roles.map fun r =>

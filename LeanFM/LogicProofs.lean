@@ -102,4 +102,113 @@ theorem bounds_honest :
       atomClass task (.derived name) ≠ "observable") :=
   ⟨exhausted_search_never_proves, hidden_atoms_unknown, hidden_never_observable⟩
 
+/-! ## Generated models: check_protocol and check_reassembly -/
+
+section Generated
+open LeanFM.Session
+
+/-- A protocol model that is not marked truncated holds every move of every one of its states: an
+edge with the move's label to a state equal to the move's world. -/
+theorem protocol_explore_closed (p : Attack.Protocol) (limit : Nat)
+    (h : (p.explore limit).truncated = false) (i : Nat) (hi : i < (p.explore limit).states.size) :
+    ∀ mv ∈ p.moves (p.explore limit).states[i], ∃ jl ∈ ((p.explore limit).outs[i]?.getD []),
+      jl.2 = mv.label ∧ (p.explore limit).states[jl.1]? = some mv.next := by
+  simp only [Attack.Protocol.explore, Bool.or_eq_false_iff, Bool.not_eq_false'] at h hi ⊢
+  have hc := h.2
+  simp only [Attack.Model.closedUnder, Array.all_eq_true_iff_forall_mem, Array.mem_range,
+    List.all_eq_true, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at hc
+  intro mv hmv
+  have := hc i hi mv (by simpa [getElem!_pos, hi] using hmv)
+  obtain ⟨jl, hjl, hl, hs⟩ := this
+  exact ⟨jl, hjl, hl, hs⟩
+
+/-- A reassembly model that is not marked truncated holds every segment's step from every one of
+its states: the step stays in place or an edge reaches a state equal to its result. -/
+theorem reassembly_explore_closed (c : Reassembly.Config) (limit : Nat)
+    (h : (c.explore limit).truncated = false) (i : Nat) (hi : i < (c.explore limit).states.size) :
+    ∀ seg ∈ c.segments, ∀ t claims, c.step (c.explore limit).states[i] seg = some (t, claims) →
+      (c.explore limit).states[i]? = some t ∨
+      ∃ j ∈ ((c.explore limit).outs[i]?.getD []), (c.explore limit).states[j]? = some t := by
+  simp only [Reassembly.Config.explore, Bool.or_eq_false_iff, Bool.not_eq_false'] at h hi ⊢
+  have hc := h.2
+  simp only [Reassembly.Model.closedUnder, Array.all_eq_true_iff_forall_mem, Array.mem_range,
+    List.all_eq_true] at hc
+  intro seg hseg t claims hstep
+  have := hc i hi seg hseg
+  have e : (c.exploreRaw limit).states[i]! = (c.exploreRaw limit).states[i] := by simp [hi]
+  rw [e, hstep] at this
+  simp only [Reassembly.Model.outs] at this ⊢
+  simpa [List.any_eq_true, Bool.or_eq_true, beq_iff_eq] using this
+
+/-- A generated model's verdict is decided only when its exploration was not cut. -/
+theorem generated_decided {tr : Bool} {o : CtlOutcome}
+    (h : generatedVerdict tr o ∈ ["proved", "disproved", "vacuous"]) :
+    tr = false ∧ o.verdict ∈ ["proved", "disproved", "vacuous"] := by
+  unfold generatedVerdict at h
+  cases tr <;> simp_all
+
+/-- A secret is kept or leaked only when check_ctl decided it over an uncut model. -/
+theorem secret_decided {tr : Bool} {o : Except String CtlOutcome}
+    (h : secretVerdict tr o = "kept" ∨ secretVerdict tr o = "leaked") :
+    tr = false ∧ ∃ o', o = .ok o' ∧ (o'.verdict = "proved" ∨ o'.verdict = "disproved") := by
+  unfold secretVerdict at h
+  cases tr
+  · cases o with
+    | error e => simp at h
+    | ok o' =>
+      refine ⟨rfl, o', rfl, ?_⟩
+      by_cases hp : o'.verdict = "proved"
+      · exact .inl hp
+      · by_cases hd : o'.verdict = "disproved"
+        · exact .inr hd
+        · simp [hp, hd] at h
+  · simp at h
+
+/-- Without a formula, proved means every secret was kept, and disproved that one leaked. -/
+theorem secrets_decided (vs : List String) :
+    (secretsVerdict vs = "proved" → ∀ v ∈ vs, v = "kept") ∧
+    (secretsVerdict vs = "disproved" → "leaked" ∈ vs) := by
+  unfold secretsVerdict
+  constructor
+  · intro h v hv
+    split at h
+    · simp at h
+    · split at h
+      · rename_i ha
+        simpa using (List.all_eq_true.mp ha) v hv
+      · simp at h
+  · intro h
+    split at h
+    · rename_i hl
+      simpa using hl
+    · split at h <;> simp at h
+
+/-- Required proof Exhausted search never proves, for check_protocol and check_reassembly: a decided
+verdict over a generated model means the exploration was complete and check_ctl's own outcome
+passed every bound (exhausted_search_never_proves). This one is check_ctl's outcome over a
+generated model's draft, behind generatedVerdict. -/
+theorem generated_ctl_decided (tr : Bool) (t : TaskModel) (f : Formula) (b : Bounds)
+    (h : generatedVerdict tr (ctlOutcome t f b) ∈ ["proved", "disproved", "vacuous"]) :
+    tr = false ∧ unsupportedIn f = [] ∧ unobservableIn f = [] ∧ ∃ m, buildModel t b = some m ∧ Closed m := by
+  obtain ⟨htr, hv⟩ := generated_decided h
+  obtain ⟨hu, ho, m, _, _, _, hm, hc, _⟩ := exhausted_search_never_proves t f b hv
+  exact ⟨htr, hu, ho, m, hm, hc⟩
+
+/-- Both explorations are complete when not cut, and every verdict over them is decided only then. -/
+theorem generated_never_proves_past_bounds :
+    type_of% @protocol_explore_closed ∧ type_of% @reassembly_explore_closed ∧
+    type_of% @generated_ctl_decided ∧ type_of% @secret_decided ∧ type_of% @secrets_decided :=
+  ⟨protocol_explore_closed, reassembly_explore_closed, generated_ctl_decided, secret_decided, secrets_decided⟩
+
+end Generated
+
+end LeanFM.LogicProofs
+
+namespace LeanFM.LogicProofs
+
+/-- Every logic tool's verdict passes its bounds: check_ctl and classify_requirement (bounds_honest),
+check_protocol and check_reassembly (generated_never_proves_past_bounds). -/
+theorem logic_bounds_honest : type_of% @bounds_honest ∧ type_of% @generated_never_proves_past_bounds :=
+  ⟨bounds_honest, generated_never_proves_past_bounds⟩
+
 end LeanFM.LogicProofs

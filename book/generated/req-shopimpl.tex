@@ -1,4 +1,4 @@
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize,breaklines=true]
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true]
 protocol ShopImpl (Client, Api, Db, Bank) {
   o: CreateOrder from Client to Api route "POST /orders";
   r: Reserve from Api to Db cause o;

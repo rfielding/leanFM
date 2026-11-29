@@ -2080,15 +2080,9 @@ def ctlOutcome (t : TaskModel) (f : Formula) (b : Bounds) : CtlOutcome :=
 /-- The most nodes a formula may have, written out as a tree, for an answer to write it as one. -/
 def treeLimit : Nat := 4096
 
-def checkCtl (args : Json) (b : Bounds := bounds) : ToolOutcome := do
-  let tj ← match (args.getObjVal? "task").toOption with
-    | some j => pure j
-    | none => throw "check_ctl needs a task (canonical id or inline draft)"
-  let fj ← match (args.getObjVal? "formula").toOption with
-    | some j => pure j
-    | none => throw "check_ctl needs a formula"
-  let t ← resolveTask tj b
-  let f ← parseShared fj b
+/-- check_ctl over a resolved task and parsed formula: the outcome and the answer, whose verdict is
+the outcome's. -/
+def checkCtlOn (t : TaskModel) (f : Formula) (b : Bounds := bounds) : Except String (CtlOutcome × Json) := do
   let unknown := unknownAtoms t f
   if !unknown.isEmpty then
     throw ("formula names atoms the task does not declare: " ++ "; ".intercalate unknown)
@@ -2131,7 +2125,36 @@ def checkCtl (args : Json) (b : Bounds := bounds) : ToolOutcome := do
         , ("deadlocks", Json.arr (m.deadlocks.map Json.str).toArray)
         , ("evidence", evJson) ])
   -- the one answer: its verdict is the outcome's (selfhost.mcp.logic.bounds-honest)
-  return verdictJson "check_ctl" o.verdict reading (common ++ extra)
+  return (o, verdictJson "check_ctl" o.verdict reading (common ++ extra))
+
+def checkCtl (args : Json) (b : Bounds := bounds) : ToolOutcome := do
+  let tj ← match (args.getObjVal? "task").toOption with
+    | some j => pure j
+    | none => throw "check_ctl needs a task (canonical id or inline draft)"
+  let fj ← match (args.getObjVal? "formula").toOption with
+    | some j => pure j
+    | none => throw "check_ctl needs a formula"
+  let t ← resolveTask tj b
+  let f ← parseShared fj b
+  return (← checkCtlOn t f b).2
+
+/-- A generated model's verdict (check_protocol, check_reassembly): resource-limit when its
+exploration was cut, check_ctl's otherwise (selfhost.mcp.logic.bounds-honest). -/
+def generatedVerdict (truncated : Bool) (o : CtlOutcome) : String :=
+  if truncated then "resource-limit" else o.verdict
+
+/-- One marked secret's verdict: kept or leaked only when check_ctl decided AG not knows over an
+uncut model, resource-limit otherwise. -/
+def secretVerdict (truncated : Bool) (o : Except String CtlOutcome) : String :=
+  if truncated then "resource-limit" else
+  match o with
+  | .ok o => if o.verdict == "proved" then "kept" else if o.verdict == "disproved" then "leaked" else "resource-limit"
+  | .error _ => "resource-limit"
+
+/-- check_protocol's verdict without a formula: disproved when a secret leaked, proved only when
+every secret was kept, resource-limit otherwise. -/
+def secretsVerdict (vs : List String) : String :=
+  if vs.contains "leaked" then "disproved" else if vs.all (· == "kept") then "proved" else "resource-limit"
 
 /-! ## Traces -/
 
@@ -2925,14 +2948,18 @@ def checkProtocolWith (limit : Nat) (args : Json) : ToolOutcome := do
     if m.truncated then ("resource-limit", Json.mkObj (base ++ [("verdict", Json.str "resource-limit")]))
     else
       let q := Json.mkObj [("AG", Json.mkObj [("not", Json.mkObj [("knows", Json.mkObj [("actor", Json.str p.attacker), ("term", LeanFM.Session.Attack.termJson s)])])])]
-      match checkCtl (Json.mkObj [("task", draft), ("formula", q)]) with
-      | .ok r =>
-        match (r.getObjValD "verdict").getStr?.toOption with
-        | some "proved" => ("kept", Json.mkObj (base ++ [("verdict", Json.str "kept")]))
-        | some "disproved" => ("leaked", Json.mkObj (base ++ [("verdict", Json.str "leaked"), ("evidence", r.getObjValD "evidence"),
+      let checked : Except String (CtlOutcome × Json) := do
+        let t ← resolveTask draft
+        let f ← parseShared q bounds
+        checkCtlOn t f
+      -- the secret's verdict is secretVerdict's (selfhost.mcp.logic.bounds-honest)
+      let v := secretVerdict m.truncated (checked.map (·.1))
+      match checked with
+      | .ok (_, r) =>
+        if v == "leaked" then (v, Json.mkObj (base ++ [("verdict", Json.str v), ("evidence", r.getObjValD "evidence"),
             ("wire", Json.arr (wireOf r).toArray)]))
-        | _ => ("resource-limit", Json.mkObj (base ++ [("verdict", Json.str "resource-limit")]))
-      | .error e => ("resource-limit", Json.mkObj (base ++ [("verdict", Json.str "resource-limit"), ("reason", Json.str e)]))
+        else (v, Json.mkObj (base ++ [("verdict", Json.str v)]))
+      | .error e => (v, Json.mkObj (base ++ [("verdict", Json.str v), ("reason", Json.str e)]))
   let warnings := (secretLint p secrets).map fun n =>
     s!"{n} looks secret but is not marked: name it {n}_secr, or it is not checked"
   let extras : List (String × Json) :=
@@ -2947,8 +2974,7 @@ def checkProtocolWith (limit : Nat) (args : Json) : ToolOutcome := do
   match f? with
   | none =>
     let leaked := secretResults.filter (·.1 == "leaked")
-    let cut := secretResults.any (·.1 == "resource-limit")
-    let verdict := if !leaked.isEmpty then "disproved" else if cut then "resource-limit" else "proved"
+    let verdict := secretsVerdict (secretResults.map (·.1))
     let reading := s!"{(secretResults.filter (·.1 == "kept")).length} of {secrets.length} secrets kept from {p.attacker}" ++
       (if leaked.isEmpty then "" else ": " ++ ", ".intercalate (leaked.map fun (_, j) => ((j.getObjValD "term").getStr?.toOption.getD "?") ++ " leaked"))
     return Json.mkObj ([("tool", Json.str "check_protocol"), ("bounds", boundsJson), ("verdict", Json.str verdict), ("reading", Json.str reading)] ++
@@ -2957,13 +2983,14 @@ def checkProtocolWith (limit : Nat) (args : Json) : ToolOutcome := do
   if m.truncated then
     return verdictJson "check_protocol" "resource-limit" f.reading <| size ++
       [("evidence", Json.mkObj [("kind", "none"), ("note", s!"the generated model exceeds {limit} states; nothing was proved")])] ++ extras
-  let r ← checkCtl (Json.mkObj [("task", draft), ("formula", f.toJson)])
+  let (o, r) ← checkCtlOn (← resolveTask draft) (← parseShared f.toJson bounds)
   let wire := wireOf r
-  let keep := ["verdict", "reading", "mode", "evidence", "deadlocks"]
+  let keep := ["reading", "mode", "evidence", "deadlocks"]
   let body := match r with
     | .obj kvs => kvs.toList.filter (fun (k, _) => keep.contains k)
     | _ => []
-  return Json.mkObj ([("tool", Json.str "check_protocol"), ("bounds", boundsJson)] ++ body ++ size ++
+  -- the verdict is generatedVerdict's (selfhost.mcp.logic.bounds-honest)
+  return Json.mkObj ([("tool", Json.str "check_protocol"), ("bounds", boundsJson), ("verdict", Json.str (generatedVerdict m.truncated o))] ++ body ++ size ++
     [("wire", Json.arr wire.toArray)] ++ extras ++ [note])
 
 def checkProtocol (args : Json) : ToolOutcome := checkProtocolWith bounds.maxModelNodes args
@@ -3004,7 +3031,7 @@ def checkReassembly (args : Json) : ToolOutcome := do
   if m.truncated then
     return verdictJson "check_reassembly" "resource-limit" f.reading <| size ++
       [("evidence", Json.mkObj [("kind", "none"), ("note", s!"the model exceeds {bounds.maxModelNodes} states; nothing was proved")])]
-  let r ← checkCtl (Json.mkObj [("task", c.draft m), ("formula", f.toJson)])
+  let (o, r) ← checkCtlOn (← resolveTask (c.draft m)) (← parseShared f.toJson bounds)
   let path : List String := match (r.getObjValD "evidence").getObjValD "path" with
     | .arr ps => ps.toList.filterMap fun (s : Json) => (s.getObjValD "message").getStr?.toOption
     | _ => []
@@ -3012,11 +3039,11 @@ def checkReassembly (args : Json) : ToolOutcome := do
     match (l.drop "segment @".length).toString.splitOn ": " with
     | [off, data] => Json.mkObj [("offset", Json.str off), ("data", Json.str data)]
     | _ => Json.str l
-  let keep := ["verdict", "reading", "mode", "evidence", "deadlocks"]
+  let keep := ["reading", "mode", "evidence", "deadlocks"]
   let body := match r with
     | .obj kvs => kvs.toList.filter (fun (k, _) => keep.contains k)
     | _ => []
-  return Json.mkObj ([("tool", Json.str "check_reassembly"), ("bounds", boundsJson)] ++ body ++ size ++
+  return Json.mkObj ([("tool", Json.str "check_reassembly"), ("bounds", boundsJson), ("verdict", Json.str (generatedVerdict m.truncated o))] ++ body ++ size ++
     [("segments", Json.arr segments.toArray),
      ("defender", Json.mkObj [("policy", Json.str box.name), ("mode", Json.str (if blocking then "blocking" else "passive"))]),
      ("host", Json.mkObj [("policy", Json.str host.name)]),
