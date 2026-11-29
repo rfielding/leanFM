@@ -272,6 +272,9 @@ book: needs-book lean
 	python3 scripts/svg_to_pdf.py book/generated/run-*.svg
 	lake env lean --run GalleryExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/gallery-*.svg
+	python3 scripts/protocol_diagrams.py
+	python3 scripts/svg_to_pdf.py book/generated/pd-*.svg
+	python3 scripts/protocol_diagrams.py --check
 	lake env lean --run BookListingsCheck.lean
 	python3 scripts/book_listing_languages.py
 	$(MAKE) -C book
@@ -350,6 +353,8 @@ ci-clean:
 book-listings-check: build
 	lake env lean --run BookListingsCheck.lean --self-test
 	python3 scripts/book_listing_languages.py --self-test
+	python3 scripts/protocol_diagrams.py --self-test
+	python3 scripts/protocol_diagrams.py --check
 	lake env lean --run BookListingsCheck.lean
 	python3 scripts/book_listing_languages.py
 

@@ -122,6 +122,7 @@ gives each one's reduction and what it costs.
 A loop that may end offers a branch without \texttt{continue}.
 
 \input{generated/ctl-construct-loop.tex}
+\input{generated/pd-global-types-Poll.tex}
 
 \paragraph{Bounded loops.} \texttt{loop Try at most 3 \{ \ldots\ \} otherwise \{ \ldots\ \}}
 repeats at most three times and then takes the \texttt{otherwise} block. LeanFM unrolls
@@ -130,6 +131,7 @@ three copies of the body. That makes bounded loops cheap to write and, as
 Chapter~\ref{ch:constructs} shows, expensive to name in CTL.
 
 \input{generated/ctl-construct-bounded-loop.tex}
+\input{generated/pd-global-types-Retry.tex}
 
 \paragraph{Parallel composition.} \texttt{parallel \{ \ldots\ \} and \{ \ldots\ \}} runs
 branches whose messages interleave in any order. Each branch is a conversation of its
@@ -137,6 +139,7 @@ own; the protocol says nothing about how they interleave, so every interleaving 
 allowed.
 
 \input{generated/ctl-construct-parallel.tex}
+\input{generated/pd-global-types-Both.tex}
 
 \paragraph{Sessions.} \texttt{sessions \{ \ldots\ \}} marks a block that may run any
 number of times beside the rest, each run a session of its own: a lobby where any
