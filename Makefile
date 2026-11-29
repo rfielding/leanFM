@@ -270,6 +270,7 @@ book: needs-book lean
 	python3 scripts/svg_to_pdf.py book/generated/sig-*.svg
 	lake env lean --run RunChapterExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/run-*.svg
+	lake env lean --run SessionExample.lean
 	lake env lean --run GalleryExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/gallery-*.svg
 	python3 scripts/protocol_diagrams.py

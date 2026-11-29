@@ -213,7 +213,7 @@ def tftp : Spec Role :=
 -- The protocol does not promise that every transfer ends: the receiver decides when the last block
 -- has come, and may acknowledge forever. Stated as a property, it is disproved with that path.
 #guard ({ tftp with properties := [.AF .terminal] }.check "Transfer").getLast? ==
-  some "property disproved: Transfer: on every path, eventually the task has ended; counterexample: Data -> Ack (then repeats from Ack)"
+  some "property disproved: Transfer: on every path, eventually the conversation may stop; counterexample: Data -> Ack (then repeats from Ack)"
 
 -- With no physics at all, the same protocol has nothing to handle: the default is reliable.
 #guard ({ global := transfer, roles := [.sender, .receiver] } : Spec Role).issues == []

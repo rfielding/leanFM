@@ -127,4 +127,10 @@ def galleryRun : Json := Json.arr ((((include_str "../book/examples/leanfm-mcp-r
   | .ok j => (((j.getObjValD "outputs").getArr?.toOption.getD #[]).toList.map fun o => (o.getObjValD "value").getObjValAs? String "exact" |>.toOption.getD "") == ["42"]
   | .error _ => false
 
+-- the tool's description lists every name and every chart form (selfhost.mcp.logic.reduce): a chart
+-- primitive is a primitive with a form, and every primitive is named
+#guard chartForms.all fun (n, _) => primitives.contains n
+#guard ["pie", "xy", "histogram", "scatter", "stacked", "gantt"].all fun n => chartForms.any (·.1 == n)
+#guard primitives.all fun n => (description.splitOn (" " ++ n ++ " ")).length > 1 || (description.splitOn ("(" ++ n ++ " ")).length > 1
+
 end LeanFM.ReduceTests

@@ -903,7 +903,7 @@ def sexprTokens (s : String) : Except String (Array SexprTok) := do
     else if plain c then
       let mut j := i
       while j < cs.size && plain cs[j]! do j := j + 1
-      out := out.push (.name (String.mk (cs.extract i j).toList)); i := j
+      out := out.push (.name (String.ofList (cs.extract i j).toList)); i := j
     else throw s!"unexpected character {c.quote} in an s-expression formula"
   return out
 

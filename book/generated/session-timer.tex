@@ -1,6 +1,6 @@
 \begin{lstlisting}[language=LeanFM]
 protocol TransferWithTimer (Sender, Receiver) {
-  rec Block {
+  loop Block {
     d: Data from Sender to Receiver;
     choice {
       Timeout at Sender;

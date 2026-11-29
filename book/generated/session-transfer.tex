@@ -1,6 +1,6 @@
 \begin{lstlisting}[language=LeanFM]
 protocol Transfer (Sender, Receiver) {
-  rec Block {
+  loop Block {
     d: Data from Sender to Receiver;
     choice {
       Ack from Receiver to Sender cause d;

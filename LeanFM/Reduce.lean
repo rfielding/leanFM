@@ -178,6 +178,25 @@ def primitives : List String :=
 
 def special : List String := ["define", "lambda", "if", "let", "and", "or"]
 
+/-- Each chart primitive with the form it takes, as the tool's description shows it; every chart
+primitive is here and nothing else (ReduceTests checks it), so the description cannot drift. -/
+def chartForms : List (String × String) :=
+  [("pie", "(pie title unit pairs)"), ("xy", "(xy title xunit yunit points)"),
+   ("histogram", "(histogram title unit width values)"), ("scatter", "(scatter title xunit yunit points)"),
+   ("stacked", "(stacked title xunit yunit series), each series (name points) over the same x values"),
+   ("gantt", "(gantt title unit bars), each bar (group label start end)")]
+
+/-- reduce_run's description for MCP clients, its names taken from `primitives` and `chartForms`. -/
+def description : String :=
+  let plain := primitives.filter fun n => !chartForms.any (·.1 == n)
+  s!"Compute descriptive numbers and charts ({", ".intercalate (chartForms.map (·.1))}) from one recorded run with a small sandboxed Lisp, so a chart's reducer is a program that runs. " ++
+  "(define name expr) and (define (f x ...) body) name things; lambda, if, let, and, or; numbers are exact rationals (1/3 stays 1/3, 0.25 is 1/4, and a zero is found exactly). " ++
+  s!"Names: {" ".intercalate plain}, and the charts {", ".intercalate (chartForms.map (·.2))}. " ++
+  "(events) is the run in order, (events \"Pay\") the Pay events; (field e \"amount\"), (time e) in seconds, (cause e) the event e answers, (caused? e) whether it names one, (session e) its session. " ++
+  "A field an event line writes as a decimal integer string is read as that number. Every top-level form that is not a define is an output. Pure: no files, clock, network or eval. " ++
+  "A division by zero, a name outside the list, a program past its tick budget (set by the operator, not the call), 10000 nested calls or a number over 4096 bits is refused, naming it. " ++
+  "Example: (define (amount e) (field e \"amount\")) (pie \"money\" \"$\" (sumBy label amount (events \"Pay\")))"
+
 /-! ## Names
 
 A program's names are checked before it runs (unbound), and resolved while it runs (resolve); both
