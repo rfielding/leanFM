@@ -22,9 +22,14 @@ def nat (r : Except String Json) (k : String) : Nat :=
 
 def rulesAnswer := ctl [("faithful", Json.str "rules")]
 #guard str rulesAnswer "verdict" == "rules"
-#guard nat rulesAnswer "typestates" == 35
-#guard nat rulesAnswer "lookahead" == 1
-#guard nat rulesAnswer "ruleCount" == 36
+-- LeanFM's protocol is six threads (its own and five sessions blocks), each its own machine
+-- (selfhost.session.threads): 45 typestates in all, lookahead 0, one rule for each and a start rule per thread
+#guard nat rulesAnswer "typestates" == 45
+#guard nat rulesAnswer "lookahead" == 0
+#guard nat rulesAnswer "ruleCount" == 51
+#guard match rulesAnswer with
+  | .ok j => ((j.getObjValD "threads").getArr?.toOption.map (·.size)) == some 6
+  | .error _ => false
 
 /-- The protocol's draft, and its typestates. -/
 def draft : Json := Id.run do

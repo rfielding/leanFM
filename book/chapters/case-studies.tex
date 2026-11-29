@@ -13,20 +13,19 @@ person's session; listing the room's games is polled beside the lobby; a game ru
 session of its own; a seat belongs to both a person and a game and runs four kinds of
 request side by side.
 
-\paragraph{Size comes from products.} As one model, GoServer has 39{,}497 checker nodes
-and 1{,}604 typestates, with lookahead $2$ (Table~\ref{tab:corpus}). Almost all of it is
-interleaving: the polling branch beside the lobby, and the seat's four child sessions.
-Checked one session at a time (Section~\ref{prop:sessions}), every GoServer protocol
-has lookahead $0$ except the seat, which keeps its own \texttt{parallel}: 941 nodes, 412
-typestates, lookahead $1$.
+\paragraph{Threads, not products.} Played as one machine, GoServer has 39{,}497 checker nodes and
+1{,}604 typestates, with lookahead $2$. Almost all of it is interleaving: the polling branch beside
+the lobby, and the seat's child sessions. Each of those is a thread with its own place in its own
+protocol, so LeanFM checks it as 14 machines: 434 nodes and 77 typestates in all, every one
+deterministic with lookahead $0$ (Table~\ref{tab:corpus}).
 
 \paragraph{A real log.} Two people signing in, one creating a game, both taking seats
 and moving (Chapter~\ref{ch:where}): 24 events, no session ids, seven sessions derived,
 the game a child of its creator's session, every seat and move a join of a person and
 the game. The log conforms.
 
-\paragraph{Faithfulness.} GoServer's typestates are not deterministic, so LeanFM decides
-faithfulness by refinement: the protocol against itself in 1.42\,s through the server,
+\paragraph{Faithfulness.} A candidate model is one flat machine, so LeanFM compares it with
+GoServer played as one machine, whose typestates are not deterministic, and decides by refinement: the protocol against itself in 1.42\,s through the server,
 and a copy whose refused sign-in falls through to the room caught in the same time, with
 the path to the difference (Chapter~\ref{ch:deciding}).
 
@@ -36,7 +35,8 @@ IslandUploads stores files on islands that keep accepting writes while partition
 replicate once healed. Its ten request--response protocols (upload, update, feed,
 download, the replication pulls, derived jobs, a forwarding door and a websocket) are
 small: nine have lookahead $0$ with three to nine typestates each, and the websocket,
-whose two directions are independent, has 38 typestates and lookahead $1$. Mutation
+whose two directions are independent threads, has 17 typestates in three threads (38 played as one
+machine), with lookahead $1$ because each frame's name is sent twice in a row. Mutation
 over their graphs caught every one of 792 changed copies and flagged none of 400
 bisimilar ones.
 

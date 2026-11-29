@@ -3,6 +3,7 @@ import LeanFM.SessionTools
 import LeanFM.MCP
 import LeanFM.Logic
 import LeanFM.Session.Faithful
+import LeanFM.Session.Threads
 import Lean.Data.Json.Elab
 
 /-!
@@ -89,6 +90,43 @@ def dotOf (t : Typestates) (theme : String) : String := Id.run do
   for c in [0:t.count] do
     for d in t.next[c]! do
       out := out ++ s!"  t{c} -> t{d};\n"
+  return out ++ "}\n"
+
+/-- Each thread's typestates for Graphviz, each thread in its own box (selfhost.session.threads):
+the boxes are separate machines, each with its own position, never one machine of their positions.
+A fork step in a thread is drawn as a dashed arrow to the start of each branch it forks. -/
+def dotOfThreads (ts : List (LeanFM.Session.Threads.Thread × Typestates)) (theme : String) : String := Id.run do
+  let (ink, fill, bg) := match theme with
+    | "dark" => ("#e8e8eb", "#22242a", "#121214")
+    | "cover" => ("#e2b94b", "#1e3a5e", "#1e3a5e")
+    | _ => ("#141416", "#f7f7f9", "#ffffff")
+  let esc := fun (x : String) => x.replace "\"" "\\\""
+  let mut out := s!"digraph T \{\n  rankdir=LR; bgcolor=\"{bg}\"; nodesep=0.25; ranksep=0.45; margin=0.1; compound=true;\n" ++
+    s!"  node [shape=box, style=\"rounded,filled\", color=\"{ink}\", fillcolor=\"{fill}\", fontcolor=\"{ink}\", fontname=\"Helvetica\", fontsize=11, penwidth=1.3, height=0.32];\n" ++
+    s!"  edge [color=\"{ink}\", arrowsize=0.7, penwidth=1.2];\n"
+  -- the start node of each thread, for the fork arrows
+  let mut starts : List (String × String) := []
+  for ((th, t), k) in ts.zipIdx do
+    starts := starts ++ [(th.name, s!"k{k}s")]
+  for ((th, t), k) in ts.zipIdx do
+    out := out ++ s!"  subgraph cluster_{k} \{\n    label=\"{esc th.name}\"; fontcolor=\"{ink}\"; color=\"{ink}\"; fontname=\"Helvetica\"; fontsize=10; style=dashed;\n" ++
+      s!"    k{k}s [shape=point, width=0.08, color=\"{ink}\"];\n    k{k}s -> k{k}t{t.final[0]!};\n"
+    for c in [0:t.count] do
+      let (msg, ends) := t.labelOf c
+      out := out ++ s!"    k{k}t{c} [label=\"{esc (msg.getD "start")}\"{if ends then ", peripheries=2" else ""}];\n"
+    for c in [0:t.count] do
+      for d in t.next[c]! do
+        out := out ++ s!"    k{k}t{c} -> k{k}t{d};\n"
+    out := out ++ "  }\n"
+  -- a fork step forks the threads named for it: dashed to each one's start
+  for ((th, t), k) in ts.zipIdx do
+    for c in [0:t.count] do
+      let (msg, _) := t.labelOf c
+      if let some m := msg then
+        if m.startsWith "parallel block " || m.startsWith "sessions block " then
+          for (child, node) in starts do
+            if child.startsWith (th.name ++ " / ") && !((child.drop (th.name.length + 3)).toString.contains '/') then
+              out := out ++ s!"  k{k}t{c} -> {node} [style=dashed, arrowhead=empty];\n"
   return out ++ "}\n"
 
 /-- Write a typestate graph in every theme. -/
@@ -348,9 +386,19 @@ def main : IO Unit := do
   for (name, what, text) in constructs do
     let (g, t) ← typestatesOf text
     if name != "choice" then write s!"ctl-construct-{name.replace " " "-"}.tex" (listing text)
-    crow := crow.push s!"{name} & {what} & {g.size} & {t.count} & {t.lookahead} & {if t.deterministic then "yes" else "no"} \\\\"
+    -- each thread its own machine (selfhost.session.threads): the counts add up over the threads
+    let p ← IO.ofExcept (parseProtocol (Json.mkObj [("lean", Json.str text)]))
+    let threads := LeanFM.Session.Threads.threads p.name p.global
+    let per ← threads.mapM fun th => do pure (th, ← IO.ofExcept (th.typestates LeanFM.Session.sessionBounds))
+    let count := per.foldl (fun n (_, x) => n + x.count) 0
+    let look := per.foldl (fun n (_, x) => max n x.lookahead) 0
+    let nodes := per.foldl (fun n (_, x) => n + x.graph.size) 0
+    let det := per.all fun (_, x) => x.deterministic
+    crow := crow.push s!"{name} & {what} & {nodes} & {count} & {look} & {if det then "yes" else "no"} \\\\"
     if name == "parallel" then
-      writeDot "ctl-parallel" t
+      for theme in ["light", "dark", "cover"] do
+        IO.FS.writeFile s!"book/generated/ctl-parallel-ts-{theme}.dot" (dotOfThreads per theme)
+      write "ctl-parallel-counts.tex" s!"{threads.length} threads of {", ".intercalate (per.map fun (_, x) => toString x.count)} typestates, {count} in all; the interleaved product has {t.count}, with lookahead {t.lookahead}"
     if name == "bounded loop" then
       writeDot "ctl-retry" t
       -- the name of the start typestate needs lookahead 4: as a tree it is large, as a DAG it is not
@@ -374,9 +422,19 @@ def main : IO Unit := do
   let mut rows : Array String := #[]
   for (name, path) in corpus do
     let text ← IO.FS.readFile path
-    let (g, t) ← typestatesOf text
-    rows := rows.push s!"{tex name} & {g.size} & {t.count} & {t.lookahead} & {(rules t).length} & {if t.deterministic then "yes" else "no"} \\\\"
-  write "ctl-corpus.tex" ("\\begin{tabular}{@{}lrrrrl@{}}\n\\toprule\nProtocol & Nodes & Typestates & Lookahead & Rules & Deterministic \\\\\n\\midrule\n" ++ "\n".intercalate rows.toList ++ "\n\\bottomrule\n\\end{tabular}\n")
+    let (_, t) ← typestatesOf text
+    -- each thread its own machine (selfhost.session.threads), as session_ctl counts them; the last
+    -- column is what the interleaved product of every thread would have
+    let p ← IO.ofExcept (parseProtocol (Json.mkObj [("lean", Json.str text)]))
+    let threads := LeanFM.Session.Threads.threads p.name p.global
+    let per ← threads.mapM fun th => do pure (← IO.ofExcept (th.typestates LeanFM.Session.sessionBounds))
+    let nodes := per.foldl (fun n x => n + x.graph.size) 0
+    let count := per.foldl (fun n x => n + x.count) 0
+    let look := per.foldl (fun n x => max n x.lookahead) 0
+    let ruleN := per.foldl (fun n x => n + (rules x).length) 0
+    let det := per.all (·.deterministic)
+    rows := rows.push s!"{tex name} & {threads.length} & {nodes} & {count} & {look} & {ruleN} & {if det then "yes" else "no"} & {t.count} \\\\"
+  write "ctl-corpus.tex" ("\\begin{tabular}{@{}lrrrrrlr@{}}\n\\toprule\nProtocol & Threads & Nodes & Typestates & Lookahead & Rules & Deterministic & Interleaved \\\\\n\\midrule\n" ++ "\n".intercalate rows.toList ++ "\n\\bottomrule\n\\end{tabular}\n")
   -- faithfulness: a candidate that never answers 404, and the two branches that choose at different steps
   let no404 := images.replace "  choice {\n    i: Image from Server to Browser cause g status 200 media \"image/png\" where i.imageId = g.id;\n  } or {\n    NotFound from Server to Browser cause g status 404;\n  }" "  i: Image from Server to Browser cause g status 200 media \"image/png\" where i.imageId = g.id;"
   let fc ← tool "session_ctl" (ctl (withLean images [("faithful", Json.mkObj [("lean", Json.str no404)])]))

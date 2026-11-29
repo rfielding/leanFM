@@ -74,6 +74,38 @@ Now every requirement Claude wrote down is decided:
 \ToolOutput{generated/ctl-tictactoe-checks.tex}
 \end{center}
 
+\section{Every thread runs its own copy of the protocol}
+
+Read this section even if you skip the rest of the chapter. A protocol is not one machine that
+every conversation shares. Each thread runs its own instance of it: each session, and each branch of
+a \texttt{parallel} block, has its own place in the protocol, its own instruction pointer. Two
+browsers asking the same server for images are two copies of the protocol, not one copy with two
+cursors in it.
+
+A log shows this directly. Every message names the message before it in the same thread, its
+\emph{prev}. Following prev pointers back from any message walks that thread alone, until it
+reaches something the threads have in common: the request that started them, or the fork of a
+\texttt{parallel} block. Below that point the threads share a past; above it each has its own chain,
+and nothing in one chain says anything about the other.
+
+So interleaving never matters. However the threads' messages are mixed in time, each thread's next
+possible messages depend only on where its own chain has got to. Two threads of three steps are
+two machines of three states, not nine combinations, and a hundred threads are a hundred small
+machines. This is why LeanFM checks large systems in time that grows with the size of the
+protocol and the formula, not with the number of threads running.
+
+A service does not change this. Whatever it holds inside, it can only change how often each choice
+of the protocol is taken, an image or a 404, and how long the next message takes. Those are
+probabilities and delays, kept beside the protocol; they never add or
+remove what may happen next.
+
+The hard case is different, and it is not a protocol: one piece of state inside an actor that many
+threads touch at once, such as a queue size, a lock or a counter. That belongs to the
+implementation, which names it and is checked against it where it lives
+(Part~\ref{part:lists}). Checking requirements over every thread's position and every shared variable
+at once mixes the two problems, and it is the usual reason software checking does not scale. Keep
+the requirements per thread, and the shared state where it lives, and both stay small.
+
 \section{What just happened}
 
 That was Requirements Logic at work. The protocol is the design, written so a machine can

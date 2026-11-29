@@ -892,7 +892,9 @@ def main : IO Unit := do
   -- GoServer's properties are decided, not skipped: its state graph is 10969 states (each game, seat and polled list played once in place) once a state is
   -- keyed by the set of names it bound (keyed by their order it looked unbounded)
   let gEf ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":57,\"method\":\"tools/call\",\"params\":{\"name\":\"session_ctl\",\"arguments\":{\"example\":\"goserver\",\"formula\":{\"EF\":{\"on\":\"PlayMove\"}}}}}"
-  expect "MCP session_ctl proves PlayMove can happen in GoServer, over 10969 states, with a witness path" (gEf.body.contains "\"verdict\":\"proved\"" && gEf.body.contains "\"states\":10969" && gEf.body.contains "TakeSeat -> SeatTaken -> PlayMove")
+  -- PlayMove is a message of one thread, the session of a seat's moves, so it is decided over that
+  -- thread's own machine (selfhost.session.threads), not the 10969 states of every thread interleaved
+  expect "MCP session_ctl proves PlayMove can happen in GoServer over its own thread's 4 states, with a witness" (gEf.body.contains "\"verdict\":\"proved\"" && gEf.body.contains "\"states\":4" && gEf.body.contains "\"thread\":\"GoServer / branch 2 / block 2 sessions / branch 1 / sessions\"" && gEf.body.contains "witness: PlayMove")
   expect "MCP session_ctl answers the formula in CTL notation" (gEf.body.contains "\"notation\":\"possibly PlayMove\"")
   let gAf ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":58,\"method\":\"tools/call\",\"params\":{\"name\":\"session_ctl\",\"arguments\":{\"example\":\"goserver\",\"formula\":{\"AF\":{\"on\":\"PlayMove\"}}}}}"
   expect "MCP session_ctl disproves that PlayMove always happens in GoServer, with a counterexample that loops" (gAf.body.contains "\"verdict\":\"disproved\"" && gAf.body.contains "counterexample:" && gAf.body.contains "then repeats from")

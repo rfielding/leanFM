@@ -133,11 +133,11 @@ are deterministic.}
 
 Most protocols have lookahead $0$: the last message names the typestate and every rule
 is the one-step shape. BoundedRide counts dispatch attempts and has lookahead $6$.
-GoServer is the only one whose typestates are not deterministic; it is also the only
-large one, and its size is the product of sessions that, checked one at a time, are
-small (Section~\ref{prop:sessions}).
-Measured through the MCP server on GoServer (39{,}497 checker nodes), on the author's
-machine: all 1{,}605 faithful rules in 0.73\,s; GoServer against itself, by
-refinement, in 1.42\,s; the mutant above in 1.42\,s; and each rule, sent back as an
-s-expression and checked by \texttt{session\_ctl}, in about 0.84\,s, most of it building
-the model. Before this evaluator, the same rules checked one at a time did not finish.
+Each thread is counted as its own machine (Section~\ref{fig:parallel-ts}); the last column is what
+the interleaved product of every thread would have. GoServer shows the difference: 1{,}604
+interleaved typestates, not deterministic, against 77 deterministic ones in 14 threads, all with
+lookahead $0$. A few protocols grow a little, since each \texttt{sessions} block's instance starts
+from a state of its own; their blocks were already played once, never multiplied.
+Measured through the MCP server on GoServer played as one machine (39{,}497 checker nodes), on the
+author's machine: its 1{,}605 faithful rules in 0.73\,s; GoServer against itself, by refinement,
+in 1.42\,s; the mutant above in 1.42\,s. As threads its 434 nodes need none of that.

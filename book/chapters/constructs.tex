@@ -99,22 +99,34 @@ counts the same cost in bits: putting the counter in the message makes the looka
 
 \section{Parallel composition}
 
-\texttt{parallel} lets its branches interleave, so a state has to record where
-\emph{each} branch is. The last message says only which branch moved last, and nothing
-about the others.
+\texttt{parallel} starts threads. Each branch runs its own instance of the protocol, with its own
+place in it, and the thread that writes the block waits at one step until every branch has ended.
+No branch can change what another may do next, however their messages interleave, so LeanFM gives
+each thread its own machine and never builds one machine of every thread's position.
 
 \begin{figure}[ht]
 \centering
-\AccessibleFigure{Typestate graph of Both: two independent request and answer pairs interleaved in every order thirteen typestates.}{\Typestates{ctl-parallel}}
-\caption{Two independent requests interleaved: thirteen typestates, lookahead 1. This is the graph on the cover.}
+\AccessibleFigure{Typestate graphs of Both as three separate machines: the protocol's own thread forks at one step; branch 1 goes from start to Ask to Answer; branch 2 goes from start to Ask2 to Answer2.}{\Typestates{ctl-parallel}}
+\caption{Two independent requests: three threads of 2, 3 and 3 typestates, each its own machine,
+lookahead 0. This is the graph on the cover.}
 \label{fig:parallel-ts}
 \end{figure}
 
-Two request--answer pairs have three typestates each alone, and thirteen interleaved, with
-lookahead $1$. In general the sizes multiply: $b$ branches of $t$ typestates each can give
-up to $t \times t \times \cdots \times t = t^b$. This is where size really comes from in
-practice: GoServer's 1{,}604 typestates come from polling the game list beside the lobby,
-and from a seat's four child sessions running side by side.
+Both is three threads of 2, 3 and 3 typestates, 8 in all, and none needs lookahead. Played as one
+machine, the same protocol has 13 typestates and lookahead $1$: a state of that machine records
+where \emph{every} branch is, and the last message says only which branch moved last. That machine
+is the product of the threads' positions, $t \times t \times \cdots \times t = t^b$ for $b$ branches
+of $t$ typestates, and no thread needs it.
+
+The same holds of a \texttt{sessions} block: each instance is a thread of its own. GoServer, played
+as one machine, has 1{,}604 typestates and lookahead $2$, almost all of it from polling the game
+list beside the lobby and from a seat's child sessions running side by side. As threads it is 14
+machines with 77 typestates in all, every one with lookahead $0$ (Table~\ref{tab:corpus}).
+
+A question about one thread's messages is decided over that thread's machine. A question that names
+messages of two threads is decided over their interleavings, and the answer says so: an order
+between two threads is an order of interleavings that no participant observes. Ask it of their
+causes instead, which is what a log records.
 
 \section{Brackets: group}
 
