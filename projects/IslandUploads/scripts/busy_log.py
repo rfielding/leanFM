@@ -11,7 +11,10 @@ so the task's total throughput N rate(N) rises, flattens (contention, sigma) and
 log comes out every run. It writes one LeanFM event line per message to logs/events.log under the
 project root (selfhost.project.logs), each upload its own session, times in nanoseconds.
 
-Usage: busy_log.py [--uploads N] [--out PATH]
+With --limit N the shard admits at most N uploads at once: the rest wait, UploadStart answered by
+UploadStarted only when admitted. Processed carries ms, the time from UploadStart to Processed.
+
+Usage: busy_log.py [--uploads N] [--limit N] [--out PATH]
 """
 import argparse
 import json
@@ -31,7 +34,7 @@ def rate(task, n):
     return TASKS[task] / (1 + SIGMA * (n - 1) + KAPPA * n * (n - 1))
 
 
-def simulate(uploads, seed=7):
+def simulate(uploads, seed=7, limit=None):
     rng = random.Random(seed)
     # arrivals ramp up and back down, so the run passes through every load from 1 to its peak
     arrivals, t = [], 0.0
@@ -63,13 +66,18 @@ def simulate(uploads, seed=7):
     # each upload: a queue of work items, run one stage at a time; parallel branches advance together
     active = {}  # session -> state
     pending = list(arrivals)
+    waiting = []  # arrived, not yet admitted: (arrival ms, session, size, face, text, UploadStart id)
     now = 0
-    while pending or active:
+    while pending or active or waiting:
         while pending and pending[0][0] <= now:
             at, s, size, face, text = pending.pop(0)
             u = emit(now, s, "Browser", "Shard", "UploadStart", fields={"requestId": s})
+            waiting.append((now, s, size, face, text, u))
+        # admission: the shard answers UploadStarted only while fewer than `limit` uploads are in flight
+        while waiting and (limit is None or len(active) < limit):
+            arrived, s, size, face, text, u = waiting.pop(0)
             emit(now, s, "Shard", "Browser", "UploadStarted", cause=u, fields={"requestId": s, "offset": "0"})
-            active[s] = {"size": size, "face": face, "text": text, "stage": "upload", "u": u,
+            active[s] = {"size": size, "face": face, "text": text, "stage": "upload", "u": u, "arrived": arrived,
                          "work": {"upload": {"left": float(min(PART, size)), "sent": 0, "req": None}}}
             active[s]["work"]["upload"]["req"] = emit(now, s, "Browser", "Shard", "UploadPart",
                                                       fields={"offset": "0", "bytes": str(min(PART, size))})
@@ -111,7 +119,8 @@ def simulate(uploads, seed=7):
                         req = emit(now, s, "Shard", follow[2], follow[1], fields={"task": follow[0], "bytes": str(size)})
                         st["work"][follow[0]] = {"left": float(size), "req": req}
             if not st["work"]:
-                emit(now, s, "Shard", "Browser", "Processed", cause=st["u"])
+                # the time the user waited, from UploadStart to Processed, queue included
+                emit(now, s, "Shard", "Browser", "Processed", cause=st["u"], fields={"ms": str(now - st["arrived"])})
                 del active[s]
         now += STEP
     lines.sort(key=lambda x: (x[0], x[1]))
@@ -122,13 +131,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--uploads", type=int, default=240)
     ap.add_argument("--out", default=os.path.join(ROOT, "logs", "events.log"))
+    ap.add_argument("--limit", type=int, default=None, help="admit at most this many uploads at once; the rest queue")
     a = ap.parse_args()
-    events = simulate(a.uploads)
+    events = simulate(a.uploads, limit=a.limit)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     with open(a.out, "w") as f:
         for e in events:
             f.write(json.dumps(e, separators=(",", ":")) + "\n")
-    print(f"ok: {len(events)} event lines of {a.uploads} uploads written to {os.path.relpath(a.out, ROOT)}")
+    print(f"ok: {len(events)} event lines of {a.uploads} uploads" + (f", at most {a.limit} at once," if a.limit else "") + f" written to {os.path.relpath(a.out, ROOT)}")
 
 
 if __name__ == "__main__":

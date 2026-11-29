@@ -1,5 +1,5 @@
 \begin{Verbatim}[fontsize=\footnotesize]
-reduce_run: 3 outputs (1 chart) over 4148 events in 2760391 ticks of 20000000
+reduce_run: 3 outputs (1 chart) over 4148 events in 2628215 ticks of 20000000
 
 At any load the service moves at least 15 MB/s
   (always (above total 15000))
@@ -8,7 +8,20 @@ From 5 to 16 uploads in flight it moves at least 25 MB/s
   (throughout 8 (above total 25000)) from 6.5
   holds, margin 947.895 kB/s
 
-total kB/s by load:
+Every file is processed within 30 s, queued at 10
+  (always (implies (on Processed) (below ms 30000)))
+  holds, margin 2720 ms
+At most 10 uploads are worked on at once, queued at 10
+  (always (below load 10))
+  holds, margin 0
+Every file is processed within 30 s, crowded
+  (always (implies (on Processed) (below ms 30000)))
+  fails, margin -146415 ms; first failing at t = 149.66
+At most 10 uploads are worked on at once, crowded
+  (always (below load 10))
+  fails, margin -45
+
+total kB/s by load, crowded:
   2.5: 19376, 6.5: 27425, 10.5: 37010, 14.5: 25948, 18.5: 23884
   22.5: 26322, 26.5: 21614, 30.5: 19993, 34.5: 18927, 38.5: 17880
   42.5: 18696, 46.5: 16686, 50.5: 15460, 54.5: 15847

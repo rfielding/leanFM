@@ -621,6 +621,26 @@ same claims:
 \Figure{sla}{0.9}{Total throughput by load and the 15 MB/s floor of the SLA, as
 \texttt{check\_signal} draws them.}
 
+\section*{Queue rather than crowd}
+
+The curve says what to do: admit only as many uploads as the peak, and make the rest wait. The
+shard answers \texttt{UploadStarted} only while fewer than 10 uploads are in flight, so a later
+upload waits for it, and every \texttt{Processed} carries \texttt{ms}, the time the user waited from
+\texttt{UploadStart}, queue included. \texttt{scripts/busy\_log.py} replays the same arrivals both
+ways, and \texttt{spec/latency.reduce} reads each day's latency and load from its log.
+
+Admitted at most 10 at a time, the slowest file of the day is processed in 27.3 seconds, and the
+whole day ends sooner than when every upload is let in at once. Let in at once, files wait up to
+176 seconds, because 55 uploads crowd each other. Both claims below are signal requirements of
+\texttt{spec/IslandUploads.leanfm}, tested by the design's log through \texttt{spec/Measured.leanfm};
+the crowded day breaks both.
+
+\Figure{latency}{0.9}{Each file's time from upload to processed when the shard admits at most 10
+at once, with the 30 s line of the SLA.}
+
+\Figure{latency-crowd}{0.9}{The same arrivals when every upload is admitted at once: the claim
+fails, the failing files marked.}
+
 \chapter{Implementation}
 \texttt{spec/Implementation.lean} maps every role and message:
 \begin{itemize}\tightlist

@@ -1,0 +1,16 @@
+; Latency and load, from a log of IslandUploads (logs/events.log; scripts/throughput.py).
+; Each Processed event carries ms, the time from UploadStart to Processed, queue included. The load is
+; how many uploads are in flight, admitted (UploadStarted) and not yet Processed; it changes at those
+; two events only.
+(define t0 (time (first (events))))
+(define (at e) (- (time e) t0))
+(define (step st e)
+  (let ((load (first st)) (out (first (rest st))))
+    (if (= (label e) "UploadStarted") (list (+ load 1) (cons (list (at e) (+ load 1)) out))
+      (if (= (label e) "Processed") (list (- load 1) (cons (list (at e) (- load 1)) out))
+        st))))
+(define loads (fold step (list 0 (list)) (events)))
+; latency: (t ms) for every processed file, t in seconds from the day's first event
+(map (lambda (e) (list (at e) (field e "ms"))) (events "Processed"))
+; load: (t load) at every change, oldest first
+(fold (lambda (acc x) (cons x acc)) (list) (first (rest loads)))

@@ -82,6 +82,8 @@ the project root that is a JSON array of samples or a log of event lines:
 implementation Measured of spec.IslandUploads {
   "At any load the service moves at least 15 MB/s" => samples "reports/mcp/throughput-samples.json";
   "From 5 to 16 uploads in flight it moves at least 25 MB/s" => samples "reports/mcp/throughput-samples.json";
+  "At most 10 uploads are worked on at once" => samples "reports/mcp/load-samples.json";
+  "Every file is processed within 30 s of its upload starting, queue included" => samples "reports/mcp/latency-samples.json";
 }
 \end{lstlisting}
 
@@ -201,6 +203,13 @@ machines on a network: they can be components inside one binary. A unit test is 
 protocol between the test and the component it tests. Because the requirement and the log
 format are the same for every implementation, the same test judges all of them, and an
 integration test ports from one implementation to the next.
+
+The two strongest standings are two CTL claims. A test of $p$ shows \textsf{someAlways}~$p$ (EG~$p$):
+there is a run on which $p$ held throughout. A Lean proof of $p$ shows \textsf{always}~$p$ (AG~$p$):
+on every run. That is the whole difference between tested and proved. It is also why a recorded run
+or a set of samples tests a requirement but never proves it. One claim a run does settle outright is
+\textsf{possibly}~$p$ (EF~$p$): a run that reaches $p$ is a witness, which is how a feature's
+trigger is shown possible.
 
 One run is one path through the system, so it proves what one path can. It can show that
 something is \emph{possible}: one run where it happens is enough. It can refute an

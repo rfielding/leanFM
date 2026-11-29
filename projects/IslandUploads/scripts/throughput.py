@@ -25,6 +25,10 @@ PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEANFM = os.path.dirname(os.path.dirname(PROJECT))
 OUT = os.path.join(PROJECT, "reports", "mcp")
 TICKS = "20000000"
+LIMIT = 10  # uploads the shard admits at once in the design
+# the latency and admission SLAs, over the design's log (t in seconds)
+LATENCY_CLAIM = "(always (implies (on Processed) (below ms 30000)))"
+LOAD_CLAIM = "(always (below load 10))"
 # the SLA, as STL over the throughput-by-load curve (t is the load, in uploads in flight)
 CLAIMS = [
     ("At any load the service moves at least 15 MB/s", "(always (above total 15000))", None),
@@ -67,10 +71,17 @@ def png(svg, name):
 
 
 def main():
-    subprocess.run([sys.executable, os.path.join(PROJECT, "scripts", "busy_log.py")], check=True)
+    # two days of the same arrivals, each written in turn as the project's own log (logs/events.log,
+    # which LeanFM reads by name as IslandUploads/events; a stdio client names a large log, never sends
+    # it): first the crowd, every upload admitted at once (the load test the throughput curve comes
+    # from), then the design, at most LIMIT admitted and the rest queued, which stays as the log
     program = open(os.path.join(PROJECT, "spec", "throughput.reduce")).read()
-    run = lambda theme: ("reduce_run", {"program": program, "serverLog": "IslandUploads/events", "lastLines": 100000, "theme": theme})
-    light, dark = mcp([run("light"), run("dark")])
+    lat = open(os.path.join(PROJECT, "spec", "latency.reduce")).read()
+    byName = lambda prog, extra={}: ("reduce_run", {"program": prog, "serverLog": "IslandUploads/events", "lastLines": 100000, **extra})
+    subprocess.run([sys.executable, os.path.join(PROJECT, "scripts", "busy_log.py")], check=True)
+    light, dark, crowded = mcp([byName(program, {"theme": "light"}), byName(program, {"theme": "dark"}), byName(lat)])
+    subprocess.run([sys.executable, os.path.join(PROJECT, "scripts", "busy_log.py"), "--limit", str(LIMIT)], check=True)
+    (design,) = mcp([byName(lat)])
     os.makedirs(OUT, exist_ok=True)
     chart = lambda a: next(o for o in a["outputs"] if isinstance(o.get("value"), dict) and o["value"].get("kind") == "stacked")
     png(chart(light)["svg"], "throughput")
@@ -86,6 +97,21 @@ def main():
         samples.append(s)
     # the samples are the evidence spec/Measured.leanfm names for the SLA's signal requirements
     open(os.path.join(OUT, "throughput-samples.json"), "w").write(json.dumps(samples, indent=1) + "\n")
+    # latency and load, through spec/latency.reduce
+    def pairs(a, k):
+        return [(p[0]["value"], p[1]["value"]) for p in a["outputs"][k]["value"]]
+    latency = lambda a: [{"t": t, "label": "Processed", "ms": ms} for t, ms in pairs(a, 0)]
+    loads = lambda a: [{"t": t, "load": l} for t, l in pairs(a, 1)]
+    open(os.path.join(OUT, "latency-samples.json"), "w").write(json.dumps(latency(design), indent=1) + "\n")
+    open(os.path.join(OUT, "load-samples.json"), "w").write(json.dumps(loads(design), indent=1) + "\n")
+    lc = mcp([("check_signal", {"claim": LATENCY_CLAIM, "samples": latency(design), "theme": "light"}),
+              ("check_signal", {"claim": LATENCY_CLAIM, "samples": latency(design), "theme": "dark"}),
+              ("check_signal", {"claim": LATENCY_CLAIM, "samples": latency(crowded), "theme": "light"}),
+              ("check_signal", {"claim": LATENCY_CLAIM, "samples": latency(crowded), "theme": "dark"}),
+              ("check_signal", {"claim": LOAD_CLAIM, "samples": loads(design)}),
+              ("check_signal", {"claim": LOAD_CLAIM, "samples": loads(crowded)})])
+    png(lc[0]["svg"], "latency"); png(lc[1]["svg"], "latency-dark")
+    png(lc[2]["svg"], "latency-crowd"); png(lc[3]["svg"], "latency-crowd-dark")
     calls = []
     for _, claim, frm in CLAIMS:
         for theme in ("light", "dark"):
@@ -103,14 +129,26 @@ def main():
             png(a["svg"], "sla")
             png(answers[2 * k + 1]["svg"], "sla-dark")
     lines.append("")
-    pairs = [f"{s['t']:g}: {round(s['total'])}" for s in samples]
-    lines.append("total kB/s by load:")
-    lines += ["  " + ", ".join(pairs[i:i + 5]) for i in range(0, len(pairs), 5)]
+    for what, k, l in (("queued at %d" % LIMIT, 0, 4), ("crowded", 2, 5)):
+        a = lc[k]
+        ff = a.get("firstFailure") or {}
+        lines.append(f"Every file is processed within 30 s, {what}\n  {LATENCY_CLAIM}\n  {a['verdict']}, margin {a.get('margin')} ms" +
+                     (f"; first failing at t = {ff.get('t')}" if a["verdict"] != "holds" else ""))
+        lines.append(f"At most {LIMIT} uploads are worked on at once, {what}\n  {LOAD_CLAIM}\n  {lc[l]['verdict']}, margin {lc[l].get('margin')}")
+    lines.append("")
+    cells = [f"{s['t']:g}: {round(s['total'])}" for s in samples]
+    lines.append("total kB/s by load, crowded:")
+    lines += ["  " + ", ".join(cells[i:i + 5]) for i in range(0, len(cells), 5)]
     text = "\n".join(lines)
     tex = "\\begin{Verbatim}[fontsize=\\footnotesize]\n" + text + "\n\\end{Verbatim}\n"
     open(os.path.join(OUT, "throughput.tex"), "w").write(tex)
     print(text)
     bad = [CLAIMS[k][0] for k in range(len(CLAIMS)) if answers[2 * k]["verdict"] != "holds"]
+    # the design meets the latency and admission SLAs; crowding breaks both, which is why it queues
+    if lc[0]["verdict"] != "holds": bad.append("latency, queued")
+    if lc[4]["verdict"] != "holds": bad.append("admission, queued")
+    if lc[2]["verdict"] != "fails" or lc[5]["verdict"] != "fails":
+        bad.append("crowding was expected to break the latency and admission SLAs")
     if bad:
         raise SystemExit("FAIL: the SLA fails: " + "; ".join(bad))
     print("ok: throughput by load and the SLA written to reports/mcp")

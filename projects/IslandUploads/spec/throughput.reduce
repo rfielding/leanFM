@@ -1,5 +1,5 @@
 ; Throughput by load, recovered from a busy log of IslandUploads (logs/events.log; scripts/throughput.py).
-; The load is how many uploads are in flight: from UploadStart until Processed. A piece of work is a
+; The load is how many uploads are in flight: from UploadStarted (admitted) until Processed. A piece of work is a
 ; message carrying bytes (an UploadPart, or a request to the labeller, celebrity detection, the
 ; extractor or the translator); its answer, the event whose cause it is, ends it. Each piece of work is
 ; a row (task load bytes ms), counted under the load it started at.
@@ -8,7 +8,7 @@
 (define (others o e) (not (= (first o) (cause e))))
 (define (step st e)
   (let ((load (first st)) (open (first (rest st))) (rows (first (rest (rest st)))))
-    (if (= (label e) "UploadStart") (list (+ load 1) open rows)
+    (if (= (label e) "UploadStarted") (list (+ load 1) open rows)
       (if (= (label e) "Processed") (list (- load 1) open rows)
         (if (has? e "bytes") (list load (cons (list e load) open) rows)
           (if (caused? e)
