@@ -32,6 +32,7 @@ def projectViewResults : IO Json := do
       ("clauses", ← pv [("stage", "requirements"), ("section", "clauses")]),
       ("requirements", ← pv [("stage", "requirements"), ("section", "requirements")]),
       ("implementations", ← pv [("stage", "requirements"), ("section", "implementations")]),
+      ("table", ← pv [("stage", "requirements"), ("section", "table")]),
       ("properties", ← pv [("stage", "requirements"), ("section", "properties"), ("task", "selfhost_workflow")]),
       ("transitions", ← pv [("stage", "requirements"), ("section", "transitions"), ("task", "selfhost_workflow")])]),
     ("protocol", ← pv [("stage", "requirements"), ("file", firstProtocol)]),
@@ -374,7 +375,7 @@ def projectViewTests : IO Unit := do
   expect "project_view code for LeanFM leaves the other projects out" (!lcode.contains "\"path\":\"projects/")
   let lfile ← pvCall "{\"stage\":\"code\",\"file\":\"LeanFM/SessionView.html\"}"
   expect "a large file's text comes a page at a time with its mappings"
-    (lfile.contains "\"next\":40000" && lfile.contains "\"selected\"" && lfile.contains "\"tests\":" && lfile.length < LeanFM.ProjectView.maxAnswerChars)
+    (lfile.contains "\"next\":" && !lfile.contains "\"next\":null" && lfile.contains "\"selected\"" && lfile.contains "\"tests\":" && lfile.length < LeanFM.ProjectView.maxAnswerChars)
   for bad in ["../../etc/passwd", "/etc/passwd", "projects/GoServer/source/server.go", "LeanFM/../../etc/passwd"] do
     let r ← pvCall ("{\"stage\":\"code\",\"file\":\"" ++ bad ++ "\"}")
     expect s!"project_view code refuses the file {bad}" (r.contains "file must be one of" && !r.contains "root:")

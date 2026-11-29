@@ -39,6 +39,12 @@
   .tool { font-weight: 600; }
   .badge { border: 1.5px solid currentColor; border-radius: 6px; padding: 1px 8px; font-weight: 700; font-size: 13px; }
   details.req > summary .badge { margin-left: 8px; }
+  table.reqtable { border-collapse: collapse; width: 100%; }
+  table.reqtable th, table.reqtable td { border-bottom: 1px solid var(--edge); padding: 4px 6px; text-align: left; vertical-align: top; }
+  table.reqtable td.mark { text-align: center; font-weight: 700; }
+  table.reqtable tr.rrow { cursor: pointer; }
+  table.reqtable tr.rrow:focus { outline: 3px solid var(--cyan); outline-offset: -3px; }
+  table.reqtable tr.rdetail td { background: var(--panel); }
   .ok { color: var(--good); } .issues { color: var(--bad); } .other { color: var(--amber); }
   .reading { margin: 0; }
   .panel { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; padding: 10px 12px; min-width: 0; }
@@ -3259,6 +3265,11 @@ function requirementsStage(body) {
       const k = rq.kinds;
       row.appendChild(el("span", "meta", ` requirements: ${num(k.protocol)} protocol, ${num(k.formula)} formula (${num(rq.met)} met, ${num(rq.failing)} failing), ${num(k.sorry)} use sorry` + (rq.standing ? ` · ${num(rq.standing.proved)} proved, ${num(rq.standing.tested)} tested, ${num(rq.standing.sorry)} sorry, ${num(rq.standing.failing)} failing` : "")));
     }
+    // the requirements table: every requirement with a mark per kind of evidence (selfhost.requirements.table)
+    const tb = el("button", "", "table");
+    tb.setAttribute("aria-label", "Open the requirements table: each requirement with its evidence and standing");
+    tb.addEventListener("click", () => openStage("requirements", { section: "table" }));
+    row.appendChild(tb);
     const im = body.sections.find((x) => x && x.name === "implementations");
     if (im && Array.isArray(im.implementations)) for (const i of im.implementations.slice(0, MAX_ITEMS)) {
       const st = i.status || {};
@@ -3293,6 +3304,54 @@ function requirementsStage(body) {
     for (const pr of items) { box.appendChild(el("strong", "", String(pr.name || ""))); box.appendChild(el("pre", "", String(pr.formula || pr.expression || ""))); box.appendChild(el("p", "meta", String(pr.mode || "") + " · " + String(pr.origin || "") + (pr.cut ? " · cut" : ""))); }
   } else if (sec === "constraints") {
     for (const c of items) { box.appendChild(el("strong", "", "where_ " + String(c.id || ""))); box.appendChild(el("pre", "", String(c.formula || c.predicate || ""))); }
+  } else if (sec === "table") {
+    // one row per requirement: name, kind, a mark per kind of evidence that passes, standing; a row
+    // opens (click or Enter) to the CTL it converts to and the evidence that answers it
+    const t = el("table", "reqtable");
+    const head = el("tr");
+    for (const h of ["requirement", "kind", "CTL", "run", "Lean", "standing"]) head.appendChild(el("th", "", h));
+    t.appendChild(head);
+    for (const r of items) {
+      const tr = el("tr", "rrow"); tr.tabIndex = 0;
+      const name = el("td");
+      if (typeof r.short === "string" && r.short) name.appendChild(el("strong", "", r.short + ": "));
+      name.appendChild(document.createTextNode(String(r.id || "")));
+      tr.appendChild(name);
+      tr.appendChild(el("td", "", String(r.kind || "")));
+      const m = r.marks && typeof r.marks === "object" ? r.marks : {};
+      for (const [k, what] of [["ctl", "its CTL is decided"], ["run", "a run or samples pass"], ["lean", "a Lean proof or walk passes"]]) {
+        const td = el("td", "mark", m[k] === true ? "✓" : "");
+        td.setAttribute("aria-label", m[k] === true ? what : "no " + k + " evidence");
+        tr.appendChild(td);
+      }
+      const st = String(r.standing || "sorry");
+      tr.appendChild(el("td", "", "")).appendChild(el("span", "badge " + (st === "failing" ? "issues" : (st === "proved" || st === "tested") ? "ok" : ""), st));
+      const detail = el("tr", "rdetail"); detail.hidden = true;
+      const cell = el("td"); cell.colSpan = 6; detail.appendChild(cell);
+      if (r.ctl && typeof r.ctl === "object") {
+        const c = r.ctl, fs = Array.isArray(c.formulas) ? c.formulas.slice(0, MAX_ITEMS) : [];
+        if (c.protocol) cell.appendChild(el("p", "meta", `Converts to ${num(c.ruleCount)} CTL formula${num(c.ruleCount) === 1 ? "" : "s"} over ${String(c.protocol)}`));
+        for (const f of fs) cell.appendChild(el("pre", "ctl-notation", (f.name && f.name !== "formula" ? f.name + ": " : "") + String(f.formula || "")));
+      }
+      if (typeof r.claim === "string" && r.claim) cell.appendChild(el("pre", "ctl-notation", "signal " + r.claim + (r.from ? " from " + r.from : "")));
+      if (typeof r.reading === "string" && r.reading) cell.appendChild(el("p", "meta", r.reading));
+      for (const e of (Array.isArray(r.evidence) ? r.evidence.slice(0, MAX_ITEMS) : []))
+        cell.appendChild(el("p", "meta", `${String(e.impl || "")} · ${String(e.kind || "")} · ${String(e.status || "")}: ${String(e.reading || "")}`));
+      const file = typeof r.file === "string" ? r.file : "";
+      if (r.viewer === "explore" && file) {
+        const b = el("button", "", "Open " + String(r.name || file) + " in the explorer");
+        b.addEventListener("click", () => openProtocol(file)); cell.appendChild(b);
+      } else if (r.viewer === "ctl" && file && typeof r.formula === "string") {
+        const b = el("button", "", "Open in the CTL view");
+        b.addEventListener("click", () => openCtl(file, r.formula)); cell.appendChild(b);
+      }
+      const toggle = () => { detail.hidden = !detail.hidden; tr.setAttribute("aria-expanded", String(!detail.hidden)); };
+      tr.setAttribute("aria-expanded", "false");
+      tr.addEventListener("click", toggle);
+      tr.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
+      t.appendChild(tr); t.appendChild(detail);
+    }
+    box.appendChild(t);
   } else if (sec === "requirements" || sec === "implementations") {
     // one row per entry; every entry converts to CTL (or uses sorry), and its viewer key picks how it
     // opens: explore (a protocol), ctl (a formula), text (sorry, a hint, evidence); unknown keys are text

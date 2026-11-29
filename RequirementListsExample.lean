@@ -122,16 +122,15 @@ def main : IO Unit := do
   -- the requirements table (selfhost.requirements.table): one row per entry of LeanFM.leanfm, a mark
   -- for each kind of evidence that passes, and the standing its implementation gives it
   let own := srows.toList.filter fun r => g r "file" == "LeanFM/LLMGenerated/LeanFM.leanfm"
-  -- evidence is keyed by the requirement's sentence or its short name
-  let evid (r0 : Json) := sirows.toList.filter fun r => (g r "id" == g r0 "id" || (g r0 "short" != "" && g r "id" == g r0 "short")) && yes r "evidence"
+  -- each row is ProjectView.tableRow, the row project_view's section table answers, so the book and
+  -- the viewer show the same marks and standings
   let mark (b : Bool) := if b then "$\\checkmark$" else ""
   let tex := fun (t : String) => t.replace "\\" "\\textbackslash{}" |>.replace "&" "\\&" |>.replace "%" "\\%" |>.replace "_" "\\_" |>.replace "#" "\\#"
-  let rows := own.map fun r =>
-    let ev := evid r
-    let passing (ks : List String) := ev.any fun e => ks.contains (g e "kind") && yes e "met"
-    let standing := match ev.head? with | some e => g e "status" | none => "sorry"
+  let rows := own.map fun r0 =>
+    let r := tableRow r0 sirows
+    let m (k : String) := (r.getObjValD "marks").getObjValD k == Json.bool true
     let name := if g r "short" == "" then tex (g r "id") else s!"\\textbf\{{tex (g r "short")}}: {tex (g r "id")}"
-    s!"{name} & {g r "kind"} & {mark (yes r "met")} & {mark (passing ["conform", "samples"])} & {mark (passing ["proof", "pure", "readonly"])} & {standing} \\\\"
+    s!"{name} & {g r "kind"} & {mark (m "ctl")} & {mark (m "run")} & {mark (m "lean")} & {g r "standing"} \\\\"
   -- a tabular, not a longtable: in this book a longtable that breaks across pages stops pdflatex
   write "req-leanfm-table.tex" ("\\begin{center}\\footnotesize\n\\begin{tabular}{@{}>{\\raggedright\\arraybackslash}p{.52\\textwidth}p{.08\\textwidth}p{.05\\textwidth}p{.05\\textwidth}p{.05\\textwidth}p{.09\\textwidth}@{}}\n\\toprule\nrequirement & kind & CTL & run & Lean & standing \\\\\n\\midrule\n" ++
     "\n".intercalate rows ++ "\n\\bottomrule\n\\end{tabular}\n\\end{center}\n")

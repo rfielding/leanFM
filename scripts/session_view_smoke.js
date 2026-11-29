@@ -613,6 +613,24 @@ const show = async (result) => { deliver({ jsonrpc: "2.0", method: "ui/notificat
     expectText("the implementations section shows evidence with its status", byId.results, "Lean · conform · The MCP conversation follows LeanFMMcp");
     expectText("a hint converts to true", byId.results, "Lean · hint · hint 1");
     console.log("ok: the implementations section lists evidence, the implementation's own CTL and its hints");
+    // the requirements table: a row per requirement, a mark per kind of evidence, the standing; a row
+    // opens with Enter to the CTL it converts to (selfhost.requirements.table)
+    button(bar, "spec").click(); await wait(300);
+    button(bar.all().find((n) => n.className.split(" ").includes("specrow")), "files & sections").click(); await wait(200);
+    button(byId.results, "Index").click(); await wait(200);
+    button(byId.results, "table").click(); await wait(300);
+    if (navSent()?.params.arguments.section !== "table") throw new Error("the requirements table was not asked for");
+    const tbl = byId.results.all().find((n) => n.tag === "table" && n.className.split(" ").includes("reqtable"));
+    if (!tbl) throw new Error("the requirements table is not drawn as a table");
+    expectText("the table names a requirement by its short name", byId.results, "CheckerProved: ");
+    expectText("the table marks passing evidence", byId.results, "✓");
+    const rrow = tbl.all().find((n) => n.className.split(" ").includes("rrow") && n.textContent.includes("The MCP conversation follows LeanFMMcp"));
+    if (!rrow || String(rrow.attrs.tabindex) !== "0") throw new Error("a table row is not reachable from the keyboard");
+    const detailRow = tbl.all().find((n) => n.className.split(" ").includes("rdetail"));
+    rrow.dispatch("keydown", { key: "Enter", preventDefault() {} }); await wait(100);
+    if (rrow.getAttribute("aria-expanded") !== "true") throw new Error("Enter did not open the row: " + rrow.getAttribute("aria-expanded"));
+    expectText("an opened row shows the evidence that answers it", byId.results, "Lean · conform · proved");
+    console.log("ok: the requirements table marks evidence and opens a row from the keyboard to its CTL and evidence");
     button(bar, "spec").click(); await wait(300);
     button(bar.all().find((n) => n.className.split(" ").includes("specrow")), "files & sections").click(); await wait(200);
     button(byId.results, "Index").click(); await wait(200);

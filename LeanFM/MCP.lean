@@ -434,7 +434,7 @@ def projectViewTool : Json :=
   withSessionView <| tool "project_view" "Show a project's chat, book, requirements or code"
     ("Show one stage of a project's distillation chain in the session view: chat (a page of its saved conversation log " ++
      "from the newest, or where the conversation happens), book (one page of its PDF as an image), requirements " ++
-     "(without section, the sections and their counts; section tasks, clauses or protocols, or transitions, properties " ++
+     "(without section, the sections and their counts; section table, one row per requirement with a mark for each kind of evidence that passes and its standing; section tasks, clauses or protocols, or transitions, properties " ++
      "or constraints of one task, a page at a time from offset; with file, one protocol's text) or code (a page of its " ++
      "source tree with traceability mappings; with file, a page of one file's text and its mappings; for a project with several " ++
      "implementations, impl picks which one, the default otherwise). Every answer is " ++

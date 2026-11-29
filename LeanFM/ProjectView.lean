@@ -52,6 +52,23 @@ def pageChars : Nat := 40000
 def itemChars : Nat := 8000
 /-- One page of a file's text, in characters. -/
 def textPageChars : Nat := 40000
+/-- A page of text is also at most this long once escaped as a JSON string, so a page of quotes and
+backslashes cannot push an answer past maxAnswerChars. -/
+def textPageJsonChars : Nat := 48000
+
+/-- The page of `chars` from `offset`: at most textPageChars characters and at most textPageJsonChars
+once escaped as JSON (cut shorter when escaping grows it), with the offset of the next page. -/
+def pageOfChars (chars : List Char) (offset : Nat) : String × Nat := Id.run do
+  let rest := chars.drop offset
+  let mut n := min textPageChars rest.length
+  let mut text := String.ofList (rest.take n)
+  -- each pass cuts the page in proportion to how far over it is; it ends at one character at least
+  for _ in [0:20] do
+    let esc := (Json.str text).compress.length
+    if esc ≤ textPageJsonChars || n ≤ 1 then break
+    n := max 1 (n * textPageJsonChars / esc - 1)
+    text := String.ofList (rest.take n)
+  return (text, offset + n)
 def renderTimeoutMs : Nat := 10000
 def cacheSize : Nat := 64
 
@@ -499,7 +516,7 @@ def readTasks (p : Project) (rel : String) : IO (Except String Json) := do
     | .error e => return .error s!"{rel} is not JSON: {cut e 200}"
     | .ok j => return .ok (projectTasks j)
 
-def sections : List String := ["tasks", "requirements", "implementations", "clauses", "protocols", "transitions", "properties", "constraints"]
+def sections : List String := ["tasks", "requirements", "implementations", "table", "clauses", "protocols", "transitions", "properties", "constraints"]
 
 def arrOf (j : Json) (k : String) : Array Json := ((j.getObjValD k).getArr?).toOption.getD #[]
 
@@ -524,8 +541,7 @@ def textPage (p : Project) (f : String) (offset : Nat) : IO (Except String Json)
   let some path ← inside p f | return .error "file must stay inside the project root"
   let (bytes, over) ← headBytes path maxFileBytes
   let chars := (decodeLossy bytes).toList
-  let text := String.ofList ((chars.drop offset).take textPageChars)
-  let next := offset + textPageChars
+  let (text, next) := pageOfChars chars offset
   return .ok <| Json.mkObj [("path", f), ("text", text), ("offset", offset), ("total", chars.length),
     ("next", if next < chars.length then toJson next else Json.null), ("cut", over)]
 
@@ -875,6 +891,36 @@ def listPage (p : Project) (listed : Array String) (which : String) (offset : Na
   let checked ← (arrOf pg "items").mapM (checkRow p protocols files)
   return pg.setObjVal! "items" (Json.arr checked)
 
+/-- One row of the requirements table (selfhost.requirements.table): a checked requirement row and the
+checked evidence rows that answer it (by its sentence or its short name), as marks per kind of evidence
+and the standing the first evidence gives (failing when the requirement itself fails). -/
+def tableRow (r : Json) (evidence : Array Json) : Json :=
+  let g (j : Json) (k : String) := (j.getObjValAs? String k).toOption.getD ""
+  let yes (j : Json) (k : String) := j.getObjValD k == Json.bool true
+  let ev := evidence.filter fun e => yes e "evidence" && (g e "id" == g r "id" || (g r "short" != "" && g e "id" == g r "short"))
+  let passing (ks : List String) := ev.any fun e => ks.contains (g e "kind") && yes e "met"
+  let standing := if yes r "failing" then "failing" else match ev[0]? with | some e => g e "status" | none => "sorry"
+  let keep := ["id", "short", "file", "kind", "name", "formula", "claim", "from", "viewer", "ctl", "reading"]
+  let base := keep.foldl (fun acc k => match r.getObjVal? k with | .ok v => acc.setObjVal! k v | .error _ => acc) (Json.mkObj [])
+  base.setObjVal! "marks" (Json.mkObj [("ctl", Json.bool (yes r "met")), ("run", Json.bool (passing ["conform", "samples"])),
+      ("lean", Json.bool (passing ["proof", "pure", "readonly"]))])
+    |>.setObjVal! "standing" (Json.str standing)
+    |>.setObjVal! "evidence" (Json.arr (ev.map fun e => Json.mkObj [("impl", e.getObjValD "impl"), ("kind", e.getObjValD "kind"),
+      ("status", e.getObjValD "status"), ("reading", e.getObjValD "reading")]))
+
+/-- A page of the requirements table: the requirement entries (no prose clauses) from `offset`, each
+checked with the evidence rows that answer it. Only this page's entries and their evidence are checked. -/
+def tablePage (p : Project) (listed : Array String) (offset : Nat) : IO Json := do
+  let protocols := specProtocols p listed
+  let (files, errs) ← readMapFiles p protocols
+  let pg := pageOf (requirementRows p files errs (withClauses := false)) offset
+  let items := arrOf pg "items"
+  let checked ← items.mapM (checkRow p protocols files)
+  let g (j : Json) (k : String) := (j.getObjValAs? String k).toOption.getD ""
+  let keys := items.toList.flatMap fun r => [g r "id", g r "short"] |>.filter (· != "")
+  let ev ← ((implementationRows files).filter fun e => keys.contains (g e "id")).mapM (checkRow p protocols files)
+  return pg.setObjVal! "items" (Json.arr (checked.map fun r => tableRow r ev))
+
 def listsGoal : String :=
   "every entry converts to CTL: a protocol to its faithful rules, a formula to itself, a hint to true; sorry does not convert yet, and a requirements conversation moves each sorry to a protocol or a formula"
 
@@ -914,6 +960,9 @@ def requirements (p : Project) (sectionArg : Option String) (task : Option Strin
     let which := sectionArg.getD "requirements"
     let pg ← listPage p protocols which offset
     return .ok (head.setObjVal! "section" (Json.str which) |>.setObjVal! "page" pg |>.setObjVal! "goal" (Json.str listsGoal))
+  | some "table" =>
+    let pg ← tablePage p protocols offset
+    return .ok (head.setObjVal! "section" "table" |>.setObjVal! "page" pg)
   | some "protocols" => return .ok (paged "protocols" (protocols.map Json.str) [("protocolsCut", toJson more)])
   | some sec =>
     unless ["transitions", "properties", "constraints"].contains sec do
@@ -1027,8 +1076,7 @@ def code (p : Project) (file : Option String) (offset : Nat) (impl : Option Impl
     let some path ← inside p f | return .error "file must stay inside the project root"
     let (bytes, over) ← headBytes path maxFileBytes
     let chars := (decodeLossy bytes).toList
-    let text := String.ofList ((chars.drop offset).take textPageChars)
-    let next := offset + textPageChars
+    let (text, next) := pageOfChars chars offset
     let links := linksOf f
     return .ok <| head.setObjVal! "selected" (Json.mkObj [("path", f), ("text", text), ("offset", offset),
       ("total", chars.length), ("next", if next < chars.length then toJson next else Json.null),
