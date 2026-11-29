@@ -764,7 +764,12 @@ partial def stmt (depth : Nat) (stx : Syntax) : R Stmt := do
       | #[_, bs] => (bs.getArgs.filter (·.getKind == `LeanFM.Session.Grammar.binding)).toList.mapM fun b => do
           let g ← name b[0] "a given field"
           match b[1].getArgs with
-          | #[_, x] => return (g, ← name x "a field in scope")
+          | #[_, x] =>
+            -- a message's field through its label (i.sid), or a bare given field
+            match ← path x "a field in scope" with
+            | [f] => return (g, f)
+            | [l, f] => return (g, l ++ "." ++ f)
+            | _ => failAt x "a field in scope is a given field or label.field, such as i.sid"
           | _ => return (g, g)
       | _ => pure []
     return .incl (← name stx[1] "a protocol") (← stx[2].getArgs.toList.mapM (name · "a role name")) binds
@@ -1465,38 +1470,61 @@ partial def scopeCheck (env : Types.Env) (defs : List Def) (keyIds : List String
         if f.name == x && d.givens.contains x then return some f.ty
     return none
   -- walks in order, returning the labels seen and the identity notes
-  let rec walk (seen : List String) : List Stmt → Except String (List String × List String)
-    | [] => pure (seen, [])
+  -- `ids`: the labelled messages seen so far, (label, message), so a binding names its message
+  let rec walk (seen : List String) (ids : List (String × String)) : List Stmt → Except String (List String × List (String × String) × List String)
+    | [] => pure (seen, ids, [])
     | s :: rest => do
-      let (seen', notes) ← match s with
-        | .msg _ label .. | .event label _ => pure (seen ++ [label], [])
-        | .timed _ m | .valued _ m => walk seen [m]
+      let (seen', ids', notes) ← match s with
+        | .msg id label .. => pure (seen ++ [label], ids ++ (id.map fun i => [(i, label)]).getD [], [])
+        | .event label _ => pure (seen ++ [label], ids, [])
+        | .timed _ m | .valued _ m => walk seen ids [m]
         | .weighted _ _ _ bs | .choice bs | .par bs | .join _ bs => do
-          let outs ← bs.mapM (walk seen)
-          pure (seen ++ outs.flatMap (·.1), outs.flatMap (·.2))
-        | .loop _ b | .group _ b => walk seen b
-        | .bounded _ _ b o => do let (a, n1) ← walk seen b; let (c, n2) ← walk a o; pure (c, n1 ++ n2)
+          let outs ← bs.mapM (walk seen ids)
+          pure (seen ++ outs.flatMap (·.1), ids ++ outs.flatMap (·.2.1), outs.flatMap (·.2.2))
+        | .loop _ b | .group _ b => walk seen ids b
+        | .bounded _ _ b o => do let (a, i1, n1) ← walk seen ids b; let (c, i2, n2) ← walk a i1 o; pure (c, i2, n1 ++ n2)
         | .sessions b => do
-          let (a, n) ← walk seen b
-          pure (a, (sessionsNote b).toList ++ n)
+          let (a, i, n) ← walk seen ids b
+          pure (a, i, (sessionsNote b).toList ++ n)
         | .incl n _ binds => do
-          let some inc := latest defs n | pure (seen, [])
+          let some inc := latest defs n | pure (seen, ids, [])
           let incLabels := deepLabels defs fuel inc.body
           for (g, x) in binds do
-            let inScope := d.givens.contains x || seen.any fun l => (fieldsOf env l).any fun f => f.name == x
-            if !inScope then
-              throw s!"in {d.name}: include {n} with {Global.showBinds [(g, x)]}: {x} is not in scope; no message before the include carries {x}, and {d.name} is not given {x}"
+            let shown := Global.showBinds [(g, x)]
+            -- the bound value's type: a given's, or the labelled message's field's
+            let tx ← match x.splitOn "." with
+              | [l, f] => do
+                let some msg := ids.lookup l
+                  | throw s!"in {d.name}: include {n} with {shown}: no message before the include is labelled {l}"
+                let some fld := (fieldsOf env msg).find? (·.name == f)
+                  | throw s!"in {d.name}: include {n} with {shown}: {l} is {msg}, which has no field {f}"
+                pure (some fld.ty)
+              | _ =>
+                if d.givens.contains x then pure (typeOf seen x)
+                else
+                  let carriers := ((seen.filter fun l => (fieldsOf env l).any (·.name == x)).eraseDups)
+                  -- point at the message that mints the value (Fresh) when there is one, else any carrier
+                  let mints := carriers.filter fun l => (fieldsOf env l).any fun f => f.name == x && f.mark == .fresh
+                  let best := if mints.isEmpty then carriers else mints
+                  let named := ids.filter fun (_, m) => best.contains m
+                  let hint := match named.head?, best.head? with
+                    | some (i, _), _ => s!"; write with {g} = {i}.{x}"
+                    | none, some m => s!"; label the message {m}{if mints.isEmpty then "" else ", which mints it,"} and write with {g} = label.{x}"
+                    | none, none => ""
+                  if carriers.isEmpty then
+                    throw s!"in {d.name}: include {n} with {shown}: {x} is not in scope; no message before the include carries {x}, and {d.name} is not given {x}"
+                  throw s!"in {d.name}: include {n} with {shown}: {x} is a field of {", ".intercalate carriers}, not a given of {d.name}; a message's field is named through its label{hint}"
             let gTys := (incLabels.flatMap fun l => (fieldsOf env l).filter (·.name == g)).map (·.ty)
-            match typeOf seen x, gTys.head? with
+            match tx, gTys.head? with
             | some tx, some tg =>
               if tx != tg then
-                throw s!"in {d.name}: include {n} with {Global.showBinds [(g, x)]}: {n}'s {g} is {tg.render}, but {x} is {tx.render}"
+                throw s!"in {d.name}: include {n} with {shown}: {n}'s {g} is {tg.render}, but {x} is {tx.render}"
             | _, _ => pure ()
-          pure (seen ++ incLabels, [])
-        | _ => pure (seen, [])
-      let (final, more) ← walk seen' rest
-      pure (final, notes ++ more)
-  return (← walk [] d.body).2
+          pure (seen ++ incLabels, ids, [])
+        | _ => pure (seen, ids, [])
+      let (final, ids2, more) ← walk seen' ids' rest
+      pure (final, ids2, notes ++ more)
+  return (← walk [] [] d.body).2.2
 where
   /-- Why a sessions body's copies cannot be told apart, or none when they can. -/
   sessionsNote (b : List Stmt) : Option String := Id.run do
@@ -1554,7 +1582,10 @@ partial def linkTargetsOfDepth (env : Types.Env) (defs : List Def) (fuel : Nat) 
         | f + 1, some inc =>
           -- a field the includer neither mints nor is given is a reference read from another session
           -- (a gameId picked from a listing): its value was minted outside the includer's body
-          let bound := binds.map fun (g, x) => (g, (ren.lookup x).getD (x, base + (freshDepth env x 0 cur).getD 0))
+          -- a binding names a message's field as label.field: the field is what links
+          let bound := binds.map fun (g, x0) =>
+            let x := (x0.splitOn ".").getLast!
+            (g, (ren.lookup x).getD (x, base + (freshDepth env x 0 cur).getD 0))
           go f depth depth inc.body bound inc.body
         | _, _ => []
       | _ => []) ++ go fuel depth base cur ren rest
@@ -1771,7 +1802,7 @@ partial def writeStmt (ind : String) : Stmt → List String
   | .group n body => [ind ++ "group " ++ showIdent n ++ " {"] ++ writeStmts (ind ++ "  ") body ++ [ind ++ "}"]
   | .incl n args binds => [ind ++ "include " ++ showIdent n ++ String.join (args.map (" " ++ showIdent ·)) ++
       (if binds.isEmpty then "" else " with " ++ ", ".intercalate (binds.map fun (g, x) =>
-        if g == x then showIdent g else showIdent g ++ " = " ++ showIdent x)) ++ ";"]
+        if g == x then showIdent g else showIdent g ++ " = " ++ ".".intercalate ((x.splitOn ".").map showIdent))) ++ ";"]
 end
 
 def Def.write (d : Def) : String :=

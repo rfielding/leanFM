@@ -51,7 +51,9 @@ their payloads happen to be equal; only the protocol's marks join them.
 \texttt{Fresh String} mints a new session id; \texttt{Link String} names an existing
 one; \texttt{Header}, \texttt{PathParam} and \texttt{QueryParam} say where it travels
 on the wire. A protocol that is \texttt{given sessionId} runs inside a session minted
-elsewhere; including it \texttt{with sessionId} binds that field to the caller's.
+elsewhere; including it \texttt{with sessionId = s.sessionId} binds that field to the one
+the caller's message \texttt{s} minted (or \texttt{with sessionId}, when the caller is itself
+given \texttt{sessionId}).
 
 \section{Sessions that fork and join}
 

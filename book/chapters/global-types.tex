@@ -164,11 +164,13 @@ Read the two new pieces of syntax as a function definition and a call.
   \texttt{Client} and \texttt{Shop} are its parameters for roles. \texttt{given token}
   is a parameter for data: Order does not create the session id it runs under; whoever
   includes it must hand one in, and Order calls it \texttt{token}.
-\item \texttt{include Order Customer Store with token = sid} is the call. The roles are
+\item \texttt{include Order Customer Store with token = i.sid} is the call. The roles are
   passed by position, so Order's \texttt{Client} is played by \texttt{Customer} and its
-  \texttt{Shop} by \texttt{Store}. \texttt{with token = sid} passes the data: the field
-  Order calls \texttt{token} is the \texttt{sid} that \texttt{LoggedIn} minted. When
-  the names already agree, \texttt{with sid} is short for \texttt{with sid = sid}.
+  \texttt{Shop} by \texttt{Store}. \texttt{with token = i.sid} passes the data: the field
+  Order calls \texttt{token} is the \texttt{sid} of the message labelled \texttt{i}, the
+  \texttt{LoggedIn} that minted it. A message's field is always named through its label, so
+  the text says which message the value comes from. A bare name, \texttt{with token}, passes
+  only a field the including protocol is itself given.
 \end{itemize}
 
 So Site is the same protocol as this one, written out by hand, in which the order's
@@ -184,7 +186,7 @@ check of Chapter~\ref{ch:faithful}):
 
 \begin{figure}[ht]
 \centering
-\AccessibleFigure{Interaction diagram of Site. Login from Customer to Store and LoggedIn back. Then a box labelled Order with token bound to sid containing Create from Customer to Store and Made back. Then Logout from Customer to Store and Bye back.}{\ThemedDiagram{width=.5\textwidth}{ctl-include}}
+\AccessibleFigure{Interaction diagram of Site. Login from Customer to Store and LoggedIn back. Then a box labelled Order with token bound to i.sid containing Create from Customer to Store and Made back. Then Logout from Customer to Store and Bye back.}{\ThemedDiagram{width=.5\textwidth}{ctl-include}}
 \caption{Site as LeanFM draws it: the included protocol is a box, labelled with how the id is passed in.}
 \label{fig:include}
 \end{figure}
@@ -193,9 +195,9 @@ Three things follow. Nothing in the reduction to CTL needs to know about
 \texttt{include}: by the time a state graph is built, the included body is in place.
 LeanFM checks the call like a type checker checks a function call: an included
 protocol that is \texttt{given} a field must be passed it, the field passed must be in
-scope and have the same type, and a field may be passed only once. And inside
+scope, named through its message's label, and have the same type, and a field may be passed only once. And inside
 \texttt{sessions \{ \ldots\ \}}, \texttt{include} is how one id becomes many sessions:
-\texttt{sessions \{ include Order Customer Store with token = sid; \}} lets one login
+\texttt{sessions \{ include Order Customer Store with token = i.sid; \}} lets one login
 place any number of orders, each its own session, each told apart by the
 \texttt{orderId} its \texttt{Made} mints. GoServer's lobby includes its game this way,
 and the game includes a seat (Chapter~\ref{ch:where}).

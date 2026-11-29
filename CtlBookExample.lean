@@ -210,8 +210,8 @@ def includeProtocols : String := "protocol Order (Client, Shop) given token {
 
 protocol Site (Customer, Store) {
   l: Login from Customer to Store;
-  LoggedIn from Store to Customer cause l;
-  include Order Customer Store with token = sid;
+  i: LoggedIn from Store to Customer cause l;
+  include Order Customer Store with token = i.sid;
   o: Logout from Customer to Store;
   Bye from Store to Customer cause o;
 }"

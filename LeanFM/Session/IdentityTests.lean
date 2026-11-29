@@ -149,8 +149,8 @@ protocol Order (Client, Shop) given token {
 }
 protocol Site (Client, Shop) {
   l: Login from Client to Shop;
-  LoggedIn from Shop to Client cause l;
-  sessions { include Order Client Shop with token = sid; }
+  i: LoggedIn from Shop to Client cause l;
+  sessions { include Order Client Shop with token = i.sid; }
   o: Logout from Client to Shop;
   Bye from Shop to Client cause o;
 }"
@@ -162,21 +162,27 @@ def notes (r : Except String Json) : String := match r with | .ok j => (j.getObj
 #guard (match Text.parse site with | .ok r => r.linkTargets.contains (("Create", "token"), "sid") | .error _ => false)
 #guard (match Text.readText site with
   | .ok (ds, _) => (Text.Def.write (ds.find? (·.name == "Order")).get!).startsWith "protocol Order (Client, Shop) given token {" &&
-      has (Text.Def.write ds.getLast!) "include Order Client Shop with token = sid;"
+      has (Text.Def.write ds.getLast!) "include Order Client Shop with token = i.sid;"
   | .error _ => false)
 -- the diagram's box says how the id passes in; the outline still opens it as protocol Order
-#guard has (out (diagram (a site)) "svg") "Order with token = sid"
+#guard has (out (diagram (a site)) "svg") "Order with token = i.sid"
 #guard Global.boxProtocol "Order with token = sid" == "Order"
 -- negative: an unbound, unknown, twice-bound, out-of-scope or mistyped binding, and a given field minted inside
-#guard has (reason (check (a (site.replace " with token = sid;" ";")))) "include Order: Order is given token, so bind it to a field in scope"
-#guard has (reason (check (a (site.replace "with token = sid" "with token = sid, cart")))) "include Order with cart: Order is not given cart; it is given token"
-#guard has (reason (check (a (site.replace "with token = sid" "with token = sid, token")))) "include Order binds token twice"
-#guard has (reason (check (a (site.replace "with token = sid" "with token = cart")))) "include Order with token = cart: cart is not in scope"
+#guard has (reason (check (a (site.replace " with token = i.sid;" ";")))) "include Order: Order is given token, so bind it to a field in scope"
+#guard has (reason (check (a (site.replace "with token = i.sid" "with token = i.sid, cart")))) "include Order with cart: Order is not given cart; it is given token"
+#guard has (reason (check (a (site.replace "with token = i.sid" "with token = i.sid, token")))) "include Order binds token twice"
+#guard has (reason (check (a (site.replace "with token = i.sid" "with token = cart")))) "include Order with token = cart: cart is not in scope"
+-- a message's field is named through its label (selfhost.session.identity.scopes): a bare name is a
+-- given only, and the refusal points at the message that mints it; a label must name an earlier message
+#guard has (reason (check (a (site.replace "with token = i.sid" "with token = sid")))) "sid is a field of LoggedIn, not a given of Site; a message's field is named through its label; write with token = i.sid"
+#guard has (reason (check (a ((site.replace "with token = i.sid" "with token = sid").replace "  i: LoggedIn" "  LoggedIn")))) "label the message LoggedIn, which mints it, and write with token = label.sid"
+#guard has (reason (check (a (site.replace "with token = i.sid" "with token = q.sid")))) "no message before the include is labelled q"
+#guard has (reason (check (a (site.replace "with token = i.sid" "with token = i.cart")))) "i is LoggedIn, which has no field cart"
 -- a plain field of an earlier message is a reference that may be bound (a gameId picked from a listing)
-#guard reason (check (a (site.replace "with token = sid" "with token = user"))) == ""
-#guard has (reason (check (a ((site.replace "sid : Header (Fresh String)" "sid : Header (Fresh Nat)").replace "sid : Header (Link String)" "sid : Header (Link Nat)")))) "include Order with token = sid: Order's token is String, but sid is Nat"
+#guard reason (check (a (site.replace "with token = i.sid" "with token = l.user"))) == ""
+#guard has (reason (check (a ((site.replace "sid : Header (Fresh String)" "sid : Header (Fresh Nat)").replace "sid : Header (Link String)" "sid : Header (Link Nat)")))) "include Order with token = i.sid: Order's token is String, but i.sid is Nat"
 #guard has (reason (check (a (site.replace "structure Made where\n  token : Header (Link String)" "structure Made where\n  token : Header (Fresh String)")))) "Made.token is Fresh, but Order is given token by whoever includes it"
-#guard has (reason (check (a (site.replace "  l: Login from Client to Shop;\n  LoggedIn from Shop to Client cause l;\n  sessions" "  sessions")))) "sid is not in scope"
+#guard has (reason (check (a (site.replace "  l: Login from Client to Shop;\n  i: LoggedIn from Shop to Client cause l;\n  sessions" "  sessions")))) "no message before the include is labelled i"
 
 -- a sessions body whose copies cannot be told apart is noted, the verdict unchanged
 def untold := "protocol Lend (M, D) { sessions { b: Borrow from M to D; Lent from D to M cause b; Return from M to D; } }"
@@ -226,7 +232,7 @@ def twoLogins := login "1" "s1" ++ login "2" "s2" ++ task "1" "s1" "o1" ++ task 
 -- an order's orderId is freed when the order ends: a second order minting it again conforms
 #guard out (siteRun (login "1" "s1" ++ task "1" "s1" "o7" ++ task "2" "s1" "o7" ++ logout "1" "s1")) "verdict" == "conforms"
 -- with token under its own name derives children as with token = sid does
-def siteSame := ((site.replace "  sid : Header" "  token : Header").replace " with token = sid;" " with token;")
+def siteSame := ((site.replace "  sid : Header" "  token : Header").replace " with token = i.sid;" " with token = i.token;")
 #guard reason (check (a siteSame)) == ""
 #guard parents (siteRun (login "1" "s1" "token" ++ task "1" "s1" "o1" ++ logout "1" "s1" "token") siteSame) ==
   [("chain from l1", ""), ("chain from c1", "chain from l1")]
@@ -242,7 +248,7 @@ def crossed := login "1" "s1" ++ login "2" "s2" ++ (task "1" "s1" "o1").take 2 +
 #guard has (issues (siteRun (login "1" "s1" ++ logout "1" "s1" ++ task "1" "s1" "o1"))) "event c1 (Create) carries the Link sid=s1, but no live session minted sid=s1"
 
 -- an include in sequence continues its includer's session: a given Link there joins, it names no parent
-def siteSeq := site.replace "  sessions { include Order Client Shop with token = sid; }" "  include Order Client Shop with token = sid;"
+def siteSeq := site.replace "  sessions { include Order Client Shop with token = i.sid; }" "  include Order Client Shop with token = i.sid;"
 #guard reason (check (a siteSeq)) == ""
 #guard out (siteRun (login "1" "s1" ++ task "1" "s1" "o1" ++ logout "1" "s1") siteSeq) "verdict" == "conforms"
 #guard parents (siteRun (login "1" "s1" ++ task "1" "s1" "o1" ++ logout "1" "s1") siteSeq) == [("chain from l1", "")]
@@ -325,13 +331,13 @@ protocol Play (P, S) given sid gameId {
 }
 protocol Lobby (P, S) {
   l: Login from P to S;
-  In from S to P cause l;
+  i: In from S to P cause l;
   choice {
-    sessions { include Game P S with sid; }
+    sessions { include Game P S with sid = i.sid; }
   } or {
     f: Find from P to S;
-    Found from S to P cause f;
-    sessions { include Play P S with sid, gameId; }
+    d: Found from S to P cause f;
+    sessions { include Play P S with sid = i.sid, gameId = d.gameId; }
   }
 }"
 def gev (id label : String) (toS : Bool) (cause : Option String) (fs : List (String × Json)) : Json :=
@@ -418,9 +424,9 @@ protocol TaskP (Client, Shop) given token {
   TaskL from Client to Shop;
 }
 protocol SiteP (Client, Shop) {
-  StartL from Shop to Client;
-  include TaskP Client Shop with token;
+  t: StartL from Shop to Client;
+  include TaskP Client Shop with token = t.token;
 }
 #guard (match SiteP "Client" "Shop" with
-  | .msg _ (.box n _ _) => n == "TaskP with token"
+  | .msg _ (.box n _ _) => n == "TaskP with token = t.token"
   | _ => false)

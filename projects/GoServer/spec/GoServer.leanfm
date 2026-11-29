@@ -609,7 +609,7 @@ protocol GameP (Person, Server, Bot) given sessionId {
   g: CreateGame from Person to Server route "POST /api/create_game";
   choice {
     c: GameCreated from Server to Person cause g status 200 where c.requestId = g.requestId;
-    include Challenge Person Server with sessionId, gameId;
+    include Challenge Person Server with sessionId, gameId = c.gameId;
     loop Turns {
       choice {
         include Turn Server Bot;
@@ -654,7 +654,7 @@ protocol GoServer (Person, Server, Bot) {
   loop SignIn {
     i: IssueSession from Person to Server route "POST /api/issue_session";
     choice {
-      SessionIssued from Server to Person cause i status 200;
+      s: SessionIssued from Server to Person cause i status 200;
     } or {
       SignInRefused from Server to Person cause i status 401;
       continue SignIn;
@@ -671,23 +671,23 @@ protocol GoServer (Person, Server, Bot) {
     }
   }
   parallel {
-    sessions { include ListGamesP Person Server with sessionId; }
+    sessions { include ListGamesP Person Server with sessionId = s.sessionId; }
   } and {
   loop Lobby {
     choice {
-      include CreateRoomP Person Server with sessionId;
+      include CreateRoomP Person Server with sessionId = s.sessionId;
       continue Lobby;
     } or {
-      include RoomChatP Person Server with sessionId;
+      include RoomChatP Person Server with sessionId = s.sessionId;
       continue Lobby;
     } or {
-      sessions { include GameP Person Server Bot with sessionId; }
+      sessions { include GameP Person Server Bot with sessionId = s.sessionId; }
       continue Lobby;
     } or {
       j: JoinGame from Person to Server route "POST /api/join_game";
       choice {
         GameJoined from Server to Person cause j status 200;
-        sessions { include SeatP Person Server with sessionId, gameId; }
+        sessions { include SeatP Person Server with sessionId = s.sessionId, gameId = j.gameId; }
         continue Lobby;
       } or {
         RequestRejected from Server to Person cause j status 200;
