@@ -586,6 +586,38 @@ changes to its policy must wait for a quorum, which is a different requirement.
 The first two must be restated over events before they can be tested; the third
 is how this chapter states them.
 
+\chapter{Throughput under load}
+
+Uploading a file is only the start: once its bytes are in, two agents work on it at once
+(protocol \texttt{Process}). The labeller labels the image and, when the label finds a face,
+celebrity detection runs; the extractor extracts the text and, when there is text, it is translated.
+Every piece of work in flight slows the others, so how fast the service moves depends on its load,
+the number of uploads in flight.
+
+A busy log answers that without new instrumentation. \texttt{scripts/busy\_log.py} simulates a
+day of 240 uploads arriving faster and then slower, up to 55 in flight at once, and writes one event
+line per message to \texttt{logs/events.log}. The program \texttt{spec/throughput.reduce} reads that
+log through LeanFM's \texttt{reduce\_run}. It walks the log in time order, counting the uploads in
+flight, and makes each piece of work a row: its task, the load it started under, its bytes and its
+milliseconds. Each task's total throughput at a load is its bytes per millisecond times the load.
+
+\Figure{throughput}{0.9}{Each task's total throughput by load, stacked, in bands of 4 uploads in
+flight, recovered from the busy log.}
+
+The curve is the one a real service shows. Throughput rises with the first few uploads, peaks near
+10 in flight, and then falls: past the peak every extra upload slows all the others more than it
+adds, by contention and crosstalk. Fifty uploads at once move less than ten did. So uploads past an
+admission limit near the peak should wait in a queue instead of crowding the ones in flight.
+
+The SLA is stated over that curve in signal temporal logic, the load standing where time usually
+does, and checked by \texttt{check\_signal}. The requirements list keeps each claim as a sorry entry
+until LeanFM's lists can hold signal claims; \texttt{scripts/throughput.py} checks them:
+
+\input{../reports/mcp/throughput.tex}
+
+\Figure{sla}{0.9}{Total throughput by load and the 15 MB/s floor of the SLA, as
+\texttt{check\_signal} draws them.}
+
 \chapter{Implementation}
 \texttt{spec/Implementation.lean} maps every role and message:
 \begin{itemize}\tightlist

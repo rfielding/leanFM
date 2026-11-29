@@ -1,5 +1,5 @@
 {"readonly LeanFM.MCP.dispatchWith":
- {"reached": 6457,
+ {"reached": 6460,
   "problems": [],
   "exists": true,
   "exceptions":
@@ -7,7 +7,7 @@
    "LeanFM.Logic.Dag.addUnsafe: a cache keyed by pointer address in front of Dag.add, whose own definition (addRef) builds the same DAG; it reads no file, clock or network and changes only how much work is repeated",
    "LeanFM.ProjectView.runBounded: runs pdfinfo and pdftoppm with fixed arguments and no shell (its only callers), and pdftoppm, given no output file, writes the page image to standard output, which the server reads"]},
  "pure LeanFM.Logic.run LeanFM.Reduce.check":
- {"reached": 1577,
+ {"reached": 1580,
   "problems": [],
   "exists": true,
   "exceptions":

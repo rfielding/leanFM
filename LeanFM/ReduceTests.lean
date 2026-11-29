@@ -119,4 +119,12 @@ def galleryRun : Json := Json.arr ((((include_str "../book/examples/leanfm-mcp-r
       == ["pie", "xy", "histogram", "scatter", "stacked", "gantt"]
   | .error _ => false
 
+-- event lines write integers as decimal strings: read as numbers; other strings stay text
+#guard decimalInt? "1048576" == some 1048576 && decimalInt? "-3" == some (-3) && decimalInt? "007" == none &&
+  decimalInt? "1e3" == none && decimalInt? "u1" == none && decimalInt? "" == none
+#guard match check (Json.mkObj [("program", "(+ (field (first (events)) \"bytes\") 1)"), ("log",
+    "{\"type\":\"leanFM\",\"id\":\"a\",\"ts\":\"1\",\"label\":\"Part\",\"fields\":{\"bytes\":\"41\"}}")]) with
+  | .ok j => (((j.getObjValD "outputs").getArr?.toOption.getD #[]).toList.map fun o => (o.getObjValD "value").getObjValAs? String "exact" |>.toOption.getD "") == ["42"]
+  | .error _ => false
+
 end LeanFM.ReduceTests

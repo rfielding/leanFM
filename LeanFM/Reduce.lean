@@ -645,6 +645,13 @@ def nsRat (j : Json) : Option Rat :=
   | .str s => s.toNat?.map fun n => (n : Rat) / 1000000000
   | _ => none
 
+/-- A decimal integer as an event line writes one: an optional minus, then digits with no leading
+zero (so "007" or "1e3" stay text). -/
+def decimalInt? (t : String) : Option Int :=
+  let (neg, d) := if t.startsWith "-" then (true, (t.drop 1).toString) else (false, t)
+  if d.isEmpty || !d.all Char.isDigit || (d.length > 1 && d.startsWith "0") then none
+  else d.toNat?.map fun n => if neg then -(n : Int) else n
+
 /-- The run's events from event objects or leanFM event lines, causes resolved to positions. -/
 def runOf (raw : Array Json) : Except String (Array Ev) := do
   let ids := raw.mapIdx fun i j => ((j.getObjValAs? String "id").toOption.getD s!"e{i + 1}")
@@ -656,8 +663,14 @@ def runOf (raw : Array Json) : Except String (Array Ev) := do
       | .num n => jsonRat n
       | _ => (nsRat (j.getObjValD "ts")).getD 0
     let body := [j.getObjValD "body", j.getObjValD "fields", j.getObjValD "payload"].find? (fun b => match b with | .obj _ => true | _ => false)
+    -- event lines write integers as decimal strings (selfhost.project.logs): read them as numbers
+    let field := fun (v : Json) => match v with
+      | .str t => match decimalInt? t with
+        | some n => Value.num n
+        | none => ofJson v
+      | _ => ofJson v
     let fields := match body with
-      | some (.obj kvs) => kvs.toList.map fun (k, v) => (k, ofJson v)
+      | some (.obj kvs) => kvs.toList.map fun (k, v) => (k, field v)
       | _ => []
     let cause := match j.getObjValD "cause" with
       | .str c => ids.findIdx? (· == c)

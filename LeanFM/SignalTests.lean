@@ -119,6 +119,9 @@ def occurs (s pat : String) : Nat := (s.splitOn pat).length - 1
 #guard occurs (chart "(always (below <x> 5))" [sample 0 [("<x>", 1)]]) "&lt;x&gt;" == 1
 #guard occurs (chart "(always (below <x> 5))" [sample 0 [("<x>", 1)]]) "<x>" == 0
 #guard occurs (chart fed (food true)) "ticks: Dispense<" == 1
+-- the left margin fits the widest label, so a large reading is drawn whole (a 9-character label)
+#guard occurs (chart "(always (above total 15000))" [sample 0 [("total", 37009.788)], sample 1 [("total", 20000)]]) "width=\"460" == 0
+#guard occurs (chart band temps) "width=\"460" == 1
 #guard get (run band temps) "svg" == "refused: no svg" || (match run band temps with | .ok j => j.getObjValD "svg" == Json.null | _ => false)
 
 -- Sharing is the same as inlining. `margin` computes each subclaim's margins once, as an array over

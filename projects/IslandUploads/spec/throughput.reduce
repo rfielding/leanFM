@@ -1,0 +1,48 @@
+; Throughput by load, recovered from a busy log of IslandUploads (logs/events.log; scripts/throughput.py).
+; The load is how many uploads are in flight: from UploadStart until Processed. A piece of work is a
+; message carrying bytes (an UploadPart, or a request to the labeller, celebrity detection, the
+; extractor or the translator); its answer, the event whose cause it is, ends it. Each piece of work is
+; a row (task load bytes ms), counted under the load it started at.
+(define (task e) (if (has? e "task") (field e "task") "upload"))
+(define (ms a b) (* 1000 (- (time b) (time a))))
+(define (others o e) (not (= (first o) (cause e))))
+(define (step st e)
+  (let ((load (first st)) (open (first (rest st))) (rows (first (rest (rest st)))))
+    (if (= (label e) "UploadStart") (list (+ load 1) open rows)
+      (if (= (label e) "Processed") (list (- load 1) open rows)
+        (if (has? e "bytes") (list load (cons (list e load) open) rows)
+          (if (caused? e)
+            (let ((hit (filter (lambda (o) (not (others o e))) open)))
+              (if (empty? hit) st
+                (let ((o (first hit)))
+                  (list load (filter (lambda (o2) (others o2 e)) open)
+                    (cons (list (task (first o)) (first (rest o)) (field (first o) "bytes") (ms (first o) e)) rows)))))
+            st))))))
+(define rows (first (rest (rest (fold step (list 0 (list) (list)) (events))))))
+; bytes[task][load] and ms[task][load], summed in bands of 4 loads (1-4, 5-8, ...) so every task has
+; work in every band: one task's rows at a time, keyed by band
+(define width 4)
+(define (load r) (first (rest r)))
+(define (band l) (if (<= l width) 1 (+ 1 (band (- l width)))))
+(define (bandOf r) (band (load r)))
+(define (rowsOf t) (filter (lambda (r) (= (first r) t)) rows))
+(define (lookup k kvs) (let ((h (filter (lambda (kv) (= (first kv) k)) kvs))) (if (empty? h) 0 (first (rest (first h))))))
+(define maxLoad (max (map load rows)))
+(define (upto n) (if (= n 0) (list) (append (upto (- n 1)) (list n))))
+(define bands (upto (band maxLoad)))
+(define (middle b) (- (* b width) (/ (- width 1) 2)))
+; a task's total throughput in a band: its rate per piece of work, bytes/ms, times the mean load (kB/s)
+(define (series t)
+  (let ((rs (rowsOf t)))
+    (let ((bytesBy (sumBy bandOf (lambda (r) (first (rest (rest r)))) rs))
+          (msBy (sumBy bandOf (lambda (r) (first (rest (rest (rest r))))) rs))
+          (loadBy (sumBy bandOf load rs))
+          (countBy (countBy bandOf rs)))
+      (map (lambda (b) (let ((m (lookup b msBy)))
+          (list (middle b) (if (zero? m) 0 (* (/ (lookup b loadBy) (lookup b countBy)) (/ (lookup b bytesBy) m))))))
+        bands))))
+(define tasks (list "upload" "label" "extract" "celebrity" "translate"))
+(length rows)
+maxLoad
+(stacked "throughput by load" "uploads in flight" "kB/s"
+  (map (lambda (t) (list t (series t))) tasks))

@@ -66,6 +66,23 @@ structure WsAccepted     where
 structure FrameUp        where
 structure FrameDown      where
 structure CloseUp        where
+structure LabelRequest   where
+  task : String
+  bytes : Nat
+structure LabelResult    where face : Bool
+structure CelebrityRequest where
+  task : String
+  bytes : Nat
+structure CelebrityResult where task : String
+structure ExtractRequest where
+  task : String
+  bytes : Nat
+structure ExtractResult  where text : Bool
+structure TranslateRequest where
+  task : String
+  bytes : Nat
+structure TranslateResult where task : String
+structure Processed      where
 structure CloseDown      where
 
 protocol Upload (Browser, Shard) {
@@ -198,6 +215,35 @@ protocol Socket (Browser, Door, Host) {
   }
 }
 
+/-- What happens to a file once its bytes are uploaded (Process): two agents work on it in parallel.
+    The labeller labels the image and, when the label finds a face, celebrity detection runs on it;
+    the extractor extracts its text and, when there is text, it is translated. The shard says
+    Processed when both branches are done. This protocol is in LeanFM text only, not yet in
+    spec/Session.lean. A busy day of it is simulated by scripts/busy_log.py, and
+    scripts/throughput.py recovers each task's throughput by load from that log. -/
+protocol Process (Browser, Shard, Labeler, Celebrity, Extractor, Translator) {
+  parallel {
+    lr: LabelRequest from Shard to Labeler;
+    l: LabelResult from Labeler to Shard cause lr;
+    choice {
+      cr: CelebrityRequest from Shard to Celebrity where cr.bytes = lr.bytes;
+      CelebrityResult from Celebrity to Shard cause cr;
+    } or {
+      NoFace at Shard;
+    }
+  } and {
+    er: ExtractRequest from Shard to Extractor;
+    x: ExtractResult from Extractor to Shard cause er;
+    choice {
+      tr: TranslateRequest from Shard to Translator;
+      TranslateResult from Translator to Shard cause tr;
+    } or {
+      NoText at Shard;
+    }
+  }
+  Processed from Shard to Browser;
+}
+
 requirements {
   "An upload follows Upload: it involves only the browser and its shard" => Upload;
   "An upload never ends before it is finished or rejected" => Upload ⊨ (stronglyImplies (on UploadStart) (allUnless (not stop) (or (on UploadResponse) (on UploadRejected))));
@@ -219,6 +265,21 @@ requirements {
   "Every page request is answered" => PullPage ⊨ (stronglyImplies (on RecordsRequest) (inevitably (on RecordsResponse)));
   "Every blob range request is answered" => ImportRange ⊨ (stronglyImplies (on BlobRequest) (inevitably (or (on BlobResponse) (on BlobMissing))));
   "A peer may be missing a blob" => ImportRange ⊨ (possibly (on BlobMissing));
+  "A processed file follows Process" => Process;
+  "Every uploaded file is processed" => Process ⊨ (stronglyImplies (on LabelRequest) (inevitably (on Processed)));
+  "A file with a face may go to celebrity detection" => Process ⊨ (possibly (on CelebrityRequest));
+  "Celebrity detection runs only on a labelled image" => Process ⊨ (precedes (on LabelResult) (on CelebrityRequest));
+  "Translation runs only on extracted text" => Process ⊨ (precedes (on ExtractResult) (on TranslateRequest));
+  "Labelling and extraction run in parallel" => Process ⊨ (and (possibly (and (on LabelResult) (possibly (on ExtractResult)))) (possibly (and (on ExtractResult) (possibly (on LabelResult)))));
+  -- SLA, as STL over the throughput-by-load curve recovered from a busy log (spec/throughput.reduce);
+  -- scripts/throughput.py checks it with check_signal, the load standing for time:
+  -- (always (above total 15000)), total kB/s over every task
+  "At any load the service moves at least 15 MB/s" => sorry;
+  -- the same curve: (throughout 8 (above total 25000)) from 6.5
+  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => sorry;
+  -- the curve peaks near 10 uploads in flight and falls after (crosstalk): intended, uploads past an
+  -- admission limit near the peak wait in a queue instead of slowing every upload in flight
+  "Uploads queue rather than crowd" => sorry;
   "Every job is answered" => Derive ⊨ (stronglyImplies (on JobRequest) (inevitably (or (on JobResult) (on JobFailed))));
   "A job may fail" => Derive ⊨ (possibly (on JobFailed));
   "Every forwarded call is answered by the door" => Forward ⊨ (stronglyImplies (on ApiRequest) (inevitably (or (on ApiResponse) (on AccessDenied))));

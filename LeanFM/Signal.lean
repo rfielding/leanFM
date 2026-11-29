@@ -330,7 +330,14 @@ def plot (r : Run) (claim : Claim) (inner : Array Float) (dark : Bool) : String 
   let ink := if dark then "#93c5fd" else "#1d4ed8"
   let red := if dark then "#f87171" else "#dc2626"
   let amber := if dark then "#fbbf24" else "#b45309"
-  let W := 460.0; let H := 150.0; let L := 48.0; let R := 34.0; let T := 22.0; let B := 22.0
+  -- the left margin fits the widest bound label of any panel (about 6.5 px per character at 11 px)
+  let widest := r.vals.foldl (fun w (f, vs) =>
+    let bs := (claim.bounds.filter (·.1 == f)).map (·.2)
+    let lo0 := min (vs.foldl min inf) (bs.foldl min inf)
+    let hi0 := max (vs.foldl max (-inf)) (bs.foldl max (-inf))
+    max w (max (fmt lo0).length (fmt hi0).length)) 0
+  let L := max 48.0 (6.5 * widest.toFloat + 10)
+  let W := 412.0 + L; let H := 150.0; let R := 34.0; let T := 22.0; let B := 22.0
   let n := r.t.size
   let t0 := r.t[0]!; let t1 := max r.t[n-1]! (t0 + 1)
   let xOf := fun (t : Float) => L + (t - t0) / (t1 - t0) * (W - L - R)
