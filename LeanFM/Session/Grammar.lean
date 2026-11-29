@@ -315,7 +315,8 @@ def sexprFn : ParserFn := fun c s => Id.run do
       if depth == 0 then
         let stop := String.Pos.Raw.next input i
         let info := SourceInfo.original "".toRawSubstring start "".toRawSubstring stop
-        return s.setPos stop |>.pushSyntax (Syntax.atom info (String.Pos.Raw.extract input start stop))
+        -- the whitespace after the formula is skipped, as after any token, so a keyword may follow it
+        return whitespace c (s.setPos stop |>.pushSyntax (Syntax.atom info (String.Pos.Raw.extract input start stop)))
     i := String.Pos.Raw.next input i
   return s.mkErrorAt "a formula whose parentheses close" start
 
@@ -323,9 +324,11 @@ def sexpr : Parser := { fn := sexprFn }
 @[combinator_formatter sexpr] def sexpr.formatter : Formatter := pure ()
 @[combinator_parenthesizer sexpr] def sexpr.parenthesizer : Parenthesizer := pure ()
 
-/-- What a requirement points at: `sorry` (with an optional note), a protocol, or `P ⊨ φ`. -/
+/-- What a requirement points at: `sorry` (with an optional note), a signal claim (STL over measured
+values, `signal (claim) [from "t"]`), a protocol, or `P ⊨ φ`. -/
 def reqPointer : Parser := node `LeanFM.Session.Grammar.reqPointer
-  ((W "sorry" >> optionalP strLitP) <|> (identP >> optionalP (" ⊨ " >> sexpr)))
+  ((W "sorry" >> optionalP strLitP) <|> (W "signal" >> sexpr >> optionalP (W "from" >> strLitP)) <|>
+   (identP >> optionalP (" ⊨ " >> sexpr)))
 /-- `Short "sentence" => pointer;`: an optional short name (an identifier; a SelfHosting clause id
 says which clause the entry formalizes), the requirement in English, and what it reduces to. -/
 def reqEntry : Parser := node `LeanFM.Session.Grammar.reqEntry (optionalP identP >> strLitP >> " => " >> reqPointer >> ";")
@@ -334,7 +337,7 @@ def requirementsBody : Parser := node `LeanFM.Session.Grammar.requirementsBody
 
 /-- Evidence for an imported requirement, or a pointer for the implementation's own CTL. -/
 def evidence : Parser := node `LeanFM.Session.Grammar.evidence
-  ((W "conform" >> strLitP) <|> (W "test" >> strLitP) <|> (W "proof" >> strLitP) <|> (W "pure" >> strLitP) <|> (W "readonly" >> strLitP) <|> reqPointer)
+  ((W "conform" >> strLitP) <|> (W "test" >> strLitP) <|> (W "proof" >> strLitP) <|> (W "pure" >> strLitP) <|> (W "readonly" >> strLitP) <|> (W "samples" >> strLitP) <|> reqPointer)
 /-- One line of an implementation: `refines P by Q;`, `hint "text";` or `"name" => evidence;`. -/
 def implItem : Parser := node `LeanFM.Session.Grammar.implItem
   ((W "refines" >> identP >> W "by" >> identP >> ";") <|> (W "hint" >> strLitP >> ";") <|> (strLitP >> " => " >> evidence >> ";"))

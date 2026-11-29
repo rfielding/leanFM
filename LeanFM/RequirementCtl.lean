@@ -73,11 +73,14 @@ def get (a : Json) (k : String) : String := (a.getObjValAs? String k).toOption.g
 
 /-- The protocol a pointer names, if any. -/
 def pointerProtocol : Text.Pointer → Option String
-  | .protocol n | .formula n _ => some n | .sorry_ _ => none
+  | .protocol n | .formula n _ => some n | .sorry_ _ | .signal _ _ => none
 
 /-- Convert a pointer to CTL and decide it, given the text of the file that defines its protocol. -/
 def checkPointer (text : String) : Text.Pointer → Checked
   | .sorry_ note => sorryChecked note
+  | .signal c start =>
+    { verdict := "sorry", usesSorry := true,
+      reading := s!"an STL claim over measured values, {c}{if start.isEmpty then "" else s!" from {start}"}: sorry until an implementation gives its samples" }
   | .protocol n =>
     match Text.textThrough text n with
     | .error e => failed e
@@ -226,6 +229,26 @@ def pureChecked (name : String) (proofs : Option Json) (kind : String := "pure")
       else { verdict := "proof", met := true,
              reading := s!"{kind} {name}: the {reached} LeanFM definitions it can reach {what}" ++
                (if (strs "exceptions").isEmpty then "" else s!"; declared exceptions: {"; ".intercalate (strs "exceptions")}") }
+
+/-- A signal requirement over its samples (selfhost.requirements.signal): check_signal's answer, tested
+when the claim holds over the one recorded run, failing when it fails or the samples cannot be read.
+`input` is the argument check_signal takes for them: samples (a JSON array) or log (event lines). -/
+def signalChecked (claim start : String) (input : Except String (String × Json)) : Checked :=
+  match input with
+  | .error e => failed e
+  | .ok (key, v) =>
+    -- from: a number as the entry wrote it, read as JSON
+    let args := [("claim", Json.str claim), (key, v)] ++
+      (match Json.parse start with | .ok (.num n) => [("from", Json.num n)] | _ => [])
+    match LeanFM.Signal.check (Json.mkObj args) with
+    | .error e => failed s!"check_signal refused the claim: {e}"
+    | .ok r =>
+      let margin := (r.getObjValD "margin").compress
+      if get r "verdict" == "holds" then
+        { verdict := "tested", met := true, reading := s!"check_signal: {claim} holds over the samples, margin {margin}" }
+      else
+        let first := (r.getObjValD "firstFailure").compress
+        { verdict := "fails", failing := true, reading := s!"check_signal: {claim} fails, margin {margin}; first failing sample {first}" }
 
 /-- A named test with no run: sorry, since only a run judged against the requirement counts as tested. -/
 def testChecked (name : String) : Checked :=

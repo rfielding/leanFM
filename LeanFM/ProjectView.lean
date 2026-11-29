@@ -595,6 +595,7 @@ def pointerFields : Pointer → List (String × Json)
   | .protocol n => [("kind", "protocol"), ("name", Json.str n), ("viewer", "explore")]
   | .formula n φ => [("kind", "formula"), ("name", Json.str n), ("formula", Json.str φ), ("viewer", "ctl")]
   | .sorry_ note => [("kind", "sorry"), ("text", Json.str note), ("viewer", "text")]
+  | .signal c start => [("kind", "signal"), ("claim", Json.str c), ("from", Json.str start), ("viewer", "text")]
 
 /-- The requirement list, unchecked: every map entry with its file, then (LeanFM) every clause as sorry. -/
 def requirementRows (p : Project) (files : Array MapFile) (errs : Array Json) (withClauses : Bool := true) : Array Json :=
@@ -635,6 +636,7 @@ def implementationRows (files : Array MapFile) : Array Json := Id.run do
           | .proof t => [("kind", "proof"), ("theorem", Json.str t), ("viewer", "text")]
           | .purity t => [("kind", "pure"), ("function", Json.str t), ("viewer", "text")]
           | .readonly t => [("kind", "readonly"), ("function", Json.str t), ("viewer", "text")]
+          | .samples f => [("kind", "samples"), ("samples", Json.str f), ("viewer", "text")]
           | .pointer ptr => pointerFields ptr
         out := out.push (Json.mkObj (base ++ [("id", Json.str k)] ++ fields))
       for (h, i) in d.hints.zipIdx do
@@ -672,6 +674,22 @@ def readLog (p : Project) (f : String) : IO (Except String Json) := do
     | .ok evs => return .ok (Json.arr evs.toArray)
     | .error e => return .error s!"conform {f}: neither a JSON array nor one event per line: {cut e 200}"
 
+/-- The samples a signal requirement's `samples` entry names (selfhost.requirements.signal): read as a
+conform log is (relative, inside the root, bounded), answered as the argument check_signal takes:
+samples for a JSON array, log for event lines. -/
+def readSamples (p : Project) (f : String) : IO (Except String (String × Json)) := do
+  let parts := f.splitOn "/"
+  if f.isEmpty || f.startsWith "/" || parts.contains ".." || parts.contains "" then
+    return .error s!"samples {f}: samples are a relative path inside the project root"
+  let some path ← inside p f | return .error s!"samples {f}: no such file inside the project root"
+  let (bytes, over) ← headBytes path maxLogBytes
+  if over then return .error s!"samples {f}: the file is over {maxLogBytes} bytes"
+  let text := decodeLossy bytes
+  match Json.parse text with
+  | .ok (.arr a) => return .ok ("samples", Json.arr a)
+  | .ok _ => return .error s!"samples {f}: expected a JSON array of samples or event lines"
+  | .error _ => return .ok ("log", Json.str text)
+
 /-- proofs.json beside an implementation file (selfhost.requirements.proofs): what ProofCheck.lean
 found for each theorem the file's proof entries name. Read only; none when it is not there. -/
 def readProofs (p : Project) (implFile : String) : IO (Option Json) := do
@@ -693,7 +711,7 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
   let fileOf (path : String) := files.find? (·.path == path)
   let ptr : Option Pointer := match kind with
     | "protocol" => some (.protocol (g "name")) | "formula" => some (.formula (g "name") (g "formula"))
-    | "sorry" => some (.sorry_ (g "text")) | _ => none
+    | "sorry" => some (.sorry_ (g "text")) | "signal" => some (.signal (g "claim") (g "from")) | _ => none
   if kind == "error" then return put (failed (g "text"))
   if g "list" == "requirements" then
     match ptr, fileOf (g "file") with
@@ -737,13 +755,17 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
           | "proof" => do pure (proofChecked (g "theorem") (← readProofs p (g "file")))
           | "pure" => do pure (pureChecked (g "function") (← readProofs p (g "file")))
           | "readonly" => do pure (pureChecked (g "function") (← readProofs p (g "file")) (kind := "readonly"))
+          | "samples" => do
+            match rp with
+            | .signal c start => pure (signalChecked c start (← readSamples p (g "samples")))
+            | _ => pure (failed s!"samples {g "samples"}: \"{key}\" is not a signal requirement; samples answer only a signal claim")
           | "test" => pure (testChecked (g "test"))
           | "sorry" => pure (sorryChecked (g "text"))
           | _ => pure (failed s!"\"{key}\" is a requirement of {imp.path}: answer it with evidence (conform or sorry), not with CTL of its own")
         return put ev [("evidence", true), ("status", Json.str (status rc (some ev)))]
       | none =>
         match kind, ptr with
-        | "conform", _ | "test", _ | "proof", _ | "pure", _ | "readonly", _ => return put (failed s!"\"{key}\" is not a requirement of {imp.path}")
+        | "conform", _ | "test", _ | "proof", _ | "pure", _ | "readonly", _ | "samples", _ => return put (failed s!"\"{key}\" is not a requirement of {imp.path}")
         | _, some x =>
           match pointerProtocol x with
           | none => return put (sorryChecked (g "text"))

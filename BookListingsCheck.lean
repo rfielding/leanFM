@@ -67,10 +67,13 @@ def sessionCheck (text : String) : Except String Unit :=
   | .ok _ => .ok ()
   | .error e => .error s!"session_check rejects it: {e}"
 
-/-- The requirements gate over one file of the LeanFM project: no entry fails. -/
-def gate (file : String) : IO (Except String Unit) := do
+/-- The requirements gate over one file: no entry fails. The file belongs to the project whose root
+holds it (projects/<dir>/ for a child project, LeanFM otherwise), and is read relative to that root. -/
+def gate (path : String) : IO (Except String Unit) := do
   let ps ← projects
-  let some p := ps.find? (·.isLeanFM) | return .error "no LeanFM project"
+  let child := ps.find? fun q => !q.isLeanFM && path.startsWith (q.root.toString ++ "/")
+  let some p := child <|> ps.find? (·.isLeanFM) | return .error "no LeanFM project"
+  let file := if p.isLeanFM then path else (path.drop (p.root.toString.length + 1)).toString
   let (listed, _) ← protocolFiles p
   unless listed.contains file do
     return .error s!"{file} holds requirement or implementation entries but is not a LeanFM protocol file the gate reads"
@@ -96,7 +99,9 @@ def checkListing (body : String) : IO (Option String) := do
     let fileText ← IO.FS.readFile path
     unless contains fileText rest.trimAscii.toString do
       return some s!"the excerpt is not verbatim in {path}"
-    if let .error e := sessionCheck fileText then return some s!"{path}: {e}"
+    -- a file of only implementation blocks is no protocol: the gate below decides it
+    if let .error e := sessionCheck fileText then
+      unless contains e "holds only implementation blocks" do return some s!"{path}: {e}"
     if hasLists fileText then
       if let .error e ← gate path then return some s!"{path}: {e}"
     return none

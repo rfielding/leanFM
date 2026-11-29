@@ -61,6 +61,36 @@ a Refund message and a deadline, and replacing the sorry with a formula over it.
 to a kind with no transform yet, such as an SLA block, whose claims are probabilistic, is
 a sorry too.
 
+\section{Service levels}
+
+Most service levels are claims about measured values, not message order: throughput stays
+above a floor, a reading stays in a band. A requirement may be such a claim, in signal temporal
+logic, written in \texttt{check\_signal}'s words:
+
+\begin{lstlisting}[language=LeanFM]
+-- from projects/IslandUploads/spec/IslandUploads.leanfm
+  "At any load the service moves at least 15 MB/s" => signal (always (above total 15000));
+  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => signal (throughout 8 (above total 25000)) from "6.5";
+\end{lstlisting}
+
+The claim is read when the file is read, so a claim that does not parse is refused at once.
+Alone it is sorry, with its claim shown. An implementation answers it with samples, a file under
+the project root that is a JSON array of samples or a log of event lines:
+
+\begin{lstlisting}[language=LeanFM]
+-- from projects/IslandUploads/spec/Measured.leanfm
+implementation Measured of spec.IslandUploads {
+  "At any load the service moves at least 15 MB/s" => samples "reports/mcp/throughput-samples.json";
+  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => samples "reports/mcp/throughput-samples.json";
+}
+\end{lstlisting}
+
+\texttt{check\_signal} then decides the claim over those samples. It is tested when the claim
+holds and failing when it fails, naming the margin and the first failing sample. It is never
+proved, since one recorded run tests a claim but cannot prove it. The samples need not be over
+time. Here they are IslandUploads's throughput by load, recovered from a busy log by
+\texttt{reduce\_run}, so the SLA says how the service behaves as uploads pile up.
+
 \section{An implementation}
 
 Some things belong in a specification but not in its requirements: behaviour no client

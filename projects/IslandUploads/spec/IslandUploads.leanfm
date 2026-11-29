@@ -271,12 +271,10 @@ requirements {
   "Celebrity detection runs only on a labelled image" => Process ⊨ (precedes (on LabelResult) (on CelebrityRequest));
   "Translation runs only on extracted text" => Process ⊨ (precedes (on ExtractResult) (on TranslateRequest));
   "Labelling and extraction run in parallel" => Process ⊨ (and (possibly (and (on LabelResult) (possibly (on ExtractResult)))) (possibly (and (on ExtractResult) (possibly (on LabelResult)))));
-  -- SLA, as STL over the throughput-by-load curve recovered from a busy log (spec/throughput.reduce);
-  -- scripts/throughput.py checks it with check_signal, the load standing for time:
-  -- (always (above total 15000)), total kB/s over every task
-  "At any load the service moves at least 15 MB/s" => sorry;
-  -- the same curve: (throughout 8 (above total 25000)) from 6.5
-  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => sorry;
+  -- the SLA, as STL over the throughput-by-load curve recovered from a busy log (spec/throughput.reduce):
+  -- t is the load, in uploads in flight, and total the kB/s of every task together
+  "At any load the service moves at least 15 MB/s" => signal (always (above total 15000));
+  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => signal (throughout 8 (above total 25000)) from "6.5";
   -- the curve peaks near 10 uploads in flight and falls after (crosstalk): intended, uploads past an
   -- admission limit near the peak wait in a queue instead of slowing every upload in flight
   "Uploads queue rather than crowd" => sorry;

@@ -130,6 +130,26 @@ def nested : Json := Json.arr #[
   Json.mkObj [("id", "r1"), ("session", "s-1"), ("from", "B"), ("to", "A"), ("label", "R"), ("cause", "q1")]]
 #guard let c := checkConform nest (.formula "Nest" "(precedes (on Init) (on Q))") (.ok nested)
   c.met && c.verdict == "tested" && (c.reading.splitOn "1 run of the log").length > 1
+-- signal requirements (selfhost.requirements.signal): an STL claim in check_signal's words, sorry until
+-- samples answer it; tested when it holds over them, failing when it fails or they cannot be read
+#guard (mapOf (withMap "  \"sla\" => signal (always (above total 15000));\n  \"busy\" => signal (throughout 8 (above total 25000)) from \"6.5\";\n")).toOption ==
+  some [("sla", .signal "(always (above total 15000))" ""), ("busy", .signal "(throughout 8 (above total 25000))" "6.5")]
+#guard refused (withMap "  \"sla\" => signal (always (sideways total 1));\n") "the signal claim does not read"
+#guard refused (withMap "  \"sla\" => signal (always (above total 1)) from \"soon\";\n") "a time is a number"
+#guard let c := checkPointer "" (.signal "(always (above total 15000))" ""); c.usesSorry && !c.met && !c.failing && c.standing == "sorry"
+def curve : Json := (Json.parse "[{\"t\": 2.5, \"total\": 19000}, {\"t\": 6.5, \"total\": 27000}, {\"t\": 10.5, \"total\": 37000}]").toOption.getD Json.null
+#guard let c := signalChecked "(always (above total 15000))" "" (.ok ("samples", curve)); c.met && c.standing == "tested" && status (checkPointer "" (.signal "" "")) (some c) == "tested"
+#guard let c := signalChecked "(always (above total 20000))" "" (.ok ("samples", curve)); c.failing && c.standing == "failing"
+#guard (signalChecked "(throughout 4 (above total 25000))" "6.5" (.ok ("samples", curve))).met
+#guard (signalChecked "(throughout 4 (above total 25000))" "" (.ok ("samples", curve))).failing
+#guard (signalChecked "(always (above total 1))" "" (.error "samples x: no such file inside the project root")).failing
+-- a signal requirement is never proved: passing samples give tested
+#guard status (checkPointer "" (.signal "(always (above total 1))" "")) (some (signalChecked "(always (above total 1))" "" (.ok ("samples", curve)))) != "proved"
+-- an implementation answers it with samples
+#guard match Text.readMaps "import LeanFM.Session.Syntax\nimplementation M of A.B {\n  \"sla\" => samples \"reports/curve.json\";\n}\n" with
+  | .ok (_, a) => a.impls.toList.map (·.entries) == [[("sla", .samples "reports/curve.json")]]
+  | .error _ => false
+
 end LeanFM.Session.RequirementMapsTests
 
 -- the two block words stay identifiers in a module that imports the library, so a project's own

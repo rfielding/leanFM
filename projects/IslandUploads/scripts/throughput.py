@@ -6,14 +6,15 @@
    each piece of work (an upload part, a label, a celebrity check, a text extraction, a translation)
    is a row (task, load, bytes, ms) under the load it started at, and each task's total throughput,
    bytes/ms times the load, is drawn as a stacked chart over the load, in bands of 4.
-3. LeanFM's check_signal checks the SLA over that curve, the load standing where time usually does:
-   the claims below, each the STL form of a sorry entry of spec/IslandUploads.leanfm.
+3. The curve is written as samples, reports/mcp/throughput-samples.json, the evidence spec/Measured.leanfm
+   gives for the SLA's signal requirements in spec/IslandUploads.leanfm; LeanFM's check_signal checks
+   the same claims here, the load standing where time usually does.
 
 Every number is a LeanFM tool's answer over MCP (leanfm-mcp --stdio, started from the LeanFM
 checkout two directories up). The program runs millions of steps, past the interactive default, so
 this script, as the operator, raises the tick budget with LEANFM_REDUCE_TICKS. Outputs go below this
 project root: reports/mcp/throughput.png, throughput-dark.png, sla.png, sla-dark.png and
-throughput.tex.
+throughput.tex and throughput-samples.json.
 """
 import json
 import os
@@ -83,6 +84,8 @@ def main():
             s[sr["name"]] = sr["data"][i]["y"]["value"]
         s["total"] = sum(sr["data"][i]["y"]["value"] for sr in series)
         samples.append(s)
+    # the samples are the evidence spec/Measured.leanfm names for the SLA's signal requirements
+    open(os.path.join(OUT, "throughput-samples.json"), "w").write(json.dumps(samples, indent=1) + "\n")
     calls = []
     for _, claim, frm in CLAIMS:
         for theme in ("light", "dark"):

@@ -610,8 +610,11 @@ adds, by contention and crosstalk. Fifty uploads at once move less than ten did.
 admission limit near the peak should wait in a queue instead of crowding the ones in flight.
 
 The SLA is stated over that curve in signal temporal logic, the load standing where time usually
-does, and checked by \texttt{check\_signal}. The requirements list keeps each claim as a sorry entry
-until LeanFM's lists can hold signal claims; \texttt{scripts/throughput.py} checks them:
+does. Each claim is a signal requirement of \texttt{spec/IslandUploads.leanfm}, and
+\texttt{spec/Measured.leanfm} answers it with the curve as samples
+(\texttt{reports/mcp/throughput-samples.json}), so LeanFM's requirements list shows each one as
+tested by \texttt{check\_signal}. \texttt{scripts/throughput.py} writes the samples and checks the
+same claims:
 
 \input{../reports/mcp/throughput.tex}
 

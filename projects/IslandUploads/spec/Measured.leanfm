@@ -1,0 +1,10 @@
+import LeanFM.Session.Syntax
+
+/-- The SLA's evidence: the throughput-by-load curve scripts/throughput.py recovers from a busy log
+(logs/events.log, simulated by scripts/busy_log.py) through LeanFM's reduce_run and
+spec/throughput.reduce, one sample per band of 4 loads, t the load and each task's kB/s and their
+total as fields. One recorded run tests a signal requirement; it never proves one. -/
+implementation Measured of spec.IslandUploads {
+  "At any load the service moves at least 15 MB/s" => samples "reports/mcp/throughput-samples.json";
+  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => samples "reports/mcp/throughput-samples.json";
+}

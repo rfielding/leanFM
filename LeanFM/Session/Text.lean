@@ -116,6 +116,9 @@ inductive Pointer where
   | protocol (name : String)
   | formula (name : String) (sexpr : String)
   | sorry_ (note : String)
+  /-- a claim about measured values in check_signal's words, checked from `start` when given
+  (selfhost.requirements.signal) -/
+  | signal (claim : String) (start : String)
   deriving Inhabited, Repr, BEq
 
 /-- An implementation entry's value (selfhost.implementations.map): evidence for an imported
@@ -130,6 +133,8 @@ inductive Evidence where
   | purity (name : String)
   /-- a function whose reachable code writes nothing, checked over the built environment -/
   | readonly (name : String)
+  /-- samples (a JSON array or event lines) under the project root, for a signal requirement -/
+  | samples (path : String)
   | pointer (p : Pointer)
   deriving Inhabited, Repr, BEq
 
@@ -1043,9 +1048,17 @@ def reqName (stx : Lean.Syntax) : R String := do
   if n.length > maxReqName then failAt stx s!"a requirement name is at most {maxReqName} characters"
   return n
 
-/-- `sorry ["note"]`, `P` or `P ⊨ φ`. -/
+/-- `sorry ["note"]`, `signal (claim) [from "t"]`, `P` or `P ⊨ φ`. -/
 def pointerOf (stx : Lean.Syntax) : R Pointer := do
   let a := stx[0]
+  if a.isAtom && a.getAtomVal == "signal" then
+    let c := stx[1].getAtomVal
+    if c.length > limits.maxBytes then failAt stx[1] "the claim is too long"
+    if let .error e := LeanFM.Signal.parse c then failAt stx[1] s!"the signal claim does not read: {e}"
+    let start := if stx[2].getNumArgs ≥ 2 then (stx[2][1].isStrLit?).getD "" else ""
+    unless start.isEmpty || (start.toList.all fun ch => ch.isDigit || ch == '.' || ch == '-') do
+      failAt stx[2] s!"from \"{start}\": a time is a number"
+    return .signal c start
   if a.isIdent then
     let n := a.getId.toString
     let rest := stx[1]
@@ -1074,7 +1087,7 @@ def requirementsDecl (defs : List Def) (body : Lean.Syntax) : R (Array (String �
     match p with
     | .protocol q | .formula q _ =>
       unless defs.any (·.name == q) do failAt e[3] s!"requirement \"{n}\": no protocol {q} is defined in this file"
-    | .sorry_ _ => pure ()
+    | .sorry_ _ | .signal _ _ => pure ()
     out := out.push (n, p)
   return (out, shorts)
 
@@ -1103,6 +1116,8 @@ def implementationDecl (body : Lean.Syntax) : R ImplDef := do
           match ev[1].isStrLit? with | some t => pure (Evidence.purity t) | none => failAt ev "pure \"Function.name\""
         else if w.isAtom && w.getAtomVal == "readonly" then
           match ev[1].isStrLit? with | some t => pure (Evidence.readonly t) | none => failAt ev "readonly \"Function.name\""
+        else if w.isAtom && w.getAtomVal == "samples" then
+          match ev[1].isStrLit? with | some t => pure (Evidence.samples t) | none => failAt ev "samples \"path\""
         else pure (Evidence.pointer (← pointerOf w))
       d := { d with entries := d.entries ++ [(k, v)] }
     else if a.isAtom && a.getAtomVal == "hint" then
