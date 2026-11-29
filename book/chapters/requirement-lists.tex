@@ -367,6 +367,14 @@ still prose, join its list as sorry entries:\par}
 
 \ToolOutput{generated/req-leanfm-summary.tex}
 
+The table lists each requirement of \texttt{LeanFM.leanfm} by its short name and its sentence,
+with a mark for each kind of evidence that passes: its CTL decided over the protocol, a recorded run
+that conforms, and a Lean proof or a walk of the built code. The last column is the standing its
+implementation gives it. A requirement shown as sorry in the kind column does not convert to CTL,
+and still stands proved when a Lean proof answers it.
+
+\input{generated/req-leanfm-table.tex}
+
 \section{The gate and the viewers}
 
 \texttt{make requirements-check} converts and decides every entry. A failing entry fails

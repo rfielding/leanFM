@@ -118,7 +118,23 @@ def main : IO Unit := do
   let sst := ((simpls.getObjValD "implementations").getArr?.toOption.getD #[])[0]?.getD Json.null
   let sn (k : String) := ((sst.getObjValD "status").getObjValAs? Nat k).toOption.getD 0
   let formal := srows.toList.filter (g · "kind" != "sorry")
-  write "req-leanfm-summary.tex" (listing s!"LeanFM: {srows.size + sirows.size} entries; {(srows ++ sirows).toList.filter (yes · "failing") |>.length} failing; {(srows ++ sirows).toList.filter (yes · "sorry") |>.length} use sorry\nrequirements (LeanFM/LLMGenerated/LeanFM.leanfm): {formal.length} convert to CTL, {(formal.filter (yes · "met")).length} met; {(srows.toList.filter (yes · "sorry")).length} use sorry (the clauses of SelfHosting.lean)\nimplementation Lean (LeanFM/LLMGenerated/LeanFMImplementation.leanfm): {sn "met"} met, {sn "specified"} specified, {sn "tested"} tested, {sn "sorry"} sorry, {sn "failing"} failing")
+  write "req-leanfm-summary.tex" (listing s!"LeanFM: {srows.size + sirows.size} entries; {(srows ++ sirows).toList.filter (yes · "failing") |>.length} failing; {(srows ++ sirows).toList.filter (yes · "sorry") |>.length} use sorry\nrequirements (LeanFM/LLMGenerated/LeanFM.leanfm): {formal.length} convert to CTL, {(formal.filter (yes · "met")).length} met; {(srows.toList.filter (yes · "sorry")).length} use sorry (the clauses of SelfHosting.lean)\nimplementation Lean (LeanFM/LLMGenerated/LeanFMImplementation.leanfm): {sn "proved"} proved, {sn "tested"} tested, {sn "sorry"} sorry, {sn "failing"} failing")
+  -- the requirements table (selfhost.requirements.table): one row per entry of LeanFM.leanfm, a mark
+  -- for each kind of evidence that passes, and the standing its implementation gives it
+  let own := srows.toList.filter fun r => g r "file" == "LeanFM/LLMGenerated/LeanFM.leanfm"
+  -- evidence is keyed by the requirement's sentence or its short name
+  let evid (r0 : Json) := sirows.toList.filter fun r => (g r "id" == g r0 "id" || (g r0 "short" != "" && g r "id" == g r0 "short")) && yes r "evidence"
+  let mark (b : Bool) := if b then "$\\checkmark$" else ""
+  let tex := fun (t : String) => t.replace "\\" "\\textbackslash{}" |>.replace "&" "\\&" |>.replace "%" "\\%" |>.replace "_" "\\_" |>.replace "#" "\\#"
+  let rows := own.map fun r =>
+    let ev := evid r
+    let passing (ks : List String) := ev.any fun e => ks.contains (g e "kind") && yes e "met"
+    let standing := match ev.head? with | some e => g e "status" | none => "sorry"
+    let name := if g r "short" == "" then tex (g r "id") else s!"\\textbf\{{tex (g r "short")}}: {tex (g r "id")}"
+    s!"{name} & {g r "kind"} & {mark (yes r "met")} & {mark (passing ["conform", "samples"])} & {mark (passing ["proof", "pure", "readonly"])} & {standing} \\\\"
+  -- a tabular, not a longtable: in this book a longtable that breaks across pages stops pdflatex
+  write "req-leanfm-table.tex" ("\\begin{center}\\footnotesize\n\\begin{tabular}{@{}>{\\raggedright\\arraybackslash}p{.52\\textwidth}p{.08\\textwidth}p{.05\\textwidth}p{.05\\textwidth}p{.05\\textwidth}p{.09\\textwidth}@{}}\n\\toprule\nrequirement & kind & CTL & run & Lean & standing \\\\\n\\midrule\n" ++
+    "\n".intercalate rows ++ "\n\\bottomrule\n\\end{tabular}\n\\end{center}\n")
   write "req-provenance.txt" <| "\n".intercalate
     [ "prompt: every requirements file ends in a map from requirement names to pointers; implementations import requirements, add their own CTL and hints; requirements and implementations are things that convert to CTL, and sorry is what does not yet; the book's examples must say what is required"
     , "question: what does each requirement of a small shop require, in CTL and in words, what does an implementation of it add, and which entries are met, sorry or failing?"
