@@ -374,6 +374,26 @@ def projectViewTests : IO Unit := do
     (lcode.contains "\"next\":100" && lcode.contains "\"name\":\"session-navigator\"" && lcode.contains "clause:selfhost.mcp.session.navigator")
   expect "project_view code for LeanFM leaves the other projects out" (!lcode.contains "\"path\":\"projects/")
   let lfile ← pvCall "{\"stage\":\"code\",\"file\":\"LeanFM/SessionView.html\"}"
+  -- openspec_check (selfhost.requirements.openspec): the example's planted problems, each found, and nothing else
+  let osCall (args : String) : IO String := do
+    let r ← dispatch ("{\"jsonrpc\":\"2.0\",\"id\":81,\"method\":\"tools/call\",\"params\":{\"name\":\"openspec_check\",\"arguments\":" ++ args ++ "}}")
+    pure r.body
+  let os ← osCall "{\"dir\":\"examples/openspec-shop/openspec\"}"
+  expect "openspec_check finds the example's six planted problems and names each"
+    (os.contains "2 requirements, 2 open changes (1 archived); 6 findings" &&
+     os.contains "requirement Refund window says none of SHALL, MUST, SHOULD or MAY" && os.contains "requirement Refund window has no scenario" &&
+     os.contains "modifies orders requirement Ship orders, which orders does not have" &&
+     os.contains "adds orders requirement Place an order, which orders already has" &&
+     os.contains "changes add-refunds and tidy-orders both touch orders requirement Place an order" &&
+     os.contains "no LeanFM requirement named Place an order backs it")
+  expect "openspec_check does not flag a ticked task whose LeanFM requirement stands proved, nor an archived change"
+    (!os.contains "requirement The session can always end stands" && !os.contains "named The session can always end backs" &&
+     !os.contains "removes orders requirement Old checkout")
+  for bad in ["../etc", "/etc", "examples/../../etc", "examples//openspec"] do
+    let r ← osCall ("{\"dir\":\"" ++ bad ++ "\"}")
+    expect s!"openspec_check refuses dir {bad}" (r.contains "a relative path inside the project root")
+  let none_ ← osCall "{\"dir\":\"no/such/dir\"}"
+  expect "openspec_check refuses a directory that is not there" (none_.contains "no such directory")
   expect "a large file's text comes a page at a time with its mappings"
     (lfile.contains "\"next\":" && !lfile.contains "\"next\":null" && lfile.contains "\"selected\"" && lfile.contains "\"tests\":" && lfile.length < LeanFM.ProjectView.maxAnswerChars)
   for bad in ["../../etc/passwd", "/etc/passwd", "projects/GoServer/source/server.go", "LeanFM/../../etc/passwd"] do
@@ -977,7 +997,7 @@ def main : IO Unit := do
   expect "MCP every tool LeanFM's checks run in lists the limits argument"
     (!listedTools.isEmpty && listedTools.all fun t =>
       let n := (t.getObjValAs? String "name").toOption.getD ""
-      n == "server_logs" || n == "project_view" || n == "server_info" || n == "introduction" || n == "setup_script" || (((t.getObjValD "inputSchema").getObjValD "properties").getObjVal? "limits").isOk)
+      n == "server_logs" || n == "project_view" || n == "server_info" || n == "introduction" || n == "setup_script" || n == "openspec_check" || (((t.getObjValD "inputSchema").getObjValD "properties").getObjVal? "limits").isOk)
   expect "MCP the instructions say how to raise a limit and list the limits" (LeanFM.MCP.instructions.contains "\"limits\": {\"states\": 100000}" && LeanFM.MCP.instructions.contains "datasetEvents 1000000")
   expect "MCP tools/list stays under the client's result limit" (listed.body.length < 100000)
   let imagesLean := (Json.str "protocol Images (Browser, Server) {\n  g: GetImage from Browser to Server;\n  choice {\n    Image from Server to Browser cause g;\n  } or {\n    NotFound from Server to Browser cause g;\n  }\n}").compress

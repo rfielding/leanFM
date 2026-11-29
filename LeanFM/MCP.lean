@@ -13,6 +13,7 @@ import LeanFM.ServerInfo
 import LeanFM.ProjectView
 import LeanFM.ModelCache
 import LeanFM.Reduce
+import LeanFM.OpenSpecView
 import LeanFM.Introduction
 import LeanFM.Deps
 
@@ -488,9 +489,21 @@ def introductionTool : Json :=
      "and the next calls written out with their arguments. Call it first. Read-only.")
     (schema [("project", stringSchema "optional: a project to report on (default LeanFM)")] [])
 
+/-- openspec_check (selfhost.requirements.openspec): served where project files are. -/
+def openspecTool : Json :=
+  tool "openspec_check" "Check a project's OpenSpec requirements and changes"
+    ("Read a project's OpenSpec directory (specs/<area>/spec.md and changes/<name>/ with tasks.md and delta specs) and " ++
+     "report what can be decided from the files alone: requirements without SHALL/MUST/SHOULD/MAY or without a scenario, " ++
+     "names given twice, changes that modify or remove a requirement that does not exist or add one that does, open changes " ++
+     "that touch the same requirement, and ticked tasks naming a requirement (in backquotes) whose LeanFM requirement stands " ++
+     "sorry or failing, or that no LeanFM requirement backs. Deterministic: no model judges anything. Read-only: creating and " ++
+     "archiving changes stays with OpenSpec's own command line.")
+    (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
+      ("dir", stringSchema "the openspec directory, relative to the project root (default openspec)")] [])
+
 /-- The tools listed on this host. -/
 def listedTools : IO (Array Json) := do
-  if ← LeanFM.ServerLogs.enabled.get then return ((((tools.push serverLogsTool).push projectViewTool).push serverInfoTool).push introductionTool).push setupScriptTool
+  if ← LeanFM.ServerLogs.enabled.get then return (((((tools.push serverLogsTool).push projectViewTool).push serverInfoTool).push introductionTool).push setupScriptTool).push openspecTool
   return (tools.push introductionTool).push setupScriptTool
 
 /-- The one-line text of a logic tool result: tool, verdict, and the reading or rejection reason, at most
@@ -816,6 +829,13 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
           let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
           pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
         | .error err => pure (ok id (logicResult "introduction" (.error err)))
+      | .ok "openspec_check" =>
+        if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) "openspec_check reads project files, which this server does not serve" else
+        match ← LeanFM.OpenSpecView.answer ((field params "arguments").toOption.getD (Json.mkObj [])) with
+        | .ok (text, body) =>
+          let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
+          pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
+        | .error err => pure (ok id (logicResult "openspec_check" (.error err)))
       | .ok "server_info" =>
         if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) LeanFM.ServerInfo.disabledMessage else
         match ← LeanFM.ServerInfo.answer ((field params "arguments").toOption.getD (Json.mkObj [])) with

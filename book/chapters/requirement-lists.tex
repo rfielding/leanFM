@@ -96,6 +96,24 @@ proved, since one recorded run tests a claim but cannot prove it. The samples ne
 time. Here they are IslandUploads's throughput by load, recovered from a busy log by
 \texttt{reduce\_run}, so the SLA says how the service behaves as uploads pile up.
 
+\section{OpenSpec projects}
+
+Many teams already write requirements as OpenSpec Markdown: \texttt{\#\#\# Requirement:}
+headings with SHALL or MUST, scenarios in GIVEN, WHEN and THEN bullets, and changes whose delta specs
+add, modify and remove requirements. Their checks are mostly a model reviewing the prose, so a
+proposal that contradicts the specs can pass. \texttt{openspec\_check} reads the same files and
+decides what the files alone settle, with no model involved.
+
+It reports a requirement without SHALL, MUST, SHOULD or MAY, one without a scenario, and a name given
+twice. It reports a change that modifies or removes a requirement that does not exist, or adds one
+that does, and two open changes that touch the same requirement. It also reports a ticked task that
+names a requirement whose LeanFM standing is sorry or failing, or that nothing in LeanFM backs: a
+task marked done with nothing to show for it. Over a small example with six problems planted in it:
+
+\ToolOutput{generated/openspec-check.tex}
+
+Creating and archiving changes stays with OpenSpec's own command line: the MCP server only reads.
+
 \section{An implementation}
 
 Some things belong in a specification but not in its requirements: behaviour no client

@@ -1,0 +1,52 @@
+import LeanFM.OpenSpec
+
+/-! Tests for selfhost.requirements.openspec (decision requirements-openspec): OpenSpec's Markdown read
+as written, and every finding decided from the files alone. -/
+namespace LeanFM.OpenSpecTests
+open LeanFM.OpenSpec
+
+def spec := "# Orders Specification\n\n## Requirements\n\n### Requirement: Place an order\nThe shop SHALL answer every order.\n\n#### Scenario: In stock\n- GIVEN the item is in stock\n- WHEN the customer orders\n- THEN the shop quotes\n\n### Requirement: Refund window\nRefunds are accepted within thirty days.\n"
+
+-- requirements, their text and their scenarios' steps, as written
+#guard (requirementsOf "orders" spec).map (·.name) == ["Place an order", "Refund window"]
+#guard (requirementsOf "orders" spec).head!.text == "The shop SHALL answer every order."
+#guard (requirementsOf "orders" spec).head!.scenarios == [("In stock", ["GIVEN the item is in stock", "WHEN the customer orders", "THEN the shop quotes"])]
+-- delta specs by section, and tasks by their boxes
+def delta := "# Delta for Orders\n\n## ADDED Requirements\n\n### Requirement: Refunds\nThe shop SHALL refund.\n\n#### Scenario: R\n- WHEN asked\n- THEN refunds\n\n## MODIFIED Requirements\n\n### Requirement: Place an order\nThe shop MUST answer.\n\n## REMOVED Requirements\n\n### Requirement: Old checkout\n"
+#guard let d := deltaOf "orders" delta; d.added.map (·.name) == ["Refunds"] && d.modified.map (·.name) == ["Place an order"] && d.removed == ["Old checkout"]
+#guard tasksOf "- [x] Do `A`\n- [ ] Do B\nnot a task\n- [X] Do C" == [{ text := "Do `A`", done := true }, { text := "Do B", done := false }, { text := "Do C", done := true }]
+#guard quotedNames "Fix `Place an order` and `Refunds`" == ["Place an order", "Refunds"]
+
+def main := requirementsOf "orders" spec
+def none_ : String → Option String := fun _ => none
+def has (fs : List String) (part : String) : Bool := fs.any fun f => (f.splitOn part).length > 1
+
+-- a requirement with no modal word and no scenario
+#guard has (findings main [] none_) "requirement Refund window says none of SHALL, MUST, SHOULD or MAY"
+#guard has (findings main [] none_) "requirement Refund window has no scenario"
+#guard !has (findings main [] none_) "Place an order"
+-- a name given twice in one area
+#guard has (findings (main ++ main.take 1) [] none_) "requirement Place an order is named twice"
+-- a change modifying or removing what is not there, or adding what is
+def ship : Requirement := { area := "orders", name := "Ship orders", text := "MUST", scenarios := [] }
+def badDelta : Delta := { area := "orders", modified := [ship], removed := ["Gone"], added := main.take 1 }
+def bad : Change := { name := "c1", deltas := [badDelta] }
+#guard has (findings main [bad] none_) "change c1: modifies orders requirement Ship orders, which orders does not have"
+#guard has (findings main [bad] none_) "change c1: removes orders requirement Gone, which orders does not have"
+#guard has (findings main [bad] none_) "change c1: adds orders requirement Place an order, which orders already has"
+-- two open changes touching one requirement collide; an archived one is not open
+def other : Change := { name := "c2", deltas := [{ area := "orders", modified := main.take 1 }] }
+#guard has (findings main [bad, other] none_) "changes c1 and c2 both touch orders requirement Place an order"
+#guard !has (findings main [bad, { other with archived := true }] none_) "both touch"
+#guard (findings main [{ bad with archived := true }] none_).all fun f => !has [f] "change c1"
+-- a ticked task naming a requirement: sorry or failing is a finding, proved or tested is not,
+-- and one no LeanFM requirement backs is a finding; an open task is never one
+def ticked (n : String) : Change := { name := "c3", tasks := [{ text := s!"Done `{n}`", done := true }] }
+#guard has (findings main [ticked "Place an order"] (fun n => if n == "Place an order" then some "sorry" else none)) "is ticked, but requirement Place an order stands sorry"
+#guard has (findings main [ticked "Place an order"] (fun _ => some "failing")) "stands failing"
+#guard !has (findings main [ticked "Place an order"] (fun _ => some "proved")) "ticked"
+#guard !has (findings main [ticked "Place an order"] (fun _ => some "tested")) "ticked"
+#guard has (findings main [ticked "Place an order"] none_) "no LeanFM requirement named Place an order backs it"
+#guard !has (findings main [{ name := "c4", tasks := [{ text := "Do `Place an order`", done := false }] }] none_) "ticked"
+
+end LeanFM.OpenSpecTests

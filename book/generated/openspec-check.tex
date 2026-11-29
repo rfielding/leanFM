@@ -1,0 +1,13 @@
+\begin{lstlisting}[language=MCP,basicstyle=\ttfamily\footnotesize,breaklines=true]
+tools/call openspec_check
+{"dir": "examples/openspec-shop/openspec"}
+
+answer
+LeanFM examples/openspec-shop/openspec: 2 requirements, 2 open changes (1 archived); 6 findings
+- orders: requirement Refund window says none of SHALL, MUST, SHOULD or MAY
+- orders: requirement Refund window has no scenario
+- change add-refunds: modifies orders requirement Ship orders, which orders does not have
+- change add-refunds: adds orders requirement Place an order, which orders already has
+- changes add-refunds and tidy-orders both touch orders requirement Place an order
+- change add-refunds: task "Write the refund handler for `Place an order`" is ticked, but no LeanFM requirement named Place an order backs it
+\end{lstlisting}

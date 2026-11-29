@@ -1,5 +1,6 @@
 import LeanFM.BookListing
 import LeanFM.ProjectView
+import LeanFM.OpenSpecView
 
 /-!
 Generates the listings, diagram and tables of the book's chapter on requirement and implementation
@@ -134,6 +135,10 @@ def main : IO Unit := do
   -- a tabular, not a longtable: in this book a longtable that breaks across pages stops pdflatex
   write "req-leanfm-table.tex" ("\\begin{center}\\footnotesize\n\\begin{tabular}{@{}>{\\raggedright\\arraybackslash}p{.52\\textwidth}p{.08\\textwidth}p{.05\\textwidth}p{.05\\textwidth}p{.05\\textwidth}p{.09\\textwidth}@{}}\n\\toprule\nrequirement & kind & CTL & run & Lean & standing \\\\\n\\midrule\n" ++
     "\n".intercalate rows ++ "\n\\bottomrule\n\\end{tabular}\n\\end{center}\n")
+  -- openspec_check over the example OpenSpec directory, as an MCP client calls it
+  match ← LeanFM.OpenSpecView.answer (Json.mkObj [("dir", "examples/openspec-shop/openspec")]) with
+  | .ok (text, _) => write "openspec-check.tex" (listing ("tools/call openspec_check\n{\"dir\": \"examples/openspec-shop/openspec\"}\n\nanswer\n" ++ text))
+  | .error e => throw <| IO.userError s!"openspec_check: {e}"
   write "req-provenance.txt" <| "\n".intercalate
     [ "prompt: every requirements file ends in a map from requirement names to pointers; implementations import requirements, add their own CTL and hints; requirements and implementations are things that convert to CTL, and sorry is what does not yet; the book's examples must say what is required"
     , "question: what does each requirement of a small shop require, in CTL and in words, what does an implementation of it add, and which entries are met, sorry or failing?"
