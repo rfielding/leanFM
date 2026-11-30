@@ -1,4 +1,4 @@
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 import LeanFM.Reduce
 import LeanFM.SessionTools
 import Lean.Data.Json
@@ -22,7 +22,7 @@ def tool (name : String) (r : Except String Json) : IO Json :=
 def str (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
 
 def listing (body : String) : String :=
-  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" body.trimAscii.toString
+  LeanFMBook.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" body.trimAscii.toString
 
 /-- The MCP call that draws a picture, as a client sends it. -/
 def call (toolName : String) (args : Json) : String :=

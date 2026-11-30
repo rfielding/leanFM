@@ -90,7 +90,7 @@ Lean does not check co-located Python, JavaScript, shell, protobuf or LaTeX.
 `RequiredProof` is a named predicate, not a proof term. `book/logic.lean` needs
 Mathlib and is not compiled by `make`. `LeanFM/Render.lean` hard-codes
 theorem-gallery cards instead of reading declarations. Book generators added by
-hand (`SlaChapterExample.lean`, `SecretsChapterExample.lean`) are not run by
+hand (`book/lean/SlaChapterExample.lean`, `book/lean/SecretsChapterExample.lean`) are not run by
 `make book` until the Makefile lists them.
 
 ## Security: secrecy and authentication, not knowledge
@@ -112,7 +112,7 @@ symbolic model is not a computational cryptographic proof.
 ## The examples predate the language
 
 The book is organised around the LeanFM language (Part I is generated from
-`LanguageChapterExample.lean`), but two worked examples still use older machinery:
+`book/lean/LanguageChapterExample.lean`), but two worked examples still use older machinery:
 the bakery uses `LeanFM/Overlay.lean` with mean delays, and OAuth uses the
 `GrammarExpr` and task-FSM path rather than a protocol. Both should be rewritten as
 protocols with assumptions and `require` blocks. Five generators

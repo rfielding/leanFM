@@ -1,5 +1,6 @@
 -- not the LeanFM root, which also imports every test module (LeanFM/Library.lean)
 import LeanFM.Library
+import LeanFM.CallLimitsHost
 import LeanFM.MCPHost
 import LeanFM.ChatUI.Server
 import LeanFM.ChatUI.HttpRequest

@@ -54,7 +54,7 @@ def by_kind(changed):
         if os.path.exists(os.path.join(ROOT, "projects", p, "book", "Makefile")):
             runs.append((f"{p}'s book", ["make", "-C", f"projects/{p}/book"]))
     if any(c.startswith("book/") and c.endswith(".tex") for c in changed):
-        runs.append(("the book's listings", ["lake", "env", "lean", "--run", "BookListingsCheck.lean"]))
+        runs.append(("the book's listings", ["lake", "env", "lean", "--run", "book/lean/BookListingsCheck.lean"]))
     for c in changed:
         project_book = c.startswith("projects/") and "/book/" in c and c.endswith(".tex") and \
             os.path.exists(os.path.join(ROOT, "projects", c.split("/")[1], "book", "Makefile"))

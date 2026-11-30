@@ -12,7 +12,7 @@ value per line, or any line beginning with {") as JSON; one whose text is s-expr
 other text gets no language. scripts/book_listing_languages.py applies the same rule to every listing
 in the book and fails on a listing whose language disagrees with its text. -/
 
-namespace LeanFM.BookListing
+namespace LeanFMBook.BookListing
 open Lean
 
 /-- Every nonempty line, or the whole text, parses as JSON, and it starts with { or [. -/
@@ -145,4 +145,4 @@ def projectionListings (opts : String) (locals : List (String × String)) : Stri
   String.join (locals.map fun (role, text) =>
     listingWith (opts ++ ",title={\\textbf{" ++ role ++ "}: its own file, owned by " ++ role ++ "}") text.trimAscii.toString ++ "\\smallskip\n")
 
-end LeanFM.BookListing
+end LeanFMBook.BookListing

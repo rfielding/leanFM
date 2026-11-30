@@ -2,7 +2,7 @@ import LeanFM.Artifacts
 import LeanFM.MDPDiagram
 import LeanFM.LLMGenerated.SelfHosting
 import LeanFM.Logic
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 
 namespace LogicInteractionExample
 open LeanFM
@@ -49,10 +49,10 @@ def answer (tool args : String) : String :=
 
 def listing (caption request response : String) : String :=
   let (answer, diagram) := match response.splitOn mermaidMark with
-    | [a, d] => (a, "\\noindent with the generated Mermaid sequence diagram\n" ++ LeanFM.BookListing.listingWith ",breaklines=true" d)
+    | [a, d] => (a, "\\noindent with the generated Mermaid sequence diagram\n" ++ LeanFMBook.BookListing.listingWith ",breaklines=true" d)
     | _ => (response, "")
-  "\\medskip\\noindent\\textbf{" ++ caption ++ "}\\par\\nopagebreak\n" ++ LeanFM.BookListing.listingWith ",breaklines=true" request ++
-  "\\noindent returns\n" ++ LeanFM.BookListing.listingWith ",breaklines=true" answer ++ diagram ++ "\n"
+  "\\medskip\\noindent\\textbf{" ++ caption ++ "}\\par\\nopagebreak\n" ++ LeanFMBook.BookListing.listingWith ",breaklines=true" request ++
+  "\\noindent returns\n" ++ LeanFMBook.BookListing.listingWith ",breaklines=true" answer ++ diagram ++ "\n"
 
 def examples : List (String × String × String) :=
   [ ("A never-claim that fails", "check_ctl",

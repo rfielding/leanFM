@@ -1,4 +1,4 @@
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 import LeanFM.ProjectView
 import LeanFM.OpenSpecView
 import LeanFM.KiroView
@@ -24,7 +24,7 @@ open Lean LeanFM.ProjectView
 def out := "book/generated/"
 def write (name body : String) : IO Unit := IO.FS.writeFile (out ++ name) body
 def listing (body : String) : String :=
-  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" (body.trimAscii.toString)
+  LeanFMBook.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" (body.trimAscii.toString)
 def g (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
 def yes (j : Json) (k : String) : Bool := j.getObjValD k == Json.bool true
 

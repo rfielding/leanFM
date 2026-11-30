@@ -1,4 +1,4 @@
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 import LeanFM.Session.InstanceTests
 
 /-! Generates the book's section on instances from the systems of
@@ -14,7 +14,7 @@ open Lean LeanFM LeanFM.Session LeanFM.Session.Instances LeanFM.Session.Instance
 def out := "book/generated/"
 
 def listing (body : String) : String :=
-  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\scriptsize,breaklines=true" (body.trimAscii.toString)
+  LeanFMBook.BookListing.listingWith ",basicstyle=\\ttfamily\\scriptsize,breaklines=true" (body.trimAscii.toString)
 
 def s (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD "-"
 

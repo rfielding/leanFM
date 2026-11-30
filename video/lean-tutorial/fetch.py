@@ -104,10 +104,10 @@ r = subprocess.run(["lake", "env", "lean", "--run", "LeanFM/RequirementsCheck.le
 if r.returncode != 0: sys.exit(f"the Orders requirements gate fails; the video shows it passing:\n{r.stdout}{r.stderr}")
 save("reqcheck", {"command": f"make requirements-check  (RequirementsCheck --files {REQ} {IMPL})",
                   "exit": r.returncode, "stdout": r.stdout, "stderr": r.stderr})
-# each entry's CTL, reading and verdict, as RequirementListsExample.lean wrote them for the book
+# each entry's CTL, reading and verdict, as book/lean/RequirementListsExample.lean wrote them for the book
 def listing(rel): return "\n".join(l for l in read(rel).splitlines() if not l.startswith("\\"))
 save("orders_explained", {"requirements": listing("book/generated/req-orders-explained.tex"),
                           "implementation": listing("book/generated/req-orders-impl-explained.tex"),
                           "summary": listing("book/generated/req-orders-summary.tex"),
-                          "source": "book/generated/req-orders-*.tex (RequirementListsExample.lean)"})
+                          "source": "book/generated/req-orders-*.tex (book/lean/RequirementListsExample.lean)"})
 print("saved", sorted(os.listdir(OUT)))

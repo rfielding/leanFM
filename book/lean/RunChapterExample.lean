@@ -1,4 +1,4 @@
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 import LeanFM.Reduce
 import LeanFM.RunCheck
 import LeanFM.RequirementCtl
@@ -16,7 +16,7 @@ open Lean LeanFM.Reduce LeanFM.RunCheck
 def out (name text : String) : IO Unit := IO.FS.writeFile s!"book/generated/{name}" text
 
 def listing (body : String) : String :=
-  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" (body)
+  LeanFMBook.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" (body)
 
 def texEsc (s : String) : String :=
   s.replace "\\" "\\textbackslash{}" |>.replace "_" "\\_" |>.replace "&" "\\&" |>.replace "%" "\\%" |>.replace "#" "\\#"

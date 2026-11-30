@@ -1,4 +1,4 @@
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 import LeanFM.SessionTools
 import LeanFM.MCP
 import LeanFM.Logic
@@ -25,7 +25,7 @@ open Lean LeanFM LeanFM.SessionTools LeanFM.Session.Faithful
 def out := "book/generated/"
 
 def listing (body : String) : String :=
-  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" (body.trimAscii.toString)
+  LeanFMBook.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" (body.trimAscii.toString)
 
 def str (j : Json) (k : String) : String := (j.getObjValD k).getStr?.toOption.getD ""
 def strs (j : Json) (k : String) : List String :=
@@ -280,7 +280,7 @@ def main : IO Unit := do
       write s!"ctl-{name}-{theme}.svg" (str d "svg")
   let c ← tool "session_check" (check (withLean order))
   let proj := c.getObjValD "projections"
-  write "ctl-placeorder-locals.tex" (LeanFM.BookListing.projectionListings ",basicstyle=\\ttfamily\\footnotesize,breaklines=true"
+  write "ctl-placeorder-locals.tex" (LeanFMBook.BookListing.projectionListings ",basicstyle=\\ttfamily\\footnotesize,breaklines=true"
     (["Client", "Shop", "Bank"].map fun r => (r, str (proj.getObjValD r) "local")))
   write "ctl-placeorder-check.tex" (listing (str c "reading"))
   -- the standards a protocol already is: the server's HTTP API as OpenAPI, the messages as protobuf

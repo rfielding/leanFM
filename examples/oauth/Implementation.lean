@@ -3,7 +3,7 @@
 
 What an implementation of `SessionType.leanfm` must also decide, that is not a requirement of the
 protocol: the transport binding, the encodings, and where state is kept. Written by hand, beside the
-session type; the generated files are in `generated/` (`lake env lean --run SessionFiles.lean
+session type; the generated files are in `generated/` (`lake -d book/lean env lean --run book/lean/SessionFiles.lean
 examples/oauth` from the LeanFM root rewrites them).
 -/
 

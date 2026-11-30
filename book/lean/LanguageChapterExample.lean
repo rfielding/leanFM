@@ -1,4 +1,4 @@
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 import LeanFM.SessionTools
 import LeanFM.MCP
 import LeanFM.Logic
@@ -23,7 +23,7 @@ open Lean LeanFM.SessionTools
 def out := "book/generated/"
 
 def listing (body : String) : String :=
-  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" (body.trimAscii.toString)
+  LeanFMBook.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" (body.trimAscii.toString)
 
 def str (j : Json) (k : String) : String := (j.getObjValD k).getStr?.toOption.getD ""
 
@@ -63,7 +63,7 @@ def main : IO Unit := do
   -- Chapter: what a protocol means
   let c ← tool "session_check" (check (withOrder))
   let proj := c.getObjValD "projections"
-  write "lang-placeorder-locals.tex" (LeanFM.BookListing.projectionListings ",basicstyle=\\ttfamily\\footnotesize,breaklines=true"
+  write "lang-placeorder-locals.tex" (LeanFMBook.BookListing.projectionListings ",basicstyle=\\ttfamily\\footnotesize,breaklines=true"
     (["Client", "Shop", "Bank"].map fun r => (r, str (proj.getObjValD r) "local")))
   write "lang-placeorder-typestate.tex" (listing (str (proj.getObjValD "Client") "typestate"))
   write "lang-placeorder-calls.tex" (listing (str c "callsText"))

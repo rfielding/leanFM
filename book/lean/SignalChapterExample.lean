@@ -1,4 +1,4 @@
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 import LeanFM.Signal
 import LeanFM.SessionTools
 
@@ -122,7 +122,7 @@ def when (j : Json) : String :=
   | _ => "never"
 
 def listing (body : String) : String :=
-  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" (body)
+  LeanFMBook.BookListing.listingWith ",basicstyle=\\ttfamily\\footnotesize,breaklines=true" (body)
 
 def main : IO Unit := do
   let dir := "book/generated"

@@ -57,7 +57,7 @@ stop:
 check: sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check chatui-check
 
 mdp-example-check:
-	lake env lean --run StochasticUserMDPExample.lean
+	lake -d book/lean env lean --run book/lean/StochasticUserMDPExample.lean
 
 .PHONY: selfhost-check
 selfhost-check:
@@ -168,15 +168,15 @@ proto:
 
 diagrams:
 	lake exe leanfm-diagrams
-	lake env lean --run RuntimeReliabilityDiagram.lean
-	lake env lean --run NestedForkJoinExample.lean
-	lake env lean --run StochasticUserMDPExample.lean
-	lake env lean --run BakeryFlowExample.lean
-	lake env lean --run OAuthGrammarExample.lean
-	lake env lean --run MCPInteractionExample.lean
-	lake env lean --run LogicInteractionExample.lean
+	lake -d book/lean env lean --run book/lean/RuntimeReliabilityDiagram.lean
+	lake -d book/lean env lean --run book/lean/NestedForkJoinExample.lean
+	lake -d book/lean env lean --run book/lean/StochasticUserMDPExample.lean
+	lake -d book/lean env lean --run book/lean/BakeryFlowExample.lean
+	lake -d book/lean env lean --run book/lean/OAuthGrammarExample.lean
+	lake -d book/lean env lean --run book/lean/MCPInteractionExample.lean
+	lake -d book/lean env lean --run book/lean/LogicInteractionExample.lean
 	lake env lean --run ProbabilityOverlayExample.lean
-	lake env lean --run WebServerProtocolChapter.lean
+	lake -d book/lean env lean --run book/lean/WebServerProtocolChapter.lean
 	@dot -Tpng diagrams/paxos-kv.dot -o diagrams/paxos-kv.png
 	@dot -Tpng diagrams/paxos-quorum-write.dot -o diagrams/paxos-quorum-write.png
 	@dot -Tpng diagrams/paxos-linearizable-list.dot -o diagrams/paxos-linearizable-list.png
@@ -188,15 +188,15 @@ scripts:
 	node scripts/embed_static_assets.js
 
 book: lean
-	lake env lean --run RuntimeReliabilityDiagram.lean
-	lake env lean --run NestedForkJoinExample.lean
-	lake env lean --run StochasticUserMDPExample.lean
-	lake env lean --run BakeryFlowExample.lean
-	lake env lean --run OAuthGrammarExample.lean
-	lake env lean --run MCPInteractionExample.lean
-	lake env lean --run LogicInteractionExample.lean
+	lake -d book/lean env lean --run book/lean/RuntimeReliabilityDiagram.lean
+	lake -d book/lean env lean --run book/lean/NestedForkJoinExample.lean
+	lake -d book/lean env lean --run book/lean/StochasticUserMDPExample.lean
+	lake -d book/lean env lean --run book/lean/BakeryFlowExample.lean
+	lake -d book/lean env lean --run book/lean/OAuthGrammarExample.lean
+	lake -d book/lean env lean --run book/lean/MCPInteractionExample.lean
+	lake -d book/lean env lean --run book/lean/LogicInteractionExample.lean
 	lake env lean --run ProbabilityOverlayExample.lean
-	lake env lean --run WebServerProtocolChapter.lean
+	lake -d book/lean env lean --run book/lean/WebServerProtocolChapter.lean
 	python3 scripts/check_listing_unicode.py
 	$(MAKE) -C book
 

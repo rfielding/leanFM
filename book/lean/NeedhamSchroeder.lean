@@ -1,4 +1,4 @@
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 import LeanFM.Session
 import LeanFM.Session.Attack
 import LeanFM.Logic
@@ -291,10 +291,10 @@ def ascii (t : String) : String :=
   (((t.replace "→" "->").replace "⇐" "<-").replace "⇒" "=>").replace "–" "-"
 
 def listing (body : String) : String :=
-  LeanFM.BookListing.listingWith "" (ascii body)
+  LeanFMBook.BookListing.listingWith "" (ascii body)
 
 def writeBook : IO Unit := do
-  let src ← IO.FS.readFile "NeedhamSchroeder.lean"
+  let src ← IO.FS.readFile "book/lean/NeedhamSchroeder.lean"
   let out := "book/generated/"
   IO.FS.writeFile (out ++ "ns-protocol.tex") (listing (block src "NS"))
   IO.FS.writeFile (out ++ "ns-roles.tex") (listing (block src "Roles"))

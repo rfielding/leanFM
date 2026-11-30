@@ -130,6 +130,33 @@ ctl-ratio: build
 	.lake/build/bin/leanfm-ctl-ratio
 	python3 scripts/svg_to_pdf.py book/generated/ctl-ratio-*.svg
 
+# The book's own Lean package (book/lean): its generators and the modules only they use, built against
+# this checkout; its scripts run from the root, as `lake -d book/lean env lean --run book/lean/X.lean`.
+.PHONY: book-lean
+book-lean: build
+	cd book/lean && lake build
+
+# Who reaches each declaration: the product, only the book, or nothing (REACH.md, scripts/reach)
+.PHONY: reach
+reach: build
+	python3 -I scripts/reach/reach.py
+
+# The import graph's shape: family-level tangles (strongly connected) and nested-sink levels
+.PHONY: shape
+shape:
+	python3 -I scripts/graph_shape.py
+
+# A diagram of LeanFM's Lean code by layer (book/generated/structure-*); a portion with
+# make structure ARGS="--focus LeanFM.Session" or ARGS="--layer served" or ARGS="--all"
+.PHONY: structure
+structure:
+	python3 -I scripts/structure_diagram.py $(ARGS)
+
+# LeanFM's modules by layer: foundational, specification, served, support (LAYERS.md)
+.PHONY: layers
+layers:
+	python3 -I scripts/layer_map.py
+
 # every LeanFM project answers the same targets (selfhost.project.interface)
 project-interface-check: build
 	python3 -I scripts/project_interface_check.py
@@ -138,8 +165,8 @@ ctl-ratio-check:
 	python3 -I scripts/ctl_ratio_check.py --self-test
 	python3 -I scripts/ctl_ratio_check.py
 
-mdp-example-check:
-	lake env lean --run StochasticUserMDPExample.lean
+mdp-example-check: book-lean
+	lake -d book/lean env lean --run book/lean/StochasticUserMDPExample.lean
 
 .PHONY: selfhost-check requirements-check
 # every requirement and implementation entry converted to CTL and decided; STRICT=1 fails on sorry too
@@ -288,59 +315,59 @@ http-check:
 proto:
 	@curl -fsS -b "$(COOKIES)" "$(BASE_URL)/llm-generated/requirements.proto"
 
-diagrams:
+diagrams: book-lean
 	lake exe leanfm-diagrams
-	lake env lean --run RuntimeReliabilityDiagram.lean
-	lake env lean --run NestedForkJoinExample.lean
-	lake env lean --run StochasticUserMDPExample.lean
-	lake env lean --run BakeryFlowExample.lean
-	lake env lean --run OAuthGrammarExample.lean
-	lake env lean --run TopologyExample.lean
-	lake env lean --run MCPInteractionExample.lean
-	lake env lean --run LogicInteractionExample.lean
-	lake env lean --run WebServerProtocolChapter.lean
+	lake -d book/lean env lean --run book/lean/RuntimeReliabilityDiagram.lean
+	lake -d book/lean env lean --run book/lean/NestedForkJoinExample.lean
+	lake -d book/lean env lean --run book/lean/StochasticUserMDPExample.lean
+	lake -d book/lean env lean --run book/lean/BakeryFlowExample.lean
+	lake -d book/lean env lean --run book/lean/OAuthGrammarExample.lean
+	lake -d book/lean env lean --run book/lean/TopologyExample.lean
+	lake -d book/lean env lean --run book/lean/MCPInteractionExample.lean
+	lake -d book/lean env lean --run book/lean/LogicInteractionExample.lean
+	lake -d book/lean env lean --run book/lean/WebServerProtocolChapter.lean
 
 scripts:
 	node scripts/format_assets.js
 	node scripts/embed_static_assets.js
 
-book: needs-book lean
-	lake env lean --run RuntimeReliabilityDiagram.lean
-	lake env lean --run NestedForkJoinExample.lean
-	lake env lean --run StochasticUserMDPExample.lean
-	lake env lean --run BakeryFlowExample.lean
-	lake env lean --run OAuthGrammarExample.lean
-	lake env lean --run TopologyExample.lean
-	lake env lean --run MCPInteractionExample.lean
-	lake env lean --run LogicInteractionExample.lean
-	lake env lean --run WebServerProtocolChapter.lean
-	lake env lean --run NeedhamSchroeder.lean
-	lake env lean --run SpansChapterExample.lean
-	lake env lean --run InstancesChapterExample.lean
-	lake env lean --run LanguageChapterExample.lean
+book: needs-book lean book-lean
+	lake -d book/lean env lean --run book/lean/RuntimeReliabilityDiagram.lean
+	lake -d book/lean env lean --run book/lean/NestedForkJoinExample.lean
+	lake -d book/lean env lean --run book/lean/StochasticUserMDPExample.lean
+	lake -d book/lean env lean --run book/lean/BakeryFlowExample.lean
+	lake -d book/lean env lean --run book/lean/OAuthGrammarExample.lean
+	lake -d book/lean env lean --run book/lean/TopologyExample.lean
+	lake -d book/lean env lean --run book/lean/MCPInteractionExample.lean
+	lake -d book/lean env lean --run book/lean/LogicInteractionExample.lean
+	lake -d book/lean env lean --run book/lean/WebServerProtocolChapter.lean
+	lake -d book/lean env lean --run book/lean/NeedhamSchroeder.lean
+	lake -d book/lean env lean --run book/lean/SpansChapterExample.lean
+	lake -d book/lean env lean --run book/lean/InstancesChapterExample.lean
+	lake -d book/lean env lean --run book/lean/LanguageChapterExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/lang-*.svg
-	lake env lean --run SlaChapterExample.lean
-	lake env lean --run SecretsChapterExample.lean
-	lake env lean --run OAuthChapterExample.lean
+	lake -d book/lean env lean --run book/lean/SlaChapterExample.lean
+	lake -d book/lean env lean --run book/lean/SecretsChapterExample.lean
+	lake -d book/lean env lean --run book/lean/OAuthChapterExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/oauth-signin-*.svg
-	lake env lean --run SessionFiles.lean examples/oauth
-	lake env lean --run VersionsChapterExample.lean
-	lake env lean --run CtlBookExample.lean
+	lake -d book/lean env lean --run book/lean/SessionFiles.lean examples/oauth
+	lake -d book/lean env lean --run book/lean/VersionsChapterExample.lean
+	lake -d book/lean env lean --run book/lean/CtlBookExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/ctl-*.svg
 	for f in book/generated/ctl-*-ts-*.dot; do dot -Tpdf "$$f" -o "$${f%.dot}.pdf"; done
-	lake env lean --run RequirementListsExample.lean
+	lake -d book/lean env lean --run book/lean/RequirementListsExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/req-*.svg
-	lake env lean --run SignalChapterExample.lean
+	lake -d book/lean env lean --run book/lean/SignalChapterExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/sig-*.svg
-	lake env lean --run RunChapterExample.lean
+	lake -d book/lean env lean --run book/lean/RunChapterExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/run-*.svg
-	lake env lean --run SessionExample.lean
-	lake env lean --run GalleryExample.lean
+	lake -d book/lean env lean --run book/lean/SessionExample.lean
+	lake -d book/lean env lean --run book/lean/GalleryExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/gallery-*.svg
 	python3 scripts/protocol_diagrams.py
 	python3 scripts/svg_to_pdf.py book/generated/pd-*.svg
 	python3 scripts/protocol_diagrams.py --check
-	lake env lean --run BookListingsCheck.lean
+	lake -d book/lean env lean --run book/lean/BookListingsCheck.lean
 	python3 scripts/book_listing_languages.py
 	$(MAKE) -C book
 
@@ -416,12 +443,12 @@ ci-clean:
 	bash scripts/ci_clean.sh
 
 .PHONY: book-listings-check
-book-listings-check: build
-	lake env lean --run BookListingsCheck.lean --self-test
+book-listings-check: build book-lean
+	lake -d book/lean env lean --run book/lean/BookListingsCheck.lean --self-test
 	python3 scripts/book_listing_languages.py --self-test
 	python3 scripts/protocol_diagrams.py --self-test
 	python3 scripts/protocol_diagrams.py --check
-	lake env lean --run BookListingsCheck.lean
+	lake -d book/lean env lean --run book/lean/BookListingsCheck.lean
 	python3 scripts/book_listing_languages.py
 
 .PHONY: constructors-check

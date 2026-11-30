@@ -13,7 +13,7 @@ import LeanFM.Session.Conform
 # Session-type library tests (clauses selfhost.session.*)
 
 Built with the library, so `lake build` runs every `#guard`. The protocols are the book's examples
-(SessionExample.lean), repeated here so a broken rule fails the build rather than only the book.
+(book/lean/SessionExample.lean), repeated here so a broken rule fails the build rather than only the book.
 Projection through `parallel` is tested in ProjectionTests.lean.
 -/
 

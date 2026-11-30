@@ -11,7 +11,7 @@ Section 5.6 ("Claims over measurements"), and the drawing is the book's cover.
 
 - [`GuineaPigCage.leanfm`](GuineaPigCage.leanfm): the protocol, written by hand. Three devices
   report to a hub in parallel, each until it is switched off. `session_check` finds no issues.
-- [`cage.log`](cage.log): three days of event lines, simulated by `SignalChapterExample.lean` (a
+- [`cage.log`](cage.log): three days of event lines, simulated by `book/lean/SignalChapterExample.lean` (a
   tool wrote it, so do not edit it by hand). Each event carries its measurements in its payload:
   `temp`, `water` and `food` from the Arduino, `food` after a `Dispense`, `motion` from the webcam.
 
