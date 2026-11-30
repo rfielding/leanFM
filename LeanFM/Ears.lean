@@ -53,6 +53,8 @@ it) and the numbered lines after it, the acceptance criteria, numbered N.k. -/
 def requirementsOf (text : String) : List Requirement := Id.run do
   let mut out : Array Requirement := #[]
   let mut cur : Option Requirement := none
+  -- whether the line before continues a criterion: a numbered line, or a continuation of one
+  let mut cont := false
   for line in text.splitOn "\n" do
     let t := trimmed line
     if t.startsWith "### Requirement" then
@@ -67,6 +69,11 @@ def requirementsOf (text : String) : List Requirement := Id.run do
     else if let some r := cur then
       if let some (k, body) := numbered line then
         cur := some { r with criteria := r.criteria ++ [{ id := s!"{r.number}.{k}", text := body }] }
+      -- an indented line right after a criterion continues it (a criterion wrapped over lines)
+      else if !t.isEmpty && (line.startsWith " " || line.startsWith "\t") && !r.criteria.isEmpty && cont then
+        let last := r.criteria.getLast!
+        cur := some { r with criteria := r.criteria.dropLast ++ [{ last with text := last.text ++ " " ++ t }] }
+    cont := (numbered line).isSome || (cont && !t.isEmpty && (line.startsWith " " || line.startsWith "\t") && !t.startsWith "#")
   if let some r := cur then out := out.push r
   return out.toList
 
@@ -120,11 +127,66 @@ def classify (text : String) : Pattern × String × String :=
       | .event => lead "WHEN" | .unwanted => lead "IF" | .state => lead "WHILE" | .optional => lead "WHERE" | _ => ""
     (pat, cond, trimmed response)
 
+/-- Whether a text has an odd number of backquotes: a name begun and never closed, which `quoted`
+would drop without a word. -/
+def odd (t : String) : Bool := (t.toList.filter (· == '`')).length % 2 == 1
+
 /-- The names a text writes in backquotes. -/
 def quoted (t : String) : List String :=
   let parts := t.splitOn "`"
   ((List.range parts.length).filter (· % 2 == 1)).filterMap fun i =>
     if i + 1 < parts.length then some (trimmed parts[i]!) else none
+
+/-- A time bound or a count the text states, which the translation would drop: "within 2 seconds", "every
+5 minutes", "after 30 s", "at least 3 times". Decided without it, a proof would claim more than was
+checked, so such a criterion stays sorry (none when the text states none). Read from the words alone:
+a number followed by a unit of time, or a count of times. -/
+def droppedBound (text : String) : Option String := Id.run do
+  let units := ["ms", "millisecond", "milliseconds", "s", "sec", "secs", "second", "seconds", "minute", "minutes",
+    "min", "mins", "hour", "hours", "h", "day", "days", "week", "weeks"]
+  let words := ((upper text).toLower.splitOn " ").map (fun w => String.ofList (w.toList.filter fun c => c.isAlphanum || c == '.'))
+  let words := words.filter (!·.isEmpty)
+  for (w, i) in words.zipIdx do
+    let digits := w.toList.takeWhile Char.isDigit
+    if digits.isEmpty then continue
+    let rest := String.ofList (w.toList.dropWhile fun c => c.isDigit || c == '.')
+    let next := words[i + 1]?.getD ""
+    if units.contains rest || (rest.isEmpty && units.contains next) then
+      return some s!"it states a time bound ({w}{if rest.isEmpty then " " ++ next else ""}), which LeanFM does not translate yet"
+    if rest.isEmpty && (next == "times" || next == "time") then
+      return some s!"it states a count ({w} {next}), which LeanFM does not translate yet"
+  if words.contains "once" && (words.contains "least" || words.contains "most" || words.contains "exactly") then
+    return some "it states a count (once), which LeanFM does not translate yet"
+  return none
+
+/-- Whether a text says NOT or never, as a word. -/
+def forbids (t : String) : Bool :=
+  let ws := (upper t).splitOn " " |>.map (fun w => String.ofList (w.toList.filter Char.isAlpha))
+  ws.contains "NOT" || ws.contains "NEVER"
+
+/-- The clauses of a step: split at commas, semicolons, and " and " or " but " (any case). -/
+def clauses (t : String) : List String :=
+  let marked := ((((t.replace "," "|").replace ";" "|").replace " and " "|").replace " AND " "|").replace " but " "|" |>.replace " BUT " "|"
+  (marked.splitOn "|").map trimmed |>.filter (!·.isEmpty)
+
+/-- Whether a step forbids message `m`: NOT or never stands in the clause that names `m`, so a negation
+about something else ("does not crash and sends `R`") never turns a feature into its opposite. -/
+def forbidsMessage (step m : String) : Bool :=
+  (clauses step).any fun c => (quoted c).contains m && forbids c
+
+/-- An exception or hedge the text states, which the translation would drop: unless, except, only if, if
+possible, where possible, when possible, if applicable, as needed. Decided without it, a disproof would
+be a finding against a requirement that may hold, so such a criterion stays sorry. -/
+def droppedException (text : String) : Option String :=
+  let u := " " ++ ((upper text).toList.map (fun c => if c.isAlpha then c else ' ') |> String.ofList) ++ " "
+  let u := (u.splitOn " ").filter (!·.isEmpty) |> " ".intercalate |> (" " ++ · ++ " ")
+  let words := ["UNLESS", "EXCEPT", "ONLY IF", "IF POSSIBLE", "WHERE POSSIBLE", "WHEN POSSIBLE", "IF APPLICABLE",
+    "WHERE APPLICABLE", "AS NEEDED", "WHEN NEEDED", "IF NEEDED"]
+  (words.find? fun w => (u.splitOn s!" {w} ").length > 1).map fun w =>
+    s!"it states an exception ({w.toLower}), which LeanFM does not translate yet"
+
+/-- What the translation would drop from a text: a time bound, a count or an exception. -/
+def dropped (text : String) : Option String := (droppedBound text).orElse fun _ => droppedException text
 
 /-- A criterion translated: its pattern, and either a formula or why it stays sorry. A backquoted name
 that is not one of `messages` is reported in `unknown`, never silently sorry. -/
@@ -149,8 +211,15 @@ def translate (messages : List String) (c : Criterion) : Translation :=
     | _ => .error "names two messages"
   match pat with
   | .event | .unwanted =>
+    if odd c.text then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown } else
+    if let some why := dropped c.text then { pattern := pat, formula := none, why, unknown } else
     match one cond, one resp with
     | .ok t, .ok r =>
+      -- SHALL NOT, or NOT or never in the clause naming r: a prohibition, so a guarantee that r never
+      -- follows, whatever the pattern; never read as if it required r
+      if forbidsMessage resp r then
+        { pattern := .unwanted, formula := some s!"(weaklyImplies (on {t}) (never (on {r})))", why := "", unknown, trigger := t, response := r }
+      else
       let f := if pat == .event then s!"(leadsTo (on {t}) (on {r}))" else s!"(weaklyImplies (on {t}) (inevitably (on {r})))"
       { pattern := pat, formula := some f, why := "", unknown, trigger := t, response := r }
     | .error e, _ => { pattern := pat, formula := none, why := s!"its trigger {e}", unknown }
@@ -177,11 +246,6 @@ def stepsOf (steps : List String) : List (String × String) := Id.run do
       last := kind
   return out.toList
 
-/-- Whether a THEN step forbids its message: it says NOT or never, as a word. -/
-def forbids (t : String) : Bool :=
-  let ws := (upper t).splitOn " " |>.map (fun w => String.ofList (w.toList.filter Char.isAlpha))
-  ws.contains "NOT" || ws.contains "NEVER"
-
 /-- A scenario translated: WHEN `T` THEN `R` is (leadsTo (on T) (on R)), a feature; a THEN that says NOT
 or never makes it (weaklyImplies (on T) (never (on R))), a guarantee. Anything else stays sorry. -/
 def translateScenario (messages : List String) (steps : List String) : Translation :=
@@ -194,10 +258,14 @@ def translateScenario (messages : List String) (steps : List String) : Translati
     | [m] => .ok m
     | [] => .error "names no message of the protocol"
     | _ => .error "names two messages"
-  let guarantee := (ss.filter (·.1 == "THEN")).any (forbids ·.2)
+  let thenText := part "THEN"
+  let resp := match (quoted thenText).filter messages.contains with | [m] => m | _ => ""
+  let guarantee := resp != "" && (ss.filter (·.1 == "THEN")).any (forbidsMessage ·.2 resp)
   let pat : Pattern := if guarantee then .unwanted else .event
   if !(ss.any (·.1 == "WHEN")) then { pattern := .none_, formula := none, why := "it has no WHEN step", unknown }
   else if !(ss.any (·.1 == "THEN")) then { pattern := .none_, formula := none, why := "it has no THEN step", unknown }
+  else if odd all then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown }
+  else if let some why := dropped all then { pattern := pat, formula := none, why, unknown }
   else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
     { pattern := pat, formula := none, why := "a GIVEN naming a message is not translated yet", unknown }
   else match one (part "WHEN"), one (part "THEN") with

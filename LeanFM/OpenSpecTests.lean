@@ -49,4 +49,17 @@ def ticked (n : String) : Change := { name := "c3", tasks := [{ text := s!"Done 
 #guard has (findings main [ticked "Place an order"] none_) "no LeanFM requirement named Place an order backs it"
 #guard !has (findings main [{ name := "c4", tasks := [{ text := "Do `Place an order`", done := false }] }] none_) "ticked"
 
+-- a step wrapped over lines is read whole
+#guard (requirementsOf "a" "### Requirement: R\nThe SHALL.\n\n#### Scenario: S\n- **WHEN** a client sends a `Call`\n  over the network\n- **THEN** the server sends\n  an `Answer`\n").map (·.scenarios) ==
+  [[("S", ["**WHEN** a client sends a `Call` over the network", "**THEN** the server sends an `Answer`"])]]
+
+-- RENAMED (selfhost.requirements.openspec): a rename's old name must exist and its new one must not; the
+-- new name then exists for the same change's MODIFIED requirements
+def renameMain := requirementsOf "orders" "### Requirement: Place an order\nThe shop SHALL quote.\n\n#### Scenario: S\n- WHEN x\n- THEN y\n"
+def renameDelta := deltaOf "orders" "## RENAMED Requirements\n- FROM: `### Requirement: Place an order`\n- TO: `### Requirement: Submit an order`\n- FROM: `### Requirement: Ghost`\n- TO: `### Requirement: Place an order`\n\n## MODIFIED Requirements\n\n### Requirement: Submit an order\nThe shop SHALL quote.\n\n#### Scenario: S\n- WHEN x\n- THEN y\n"
+#guard renameDelta.renamed == [("Place an order", "Submit an order"), ("Ghost", "Place an order")]
+#guard findings renameMain [{ name := "rename", deltas := [renameDelta] }] (fun _ => none) ==
+  ["change rename: renames orders requirement Ghost, which orders does not have",
+   "change rename: renames orders requirement Ghost to Place an order, which orders already has"]
+
 end LeanFM.OpenSpecTests

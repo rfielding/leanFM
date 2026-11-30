@@ -7,7 +7,10 @@ This workspace's MCP server `leanfm` checks requirements deterministically. Writ
   (leadsTo (on Trigger) (on Response)): the trigger must be able to happen.
 - A guarantee is unwanted behavior: IF `Trigger` THEN THE SYSTEM SHALL `Response`. LeanFM reads it as
   (weaklyImplies (on Trigger) (inevitably (on Response))): a trigger that never happens is fine.
-- Every backquoted name must be a message of the protocol the spec speaks of.
+- A prohibition: WHEN `Trigger` THE SYSTEM SHALL NOT send `Response`. LeanFM reads it as
+  (weaklyImplies (on Trigger) (never (on Response))), a guarantee.
+- Every backquoted name must be a message of the protocol the spec speaks of. A deadline or a count
+  (within 2 seconds, at least 3 times) is not translated yet: such a criterion stays unproved.
 - In tasks.md, end each task with a `_Requirements: N.k_` line naming the criteria it answers.
 - After writing or changing a spec, call `kiro_check` with the protocol file the criteria speak of. Do not
   tick a task until kiro_check proves its criteria; a disproved criterion comes back with the path that

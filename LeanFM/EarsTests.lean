@@ -44,4 +44,39 @@ def msgs := ["Pay", "Receipt", "Forged", "Reject"]
 -- NOTHING and NOTE are not NOT
 #guard !(forbids "the shop sends a NOTE") && forbids "the shop does not answer" && !(forbids "nothing else")
 
+-- a time bound or a count stays sorry: decided without it, a proof would claim more than was checked
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` within 2 seconds" }).why == "it states a time bound (2 seconds), which LeanFM does not translate yet"
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` within 500ms" }).formula == none
+#guard (translate msgs { id := "x", text := "IF a `Forged` call arrives 3 times THEN THE SYSTEM SHALL send a `Reject`" }).why == "it states a count (3 times), which LeanFM does not translate yet"
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent within 1.5 s"]).why == "it states a time bound (1.5 s), which LeanFM does not translate yet"
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent at least once"]).formula == none
+-- a number that is not a bound does not count: an amount, a status code, a requirement number
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` of 12 dollars arrives THE SYSTEM SHALL send a `Receipt` with status 200" }).formula == some "(leadsTo (on Pay) (on Receipt))"
+
+-- a criterion wrapped over lines is read whole; a blank line ends it, so a later indented line is not part of it
+def wrapped := "### Requirement 1\n\n#### Acceptance Criteria\n\n1. WHEN a client sends a `Pay`\n   THE SYSTEM SHALL send a `Receipt`\n2. WHEN x THE SYSTEM SHALL y\n\n   not a continuation\n"
+#guard (requirementsOf wrapped).flatMap (·.criteria.map (·.text)) == ["WHEN a client sends a `Pay` THE SYSTEM SHALL send a `Receipt`", "WHEN x THE SYSTEM SHALL y"]
+#guard (translate msgs ((requirementsOf wrapped).head!.criteria.head!)).formula == some "(leadsTo (on Pay) (on Receipt))"
+
+-- an unmatched backquote is said, not read as a criterion naming no message
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt" }).why == "it has an unmatched backquote, so a message name is cut short"
+#guard (translateScenario msgs ["WHEN a `Pay arrives", "THEN a `Receipt` is sent"]).why == "it has an unmatched backquote, so a message name is cut short"
+
+-- a negation forbids the message only in the clause that names it
+#guard (translateScenario ["Call", "Reply"] ["WHEN a client sends a `Call`", "THEN the server does not crash and sends a `Reply`"]).formula == some "(leadsTo (on Call) (on Reply))"
+#guard (translateScenario ["Call", "Reply"] ["WHEN a client sends a `Call`", "THEN the server stays up, but never sends a `Reply`"]).formula == some "(weaklyImplies (on Call) (never (on Reply)))"
+#guard (translateScenario ["Call", "Reply"] ["WHEN a client sends a `Call`", "THEN it does NOT send a `Reply`"]).pattern == .unwanted
+
+-- SHALL NOT, or never in the clause naming the response, is a prohibition: a guarantee that it never follows
+#guard (translate msgs { id := "x", text := "WHEN a `Forged` call arrives THE SYSTEM SHALL NOT send a `Receipt`" }).formula == some "(weaklyImplies (on Forged) (never (on Receipt)))"
+#guard (translate msgs { id := "x", text := "IF a `Forged` call arrives THEN THE SYSTEM SHALL never send a `Receipt`" }).formula == some "(weaklyImplies (on Forged) (never (on Receipt)))"
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL not crash, and send a `Receipt`" }).formula == some "(leadsTo (on Pay) (on Receipt))"
+
+-- an exception or hedge stays sorry: decided without it, a disproof would be a false finding
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` unless the card is blocked" }).why == "it states an exception (unless), which LeanFM does not translate yet"
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt`, if possible" }).formula == none
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent only if the bank agrees"]).why == "it states an exception (only if), which LeanFM does not translate yet"
+-- words that merely contain one are not one: EXCEPTIONAL, POSSIBLE alone
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` with exceptional care" }).formula == some "(leadsTo (on Pay) (on Receipt))"
+
 end LeanFM.EarsTests

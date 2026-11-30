@@ -56,9 +56,15 @@ be able to happen. An IF criterion is a guarantee, so it becomes weak implicatio
 never happens is fine. \texttt{kiro\_check} translates each criterion by its pattern and the message
 names it writes in backquotes, and decides it over a protocol.
 
-Nothing in the translation is a model's judgment. A criterion that names no message, or a pattern
-LeanFM does not translate yet, stays sorry, Lean's word for not shown yet, and says why. A name that is no message of the protocol
-is a finding. So is a criterion the protocol disproves, since the spec then asks for what the
+Nothing in the translation is a model's judgment. A criterion that says SHALL NOT is a prohibition,
+read as a guarantee that the response never follows, and never as if it required it. A criterion
+that names no message, or a pattern
+LeanFM does not translate yet, stays sorry, Lean's word for not shown yet, and says why. So does one
+that states a deadline or a count, such as within 2 seconds: decided without it, a proof would claim
+more than was checked. An exception such as unless keeps it sorry too, since without it a disproof
+would be a finding against a requirement that may hold.
+
+A name that is no message of the protocol is a finding. So is a criterion the protocol disproves, since the spec then asks for what the
 protocol does not do, and a ticked task whose criteria are not proved, or name nothing. LeanFM's own spec
 for this feature is written this way and checked over its MCP protocol:
 

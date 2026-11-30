@@ -1656,10 +1656,11 @@ def conformEvents (args : Json) : Except String Json := do
     else if !keyProblems.isEmpty && bad.isEmpty
     then s!"{p.name}: {keyProblems.length} problem{if keyProblems.length == 1 then "" else "s"} with the logged values (constraints, links, session keys, versions); first: {keyProblems.head!}"
     else if bad.isEmpty
-    then s!"{p.name}: {evs.length} events in {results.length} session{if results.length == 1 then "" else "s"} follow the protocol" ++
+    then s!"{p.name}: {evs.length} event{if evs.length == 1 then "" else "s"} in {results.length} session{if results.length == 1 then "" else "s"} follow{if evs.length == 1 then "s" else ""} the protocol" ++
       (if incomplete.isEmpty then "" else s!"; {incomplete.length} still running") ++
       (if unchecked.isEmpty then "" else s!"; {unchecked.length} where condition{if unchecked.length == 1 then "" else "s"} unchecked: {unchecked.head!}")
-    else s!"{p.name}: {bad.length} of {results.length} sessions break the protocol; first: {problems.head!}"
+    else s!"{p.name}: " ++ (if results.length == 1 then "its one session breaks"
+      else s!"{bad.length} of {results.length} sessions {if bad.length == 1 then "breaks" else "break"}") ++ s!" the protocol; first: {problems.head!}"
   let deadlines ← if bad.isEmpty && keyProblems.isEmpty then deadlineReports p args evs else pure Json.null
   return fit <| Json.mkObj
     [ ("tool", "session_conform"), ("source", givenSource evs.length), ("secretFields", secretFields evs), ("deadlineReports", deadlines), ("verdict", verdict), ("reading", reading), ("name", p.name)
@@ -2039,7 +2040,9 @@ def ctl (args : Json) : Except String Json := do
       let reading := (answer.getObjValAs? String "reading").toOption.getD ""
       return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
         |>.setObjVal! "thread" (Json.str th.name)
-        |>.setObjVal! "reading" (Json.str s!"{reading} (decided over thread {th.name}'s own machine: the protocol's other {threads.length - 1} threads cannot change what it may do next)")
+        |>.setObjVal! "reading" (Json.str (s!"{reading} (decided over the own machine of thread {th.name}: " ++
+          (if threads.length == 2 then "the protocol's other thread cannot" else s!"the protocol's other {threads.length - 1} threads cannot") ++
+          " change what it may do next)"))
     | none =>
       -- the same check as a Lean Spec's properties (Spec.check): one checker, one answer
       let answer ← p.global.checkFormula p.name formula secretsOf b

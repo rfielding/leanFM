@@ -16,6 +16,9 @@ def get (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.g
 
 def defaultMaxStrategies : Nat := 4096
 
+/-- The most messages the system may send at one state for its subsets to be searched (2^12 of them). -/
+def maxPointMessages : Nat := 12
+
 /-- The state a dropped transition moves to: no transition reaches it. -/
 def unreachable : String := "dropped-by-the-system"
 
@@ -54,12 +57,19 @@ def play (protoArgs : Json) (players : List String) (maxStrategies : Nat) (crite
   let (draft, _) ← p.global.draft p.name secretsOf b.maxDraftStates
   let ts := ((draft.getObjValD "transitions").getArr?).toOption.getD #[]
   let states := (ts.toList.map (get · "src")).eraseDups
-  let points := states.filterMap fun st =>
+  let points : List Point := states.filterMap fun st =>
     let here := (List.range ts.size).filter fun i => get ts[i]! "src" == st
     let sys := here.filter fun i => players.contains (get ts[i]! "from")
     let env := here.filter fun i => !players.contains (get ts[i]! "from")
-    if sys.isEmpty || (sys.length == 1 && env.isEmpty) || sys.length > 12 then none
+    if sys.isEmpty || (sys.length == 1 && env.isEmpty) then none
     else some { state := st, own := sys, mustKeep := env.isEmpty }
+  -- a state where the system sends more than maxPointMessages messages has more subsets than any search
+  -- should enumerate: the game stops there and says so, rather than skip the state (which would leave
+  -- choices out and could call a realizable set unrealizable)
+  if let some big := points.find? (·.own.length > maxPointMessages) then
+    return (Json.mkObj [("system", toJson players), ("cut", Json.bool true),
+      ("reading", Json.str s!"at state {big.state} {", ".intercalate players} may send {big.own.length} messages, more than {maxPointMessages}: the game is not searched, and nothing is concluded")],
+      [s!"the game was not searched: at state {big.state} the system may send {big.own.length} messages, more than {maxPointMessages}"])
   let options := points.map keeps
   let count := options.foldl (fun n o => n * o.length) 1
   let pointJson := Json.arr (points.toArray.map fun pt => Json.mkObj [("state", Json.str pt.state),

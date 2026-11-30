@@ -26,6 +26,8 @@ structure Delta where
   added : List Requirement := []
   modified : List Requirement := []
   removed : List String := []
+  /-- each rename, from its old name to its new one -/
+  renamed : List (String × String) := []
   deriving Repr, Inhabited
 
 structure Task where
@@ -57,7 +59,13 @@ def requirementsOf (area text : String) : List Requirement := Id.run do
     match cur, scen with
     | some r, some (n, bs) => some { r with scenarios := r.scenarios ++ [(n, bs.toList)] }
     | c, _ => c
+  -- whether the line before is a step or continues one, so an indented line may continue it
+  let mut stepOpen := false
   for line in text.splitOn "\n" do
+    let tl := trimmed line
+    let wasOpen := stepOpen
+    stepOpen := (scen.isSome && (tl.startsWith "-" || tl.startsWith "*")) ||
+      (wasOpen && !tl.isEmpty && (line.startsWith " " || line.startsWith "\t"))
     if let some n := after line "### Requirement:" then
       let c := flushScen cur scen
       if let some r := c then out := out.push r
@@ -75,6 +83,9 @@ def requirementsOf (area text : String) : List Requirement := Id.run do
       | some (n, bs) =>
         let t := trimmed line
         if t.startsWith "-" || t.startsWith "*" then scen := some (n, bs.push (trimmed (t.drop 1).toString))
+        -- an indented line right after a step continues it (a step wrapped over lines)
+        else if !t.isEmpty && (line.startsWith " " || line.startsWith "\t") && !bs.isEmpty && wasOpen then
+          scen := some (n, bs.set! (bs.size - 1) (bs.back! ++ " " ++ t))
       | none =>
         if let some r := cur then
           if !(trimmed line).isEmpty then cur := some { r with text := (if r.text.isEmpty then "" else r.text ++ " ") ++ trimmed line }
@@ -88,7 +99,25 @@ def sectionOf (line : String) : Option String :=
   if t == "## ADDED Requirements" then some "added"
   else if t == "## MODIFIED Requirements" then some "modified"
   else if t == "## REMOVED Requirements" then some "removed"
+  else if t == "## RENAMED Requirements" then some "renamed"
   else none
+
+/-- The renames of a RENAMED section: each `- FROM: ### Requirement: Old` line paired with the
+`- TO: ### Requirement: New` line after it, backquotes and asterisks removed. -/
+def renamesOf (lines : List String) : List (String × String) := Id.run do
+  let nameIn := fun (l : String) =>
+    let u := (l.replace "`" "").replace "*" ""
+    trimmed ((u.splitOn "Requirement:").getLast!)
+  let mut out : Array (String × String) := #[]
+  let mut from_ : Option String := none
+  for l in lines do
+    let u := trimmed ((l.replace "`" "").replace "*" "")
+    let u := trimmed (u.dropWhile (fun c => c == '-' || c == ' ')).toString
+    if u.startsWith "FROM:" then from_ := some (nameIn l)
+    else if u.startsWith "TO:" then
+      if let some f := from_ then out := out.push (f, nameIn l)
+      from_ := none
+  return out.toList
 
 /-- One delta spec: the requirements under each of its sections. -/
 def deltaOf (area text : String) : Delta := Id.run do
@@ -101,6 +130,7 @@ def deltaOf (area text : String) : Delta := Id.run do
     | "added" => { d with added := d.added ++ rs }
     | "modified" => { d with modified := d.modified ++ rs }
     | "removed" => { d with removed := d.removed ++ rs.map (·.name) }
+    | "renamed" => { d with renamed := d.renamed ++ renamesOf chunk.toList }
     | _ => d
   for line in text.splitOn "\n" do
     match sectionOf line with
@@ -136,13 +166,19 @@ def findings (main : List Requirement) (changes : List Change) (standingOf : Str
     if (main.filter fun r => r.area == a && r.name == n).length > 1 then some s!"{a}: requirement {n} is named twice" else none
   let open_ := changes.filter (!·.archived)
   let perChange := open_.flatMap fun c => c.deltas.flatMap fun d =>
-    (d.modified.filterMap fun r => if has d.area r.name then none
+    -- a rename: its old name must exist, its new one must not; the new name then exists for the
+    -- change's MODIFIED requirements (OpenSpec applies renames first)
+    (d.renamed.filterMap fun (o, _) => if has d.area o then none
+      else some s!"change {c.name}: renames {d.area} requirement {o}, which {d.area} does not have") ++
+    (d.renamed.filterMap fun (o, n) => if has d.area n then some s!"change {c.name}: renames {d.area} requirement {o} to {n}, which {d.area} already has" else none) ++
+    (d.modified.filterMap fun r => if has d.area r.name || d.renamed.any (·.2 == r.name) then none
       else some s!"change {c.name}: modifies {d.area} requirement {r.name}, which {d.area} does not have") ++
     (d.removed.filterMap fun n => if has d.area n then none
       else some s!"change {c.name}: removes {d.area} requirement {n}, which {d.area} does not have") ++
     (d.added.filterMap fun r => if has d.area r.name then some s!"change {c.name}: adds {d.area} requirement {r.name}, which {d.area} already has" else none)
   let touched (c : Change) : List (String × String) :=
-    c.deltas.flatMap fun d => (d.added.map (d.area, ·.name)) ++ (d.modified.map (d.area, ·.name)) ++ (d.removed.map (d.area, ·))
+    c.deltas.flatMap fun d => (d.added.map (d.area, ·.name)) ++ (d.modified.map (d.area, ·.name)) ++ (d.removed.map (d.area, ·)) ++
+      (d.renamed.flatMap fun (o, n) => [(d.area, o), (d.area, n)])
   let pairs := (List.range open_.length).flatMap fun i => ((List.range open_.length).filter (· > i)).map fun j => (open_[i]!, open_[j]!)
   let collide := pairs.flatMap fun (a, b) =>
     ((touched a).filter (touched b).contains).eraseDups.map fun (area, n) =>
@@ -162,7 +198,8 @@ def requirementJson (r : Requirement) : Json :=
 def changeJson (c : Change) : Json :=
   Json.mkObj [("name", Json.str c.name), ("archived", Json.bool c.archived),
     ("deltas", Json.arr (c.deltas.toArray.map fun d => Json.mkObj [("area", Json.str d.area),
-      ("added", toJson (d.added.map (·.name))), ("modified", toJson (d.modified.map (·.name))), ("removed", toJson d.removed)])),
+      ("added", toJson (d.added.map (·.name))), ("modified", toJson (d.modified.map (·.name))), ("removed", toJson d.removed),
+      ("renamed", Json.arr (d.renamed.toArray.map fun (o, n) => Json.mkObj [("from", Json.str o), ("to", Json.str n)]))])),
     ("tasks", Json.arr (c.tasks.toArray.map fun t => Json.mkObj [("text", Json.str t.text), ("done", Json.bool t.done)]))]
 
 end LeanFM.OpenSpec
