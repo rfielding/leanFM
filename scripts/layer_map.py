@@ -59,7 +59,7 @@ def classify():
             continue  # umbrellas re-export; they are no layer of their own
         if m.startswith("LeanFM.LLMGenerated."):
             layer[m] = "specification"  # LeanFM's own requirements: data the tools read and the tests check
-        elif m not in programs:
+        elif m.endswith(("Tests", "Test")) or m not in programs:  # a test is support wherever it is imported
             layer[m] = "support"
         elif IO_MARKS.search(re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', re.sub(r"/-.*?-/|--[^\n]*", "", text[m], flags=re.S))):
             layer[m] = "served"

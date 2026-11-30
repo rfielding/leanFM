@@ -141,6 +141,12 @@ book-lean: build
 reach: build
 	python3 -I scripts/reach/reach.py
 
+# A diagram of LeanFM's Lean code by layer (book/generated/structure-*); a portion with
+# make structure ARGS="--focus LeanFM.Session" or ARGS="--layer served" or ARGS="--all"
+.PHONY: structure
+structure:
+	python3 -I scripts/structure_diagram.py $(ARGS)
+
 # LeanFM's modules by layer: foundational, specification, served, support (LAYERS.md)
 .PHONY: layers
 layers:

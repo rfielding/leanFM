@@ -54,5 +54,6 @@ jobs:
         run: make selfhost-check
       - name: Check generated protocol outputs are current
         run: |
+          (cd book/lean && lake build)
           lake -d book/lean env lean --run book/lean/NeedhamSchroeder.lean
           git diff --exit-code -- book/generated SELF_HOSTING_REVIEW.md LeanFM/LLMGenerated/proofs.json
