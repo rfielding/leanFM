@@ -1,4 +1,5 @@
 import LeanFM.MCP
+import LeanFM.CallLimitsHost
 import LeanFM.MCPHost
 
 open Lean

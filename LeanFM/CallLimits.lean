@@ -58,8 +58,6 @@ def defaultOf (name : String) : Nat := ((registry.find? (·.name == name)).map (
 /-- The operator's factor over each default; LEANFM_LIMIT_CEILING sets it at startup. -/
 def defaultCeilingFactor : Nat := 100
 
-initialize ceilingFactor : IO.Ref Nat ← IO.mkRef defaultCeilingFactor
-
 /-- LEANFM_LIMIT_CEILING as read at startup: absent is the default; anything but a whole number of
 at least 1 is refused, so a server never starts with it wrong. -/
 def parseCeiling (raw : Option String) : Except String Nat :=
@@ -68,12 +66,6 @@ def parseCeiling (raw : Option String) : Except String Nat :=
   | some r => match r.trimAscii.toString.toNat? with
     | some n => if n ≥ 1 then .ok n else .error "LEANFM_LIMIT_CEILING must be a whole number of at least 1"
     | none => .error "LEANFM_LIMIT_CEILING must be a whole number of at least 1 (a factor over each limit's default)"
-
-/-- Read and set LEANFM_LIMIT_CEILING; throws (stopping startup) when it is malformed. -/
-def configureFromEnv : IO Unit := do
-  match parseCeiling (← IO.getEnv "LEANFM_LIMIT_CEILING") with
-  | .ok n => ceilingFactor.set n
-  | .error e => throw (IO.userError e)
 
 /-- The value of a limit for this call: the `limits` argument's, else the default. -/
 def get (args : Json) (name : String) : Nat :=
