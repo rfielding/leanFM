@@ -508,7 +508,7 @@ def modelJson (m : DiagramModel) : Json :=
       ("top", c.top), ("y", c.y), ("bottom", c.bottom), ("depth", c.depth),
       ("roles", Json.arr (c.roles.map Json.str).toArray)])),
     ("groups", Json.arr (m.groups.map fun g => Json.mkObj ([("name", Json.str g.name), ("top", toJson g.top),
-      ("foldable", Json.bool g.foldable)] ++ (match g.ends with
+      ("foldable", Json.bool g.foldable), ("parent", toJson g.parent), ("members", toJson g.members)] ++ (match g.ends with
         | some (f, t, one) => [("from", Json.str f), ("to", Json.str t), ("oneWay", Json.bool one)]
         | none => []))))]
 
@@ -643,7 +643,7 @@ def eventJson (e : Event String) : Json :=
     ("prior", Json.arr (e.prior.map toJson).toArray), ("cause", toJson e.cause),
     ("answers", toJson e.answers), ("src", e.src), ("dst", e.dst), ("label", e.label),
     ("msgId", toJson e.msgId), ("route", toJson e.route), ("status", toJson e.status),
-    ("act", e.isAct)]
+    ("act", e.isAct), ("group", toJson e.group)]
 
 /-- A timestamp or other integer as the protobuf JSON mapping sends it: a decimal string, or a JSON
 number that is whole and within 2^53 - 1 (beyond that a double has already lost the low bits). -/
@@ -1744,7 +1744,8 @@ def next (args : Json) : Except String Json := do
   let stepJson (s : Conform.NextStep) : Json :=
     let base := [("label", Json.str s.label), ("from", Json.str s.src)]
     let tail := if s.isAct then [("act", Json.bool true)] else [("to", Json.str s.dst)]
-    Json.mkObj (base ++ tail ++ (match s.cause with | some c => [("cause", Json.str c)] | none => []))
+    Json.mkObj (base ++ tail ++ (match s.cause with | some c => [("cause", Json.str c)] | none => []) ++
+      (match s.group with | some g => [("group", Json.str g)] | none => []))
   match p.global.next evs with
   | .error why =>
     return Json.mkObj [("tool", "session_next"), ("verdict", "violates"), ("name", p.name),

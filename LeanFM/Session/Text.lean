@@ -1249,6 +1249,8 @@ structure Ctx where
   loops  : List String := []
   depth  : Nat := 0
   inside : List String := []
+  /-- the innermost group being built, the backpointer every message in it gets -/
+  group  : Option String := none
   /-- where we are, for errors: protocol name and statement number -/
   path   : String
 
@@ -1295,7 +1297,7 @@ partial def build (c : Ctx) (ss : List Stmt) (i : Nat := 0) : B (Global String) 
       let g : Option Guard := guard.map fun t => { text := t }
       let i : Interaction String :=
         { id := id, label := label, src := src', dst := dst', cause := cause, route := route,
-          status := status, media := media, guard := g }
+          status := status, media := media, guard := g, group := c.group }
       return .msg i (← next ())
     | .event label r => return .act (← role here r) label (← next ())
     | .choice bs => return Global.andThen (.choice (← nest here bs)) (← next ())
@@ -1311,7 +1313,7 @@ partial def build (c : Ctx) (ss : List Stmt) (i : Nat := 0) : B (Global String) 
       if !rest.isEmpty then bfail here s!"continue {name} must be the last statement of its block"
       return .var name
     | .sessions body => return .sessions (← deeper here body) (← next ())
-    | .group name body => return .box (Global.groupName name) (← deeper here body) (← next ())
+    | .group name body => return .box (Global.groupName name) (← deeper { here with group := some name } body) (← next ())
     | .incl name args binds =>
       let some d := latest c.defs name
         | bfail here s!"include {name}: no protocol {name} is defined before this one"

@@ -291,11 +291,18 @@ structure NextStep where
   isAct : Bool := false
   /-- the id of the earlier event this step must give as its cause, when the protocol names one -/
   cause : Option String := none
-  deriving Repr, BEq, Inhabited
+  /-- the innermost group the message is written in (selfhost.session.group): shown, never compared -/
+  group : Option String := none
+  deriving Repr, Inhabited
+
+/-- Steps are equal by what a run must do (label, roles, act, cause); the group backpointer is left out,
+so representing groups changes no typestate and no verdict (selfhost.session.group). -/
+instance : BEq NextStep where
+  beq a b := a.label == b.label && a.src == b.src && a.dst == b.dst && a.isAct == b.isAct && a.cause == b.cause
 
 /-- The steps a protocol state allows next, with causes resolved through the run's bindings. -/
 partial def nextOf (bind : List (String × String)) (fuel : Nat := 32) : Global String → List NextStep
-  | .msg i _ => [{ label := i.label, src := i.src, dst := i.dst, cause := i.cause.bind (fun y => bind.lookup y) }]
+  | .msg i _ => [{ label := i.label, src := i.src, dst := i.dst, cause := i.cause.bind (fun y => bind.lookup y), group := i.group }]
   | .act r l _ => [{ label := l, src := r, dst := r, isAct := true }]
   | .choice bs => bs.flatMap (nextOf bind fuel)
   | .par bs k => bs.flatMap (nextOf bind fuel) ++ (if bs.all nullable then nextOf bind fuel k else [])

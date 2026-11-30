@@ -64,6 +64,9 @@ structure Interaction (R : Type) where
   bytes of that type (selfhost.session.openapi); no rule reads it. -/
   media : Option String := none
   guard : Option Guard := none
+  /-- The innermost `group` the message is written in, a backpointer from the message to its bracket
+  (selfhost.session.group); none outside every group. It changes no verdict. -/
+  group : Option String := none
   deriving Repr
 
 inductive Global (R : Type) where

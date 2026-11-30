@@ -41,6 +41,9 @@ structure Event (R : Type) where
   isAct   : Bool
   /-- The step of the run at which the event happened. -/
   time    : Nat
+  /-- The innermost group the message is written in (Interaction.group), none outside every group or
+  for an event (selfhost.session.group). -/
+  group   : Option String := none
   deriving Repr
 
 namespace Sim
@@ -116,7 +119,7 @@ def answersOf [DecidableEq R] (evs : Array (Event R)) (src dst : R) (cause : Opt
   walk cause 64
 
 def emit [DecidableEq R] [ToString R] (session : Nat) (after : List Nat) (src dst : R) (label : String)
-    (msgId cause route : Option String) (status : Option Nat) (isAct : Bool) : M R Nat := do
+    (msgId cause route : Option String) (status : Option Nat) (isAct : Bool) (group : Option String := none) : M R Nat := do
   let s ← get
   let key (r : R) := (session, toString r)
   let lastOf (r : R) := s.last.lookup (key r)
@@ -125,7 +128,7 @@ def emit [DecidableEq R] [ToString R] (session : Nat) (after : List Nat) (src ds
   let id := s.events.size
   let answers := if isAct then none else answersOf s.events src dst causeEv
   let e : Event R := { id, session, prior, cause := causeEv, answers, src, dst, label, msgId, route,
-                       status, isAct, time := s.clock }
+                       status, isAct, time := s.clock, group }
   let last := (key src, id) :: (if isAct then [] else [(key dst, id)]) ++
     s.last.filter fun (k, _) => k != key src && k != key dst
   let ids := match msgId with | some m => ((session, m), id) :: s.ids | none => s.ids
@@ -162,7 +165,7 @@ partial def step [DecidableEq R] [ToString R] (instances spread : Nat) (t : Thre
   match t.g with
   | .done => finish t; return false
   | .msg i k =>
-      let id ← emit t.session t.after i.src i.dst i.label i.id i.cause i.route i.status false
+      let id ← emit t.session t.after i.src i.dst i.label i.id i.cause i.route i.status false i.group
       spawn { t with g := k, lastEv := some id, after := [] }
       return true
   | .act r l k =>

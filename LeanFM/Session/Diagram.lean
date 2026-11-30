@@ -125,7 +125,10 @@ structure Row where
   scope   : Nat
   answers : Option String
   isAct   : Bool
-  deriving Repr
+  /-- the group the row's message points to (Interaction.group); for an event, the group drawn around
+  it (selfhost.session.group) -/
+  group   : Option String := none
+  deriving Repr, Inhabited
 
 /-- A call the view can fold: a request and the last reply to it in the same scope, with what lies
 between them. Folding is drawing only: these are read from the rows, never fed back into a check. -/
@@ -151,6 +154,10 @@ structure Group where
   top      : Nat
   foldable : Bool
   ends     : Option (String × String × Bool)
+  /-- the group this one is written in, none at the top -/
+  parent   : Option String := none
+  /-- the rows whose message points to this group or to one inside it: what folding it folds -/
+  members  : List Nat := []
   deriving Repr
 
 structure St (R : Type) where
@@ -158,6 +165,8 @@ structure St (R : Type) where
   instances interleave with it, so a group there is a bracket that does not fold. -/
   conc  : Nat := 0
   groups : Array Group := #[]
+  /-- the group being drawn, for event rows (a message row takes its own backpointer) -/
+  curGroup : Option String := none
   y     : Nat := 70
   out   : Array Shape := #[]
   /-- Messages drawn so far, by id: sender, receiver, cause, and whether it was a reply. -/
@@ -338,7 +347,7 @@ def arrow [DecidableEq R] [ToString R] (roles : List R) (i : Interaction R) : M 
     modify fun st => { st with sent := (id, i.src, i.dst, i.cause, reply) :: st.sent }
   let rowBottom ← getY
   let sc := (← get).scope
-  let row : Row := { id := i.id, label := i.label, status := i.status, src := toString i.src, dst := toString i.dst, top := rowTop, y := y, bottom := rowBottom, scope := sc, answers := answered, isAct := false }
+  let row : Row := { id := i.id, label := i.label, status := i.status, src := toString i.src, dst := toString i.dst, top := rowTop, y := y, bottom := rowBottom, scope := sc, answers := answered, isAct := false, group := i.group }
   pushRow row
   -- a call is an activation bar on the callee, from its request down to its response; a
   -- response in another branch of a choice gets a bar from where its branch began, so a bar
@@ -380,7 +389,7 @@ def act [DecidableEq R] [ToString R] (roles : List R) (r : R) (label : String) :
     adv 16
   let rowBottom ← getY
   let sc := (← get).scope
-  let row : Row := { id := none, label := label, status := none, src := toString r, dst := toString r, top := rowTop, y := y + 12, bottom := rowBottom, scope := sc, answers := none, isAct := true }
+  let row : Row := { id := none, label := label, status := none, src := toString r, dst := toString r, top := rowTop, y := y + 12, bottom := rowBottom, scope := sc, answers := none, isAct := true, group := (← get).curGroup }
   pushRow row
 
 partial def draw [DecidableEq R] [ToString R] (roles : List R) (d : Nat) :
@@ -467,21 +476,32 @@ partial def draw [DecidableEq R] [ToString R] (roles : List R) (d : Nat) :
       -- a group (selfhost.session.group): a bracket, foldable only where nothing interleaves
       let top ← frameTop roles.length d "group" gname
       let fid ← newFrame
-      let before := (← get).rows.size
+      let parent := (← get).curGroup
+      modify fun st => { st with curGroup := some gname }
       let saved ← enterScope fid
       draw roles (d + 1) body
       leaveScope saved
+      modify fun st => { st with curGroup := parent }
       frameBottom roles.length d top "group"
       closeFrame fid
       let st ← get
-      let rows := (st.rows.extract before st.rows.size).toList
+      -- containment from the backpointers: this group and every group whose parent chain reaches it
+      let rec inside (fuel : Nat) (acc : List String) : List String :=
+        match fuel with
+        | 0 => acc
+        | f + 1 =>
+          let more := (st.groups.toList.filter fun g => g.parent.any acc.contains && !acc.contains g.name).map (·.name)
+          if more.isEmpty then acc else inside f (acc ++ more)
+      let names := inside st.groups.size [gname]
+      let members := (List.range st.rows.size).filter fun k => (st.rows[k]!.group).any names.contains
+      let rows := members.map (st.rows[·]!)
       let rs := rows.foldl (fun acc w => (if acc.contains w.src then acc else acc ++ [w.src]) |>
         fun a => if a.contains w.dst then a else a ++ [w.dst]) ([] : List String)
       let ends := match rs, rows.head? with
         | [a, b], some w => let (f, t) := if w.src == a then (a, b) else (b, a)
                             some (f, t, rows.all fun w => w.isAct || (w.src == f && w.dst == t))
         | _, _ => none
-      set { st with groups := st.groups.push { name := gname, top, foldable := st.conc == 0, ends } }
+      set { st with groups := st.groups.push { name := gname, top, foldable := st.conc == 0, ends, parent, members } }
       draw roles d k
     | none =>
       let top ← frameTop roles.length d "ref" name

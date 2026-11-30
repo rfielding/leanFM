@@ -59,8 +59,29 @@ def modelOf? (text : String) : Option DiagramModel := (protocolOf? text).map fun
 #guard answer ctl grouped [("faithful", Json.str "rules")] == answer ctl plain [("faithful", Json.str "rules")]
 #guard answer ctl grouped [("formula", Json.mkObj [("inevitably", Json.mkObj [("on", Json.str "Saved")])])] ==
        answer ctl plain [("formula", Json.mkObj [("inevitably", Json.mkObj [("on", Json.str "Saved")])])]
-#guard ((call simulate grouped [("seed", toJson (7 : Nat))]).getObjValD "events").compress ==
-       ((call simulate plain [("seed", toJson (7 : Nat))]).getObjValD "events").compress
+-- simulation: the same events, step for step, once the group backpointer is set aside
+def eventsOf (text : String) : List Json :=
+  (((call simulate text [("seed", toJson (7 : Nat))]).getObjValD "events").getArr?.toOption.getD #[]).toList
+def withoutGroup (e : Json) : Json := e.setObjVal! "group" Json.null
+#guard ((eventsOf grouped).map withoutGroup).map (·.compress) == ((eventsOf plain).map withoutGroup).map (·.compress)
+#guard !(eventsOf plain).isEmpty
+-- and the backpointer is represented: each message in group Request points to it, none outside does
+def groupOf (e : Json) : String := (e.getObjValAs? String "group").toOption.getD "-"
+#guard ((eventsOf grouped).filter fun e => ["Headers", "Data", "End"].contains ((e.getObjValAs? String "label").toOption.getD "")).all (groupOf · == "Request")
+#guard ((eventsOf grouped).filter fun e => (e.getObjValAs? String "label").toOption == some "Saved").all (groupOf · == "-")
+#guard (eventsOf plain).all (groupOf · == "-")
+-- containment from the backpointers: Request's members are its three messages' rows, exactly the rows
+-- inside its frame, and it has no parent
+def groupList (text : String) : List Diagram.Group := ((modelOf? text).map (·.groups.toList)).getD []
+def rowsOf (text : String) : List Diagram.Row := ((modelOf? text).map (·.steps.toList)).getD []
+#guard ((groupList grouped).find? (·.name == "Request")).map (fun g => g.members.map (fun k => ((rowsOf grouped)[k]!).label)) ==
+  some ["Headers", "Data", "End"]
+#guard ((groupList grouped).find? (·.name == "Request")).bind (·.parent) == none
+-- a nested group: the inner one names the outer as its parent, and the outer's members include the inner's
+def nested := "protocol N (A, B) {\n  group Outer {\n    X from A to B;\n    group Inner {\n      Y from B to A;\n    }\n  }\n  Z from A to B;\n}"
+#guard ((groupList nested).find? (·.name == "Inner")).bind (·.parent) == some "Outer"
+#guard ((groupList nested).find? (·.name == "Outer")).map (fun g => g.members.map (fun k => ((rowsOf nested)[k]!).label)) == some ["X", "Y"]
+#guard ((groupList nested).find? (·.name == "Inner")).map (fun g => g.members.map (fun k => ((rowsOf nested)[k]!).label)) == some ["Y"]
 -- the diagram: a group frame captioned with its name; the model lists both groups
 def shapesOf (text : String) : List Shape := ((modelOf? text).map (·.shapes.toList)).getD []
 #guard (shapesOf grouped).any fun s => match s with | .rect c .. => c == "frame group" | _ => false
