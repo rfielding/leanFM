@@ -502,7 +502,8 @@ def openspecTool : Json :=
      "sorry or failing, or that no LeanFM requirement backs. With file (a protocol of the project), every scenario of the main " ++
      "specs and of each open change's ADDED and MODIFIED requirements is decided over it: WHEN `T` ... THEN `R` is " ++
      "(leadsTo (on T) (on R)), a feature; a THEN saying NOT or never makes it (weaklyImplies (on T) (never (on R))), a " ++
-     "guarantee; a disproved or vacuous scenario, an unknown message name, and a ticked task over a scenario not proved are " ++
+     "guarantee (only when the negation is in the clause naming R); a scenario stating a deadline, count or exception stays " ++
+     "sorry; a disproved or vacuous scenario, an unknown message name, and a ticked task over a scenario not proved are " ++
      "findings. Deterministic: no model judges anything. Read-only: creating and archiving changes stays with OpenSpec's own " ++
      "command line.")
     (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
@@ -568,7 +569,9 @@ def kiroTool : Json :=
     ("Read a project's Kiro specs (.kiro/specs/<feature>/requirements.md and tasks.md) and translate each acceptance " ++
      "criterion by its EARS pattern alone: WHEN `T` THE SYSTEM SHALL `R` becomes (leadsTo (on T) (on R)), a feature " ++
      "(strong implication); IF `T` THEN THE SYSTEM SHALL `R` becomes (weaklyImplies (on T) (inevitably (on R))), a " ++
-     "guarantee (weak implication); messages are named in backquotes. Each formula is decided over the protocol of file " ++
+     "guarantee (weak implication); SHALL NOT `R` is a prohibition, (weaklyImplies (on T) (never (on R))); messages are " ++
+     "named in backquotes. A criterion stating a deadline or count (within 2 seconds, 3 times) or an exception (unless, " ++
+     "only if) stays sorry, since the translation would drop it. Each formula is decided over the protocol of file " ++
      "(and protocolName): proved, disproved with its path, or vacuous; any other criterion is sorry, saying why. Findings: " ++
      "a backquoted name that is no message of the protocol, and a ticked task whose _Requirements: N.k_ criteria are not " ++
      "proved or do not exist. Deterministic and read-only.")

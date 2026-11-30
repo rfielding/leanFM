@@ -30,8 +30,9 @@ This workspace's MCP server `leanfm` checks requirements deterministically. Writ
   (weaklyImplies (on Trigger) (inevitably (on Response))): a trigger that never happens is fine.
 - A prohibition: WHEN `Trigger` THE SYSTEM SHALL NOT send `Response`. LeanFM reads it as
   (weaklyImplies (on Trigger) (never (on Response))), a guarantee.
-- Every backquoted name must be a message of the protocol the spec speaks of. A deadline or a count
-  (within 2 seconds, at least 3 times) is not translated yet: such a criterion stays unproved.
+- Every backquoted name must be a message of the protocol the spec speaks of. A deadline, a count or an
+  exception (within 2 seconds, at least 3 times, unless), or a trigger that is a message not sent, is not
+  translated yet: such a criterion stays unproved.
 - In tasks.md, end each task with a `_Requirements: N.k_` line naming the criteria it answers.
 - After writing or changing a spec, call `kiro_check` with the protocol file the criteria speak of. Do not
   tick a task until kiro_check proves its criteria; a disproved criterion comes back with the path that
@@ -145,8 +146,9 @@ The service SHALL answer every request.
   let openspecAgents := s!"# OpenSpec in {name}
 
 Write each requirement with SHALL or MUST and at least one scenario. In a scenario, name the messages of
-{protocolFile name} in backquotes: WHEN `Trigger` ... THEN `Response` is a feature, and a THEN that says
-NOT or never is a guarantee. After changing a spec or a change, call `openspec_check` with file
+{protocolFile name} in backquotes: WHEN `Trigger` ... THEN `Response` is a feature, and a THEN whose
+clause naming the response says NOT or never is a guarantee. A deadline, a count or an exception
+(within 2 seconds, 3 times, unless) is not translated yet: such a scenario stays unproved. After changing a spec or a change, call `openspec_check` with file
 {protocolFile name}: every scenario is decided over the protocol, and a disproved one comes back with the
 path that breaks it. Do not tick a task until the scenarios of the requirement it names are proved.
 "

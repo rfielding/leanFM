@@ -79,4 +79,15 @@ def wrapped := "### Requirement 1\n\n#### Acceptance Criteria\n\n1. WHEN a clien
 -- words that merely contain one are not one: EXCEPTIONAL, POSSIBLE alone
 #guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` with exceptional care" }).formula == some "(leadsTo (on Pay) (on Receipt))"
 
+-- a trigger that is the absence of its message stays sorry: on(T) cannot say that T did not happen
+#guard (translate ["Ping", "Timeout"] { id := "x", text := "WHEN a client does NOT send a `Ping` THE SYSTEM SHALL send a `Timeout`" }).why == absentTrigger
+#guard (translateScenario ["Ping", "Timeout"] ["WHEN a client never sends a `Ping`", "THEN the server sends a `Timeout`"]).why == absentTrigger
+-- a negation elsewhere in the WHEN does not count
+#guard (translate ["Ping", "Timeout"] { id := "x", text := "WHEN a client that is not idle sends a `Ping` THE SYSTEM SHALL send a `Timeout`" }).formula == none
+#guard (translate ["Ping", "Timeout"] { id := "x", text := "WHEN a client sends a `Ping`, not a retry, THE SYSTEM SHALL send a `Timeout`" }).formula == some "(leadsTo (on Ping) (on Timeout))"
+
+-- timing without a number is a bound too: immediately is stronger than eventually
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL immediately send a `Receipt`" }).why == "it states a time bound (immediately), which LeanFM does not translate yet"
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent before the session ends"]).formula == none
+
 end LeanFM.EarsTests

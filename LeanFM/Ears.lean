@@ -182,11 +182,18 @@ def droppedException (text : String) : Option String :=
   let u := (u.splitOn " ").filter (!·.isEmpty) |> " ".intercalate |> (" " ++ · ++ " ")
   let words := ["UNLESS", "EXCEPT", "ONLY IF", "IF POSSIBLE", "WHERE POSSIBLE", "WHEN POSSIBLE", "IF APPLICABLE",
     "WHERE APPLICABLE", "AS NEEDED", "WHEN NEEDED", "IF NEEDED"]
-  (words.find? fun w => (u.splitOn s!" {w} ").length > 1).map fun w =>
-    s!"it states an exception ({w.toLower}), which LeanFM does not translate yet"
+  -- timing without a number is a bound too: eventually is weaker than immediately
+  let timing := ["IMMEDIATELY", "AT ONCE", "RIGHT AWAY", "INSTANTLY", "PROMPTLY", "WITHOUT DELAY", "BEFORE"]
+  match (words.find? fun w => (u.splitOn s!" {w} ").length > 1) with
+  | some w => some s!"it states an exception ({w.toLower}), which LeanFM does not translate yet"
+  | none => (timing.find? fun w => (u.splitOn s!" {w} ").length > 1).map fun w =>
+      s!"it states a time bound ({w.toLower}), which LeanFM does not translate yet"
 
 /-- What the translation would drop from a text: a time bound, a count or an exception. -/
 def dropped (text : String) : Option String := (droppedBound text).orElse fun _ => droppedException text
+
+/-- Why a criterion whose trigger is the absence of a message stays sorry. -/
+def absentTrigger : String := "its trigger is a message that does not happen, which on(T) cannot say; LeanFM does not translate it yet"
 
 /-- A criterion translated: its pattern, and either a formula or why it stays sorry. A backquoted name
 that is not one of `messages` is reported in `unknown`, never silently sorry. -/
@@ -214,7 +221,11 @@ def translate (messages : List String) (c : Criterion) : Translation :=
     if odd c.text then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown } else
     if let some why := dropped c.text then { pattern := pat, formula := none, why, unknown } else
     match one cond, one resp with
-    | .ok t, .ok r =>
+    | .ok t, .ok _ =>
+      if forbidsMessage cond t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
+      match one resp with
+      | .error _ => { pattern := pat, formula := none, why := "", unknown }
+      | .ok r =>
       -- SHALL NOT, or NOT or never in the clause naming r: a prohibition, so a guarantee that r never
       -- follows, whatever the pattern; never read as if it required r
       if forbidsMessage resp r then
@@ -269,7 +280,9 @@ def translateScenario (messages : List String) (steps : List String) : Translati
   else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
     { pattern := pat, formula := none, why := "a GIVEN naming a message is not translated yet", unknown }
   else match one (part "WHEN"), one (part "THEN") with
-    | .ok t, .ok r =>
+    | .ok t, .ok _ =>
+      if forbidsMessage (part "WHEN") t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
+      let r := resp
       let f := if guarantee then s!"(weaklyImplies (on {t}) (never (on {r})))" else s!"(leadsTo (on {t}) (on {r}))"
       { pattern := pat, formula := some f, why := "", unknown, trigger := t, response := r }
     | .error e, _ => { pattern := pat, formula := none, why := s!"its WHEN {e}", unknown }
