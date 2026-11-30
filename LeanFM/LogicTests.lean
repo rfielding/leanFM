@@ -1,4 +1,5 @@
 import LeanFM.Logic
+import LeanFM.LLMGenerated.Catalog
 import LeanFM.CTL
 import Lean.Data.Json.Elab
 
@@ -21,7 +22,7 @@ def has (s part : String) : Bool := (s.splitOn part).length > 1
 
 def reasonOf (o : ToolOutcome) : String := match o with | .error r => r | .ok _ => ""
 
-def call (tool args : String) : ToolOutcome := (run tool (parseJ args)).getD (.error "no tool")
+def call (tool args : String) : ToolOutcome := (run LeanFM.LLMGenerated.Catalog.canonical tool (parseJ args)).getD (.error "no tool")
 
 def lastStep (o : ToolOutcome) : Json :=
   match o with
@@ -54,7 +55,7 @@ def notationOf (j : String) : String := ((parseBounded (parseJ j)).toOption.map 
 
 /-- explain_formula's answer for a formula given as JSON (an s-expression is a JSON string). -/
 def explainOf (formula : Json) : Json :=
-  match run "explain_formula" (Json.mkObj [("formula", formula)]) with
+  match run LeanFM.LLMGenerated.Catalog.canonical "explain_formula" (Json.mkObj [("formula", formula)]) with
   | some (.ok j) => j | _ => Json.null
 def sexprOf (formula : Json) (k : String := "sexpr") : String :=
   ((explainOf formula).getObjValAs? String k).toOption.getD "?"
@@ -146,7 +147,7 @@ def main : IO Unit := do
     "{\"AW\": [{\"not\": \"stop\"}, \"stop\"]}", "{\"EW\": [{\"not\": \"stop\"}, false]}",
     "{\"AX\": {\"not\": \"stop\"}}", "{\"EX\": \"stop\"}"]
   let mut compared := 0
-  for t in canonicalTasks do
+  for t in LeanFM.LLMGenerated.Catalog.canonical.tasks do
     match buildModel (ofRequirement t) with
     | none => pure ()
     | some m =>
@@ -164,12 +165,12 @@ def main : IO Unit := do
       "{\"src\": \"s" ++ toString i ++ "\", \"dst\": \"s" ++ toString (i + 1) ++ "\", \"message\": \"M" ++ toString i ++ "\"}"
     "{\"states\": [" ++ ",".intercalate states ++ "], \"initial\": \"s0\", \"terminals\": [\"s" ++ toString (n - 1) ++
       "\"], \"transitions\": [" ++ ",".intercalate trs ++ "]}"
-  let big := checkCtl (parseJ ("{\"task\": " ++ draftChain 5000 ++ ", \"formula\": {\"AF\": \"stop\"}}"))
+  let big := checkCtl {} (parseJ ("{\"task\": " ++ draftChain 5000 ++ ", \"formula\": {\"AF\": \"stop\"}}"))
   expect "5000-state draft yields resource-limit, never proved" (verdictOf big == "resource-limit")
   expect "predicate atom yields unknown, never proved"
     (verdictOf (call "check_ctl" "{\"task\": \"mcp_logic_consult\", \"formula\": {\"AG\": {\"predicate\": \"cache is consistent\"}}}") == "unknown")
   -- logic-bounds-honest: a model cut short is refused, a bound hit in the vacuity check is reported
-  match (canonicalTasks.head?.map ofRequirement).bind (buildModel ·) with
+  match (LeanFM.LLMGenerated.Catalog.canonical.tasks.head?.map ofRequirement).bind (buildModel ·) with
   | none => throw <| IO.userError "the first canonical task builds no model"
   | some m =>
     expect "a built model is closed" m.closedB
@@ -180,17 +181,17 @@ def main : IO Unit := do
     expect "unreached stops at the truth-set bound, deciding nothing"
       (match unreached m [cond] { bounds with maxTruthBytes := 0 } with | .error _ => true | .ok _ => false)
     expect "unreached under the default bounds decides" (match unreached m [cond] bounds with | .ok _ => true | .error _ => false)
-  for (t, fs) in (canonicalTasks.take 1).flatMap (fun t => formulas.map (t, ·)) do
+  for (t, fs) in (LeanFM.LLMGenerated.Catalog.canonical.tasks.take 1).flatMap (fun t => formulas.map (t, ·)) do
     let f := (parseBounded (parseJ fs)).toOption.getD .tt
     let o := ctlOutcome (ofRequirement t) f { bounds with maxTruthBytes := 0 }
     expect s!"with no room for truth sets {fs} is resource-limit" (o.verdict == "resource-limit")
-  let task := (resolveTask (Json.str "mcp_logic_consult")).toOption
+  let task := (resolveTask LeanFM.LLMGenerated.Catalog.canonical (Json.str "mcp_logic_consult")).toOption
   let atoms : List Formula := [.atState "answered", .after "LogicVerdict", .after "Nope", .terminal, .field "LogicVerdict" "verdict" "proved",
     .derived "consistent", .predicate "the cache is consistent", .predicate "LogicVerdict count stays below 10", .claimed "x", .unsupported "K"]
   expect "classify_requirement's class is atomClass for every kind of atom"
-    (atoms.all fun a => (classifyAtom task a).getObjValD "class" == Json.str (atomClass task a))
+    (atoms.all fun a => (classifyAtom LeanFM.LLMGenerated.Catalog.canonical task a).getObjValD "class" == Json.str (atomClass LeanFM.LLMGenerated.Catalog.canonical task a))
   expect "no predicate or derived atom is classed observable"
-    (atoms.all fun a => match a with | .predicate _ | .derived _ => atomClass task a != "observable" | _ => true)
+    (atoms.all fun a => match a with | .predicate _ | .derived _ => atomClass LeanFM.LLMGenerated.Catalog.canonical task a != "observable" | _ => true)
   expect "K yields unsupported"
     (verdictOf (call "check_ctl" "{\"task\": \"mcp_logic_consult\", \"formula\": {\"K\": \"stop\"}}") == "unsupported")
   expect "misspelled message is rejected, not false"
@@ -344,7 +345,7 @@ def main : IO Unit := do
   let ask := fun (evs : List Json) (atEv : String) (q : Option Json) =>
     let base := [("events", Json.arr evs.toArray), ("actor", Json.str "Ivo"), ("at", Json.str atEv),
       ("initial", Json.arr ivo.toArray)]
-    (run "knows" (Json.mkObj (base ++ (match q with | some j => [("query", j)] | none => [])))).getD (.error "no tool")
+    (run LeanFM.LLMGenerated.Catalog.canonical "knows" (Json.mkObj (base ++ (match q with | some j => [("query", j)] | none => [])))).getD (.error "no tool")
   expect "knows: before Alice answers, Ivo cannot derive nb" (verdictOf (ask lowe "e3" (some (at_ "nb"))) == "disproved")
   let leaked := ask lowe "e5" (some (at_ "nb"))
   expect "knows: after Alice answers, Ivo can derive nb" (verdictOf leaked == "proved")
@@ -361,7 +362,7 @@ def main : IO Unit := do
   let linked := leak :: lowe.map (fun e => if (e.getObjValD "id") == Json.str "e3" then e.setObjVal! "causeIds" (json% ["e2", "z"]) else e)
   expect "knows: the same leak in the causal past opens Bob's reply" (verdictOf (ask linked "e3" (some (at_ "nb"))) == "proved")
   let one := fun (t q : Json) (init : List Json) =>
-    (run "knows" (Json.mkObj [("events", Json.arr #[ev "m" "Bob" "Ivo" [] t]), ("actor", Json.str "Ivo"),
+    (run LeanFM.LLMGenerated.Catalog.canonical "knows" (Json.mkObj [("events", Json.arr #[ev "m" "Bob" "Ivo" [] t]), ("actor", Json.str "Ivo"),
       ("at", Json.str "m"), ("initial", Json.arr init.toArray), ("query", q)])).getD (.error "no tool")
   expect "knows: a signature opens with the public key" (verdictOf (one (enc (json% {sk: "B"}) (at_ "m")) (at_ "m") [pkT "B"]) == "proved")
   expect "knows: a public-key ciphertext stays closed without the private key" (verdictOf (one (enc (pkT "B") (at_ "m")) (at_ "m") [pkT "B"]) == "disproved")
@@ -449,7 +450,7 @@ def main : IO Unit := do
     , ("formula", f) ]
   let secrecy := json% {never: {and: [{claimed: "commit(B, A)"}, {knows: {actor: "Ivo", term: {atom: "nb_secr"}}}]}}
   let agreement := json% {never: {and: [{claimed: "commit(B, A)"}, {not: {claimed: "running(A, B)"}}]}}
-  let proto := fun (lowe : Bool) (f : Json) => (run "check_protocol" (nsArgs lowe f)).getD (.error "no tool")
+  let proto := fun (lowe : Bool) (f : Json) => (run LeanFM.LLMGenerated.Catalog.canonical "check_protocol" (nsArgs lowe f)).getD (.error "no tool")
   let attack := proto false secrecy
   -- logic-bounds-honest: the generated model is closed under its moves, and without its edges it is not
   match parseProtocol (nsArgs false secrecy) with
@@ -494,7 +495,7 @@ def main : IO Unit := do
   -- secrets (decision logic-secrets): nb_secr marked by name, no formula
   let secretNs := fun (lowe : Bool) =>
     let j := nsArgs lowe (json% {EF: true})
-    (run "check_protocol" (match j with | .obj kvs => Json.obj (kvs.erase "formula") | o => o)).getD (.error "no tool")
+    (run LeanFM.LLMGenerated.Catalog.canonical "check_protocol" (match j with | .obj kvs => Json.obj (kvs.erase "formula") | o => o)).getD (.error "no tool")
   let leakedNb := fun (o : ToolOutcome) => match o with
     | .ok j => (j.getObjValD "secrets").compress.contains "\"term\":\"nb_secr\"" && (j.getObjValD "secrets").compress.contains "\"verdict\":\"leaked\""
     | _ => false
@@ -507,10 +508,10 @@ def main : IO Unit := do
   expect "check_protocol: an honest run can still complete"
     (verdictOf (proto true (json% {EF: {and: [{claimed: "commit(B, A)"}, {claimed: "finished(A, B)"}]}})) == "proved")
   expect "check_protocol: sending an unbound variable is rejected"
-    (reasonOf ((run "check_protocol" (Json.mkObj [("roles", json% [{name: "R", steps: [{send: {to: {atom: "S"}, message: {var: "y"}}}]}]),
+    (reasonOf ((run LeanFM.LLMGenerated.Catalog.canonical "check_protocol" (Json.mkObj [("roles", json% [{name: "R", steps: [{send: {to: {atom: "S"}, message: {var: "y"}}}]}]),
       ("attacker", json% {name: "Ivo"}), ("formula", json% true)])).getD (.error "")) |>.contains "sends y before anything binds it")
   expect "check_protocol: the attacker cannot be an honest role"
-    (verdictOf ((run "check_protocol" (Json.mkObj [("roles", json% [{name: "Ivo", steps: []}]),
+    (verdictOf ((run LeanFM.LLMGenerated.Catalog.canonical "check_protocol" (Json.mkObj [("roles", json% [{name: "Ivo", steps: []}]),
       ("attacker", json% {name: "Ivo"}), ("formula", json% true)])).getD (.error "")) == "rejected")
   expect "check_protocol: a claim no role makes is an unknown name"
     (verdictOf (proto false (json% {EF: {claimed: "commit(B, Z)"}})) == "rejected")
@@ -537,7 +538,7 @@ def main : IO Unit := do
     {claim: {name: "commit", args: [{atom: "B"}, {atom: "A"}]}}]
   let bobWith := fun (n : Nat) => Json.mkObj [("name", "Bob"), ("sessions", toJson n), ("steps", bobSteps)]
   let impersonation := json% {never: {and: [{claimed: "commit(B, A)"}, {not: {claimed: "running(A, B)"}}]}}
-  let refl := fun (n : Nat) (f : Json) => (run "check_protocol" (reflArgs (bobWith n) f)).getD (.error "no tool")
+  let refl := fun (n : Nat) (f : Json) => (run LeanFM.LLMGenerated.Catalog.canonical "check_protocol" (reflArgs (bobWith n) f)).getD (.error "no tool")
   expect "check_protocol: with one session of Bob, reflection is impossible" (verdictOf (refl 1 impersonation) == "proved")
   let reflected := refl 2 impersonation
   expect "check_protocol: with two sessions of Bob, Ivo impersonates Alice" (verdictOf reflected == "disproved")
@@ -551,7 +552,7 @@ def main : IO Unit := do
   expect "check_protocol: an honest run still completes with two sessions"
     (verdictOf (refl 2 (json% {EF: {and: [{claimed: "commit(B, A)"}, {claimed: "finished(A, B)"}]}})) == "proved")
   let rejects := fun (label : String) (args : Json) (needle : String) =>
-    expect label (match run "check_protocol" args with
+    expect label (match run LeanFM.LLMGenerated.Catalog.canonical "check_protocol" args with
       | some (.error e) => e.contains needle
       | _ => false)
   rejects "check_protocol: more sessions than the bound are rejected"
@@ -577,7 +578,7 @@ def main : IO Unit := do
       attacker: {name: "Ivo", knows: [{atom: "B"}, {atom: "good"}, {atom: "bad"}, {pk: "B"}]},
       domain: [{atom: "good"}, {atom: "bad"}],
       formula: $(f) }
-    (run "check_protocol" (if defender.isNull then a else a.setObjVal! "defender" defender)).getD (.error "no tool")
+    (run LeanFM.LLMGenerated.Catalog.canonical "check_protocol" (if defender.isNull then a else a.setObjVal! "defender" defender)).getD (.error "no tool")
   let neverBad := json% {never: {claimed: "accept(B, bad)"}}
   let goodGets := json% {EF: {claimed: "accept(B, good)"}}
   let plain := json% {var: "x"}
@@ -600,7 +601,7 @@ def main : IO Unit := do
     roles: [{name: "Bob", steps: [{recv: {var: "x"}}, {claim: {name: "accept", args: [{atom: "B"}, {var: "x"}]}}]}],
     attacker: {name: "Ivo", knows: [{atom: "bad"}]}, domain: [{atom: "good"}, {atom: "bad"}],
     defender: $(scrub), formula: {EF: {claimed: "accept(B, good)"}}}
-  expect "check_protocol: the rewrite shows in the evidence" (match (run "check_protocol" scrubOnly).getD (.error "") with
+  expect "check_protocol: the rewrite shows in the evidence" (match (run LeanFM.LLMGenerated.Catalog.canonical "check_protocol" scrubOnly).getD (.error "") with
     | .ok j => (j.getObjValD "evidence").compress.contains "Bob <- good (Guard rewrote bad)"
     | _ => false)
   expect "check_protocol: the defender's link is not the attacker's" (match guarded sealed tls goodGets with
@@ -615,7 +616,7 @@ def main : IO Unit := do
   rejects "check_protocol: a rewrite inventing a variable is rejected"
     (withDefender (json% {name: "Guard", protects: ["Bob"], rewrite: [{"match": {atom: "a"}, replace: {var: "y"}}]})) "its match does not bind"
   -- Stream reassembly: the defender and the host must agree on overlaps, or segmentation evades.
-  let reasm := fun (a : Json) => (run "check_reassembly" a).getD (.error "no tool")
+  let reasm := fun (a : Json) => (run LeanFM.LLMGenerated.Catalog.canonical "check_reassembly" a).getD (.error "no tool")
   let segsOf := fun (r : ToolOutcome) => match r with | .ok j => (j.getObjValD "segments").compress | _ => ""
   let firstLast := reasm (json% {})
   expect "check_reassembly: first-wins defender, last-wins host: evaded" (verdictOf firstLast == "disproved")
@@ -631,20 +632,20 @@ def main : IO Unit := do
     (verdictOf (reasm (json% {box: "first", host: "first", formula: {EF: {claimed: "alerted(EVIL)"}}})) == "proved")
   expect "check_reassembly: a passive defender is evaded the same way, without an alert" (verdictOf (reasm (json% {mode: "passive"})) == "disproved")
   let rReject := fun (label : String) (a : Json) (needle : String) =>
-    expect label (match run "check_reassembly" a with | some (.error e) => e.contains needle | _ => false)
+    expect label (match run LeanFM.LLMGenerated.Catalog.canonical "check_reassembly" a with | some (.error e) => e.contains needle | _ => false)
   rReject "check_reassembly: a long signature is rejected" (json% {signature: "LONGER"}) "1 to 4 characters"
   rReject "check_reassembly: a signature with the decoy mark is rejected" (json% {signature: "A.B"}) "may not contain ."
   rReject "check_reassembly: an unknown policy is rejected" (json% {box: "middle"}) "\"first\""
   rReject "check_reassembly: an unknown mode is rejected" (json% {mode: "loud"}) "blocking"
   expect "knows: a dangling reference is rejected" (verdictOf (ask [ev "e1" "A" "Ivo" ["e0"] (at_ "x")] "e1" none) == "rejected")
   expect "oversized arguments rejected"
-    (verdictOf ((run "explain_formula" (Json.mkObj [("formula", Json.str (String.ofList (List.replicate 70000 'x')))])).getD (.error "")) == "rejected")
+    (verdictOf ((run LeanFM.LLMGenerated.Catalog.canonical "explain_formula" (Json.mkObj [("formula", Json.str (String.ofList (List.replicate 70000 'x')))])).getD (.error "")) == "rejected")
   -- the secret atom over a draft (decision logic-ctl-model): a transition carries secret field paths
   let secretDraft := json% {states: ["s0", "s1", "s2", "s3"], initial: "s0", terminals: ["s3"],
     transitions: [{src: "s0", dst: "s1", message: "Login", "from": "App", to: "Idp", secrets: ["password_secr"]},
                   {src: "s1", dst: "s2", message: "Token", "from": "Idp", to: "App", secrets: ["grant.token_secr"]},
                   {src: "s2", dst: "s3", message: "Audit", "from": "App", to: "Log"}]}
-  let sec := fun (f : Json) => (run "check_ctl" (Json.mkObj [("task", secretDraft), ("formula", f)])).getD (.error "no tool")
+  let sec := fun (f : Json) => (run LeanFM.LLMGenerated.Catalog.canonical "check_ctl" (Json.mkObj [("task", secretDraft), ("formula", f)])).getD (.error "no tool")
   expect "secret: possibly secret is proved" (verdictOf (sec (json% {EF: {secret: {}}})) == "proved")
   expect "secret: always not secret is disproved at the first step that carries one"
     (verdictOf (sec (json% {AG: {not: {secret: {}}}})) == "disproved" && (lastStep (sec (json% {AG: {not: {secret: {}}}}))).getObjValD "message" == "Login")
@@ -659,7 +660,7 @@ def main : IO Unit := do
   expect "secret: an absent field is rejected" (has (reasonOf (sec (json% {EF: {secret: {field: "pin_secr"}}}))) "carries a secret field pin_secr")
   expect "secret: an unknown role is rejected" (has (reasonOf (sec (json% {EF: {secret: {to: "Bank"}}}))) "has no role Bank")
   expect "secret: a draft without secrets rejects any secret atom"
-    (has (reasonOf ((run "check_ctl" (json% {task: {states: ["a", "b"], initial: "a", terminals: ["b"], transitions: [{src: "a", dst: "b", message: "M"}]},
+    (has (reasonOf ((run LeanFM.LLMGenerated.Catalog.canonical "check_ctl" (json% {task: {states: ["a", "b"], initial: "a", terminals: ["b"], transitions: [{src: "a", dst: "b", message: "M"}]},
       formula: {EF: {secret: {}}}})).getD (.error ""))) "carries a secret field")
   expect "secret: an unknown key is rejected" (verdictOf (sec (json% {EF: {secret: {who: "x"}}})) == "rejected")
   -- the atoms are on M and stop; after and terminal are refused naming them (selfhost.mcp.logic.on)

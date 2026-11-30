@@ -1,4 +1,5 @@
 import LeanFM.CallLimits
+import LeanFM.LLMGenerated.Catalog
 import LeanFM.SessionTools
 import LeanFM.MCPHost
 
@@ -73,10 +74,10 @@ def answer (r : Except String Json) : String := match r with | .ok j => j.compre
 #guard (SessionTools.dataset (call ", \"sessions\": 10")).toOption.isSome
 -- check_ctl's own limits
 def draft := "{\"task\": {\"id\": \"d\", \"states\": [\"a\", \"b\"], \"initial\": \"a\", \"terminals\": [\"b\"], \"transitions\": [{\"src\": \"a\", \"dst\": \"b\", \"message\": \"m\"}]}, \"formula\": {\"AF\": \"stop\"}"
-#guard match Logic.run "check_ctl" (args (draft ++ "}")) with | some (.ok _) => true | _ => false
-#guard match Logic.run "check_ctl" (args (draft ++ ", \"limits\": {\"draftStates\": 1}}")) with | some r => refused r "the draftStates limit (1)" | none => false
-#guard match Logic.run "check_ctl" (args (draft ++ ", \"limits\": {\"ctlFormulaNodes\": 1}}")) with | some r => refused r "the ctlFormulaNodes limit (1)" | none => false
-#guard match Logic.run "check_ctl" (args (draft ++ ", \"limits\": {\"draftTransitions\": 0}}")) with | some (.ok _) => true | _ => false
+#guard match Logic.run LeanFM.LLMGenerated.Catalog.canonical "check_ctl" (args (draft ++ "}")) with | some (.ok _) => true | _ => false
+#guard match Logic.run LeanFM.LLMGenerated.Catalog.canonical "check_ctl" (args (draft ++ ", \"limits\": {\"draftStates\": 1}}")) with | some r => refused r "the draftStates limit (1)" | none => false
+#guard match Logic.run LeanFM.LLMGenerated.Catalog.canonical "check_ctl" (args (draft ++ ", \"limits\": {\"ctlFormulaNodes\": 1}}")) with | some r => refused r "the ctlFormulaNodes limit (1)" | none => false
+#guard match Logic.run LeanFM.LLMGenerated.Catalog.canonical "check_ctl" (args (draft ++ ", \"limits\": {\"draftTransitions\": 0}}")) with | some (.ok _) => true | _ => false
 
 -- the LeanFM-Limits header: name=value pairs, merged into each tool call of a request
 #guard (match parseHeader "argumentBytes=1048576, states=100000" with | .ok j => j == Json.mkObj [("argumentBytes", toJson (1048576 : Nat)), ("states", toJson (100000 : Nat))] | _ => false)

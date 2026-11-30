@@ -1,4 +1,5 @@
 import LeanFMBook.BookListing
+import LeanFM.LLMGenerated.Catalog
 import LeanFM.Session
 import LeanFM.Session.Attack
 import LeanFM.Logic
@@ -236,7 +237,7 @@ def neverBad := json% {never: {claimed: "accept(B, bad)"}}
 def goodArrives := json% {EF: {claimed: "accept(B, good)"}}
 
 def tool (name : String) (args : Json) : Json :=
-  match LeanFM.Logic.run name args with
+  match LeanFM.Logic.run LeanFM.LLMGenerated.Catalog.canonical name args with
   | some (.ok j) => j
   | some (.error e) => Json.mkObj [("verdict", "rejected"), ("reason", Json.str e)]
   | none => Json.mkObj [("verdict", "no tool")]

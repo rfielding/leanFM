@@ -1,4 +1,5 @@
 import LeanFMBook.BookListing
+import LeanFM.LLMGenerated.Catalog
 import LeanFM.SessionTools
 import LeanFM.MCP
 import LeanFM.Logic
@@ -493,7 +494,7 @@ def main : IO Unit := do
     nx ["verdict", "reading", "next", "mayEnd"])
   let loopy := draftOf "{\"id\": \"loopy\", \"states\": [\"s0\", \"s1\", \"s2\"], \"initial\": \"s0\", \"terminals\": [\"s2\"], \"transitions\": [{\"src\": \"s0\", \"dst\": \"s1\", \"message\": \"a\"}, {\"src\": \"s1\", \"dst\": \"s0\", \"message\": \"b\"}, {\"src\": \"s1\", \"dst\": \"s2\", \"message\": \"c\"}]}"
   let shared := "(and #1=(possibly (on c)) (always (implies (on a) #1#)))"
-  let cc ← tool "check_ctl" ((LeanFM.Logic.run "check_ctl" (Json.mkObj [("task", loopy), ("formula", Json.str shared)])).getD (.error "no tool"))
+  let cc ← tool "check_ctl" ((LeanFM.Logic.run LeanFM.LLMGenerated.Catalog.canonical "check_ctl" (Json.mkObj [("task", loopy), ("formula", Json.str shared)])).getD (.error "no tool"))
   write "ctl-mcp-checkctl.tex" (transcript "check_ctl" (Json.mkObj [("task", loopy), ("formula", Json.str shared)]) cc ["verdict", "notation", "reading", "reachableNodes"])
   write "ctl-mcp-conform.tex" (transcript "session_conform" (Json.mkObj [("lean", Json.str "protocol Images ..."), ("events", interleaved)])
     ic ["verdict", "reading", "derivedSessions"] 200)

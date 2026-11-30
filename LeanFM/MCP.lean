@@ -1,4 +1,5 @@
 import Lean
+import LeanFM.LLMGenerated.Catalog
 import LeanFM.CallLimitsHost
 import LeanFM.Artifacts
 import LeanFM.LLMGenerated.Requirements
@@ -633,7 +634,7 @@ def toolResult (name : String) (arguments : Json := Json.mkObj []) : Except Stri
   match LeanFM.SessionTools.run name arguments with
   | some outcome => .ok (logicResult name outcome)
   | none =>
-  match LeanFM.Logic.run name arguments with
+  match LeanFM.Logic.run LeanFM.LLMGenerated.Catalog.canonical name arguments with
   | some outcome => .ok (logicResult name outcome)
   | none =>
   match name with

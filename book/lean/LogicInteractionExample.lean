@@ -1,4 +1,5 @@
 import LeanFM.Artifacts
+import LeanFM.LLMGenerated.Catalog
 import LeanFM.MDPDiagram
 import LeanFM.LLMGenerated.SelfHosting
 import LeanFM.Logic
@@ -33,7 +34,7 @@ open Lean in
 /-- Real tool output, minus the bounds block, for the book. -/
 def answer (tool args : String) : String :=
   let json := match Json.parse args with
-    | .ok a => match LeanFM.Logic.run tool a with
+    | .ok a => match LeanFM.Logic.run LeanFM.LLMGenerated.Catalog.canonical tool a with
       | some (.ok j) => j
       | some (.error r) => Json.mkObj [("verdict", "rejected"), ("reason", r)]
       | none => Json.null

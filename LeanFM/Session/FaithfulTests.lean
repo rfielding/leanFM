@@ -48,7 +48,7 @@ def ts : Typestates := typestates spec
 /-- The faithful rules decided by the CTL checker over a draft: the reference the walk must agree with. -/
 def rulesHold (d : Json) : Bool :=
   (rules ts).all fun (_, f) =>
-    match checkCtl (Json.mkObj [("task", d), ("formula", Json.str (Dag.ofFormula f).toSexpr)]) LeanFM.Session.sessionBounds with
+    match checkCtl {} (Json.mkObj [("task", d), ("formula", Json.str (Dag.ofFormula f).toSexpr)]) LeanFM.Session.sessionBounds with
     | .ok j => (j.getObjValAs? String "verdict").toOption == some "proved"
     | .error _ => false
 

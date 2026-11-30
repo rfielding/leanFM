@@ -60,7 +60,7 @@ def sessionBoundsOf (args : Lean.Json) : LeanFM.Logic.Bounds :=
 initial, terminals, transitions): the checker's answer, with `report` naming the path's messages in
 order. -/
 def checkDraft (name : String) (draft formula : Json) (b : LeanFM.Logic.Bounds := sessionBounds) : Except String Json := do
-  let answer <- LeanFM.Logic.checkCtl (Json.mkObj [("task", draft), ("formula", formula)]) b
+  let answer <- LeanFM.Logic.checkCtl {} (Json.mkObj [("task", draft), ("formula", formula)]) b
   let reading := (answer.getObjValAs? String "reading").toOption.getD ""
   -- the path in words: the messages in order, and where a lasso repeats
   let evidence := (answer.getObjVal? "evidence").toOption.getD Json.null

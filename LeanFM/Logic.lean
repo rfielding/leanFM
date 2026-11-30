@@ -3,7 +3,6 @@ import Std.Data.HashSet
 import Lean.Data.Json
 import LeanFM.Artifacts
 import LeanFM.CallLimits
-import LeanFM.LLMGenerated.SelfHosting
 import LeanFM.Session.Knowledge
 import LeanFM.Session.Attack
 import LeanFM.Session.Reassembly
@@ -1233,8 +1232,12 @@ structure TaskModel where
   knowers : List (String × List LeanFM.Session.Knowledge.Msg × Bool) := []
 deriving Repr, Inhabited
 
-def canonicalTasks : List TaskRequirement := LeanFM.LLMGenerated.SelfHosting.spec.tasks
-def canonicalMessages : List MessageSchema := LeanFM.LLMGenerated.SelfHosting.spec.messages
+/-- The tasks a call may name by id and the message schemas a trace is checked against. The checker
+takes them as an argument and knows none of its own: LeanFM's are LLMGenerated.Catalog.canonical, which
+the tool layer passes, so the checker never depends on LeanFM's specification (LAYERS.md). -/
+structure Catalog where
+  tasks : List TaskRequirement := []
+  messages : List MessageSchema := []
 
 def ofRequirement (t : TaskRequirement) : TaskModel :=
   { id := t.id, states := t.states.map (·.id), initial := t.initialState
@@ -1305,11 +1308,11 @@ def parseDraft (j : Json) (b : Bounds := bounds) : Except String TaskModel := do
   let id := ((field "id").bind str?).getD "draft"
   return { id, states, initial, terminals, transitions, canonical := false, knowers }
 
-def resolveTask (j : Json) (b : Bounds := bounds) : Except String TaskModel :=
+def resolveTask (cat : Catalog) (j : Json) (b : Bounds := bounds) : Except String TaskModel :=
   match j with
-  | .str id => match canonicalTasks.find? (·.id == id) with
+  | .str id => match cat.tasks.find? (·.id == id) with
     | some t => .ok (ofRequirement t)
-    | none => .error s!"unknown canonical task \"{id.take 60}\"; known tasks: {", ".intercalate (canonicalTasks.map (·.id))}"
+    | none => .error s!"unknown canonical task \"{id.take 60}\"; known tasks: {", ".intercalate (cat.tasks.map (·.id))}"
   | .obj _ => parseDraft j b
   | _ => .error "task is a canonical task id string or an inline draft object"
 
@@ -2010,14 +2013,14 @@ def unobservableIn (f : Formula) : List String :=
     | .field m n _ => some ("field " ++ m ++ "." ++ n ++ " (field values are not in the task model; check them with check_trace)")
     | _ => none).eraseDups
 
-def explainFormula (args : Json) : ToolOutcome := do
+def explainFormula (cat : Catalog) (args : Json) : ToolOutcome := do
   let fj ← match (args.getObjVal? "formula").toOption with
     | some j => pure j
     | none => throw "explain_formula needs a formula"
   let f ← parseBounded fj
   let sentence := (args.getObjVal? "sentence").toOption.bind str?
   let unknown ← match (args.getObjVal? "task").toOption with
-    | some tj => do let t ← resolveTask tj; pure (unknownAtoms t f)
+    | some tj => do let t ← resolveTask cat tj; pure (unknownAtoms t f)
     | none => pure []
   let neg := f.negate
   -- the formula written back as an s-expression, when every atom has that form
@@ -2130,14 +2133,14 @@ def checkCtlOn (t : TaskModel) (f : Formula) (b : Bounds := bounds) : Except Str
   -- the one answer: its verdict is the outcome's (selfhost.mcp.logic.bounds-honest)
   return (o, verdictJson "check_ctl" o.verdict reading (common ++ extra))
 
-def checkCtl (args : Json) (b : Bounds := bounds) : ToolOutcome := do
+def checkCtl (cat : Catalog) (args : Json) (b : Bounds := bounds) : ToolOutcome := do
   let tj ← match (args.getObjVal? "task").toOption with
     | some j => pure j
     | none => throw "check_ctl needs a task (canonical id or inline draft)"
   let fj ← match (args.getObjVal? "formula").toOption with
     | some j => pure j
     | none => throw "check_ctl needs a formula"
-  let t ← resolveTask tj b
+  let t ← resolveTask cat tj b
   let f ← parseShared fj b
   return (← checkCtlOn t f b).2
 
@@ -2190,7 +2193,7 @@ def mermaidName (s : String) : String :=
 def mermaidLabel (s : String) : String :=
   String.ofList (s.toList.filter fun c => c != ';' && c != '#' && c != '"' && c != '\n' && c != '`')
 
-def checkTrace (args : Json) : ToolOutcome := do
+def checkTrace (cat : Catalog) (args : Json) : ToolOutcome := do
   let events ← match (args.getObjVal? "events").toOption with
     | some (.arr items) =>
       if items.size > bounds.maxEvents then throw s!"trace has {items.size} events; the bound is {bounds.maxEvents}"
@@ -2243,9 +2246,9 @@ def checkTrace (args : Json) : ToolOutcome := do
   let taskFor : String → Option TaskModel := fun id =>
     match drafts.find? (·.id == id) with
     | some d => some d
-    | none => (canonicalTasks.find? (·.id == id)).map ofRequirement
+    | none => (cat.tasks.find? (·.id == id)).map ofRequirement
   for e in events do
-    match canonicalMessages.find? (·.name == e.message) with
+    match cat.messages.find? (·.name == e.message) with
     | some s =>
       if s.src != e.src || s.dst != e.dst then
         issues := issues ++ [s!"{e.id}: {e.message} is declared {s.src} -> {s.dst}, not {e.src} -> {e.dst}"]
@@ -2338,26 +2341,26 @@ def tokens (text : String) : List String :=
   ((text.splitOn " ").map fun w => String.ofList (w.toList.filter fun c => c.isAlphanum || c == '_')).filter (!·.isEmpty)
 
 /-- The declared names a predicate text mentions. -/
-def mentionedNames (task : Option TaskModel) (text : String) : List String :=
+def mentionedNames (cat : Catalog) (task : Option TaskModel) (text : String) : List String :=
   let names := match task with
     | some t => t.messages ++ t.states
-    | none => canonicalMessages.map (fun (m : MessageSchema) => m.name)
+    | none => cat.messages.map (fun (m : MessageSchema) => m.name)
   (tokens text).filter (names.contains ·) |>.eraseDups
 
 /-- The class of a predicate text: derived when it mentions declared names, implementation-only
 otherwise, never observable (selfhost.mcp.logic.bounds-honest). -/
-def textClass (task : Option TaskModel) (text : String) : String :=
-  if (mentionedNames task text).isEmpty then "implementation-only" else "derived"
+def textClass (cat : Catalog) (task : Option TaskModel) (text : String) : String :=
+  if (mentionedNames cat task text).isEmpty then "implementation-only" else "derived"
 
-def classifyText (task : Option TaskModel) (text : String) : Json :=
-  let mentioned := mentionedNames task text
+def classifyText (cat : Catalog) (task : Option TaskModel) (text : String) : Json :=
+  let mentioned := mentionedNames cat task text
   if !mentioned.isEmpty then
-    Json.mkObj [("atom", text), ("class", textClass task text),
+    Json.mkObj [("atom", text), ("class", textClass cat task text),
       ("reason", "the text refers to declared events or states, but a predicate over them is computed, not observed"),
       ("needs", "a reducer declaration over " ++ ", ".intercalate mentioned ++ " (state it in Requirements.lean as a derived predicate), then use {\"derived\": name}")]
   else
     let ev := proposedEventName text
-    Json.mkObj [("atom", text), ("class", textClass task text),
+    Json.mkObj [("atom", text), ("class", textClass cat task text),
       ("reason", "no declared message or state reveals this; no event trace can test it"),
       ("advice", "move it to Implementation.lean as an internal invariant, or restate it over an event that exposes it"),
       ("proposedEvent", Json.mkObj [("message", ev), ("from", "the actor that owns this state"), ("to", "an observer that can check it"),
@@ -2365,17 +2368,17 @@ def classifyText (task : Option TaskModel) (text : String) : Json :=
       ("restated", (Formula.ag (.implies (.after ev) (.field ev "holds" "true"))).toJson)]
 
 /-- The class classify_requirement gives an atom. -/
-def atomClass (task : Option TaskModel) : Formula → String
+def atomClass (cat : Catalog) (task : Option TaskModel) : Formula → String
   | .atState s => if task.map (·.states.contains s) |>.getD true then "observable" else "unknown name"
   | .after m => if task.map (·.messages.contains m) |>.getD true then "observable" else "unknown name"
   | .derived _ => "derived"
-  | .predicate t => textClass task t
+  | .predicate t => textClass cat task t
   | .claimed c => if task.map (·.transitions.any (·.claim == some c)) |>.getD true then "observable" else "unknown name"
   | .knows a _ => if task.map (·.knowers.any (·.1 == a)) |>.getD false then "observable" else "derived"
   | .unsupported _ => "derived"
   | _ => "observable"
 
-def classifyAtomBody (task : Option TaskModel) : Formula → Json
+def classifyAtomBody (cat : Catalog) (task : Option TaskModel) : Formula → Json
   | .atState s =>
     let ok := task.map (·.states.contains s) |>.getD true
     Json.mkObj [("atom", "at " ++ s), ("class", if ok then "observable" else "unknown name"),
@@ -2388,7 +2391,7 @@ def classifyAtomBody (task : Option TaskModel) : Formula → Json
   | .field m n _ => Json.mkObj [("atom", m ++ "." ++ n), ("class", "observable"), ("reason", "a field of a delivered message")]
   | .derived n => Json.mkObj [("atom", "derived " ++ n), ("class", "derived"),
       ("needs", "a declared reducer, policy or knowledge rule named " ++ n ++ " in Requirements.lean")]
-  | .predicate t => classifyText task t
+  | .predicate t => classifyText cat task t
   | .claimed c =>
     let ok := task.map (·.transitions.any (·.claim == some c)) |>.getD true
     Json.mkObj [("atom", "claimed " ++ c), ("class", if ok then "observable" else "unknown name"),
@@ -2408,20 +2411,20 @@ def classifyAtomBody (task : Option TaskModel) : Formula → Json
   | f => Json.mkObj [("atom", f.reading), ("class", "observable")]
 
 /-- An atom's classification, its class always atomClass's. -/
-def classifyAtom (task : Option TaskModel) (f : Formula) : Json :=
-  (classifyAtomBody task f).setObjVal! "class" (Json.str (atomClass task f))
+def classifyAtom (cat : Catalog) (task : Option TaskModel) (f : Formula) : Json :=
+  (classifyAtomBody cat task f).setObjVal! "class" (Json.str (atomClass cat task f))
 
-def classifyRequirement (args : Json) : ToolOutcome := do
+def classifyRequirement (cat : Catalog) (args : Json) : ToolOutcome := do
   let task ← match (args.getObjVal? "task").toOption with
-    | some tj => some <$> resolveTask tj
+    | some tj => some <$> resolveTask cat tj
     | none => pure none
   let items ← match (args.getObjVal? "formula").toOption, (args.getObjVal? "predicates").toOption with
     | some fj, _ => do
       let f ← parseBounded fj
-      pure ((f.atoms.eraseDups).map (classifyAtom task))
+      pure ((f.atoms.eraseDups).map (classifyAtom cat task))
     | none, some pj => do
       let texts ← strings pj "predicates" bounds.maxPredicates
-      pure (texts.map (classifyText task))
+      pure (texts.map (classifyText cat task))
     | none, none => throw "classify_requirement needs a formula or a predicates array"
   let classes := items.map fun j => (j.getObjValD "class").getStr?.toOption.getD ""
   let summary :=
@@ -2918,7 +2921,7 @@ end ProtocolTool
 /-- Ask `check_ctl` a formula over a generated protocol model. -/
 def _root_.LeanFM.Session.Attack.Protocol.check (p : LeanFM.Session.Attack.Protocol)
     (m : LeanFM.Session.Attack.Model) (id : String) (formula : Json) : Json :=
-  match checkCtl (Json.mkObj [("task", p.draft m id), ("formula", formula)]) with
+  match checkCtl {} (Json.mkObj [("task", p.draft m id), ("formula", formula)]) with
   | .ok j => j
   | .error e => Json.mkObj [("verdict", "error"), ("reason", e)]
 
@@ -2952,7 +2955,7 @@ def checkProtocolWith (limit : Nat) (args : Json) : ToolOutcome := do
     else
       let q := Json.mkObj [("AG", Json.mkObj [("not", Json.mkObj [("knows", Json.mkObj [("actor", Json.str p.attacker), ("term", LeanFM.Session.Attack.termJson s)])])])]
       let checked : Except String (CtlOutcome × Json) := do
-        let t ← resolveTask draft
+        let t ← resolveTask {} draft
         let f ← parseShared q bounds
         checkCtlOn t f
       -- the secret's verdict is secretVerdict's (selfhost.mcp.logic.bounds-honest)
@@ -2986,7 +2989,7 @@ def checkProtocolWith (limit : Nat) (args : Json) : ToolOutcome := do
   if m.truncated then
     return verdictJson "check_protocol" "resource-limit" f.reading <| size ++
       [("evidence", Json.mkObj [("kind", "none"), ("note", s!"the generated model exceeds {limit} states; nothing was proved")])] ++ extras
-  let (o, r) ← checkCtlOn (← resolveTask draft) (← parseShared f.toJson bounds)
+  let (o, r) ← checkCtlOn (← resolveTask {} draft) (← parseShared f.toJson bounds)
   let wire := wireOf r
   let keep := ["reading", "mode", "evidence", "deadlocks"]
   let body := match r with
@@ -3034,7 +3037,7 @@ def checkReassembly (args : Json) : ToolOutcome := do
   if m.truncated then
     return verdictJson "check_reassembly" "resource-limit" f.reading <| size ++
       [("evidence", Json.mkObj [("kind", "none"), ("note", s!"the model exceeds {bounds.maxModelNodes} states; nothing was proved")])]
-  let (o, r) ← checkCtlOn (← resolveTask (c.draft m)) (← parseShared f.toJson bounds)
+  let (o, r) ← checkCtlOn (← resolveTask {} (c.draft m)) (← parseShared f.toJson bounds)
   let path : List String := match (r.getObjValD "evidence").getObjValD "path" with
     | .arr ps => ps.toList.filterMap fun (s : Json) => (s.getObjValD "message").getStr?.toOption
     | _ => []
@@ -3181,7 +3184,7 @@ def reference : String := String.intercalate "\n"
 
 def toolNames : List String := ["explain_formula", "check_ctl", "check_trace", "classify_requirement", "knows", "check_protocol", "check_reassembly", "check_signal"]
 
-def run (name : String) (args : Json) : Option ToolOutcome :=
+def run (cat : Catalog) (name : String) (args : Json) : Option ToolOutcome :=
   -- a log the server read itself (serverLog: logWindow beside it) is bounded by its window, not by
   -- the bound on what a client sends
   let sent := match args with
@@ -3192,10 +3195,10 @@ def run (name : String) (args : Json) : Option ToolOutcome :=
     some (.error (s!"arguments exceed {cap} bytes; name a log with serverLog instead of sending it, or " ++
       LeanFM.CallLimits.raise "argumentBytes" cap))
   else match name with
-    | "explain_formula" => some (explainFormula args)
-    | "check_ctl" => some (checkCtl args (boundsOf args))
-    | "check_trace" => some (checkTrace args)
-    | "classify_requirement" => some (classifyRequirement args)
+    | "explain_formula" => some (explainFormula cat args)
+    | "check_ctl" => some (checkCtl cat args (boundsOf args))
+    | "check_trace" => some (checkTrace cat args)
+    | "classify_requirement" => some (classifyRequirement cat args)
     | "knows" => some (knows args)
     | "check_protocol" => some (checkProtocol args)
     | "check_reassembly" => some (checkReassembly args)

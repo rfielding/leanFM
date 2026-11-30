@@ -80,14 +80,14 @@ theorem hidden_atoms_unknown (t : TaskModel) (f : Formula) (b : Bounds) (h : uno
   · simp [hu, CtlOutcome.verdict]
 
 /-- classify_requirement never classes a predicate text observable. -/
-theorem text_never_observable (task : Option TaskModel) (text : String) :
-    textClass task text ≠ "observable" := by
+theorem text_never_observable (cat : Catalog) (task : Option TaskModel) (text : String) :
+    textClass cat task text ≠ "observable" := by
   unfold textClass; split <;> decide
 
 /-- Required proof Hidden predicates never pass as observable, for classify_requirement. -/
-theorem hidden_never_observable (task : Option TaskModel) (text name : String) :
-    atomClass task (.predicate text) ≠ "observable" ∧ atomClass task (.derived name) ≠ "observable" :=
-  ⟨by simpa [atomClass] using text_never_observable task text, by simp [atomClass]⟩
+theorem hidden_never_observable (cat : Catalog) (task : Option TaskModel) (text name : String) :
+    atomClass cat task (.predicate text) ≠ "observable" ∧ atomClass cat task (.derived name) ≠ "observable" :=
+  ⟨by simpa [atomClass] using text_never_observable cat task text, by simp [atomClass]⟩
 
 /-- Both required proofs, as LeanFM's implementation list names them. -/
 theorem bounds_honest :
@@ -98,8 +98,8 @@ theorem bounds_honest :
         (Model.get s 0 = true → unreached m f.leanConditions b = .ok empty)) ∧
     (∀ t f b, unobservableIn f ≠ [] →
       (ctlOutcome t f b).verdict = "unsupported" ∨ (ctlOutcome t f b).verdict = "unknown") ∧
-    (∀ task text name, atomClass task (.predicate text) ≠ "observable" ∧
-      atomClass task (.derived name) ≠ "observable") :=
+    (∀ cat task text name, atomClass cat task (.predicate text) ≠ "observable" ∧
+      atomClass cat task (.derived name) ≠ "observable") :=
   ⟨exhausted_search_never_proves, hidden_atoms_unknown, hidden_never_observable⟩
 
 /-! ## Generated models: check_protocol and check_reassembly -/

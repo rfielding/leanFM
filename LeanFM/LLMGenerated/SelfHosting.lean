@@ -1,4 +1,5 @@
 import LeanFM.LLMGenerated.SharedProjects
+import LeanFM.Session.Decision
 
 /- Self-hosting consolidation proposal. Structural validation does not prove
    predicates or implement the proposed language/checker extensions. -/
@@ -289,13 +290,9 @@ def logicProcesses : List RequirementProcess :=
   [ LeanFM.ChatUI.Requirements.process "Agent" logicTask ["LogicConsultRequested"] ["LogicVerdict", "LogicInputRejected"]
   , LeanFM.ChatUI.Requirements.process "LeanFMServer" logicTask ["LogicVerdict", "LogicInputRejected"] ["LogicConsultRequested"] ]
 
-def sessionMdpOutput : LeanFM.DesiredOutput :=
-  { id := "session.mdp", prompt := "Render the session MDP and terminal probabilities in MCP; terminal states must add to one."
-    question := "What terminal distribution and deadline-violation probability follow from the supplied policy?"
-    kind := .stateMachine
-    eventSource := "Checked session text and resolved overlay; Generative.compile paths and schedules"
-    reducer := "Unfold decisions and timed events into a prefix tree; multiply exact edge weights; sum unique terminal masses"
-    unit := "exact probability and session-relative milliseconds; one complete finite sequential session under the supplied policy" }
+/-- The session MDP view's output, described beside its implementation (Session.Decision.output), so the
+foundational code never reads the specification. -/
+def sessionMdpOutput : LeanFM.DesiredOutput := LeanFM.Session.Decision.output
 
 
 def outputs : List DesiredOutput :=

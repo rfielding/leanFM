@@ -8,7 +8,15 @@ No user code, IO or markup evaluation. -/
 namespace LeanFM.Session.Decision
 open Lean LeanFM.Overlay Generative
 
-def output := LeanFM.LLMGenerated.SelfHosting.sessionMdpOutput
+/-- What the session MDP view outputs, with its provenance (selfhost.session.mdp); the self-hosting
+specification lists it among its desired outputs. -/
+def output : LeanFM.DesiredOutput :=
+  { id := "session.mdp", prompt := "Render the session MDP and terminal probabilities in MCP; terminal states must add to one."
+    question := "What terminal distribution and deadline-violation probability follow from the supplied policy?"
+    kind := .stateMachine
+    eventSource := "Checked session text and resolved overlay; Generative.compile paths and schedules"
+    reducer := "Unfold decisions and timed events into a prefix tree; multiply exact edge weights; sum unique terminal masses"
+    unit := "exact probability and session-relative milliseconds; one complete finite sequential session under the supplied policy" }
 
 structure Step where
   key : String

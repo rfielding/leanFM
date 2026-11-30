@@ -1,4 +1,5 @@
 import LeanFM.Logic
+import LeanFM.LLMGenerated.Catalog
 import LeanFM.Session.SpecCheck
 
 /-! Tests for selfhost.session.ctl-scale (decision session-ctl-scale) and selfhost.session.ctl-sexpr
@@ -22,7 +23,7 @@ def models : List Model :=
   ([loopy].filterMap fun d => match parseDraft (parse! d) with
     | .ok t => buildModel t
     | .error _ => none)
-  ++ (canonicalTasks.filterMap fun t => buildModel (ofRequirement t))
+  ++ (LeanFM.LLMGenerated.Catalog.canonical.tasks.filterMap fun t => buildModel (ofRequirement t))
 
 /-- Every formula of depth at most two over these atoms and every operator. -/
 def atoms : List Formula := [.after "a", .after "c", .terminal, .tt]
@@ -47,7 +48,7 @@ def doubling : Nat → Formula
   | some m => (Model.satE m (doubling 25)).isOk
   | none => false
 def bigCheck : ToolOutcome :=
-  checkCtl (Json.mkObj [("task", parse! loopy), ("formula", Json.str (Dag.ofFormula (doubling 25)).toSexpr)])
+  checkCtl {} (Json.mkObj [("task", parse! loopy), ("formula", Json.str (Dag.ofFormula (doubling 25)).toSexpr)])
     { bounds with maxFormulaNodes := 1000 }
 #guard match bigCheck with
   | .ok j => (j.getObjValAs? String "verdict").toOption != some "rejected" &&
@@ -65,7 +66,7 @@ def bigCheck : ToolOutcome :=
     | .error e => (e.splitOn "nothing was proved").length > 1
     | .ok _ => false
   | none => false
-#guard match checkCtl (Json.mkObj [("task", parse! loopy), ("formula", parse! "{\"AG\": {\"EF\": \"stop\"}}")]) { bounds with maxTruthBytes := 1 } with
+#guard match checkCtl {} (Json.mkObj [("task", parse! loopy), ("formula", parse! "{\"AG\": {\"EF\": \"stop\"}}")]) { bounds with maxTruthBytes := 1 } with
   | .ok j => (j.getObjValAs? String "verdict").toOption == some "resource-limit"
   | .error _ => false
 
@@ -111,7 +112,7 @@ def refused (s : String) (b : Bounds := bounds) : Bool := (parseFormula (Json.st
   (parseFormula (Json.str (Dag.ofFormula f).toSexpr)).toOption == some f
 -- the same verdict and path for the JSON and the s-expression form
 def verdictPath (formula : Json) : Option (String × String) :=
-  match checkCtl (Json.mkObj [("task", parse! loopy), ("formula", formula)]) with
+  match checkCtl {} (Json.mkObj [("task", parse! loopy), ("formula", formula)]) with
   | .ok j => some ((j.getObjValAs? String "verdict").toOption.getD "", ((j.getObjValD "evidence").getObjValD "path").compress)
   | .error _ => none
 #guard verdictPath (Json.str "(AG (EF stop))") == verdictPath (parse! "{\"AG\": {\"EF\": \"stop\"}}")
