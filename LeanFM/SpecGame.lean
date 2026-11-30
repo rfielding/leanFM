@@ -122,9 +122,9 @@ def play (protoArgs : Json) (players : List String) (maxStrategies : Nat) (crite
     else s!"criteria {", ".intercalate (c.map (ids[·]!))} conflict: no choice {sysWords} can make satisfies them together, though each smaller set can be"
   let strat := witness all
   let reading := match strat with
-    | some d => s!"realizable by {sysWords}: {if criteria.length == 1 then "its one criterion holds" else s!"all {criteria.length} criteria hold"} by {words d} ({count} strategies searched)"
+    | some d => s!"realizable by {sysWords}: {if criteria.length == 1 then "its one criterion holds" else s!"all {criteria.length} criteria hold"} by {words d} ({count} strateg{if count == 1 then "y" else "ies"} searched)"
     | none => s!"not realizable by {sysWords}: " ++ (if cores.length == 1 then "1 core, minimal; another may share its criteria"
-        else s!"{cores.length} cores, each minimal and disjoint from the others; another may share their criteria") ++ s!" ({count} strategies searched)"
+        else s!"{cores.length} cores, each minimal and disjoint from the others; another may share their criteria") ++ s!" ({count} strateg{if count == 1 then "y" else "ies"} searched)"
   return (Json.mkObj (base ++ [("cut", Json.bool false), ("realizable", Json.bool strat.isSome),
     ("cores", toJson (cores.map fun c => c.map (ids[·]!))), ("alone", Json.arr alone.toArray),
     ("strategy", match strat with | some d => say d | none => Json.null), ("reading", Json.str reading)]), findings)

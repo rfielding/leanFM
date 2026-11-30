@@ -168,6 +168,27 @@ def main : IO Unit := do
   match ← LeanFM.KiroView.answer gArgs with
   | .ok (text, _) => write "kiro-game.tex" (listing ("tools/call kiro_check\n" ++ gArgs.compress ++ "\n\nanswer\n" ++ text))
   | .error e => throw <| IO.userError s!"kiro_check with system: {e}"
+  -- the game drawn: 1.1's own fix struck beside its counterexample, and the trace with its cores badged
+  for (fig, extra, caption) in [
+      ("req-game-fix", [("criterion", Json.str "1.1")], "The stock spec's game with the Shop as the system: the counterexample to 1.1 is boxed, and the one message the Shop would drop to make 1.1 hold alone, SoldOut, is struck through."),
+      ("req-game-trace", [("view", Json.str "trace")], "The stock spec's game traced: the conflict's two criteria carry the badge core 1, and the receipt criterion, which the Bank defeats whatever the Shop keeps, the badge environment.")] do
+    let mut alt := ""
+    for theme in ["light", "dark"] do
+      match ← LeanFM.KiroDiagram.answer (Json.mkObj ([("dir", Json.str "examples/kiro-game/.kiro/specs"), ("file", Json.str "examples/sessions/PlaceOrder.leanfm"),
+          ("system", toJson ["Shop"]), ("theme", Json.str theme)] ++ extra)) with
+      | .ok (_, b) =>
+        IO.FS.writeFile s!"book/generated/{fig}-{theme}.svg" ((b.getObjValAs? String "svg").toOption.getD "")
+        alt := (b.getObjValAs? String "alt").toOption.getD ""
+      | .error e => throw <| IO.userError s!"kiro_diagram {fig}: {e}"
+    write s!"{fig}.tex" ("\\begin{figure}[H]\n\\centering\n\\AccessibleFigure{" ++ alt ++ "}{\\ThemedDiagram{width=\\textwidth}{" ++ fig ++
+      "}}\n\\caption{" ++ caption ++ "}\n\\end{figure}\n")
+  -- dogfood: LeanFM's own Kiro spec judged with Server as the system
+  let ownGame := Json.mkObj [("file", "LeanFM/LLMGenerated/LeanFM.leanfm"), ("protocolName", "McpCall"), ("system", toJson ["Server"])]
+  match ← LeanFM.KiroView.answer ownGame with
+  | .ok (text, _) =>
+    let keep := (text.splitOn "\n").filter fun l => l.startsWith "LeanFM " || l.contains " game: "
+    write "kiro-game-own.tex" (listing ("tools/call kiro_check\n" ++ ownGame.compress ++ "\n\nanswer (its first line and its game)\n" ++ "\n".intercalate keep))
+  | .error e => throw <| IO.userError s!"kiro_check own game: {e}"
   -- openspec_check with file over the planted orders, and openspec_diagram of one counterexample and a change's trace
   let osArgs : List (String × Json) := [("dir", Json.str "examples/openspec-orders/openspec"), ("file", Json.str "examples/sessions/PlaceOrder.leanfm")]
   match ← LeanFM.OpenSpecDecide.answer (Json.mkObj osArgs) with

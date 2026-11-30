@@ -539,6 +539,8 @@ def kiroDiagramTool : Json :=
       ("feature", stringSchema "optional: which spec (default the first)"),
       ("view", Json.mkObj [("type", "string"), ("enum", toJson ["criteria", "trace"]), ("description", "criteria (default) or trace")]),
       ("criterion", stringSchema "optional: a disproved criterion's id (such as 2.1) whose counterexample to box"),
+      ("system", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional: the roles that are the system: the game is drawn (dropped messages struck, cores badged)")]),
+      ("maxStrategies", Json.mkObj [("type", "integer"), ("description", "optional: the most system strategies to search (default 4096)")]),
       ("theme", Json.mkObj [("type", "string"), ("enum", toJson ["dark", "light"]), ("description", "the SVG's theme (default dark)")])] ["file"])
 
 def openspecDiagramTool : Json :=
@@ -557,6 +559,8 @@ def openspecDiagramTool : Json :=
       ("change", stringSchema "optional: an open change whose scenarios to draw instead"),
       ("view", Json.mkObj [("type", "string"), ("enum", toJson ["criteria", "trace"]), ("description", "criteria (default) or trace")]),
       ("criterion", stringSchema "optional: a disproved scenario's id (such as 4.1) whose counterexample to box"),
+      ("system", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional: the roles that are the system: the game is drawn (dropped messages struck, cores badged)")]),
+      ("maxStrategies", Json.mkObj [("type", "integer"), ("description", "optional: the most system strategies to search (default 4096)")]),
       ("theme", Json.mkObj [("type", "string"), ("enum", toJson ["dark", "light"]), ("description", "the SVG's theme (default dark)")])] ["file"])
 
 def kiroTool : Json :=

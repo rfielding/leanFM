@@ -460,6 +460,25 @@ def projectViewTests : IO Unit := do
   expect "past maxStrategies the game is cut and concludes nothing" (cut.contains "3 strategies for Shop, over the limit of 2: nothing is concluded" && !cut.contains "conflict:")
   let noGame ← kiroCall "{\"dir\":\"examples/kiro-game/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"
   expect "without system there is no game" (!noGame.contains "game:" && !noGame.contains "conflict")
+  -- the game drawn (selfhost.requirements.game.diagram)
+  let gd (extra : String) : IO String := do
+    let r ← dispatch ("{\"jsonrpc\":\"2.0\",\"id\":87,\"method\":\"tools/call\",\"params\":{\"name\":\"kiro_diagram\",\"arguments\":{\"theme\":\"light\"" ++ extra ++ "}}}")
+    pure r.body
+  let stock := ",\"dir\":\"examples/kiro-game/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\",\"system\":[\"Shop\"]"
+  let gCrit ← gd (stock ++ ",\"criterion\":\"1.1\"")
+  expect "the game drawn: 1.1's own fix struck beside its counterexample, and said in the legend"
+    (gCrit.contains "1 message struck as dropped by Shop" && gCrit.contains "dropped by Shop" && gCrit.contains "class=\\\"struck\\\"" &&
+     gCrit.contains "Struck through: what Shop drops so that 1.1 holds alone: never sending SoldOut at s1.")
+  let gTrace ← gd (stock ++ ",\"view\":\"trace\"")
+  expect "the game drawn: the conflict's criteria badged core 1, the defeated one environment, each in words"
+    (gTrace.contains ">core 1<" && gTrace.contains ">environment<" &&
+     gTrace.contains "core 1: 1.2, 2.2 conflict; no choice Shop can make satisfies them together" &&
+     gTrace.contains "environment: 2.1 cannot be made to hold by Shop alone")
+  let gOwn ← gd ",\"file\":\"LeanFM/LLMGenerated/LeanFM.leanfm\",\"protocolName\":\"McpCall\",\"system\":[\"Server\"]"
+  expect "LeanFM's own Kiro spec, judged with Server as the system, is realizable by dropping nothing; nothing is struck"
+    (gOwn.contains "realizable by Server: all 2 criteria hold by dropping nothing" && !gOwn.contains "class=\\\"struck\\\"")
+  let gNone ← gd (",\"dir\":\"examples/kiro-game/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\",\"view\":\"trace\"")
+  expect "without system the drawings carry no game" (!gNone.contains ">core 1<" && !gNone.contains ">environment<" && !gNone.contains "game:")
   let noFile ← kiroCall "{}"
   expect "kiro_check needs the protocol file" (noFile.contains "kiro_check needs file")
   for bad in ["../x.leanfm", "/etc/passwd", "a//b.leanfm"] do

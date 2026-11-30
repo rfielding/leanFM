@@ -44,14 +44,20 @@ def matchPath (rows : List Diagram.Row) (path : List String) : List Diagram.Row 
 
 /-- The criteria drawing over a protocol's diagram model. `crit` is kiro_check's criteria of one spec;
 `focus` a disproved criterion whose path is boxed. Returns the model and what the reading adds. -/
-def criteriaModel (m : DiagramModel) (crit : List Json) (focus : Option Json) : DiagramModel × String := Id.run do
+def criteriaModel (m : DiagramModel) (crit : List Json) (focus : Option Json)
+    (strike : Option (List Json × String) := none) : DiagramModel × String := Id.run do
   let rows := m.steps.toList.filter (!·.isAct)
   let laneR := (m.lanes.map (·.2)).foldl max 0
   let x0 := m.width - 30
+  -- a row the strategy drops: its message sent by the role that drops it (selfhost.requirements.game.diagram)
+  let droppedBy (r : Diagram.Row) : Option String := match strike with
+    | some (ds, _) => (ds.find? fun d => get d "drops" == r.label && get d "role" == r.src).map (get · "role")
+    | none => none
   let tagsOf (r : Diagram.Row) : List (String × Ink) :=
-    crit.flatMap fun c =>
+    (crit.flatMap fun c =>
       (if get c "trigger" == r.label then [(s!"{get c "id"} when", inkOf (get c "verdict"))] else []) ++
-      (if get c "response" == r.label then [(s!"{get c "id"} then", inkOf (get c "verdict"))] else [])
+      (if get c "response" == r.label then [(s!"{get c "id"} then", inkOf (get c "verdict"))] else [])) ++
+    (match droppedBy r with | some role => [(s!"dropped by {role}", Ink.muted)] | none => [])
   let widest := rows.foldl (fun w r => max w ((tagsOf r).foldl (fun a (t, _) => a + t.length * charW + 12) 0)) 0
   let mut shapes : Array Shape := m.shapes
   -- the counterexample's rows, boxed and numbered first so the arrows stay on top
@@ -67,7 +73,15 @@ def criteriaModel (m : DiagramModel) (crit : List Json) (focus : Option Json) : 
     legendFocus := [s!"Boxed: the counterexample to {get f "id"}, {" -> ".intercalate path}; after it, {get f "response"} never follows."]
     note := match missing with
       | some x => s!"; the path message {x} has no row in the diagram, so the boxes stop before it"
-      | none => s!"; the {found.length} rows of {get f "id"}'s counterexample are boxed in order"
+      | none => s!"; the {found.length} row{if found.length == 1 then "" else "s"} of {get f "id"}'s counterexample {if found.length == 1 then "is" else "are"} boxed in order"
+  -- the dropped rows, struck through: a wide dashed grey band over the arrow and a cross at its middle
+  let laneX (role : String) : Nat := (m.lanes.lookup role).getD 0
+  for r in rows do
+    if (droppedBy r).isSome then
+      let (a, b) := (laneX r.src, laneX r.dst)
+      let (lo, hi) := (min a b, max a b)
+      shapes := shapes ++ #[Shape.line "struck" lo r.y hi r.y .muted "7" "8 5" false,
+        Diagram.text ((lo + hi) / 2) (r.y + 6) "×" "middle" .muted 20 true "struck-mark"]
   -- the tags, each row's in a line at the right, with a guide back to the rightmost lifeline
   for r in rows do
     let tags := tagsOf r
@@ -80,7 +94,7 @@ def criteriaModel (m : DiagramModel) (crit : List Json) (focus : Option Json) : 
   -- the legend: every criterion with its verdict in words
   let lines := (crit.map fun c =>
     let f := match c.getObjValD "formula" with | .str f => f | _ => s!"no formula: {get c "report"}"
-    s!"{get c "id"} {get c "verdict"}: {f}") ++ legendFocus
+    s!"{get c "id"} {get c "verdict"}: {f}") ++ legendFocus ++ (match strike with | some (_, l) => [l] | none => [])
   let width := max (m.width + widest) (lines.foldl (fun w l => max w (l.length * charW + 40)) 0)
   let legend := lines.zipIdx.map fun (l, i) =>
     let c := crit[i]?
@@ -92,6 +106,17 @@ def dashedBox (x y w h : Nat) : Shape := .path "missing" s!"M{x} {y} h{w} v{h} h
 
 /-- The trace drawing of one spec from kiro_check's answer. -/
 def traceModel (spec : Json) (findings : List String) : DiagramModel := Id.run do
+  let game := spec.getObjValD "game"
+  let cores : List (List String) := match (game.getObjValD "cores").getArr? with
+    | .ok a => a.toList.map fun c => (c.getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)
+    | .error _ => []
+  let players := ((game.getObjValD "system").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)
+  let alone := (game.getObjValD "alone").getArr?.toOption.getD #[]
+  let defeated := alone.toList.filterMap fun a => if (a.getObjValAs? Bool "realizable").toOption == some false then some (get a "id") else none
+  let badgeOf (id : String) : Option String :=
+    match ((cores.filter (·.length > 1)).zipIdx.find? fun (c, _) => c.contains id) with
+    | some (_, i) => some s!"core {i + 1}"
+    | none => if defeated.contains id then some "environment" else none
   let crit := arr spec "criteria"
   let tasks := arr spec "tasks"
   let external := arr spec "external"
@@ -127,6 +152,12 @@ def traceModel (spec : Json) (findings : List String) : DiagramModel := Id.run d
     shapes := shapes ++ #[Shape.rect "crit" xc y wc boxH 4 .actFill k,
       Diagram.text (xc + 10) (y + 16) s!"{get c "id"} {get c "verdict"}" "start" k 12 true,
       Diagram.text (xc + 10) (y + 31) (clip (if (get c "trigger").isEmpty then get c "report" else s!"{get c "pattern"}: {get c "trigger"} → {get c "response"}") 33) "start" .muted 11]
+  -- the game's badges, over the boxes they mark
+  for c in crit do
+    if let some badge := badgeOf (get c "id") then
+      let y := yOf (get c "id")
+      shapes := shapes ++ #[Shape.rect "badge" (xc + wc - 8 * badge.length - 14) (y + 4) (8 * badge.length + 8) 16 8 .bg .frame,
+        Diagram.text (xc + wc - 10 - 4 * badge.length) (y + 16) badge "middle" .frame 11 true "badge"]
   -- a main-spec scenario a change's task names: solid, its verdict in words, marked main spec
   for e in external do
     let y := yOf (get e "id")
@@ -152,8 +183,13 @@ def traceModel (spec : Json) (findings : List String) : DiagramModel := Id.run d
         (if bad then .frame else .line) (if bad then "2.5" else "1.5") (if bad then "6 4" else "") false)
   let rowsN := max critIds.length tasks.length
   let bottom := 40 + rowsN * rowH
+  let who := " and ".intercalate players
+  let gameLines := ((cores.filter (·.length > 1)).zipIdx).map (fun (c, i) =>
+      s!"core {i + 1}: {", ".intercalate c} conflict; no choice {who} can make satisfies them together, though each smaller set can be") ++
+    (if defeated.isEmpty then [] else [s!"environment: {", ".intercalate defeated} cannot be made to hold by {who} alone; the other roles' choices defeat it"]) ++
+    (if game == Json.null then [] else [s!"game: {get game "reading"}"])
   let lines := [s!"Dashed amber edges: a ticked task over a criterion that is not proved ({nFind}); dashed box: a criterion a task names that does not exist."] ++
-    findings.map ("finding: " ++ ·)
+    gameLines ++ findings.map ("finding: " ++ ·)
   let width := max (xt + wt + 20) (lines.foldl (fun w l => max w (l.length * charW + 40)) 0)
   let legend := lines.zipIdx.map fun (l, i) => Diagram.text 20 (bottom + 10 + i * 20) l "start" (if i == 0 then .muted else .frame) 12 false "legend"
   return { width, height := bottom + 20 + lines.length * 20, shapes := shapes ++ legend.toArray }
@@ -207,8 +243,22 @@ def drawFrom (tool : String) (body spec : Json) (args : Json) : IO (Except Strin
     match SessionTools.parseProtocol protoArgs with
     | .error e => return .error e
     | .ok p =>
-      let (m, n) := criteriaModel (SessionTools.annotatedModel p) crit focus
-      model := m; note := n
+      let game := spec.getObjValD "game"
+      let players := " and ".intercalate (((game.getObjValD "system").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption))
+      let aloneOf (id : String) := ((game.getObjValD "alone").getArr?.toOption.getD #[]).find? (get · "id" == id)
+      let strike : Option (List Json × String) := match focus.bind (fun f => aloneOf (get f "id")) with
+        | some a =>
+          if (a.getObjValAs? Bool "realizable").toOption == some true then
+            some ((((a.getObjValD "strategy").getArr?).toOption.getD #[]).toList,
+              s!"Struck through: what {players} drops so that {get a "id"} holds alone: {get a "how"}.")
+          else none
+        | none =>
+          if (game.getObjValAs? Bool "realizable").toOption == some true then
+            some ((((game.getObjValD "strategy").getArr?).toOption.getD #[]).toList,
+              s!"Struck through: what {players} drops so that every criterion holds; {get game "reading"}.")
+          else none
+      let (m, n) := criteriaModel (SessionTools.annotatedModel p) crit focus strike
+      model := m; note := n ++ (match strike with | some (ds, _) => s!"; {ds.length} message{if ds.length == 1 then "" else "s"} struck as dropped by {players}" | none => "")
   let proved := (crit.filter (get · "verdict" == "proved")).length
   let reading := s!"{get spec "feature"} over {get body "protocol"}: {view} drawing of {crit.length} criteria, {proved} proved{note}"
   let alt := altText view spec focus

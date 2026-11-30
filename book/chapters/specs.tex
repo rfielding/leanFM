@@ -118,6 +118,24 @@ feature is strong implication, so its trigger must be able to happen. A receipt 
 a core of one, because the Bank may decline whatever the Shop does. The cores are disjoint, so the
 planted conflict, which shares criterion 1.2, is not listed again.
 
+\subsection*{The game, drawn}
+
+Given the system's roles, the drawings show the game. Named with a criterion, the sequence diagram
+strikes through the messages the system would drop to make that criterion hold alone, beside the
+counterexample that breaks it now. The failure and its fix are one picture.
+
+\input{generated/req-game-fix.tex}
+
+The trace badges each criterion of a conflict with its core, and each criterion the environment
+defeats with that word. Every badge is also written out in the legend.
+
+\input{generated/req-game-trace.tex}
+
+LeanFM's own Kiro spec is judged the same way, with the server as the system. McpCall gives the
+server nothing to choose, so the game is won by dropping nothing:
+
+\ToolOutput{generated/kiro-game-own.tex}
+
 \section{OpenSpec projects}
 
 Many teams already write requirements as OpenSpec Markdown: \texttt{\#\#\# Requirement:}
