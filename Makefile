@@ -42,8 +42,41 @@ EXAMPLES_HTML ?= /tmp/leanfm-examples.html
 
 .PHONY: all lean build ui-build run serve claude stop check test chatui-check go-toolchain paxos-check http-check validate proto diagrams mdp-example-check scripts bakery-data bakery-stats book book-clean video-check video video-narrated clean
 
-# `make` rebuilds everything: the browser bundle, every Lean target, and the book.
-all: build lean book
+# `make` rebuilds everything: the browser bundle, every Lean target, and the book. The book is an
+# artifact make all may skip: when its programs are missing it is named with them, not failed
+# (STRICT=1 fails instead), so a machine without TeX still builds LeanFM (selfhost.project.interface).
+all: build lean
+	@if ./setup.sh book --check --quiet >/dev/null 2>&1; then $(MAKE) --no-print-directory book; \
+	else echo "skipped book, since these programs are missing:"; ./setup.sh book --check 2>&1 | grep -v '^ok'; \
+	  echo "make all: built: build lean; skipped: book (install with make deps-install TARGET=book)"; \
+	  [ "$(STRICT)" != "1" ]; fi
+
+# The targets every LeanFM project answers (selfhost.project.interface; projects include
+# mk/project.mk), here from LeanFM's own list, LeanFM/Deps.lean, through ./setup.sh.
+.PHONY: help deps deps-install deps-help
+help:
+	@echo "LeanFM project targets (the same in every LeanFM project):"
+	@echo "  help          this list"
+	@echo "  deps          every target's missing programs, with install commands (exit 1 when any is missing)"
+	@echo "  deps-install  install TARGET's missing programs (TARGET=build by default; ./setup.sh TARGET)"
+	@echo "  deps-help     write .cache/setup/prompt.md for an assistant (AGENT=claude runs it)"
+	@echo "  check         every check of LeanFM"
+	@echo "  book          the book's PDFs"
+	@echo "  all           build, lean and book, skipping the book when its programs are missing (STRICT=1 fails instead)"
+	@echo "  clean         remove the Lean build"
+	@echo "LeanFM's own targets as well: serve, ctl-ratio, ci-clean, videos and more (see the Makefile)."
+
+deps:
+	@bad=0; for t in build book check videos tla; do \
+	  if ./setup.sh $$t --check --quiet >/dev/null 2>&1; then echo "$$t: ok"; \
+	  else echo "$$t: missing"; ./setup.sh $$t --check 2>&1 | grep -v '^ok'; bad=1; fi; \
+	done; exit $$bad
+
+deps-install:
+	./setup.sh $(or $(TARGET),build)
+
+deps-help:
+	@bash scripts/setup_help.sh "$(or $(TARGET),build)" "$(AGENT)"
 
 # A target's outside programs are checked before its first step (selfhost.setup): it stops naming
 # what is missing, instead of failing deep inside a build.
@@ -88,7 +121,7 @@ stop:
 	  echo "no leanfm-server listening on :$(PORT)"; \
 	fi
 
-check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check chatui-check constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check
+check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check chatui-check constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check
 
 # the ratio test (selfhost.session.ctl-ratio): make ctl-ratio times the checker natively and writes
 # book/generated/ctl-ratio*; make check only reads the committed result, since timings vary by machine
@@ -96,6 +129,10 @@ ctl-ratio: build
 	lake build leanfm-ctl-ratio
 	.lake/build/bin/leanfm-ctl-ratio
 	python3 scripts/svg_to_pdf.py book/generated/ctl-ratio-*.svg
+
+# every LeanFM project answers the same targets (selfhost.project.interface)
+project-interface-check: build
+	python3 -I scripts/project_interface_check.py
 
 ctl-ratio-check:
 	python3 -I scripts/ctl_ratio_check.py --self-test

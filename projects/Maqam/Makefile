@@ -2,10 +2,18 @@
 # The implementations are listed in manifest.json (impl/<name>/); zig is the default.
 # Requires the LeanFM installation two directories up (`make build` there).
 LEANFM := $(abspath ../..)
+# the targets every LeanFM project answers, each checking its programs first (make help)
+include $(LEANFM)/mk/project.mk
+ARTIFACTS := check book
+DEPS_check += cargo zig
+DEP_cargo_test := command -v cargo
+DEP_cargo_for := the Rust implementation check
+DEP_cargo_run := curl --proto =https --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh && sh /tmp/rustup-init.sh -y
+DEP_zig_test := command -v zig
+DEP_zig_for := the Zig implementation check (zig 0.17)
+DEP_zig_brew := zig
 
 .PHONY: all check spec-check app-check zig-check book compare clean
-
-all: check book
 
 # Canonical LeanFM project check: compiles spec/Requirements.lean and every
 # impl/<name>/Implementation.lean in the sandbox, validates each against the
@@ -25,7 +33,7 @@ app-check:
 zig-check:
 	$(MAKE) -C impl/zig/source check
 
-book:
+book: need-book
 	$(MAKE) -C book
 
 # Measure every implementation against the same specification (spec status, check,
@@ -36,7 +44,7 @@ book:
 compare:
 	python3 scripts/compare.py $(COMPARE_ARGS)
 
-check: spec-check app-check zig-check
+check: need-check spec-check app-check zig-check
 
 clean:
 	$(MAKE) -C book clean

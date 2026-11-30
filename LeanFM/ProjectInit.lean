@@ -105,9 +105,26 @@ To add the server to Codex, run in this directory:
 Call `introduction` first. Write acceptance criteria in .kiro/specs in EARS, naming the messages of
 {protocolFile name} in backquotes, and call `kiro_check` with file {protocolFile name} after each change.
 "
-  [("manifest.json", manifest), ("book/main.tex", book), (protocolFile name, protocol),
+  let makefile := s!"# {name}: a LeanFM project. Its targets are the ones every LeanFM project answers (make help);
+# each checks the programs it needs before it starts (mk/project.mk in the LeanFM checkout).
+LEANFM := {checkout}
+ifeq ($(wildcard $(LEANFM)/mk/project.mk),)
+$(error LeanFM is not at $(LEANFM): set LEANFM in this Makefile to your LeanFM checkout)
+endif
+include $(LEANFM)/mk/project.mk
+
+check: need-check
+\tpython3 $(LEANFM)/scripts/project_check.py $(LEANFM)
+
+book: need-book
+\tcd book && pdflatex -interaction=nonstopmode -halt-on-error main.tex >/dev/null && echo \"wrote book/main.pdf\"
+
+clean:
+\trm -f book/main.aux book/main.log book/main.pdf
+"
+  [("manifest.json", manifest), ("Makefile", makefile), ("book/main.tex", book), (protocolFile name, protocol),
    (s!".kiro/specs/{name}/requirements.md", reqs), (s!".kiro/specs/{name}/tasks.md", tasks),
-   (".gitignore", "logs/\n.cache/\n")] ++
+   (".gitignore", "logs/\n.cache/\nbook/main.aux\nbook/main.log\n")] ++
   (if agents.contains "claude" then [(".mcp.json", mcpConfig checkout true)] else []) ++
   (if agents.contains "kiro" then [(".kiro/settings/mcp.json", mcpConfig checkout false), (".kiro/steering/leanfm.md", steering)] else []) ++
   (if agents.contains "codex" then [("AGENTS.md", agentsMd)] else [])

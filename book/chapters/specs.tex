@@ -30,6 +30,22 @@ its own Kiro steering file is exactly the text the script writes, and a test hol
 
 \ToolOutput{generated/project-init.tex}
 
+\subsection*{The same targets everywhere}
+
+Every LeanFM project answers the same make targets: \texttt{help}, \texttt{deps},
+\texttt{deps-install}, \texttt{deps-help}, \texttt{check}, \texttt{book}, \texttt{all} and
+\texttt{clean}. The Makefile the script writes includes one shared file from the LeanFM checkout.
+LeanFM's own Makefile and every project under \texttt{projects/} answer the same targets, and
+\texttt{make check} holds them to it.
+
+A target tests the programs it needs before its first step. When one is missing it stops at once,
+naming the program, what it is for, and how to install it with apt or Homebrew. \texttt{make
+deps-install} installs only what is missing, printing each command first, and \texttt{make
+deps-help} writes the same facts as a prompt for an assistant. \texttt{make all} builds what it can:
+an artifact whose programs are missing, such as videos without FFmpeg, is skipped and named in the
+summary, so one missing tool costs only its own outputs. Asking for that artifact by name fails
+early instead.
+
 \section{Kiro specs}
 
 Kiro writes acceptance criteria in EARS, a constrained English: WHEN a trigger THE SYSTEM SHALL a

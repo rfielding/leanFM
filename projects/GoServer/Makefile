@@ -1,10 +1,15 @@
 # GoServer project: specification checks, derived views, book and app.
 # Requires the LeanFM installation two directories up (`make build` there).
 LEANFM := $(abspath ../..)
+# the targets every LeanFM project answers, each checking its programs first (make help)
+include $(LEANFM)/mk/project.mk
+ARTIFACTS := check views book
+DEPS_check += go
+DEP_go_test := command -v go || test -x $(LEANFM)/.toolchains/go/bin/go
+DEP_go_for := the Go app checks
+DEP_go_run := make -C $(LEANFM) go-toolchain
 
 .PHONY: all check spec-check views book app-check run stop browser-check tour clean
-
-all: check views book
 
 # Canonical LeanFM project check: compiles spec/Requirements.lean and
 # spec/Implementation.lean in the sandbox, validates both and the proto,
@@ -14,10 +19,10 @@ spec-check:
 	  Project.Requirements.requirements Project.Implementation.implementation
 
 # State-machine figures for every task, derived from spec/tasks.json into renders/.
-views:
+views: need-views
 	python3 book/views.py
 
-book: views
+book: need-book views
 	$(MAKE) -C book
 
 app-check:
@@ -37,7 +42,7 @@ run:
 stop:
 	$(MAKE) -C source stop
 
-check: spec-check app-check
+check: need-check spec-check app-check
 
 clean:
 	rm -rf renders
