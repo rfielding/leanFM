@@ -94,6 +94,30 @@ shows them the same way.
 
 \input{generated/req-kiro-trace.tex}
 
+\section{Requirements as a game}
+
+A failing requirement raises a question the verdict alone does not answer: could the system fix
+it, or does the world defeat it? Name the roles that are the system, and \texttt{kiro\_check} or
+\texttt{openspec\_check} judges the criteria as a game. At every state where the system sends, it
+may choose which of its own messages it keeps. The other roles are the environment and keep all of
+theirs. A set of criteria is realizable when one such choice makes them all hold.
+
+Each choice is checked by the same linear checker over the protocol with the dropped messages
+removed, so only the number of choices grows, and the search stops at a limit a call may raise. When
+the criteria are not realizable together, the answer names a core: a smallest set no choice
+satisfies, found by dropping criteria one at a time. For each disproved criterion it says how the
+system could make it hold alone, or that the environment defeats it.
+
+Here the Shop is the system, over a spec with one conflict planted in it: quote every order, and
+answer every order as sold out. The answer finds a different conflict, which is also true:
+
+\ToolOutput{generated/kiro-game.tex}
+
+If the Shop always answers sold out, the customer can never pay, so the payment criterion fails: a
+feature is strong implication, so its trigger must be able to happen. A receipt for every payment is
+a core of one, because the Bank may decline whatever the Shop does. The cores are disjoint, so the
+planted conflict, which shares criterion 1.2, is not listed again.
+
 \section{OpenSpec projects}
 
 Many teams already write requirements as OpenSpec Markdown: \texttt{\#\#\# Requirement:}

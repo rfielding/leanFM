@@ -508,7 +508,9 @@ def openspecTool : Json :=
     (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
       ("dir", stringSchema "the openspec directory, relative to the project root (default openspec)"),
       ("file", stringSchema "optional: the protocol file the scenarios speak of, to decide them over"),
-      ("protocolName", stringSchema "optional: which protocol of the file (default its last)")] [])
+      ("protocolName", stringSchema "optional: which protocol of the file (default its last)"),
+      ("system", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional: the roles that are the system, to judge the criteria as a game: which sets no strategy of theirs satisfies (cores), and which failures they could fix")]),
+      ("maxStrategies", Json.mkObj [("type", "integer"), ("description", "optional: the most system strategies to search (default 4096); past it nothing is concluded")])] [])
 
 /-- project_init (selfhost.project.init): served where project files are. -/
 def projectInitTool : Json :=
@@ -569,7 +571,9 @@ def kiroTool : Json :=
     (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
       ("dir", stringSchema "the specs directory, relative to the project root (default .kiro/specs)"),
       ("file", stringSchema "the protocol file the criteria speak of, relative to the project root"),
-      ("protocolName", stringSchema "optional: which protocol of the file (default its last)")] ["file"])
+      ("protocolName", stringSchema "optional: which protocol of the file (default its last)"),
+      ("system", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional: the roles that are the system, to judge the criteria as a game: which sets no strategy of theirs satisfies (cores), and which failures they could fix")]),
+      ("maxStrategies", Json.mkObj [("type", "integer"), ("description", "optional: the most system strategies to search (default 4096); past it nothing is concluded")])] ["file"])
 
 /-- The tools listed on this host. -/
 def listedTools : IO (Array Json) := do

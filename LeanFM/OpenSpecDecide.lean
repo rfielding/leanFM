@@ -63,6 +63,9 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let (protoArgs, protoName, messages) ← match ← KiroView.loadProtocol r.project file (args.getObjValAs? String "protocolName").toOption with
     | .ok x => pure x
     | .error e => return .error e
+  let game ← match KiroView.gameArgs args with
+    | .ok g => pure g
+    | .error e => return .error e
   let openChanges := r.changes.filter (!·.archived)
   let mut findings : Array String := #[]
   let mut specs : Array Json := #[]
@@ -76,7 +79,11 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
     mainByReq := mainByReq ++ byReq.map fun (n, ids) => (n, ids.map fun (i, v) => (s!"{area} {i}", v))
     let names := reqs.map (·.name)
     let tasks := openChanges.flatMap fun c => c.tasks.filter fun t => (quotedNames t.text).any names.contains
-    specs := specs.push (Json.mkObj [("feature", Json.str area), ("criteria", Json.arr crit.toArray),
+    let (gameJ, gameFs) ← match KiroView.gameOf protoArgs game area crit.toArray with
+      | .ok x => pure x
+      | .error e => return .error e
+    findings := findings ++ gameFs.toArray
+    specs := specs.push (Json.mkObj [("feature", Json.str area), ("criteria", Json.arr crit.toArray), ("game", gameJ),
       ("tasks", Json.arr (tasks.toArray.map (taskJson byReq)))])
   let mut changeSpecs : Array Json := #[]
   for c in openChanges do
@@ -95,7 +102,11 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
       | some _ => []
       | none => ((mainByReq.lookup n).getD []).map fun (i, v) =>
           Json.mkObj [("id", Json.str i), ("verdict", Json.str v), ("title", Json.str n)]
-    changeSpecs := changeSpecs.push (Json.mkObj [("feature", Json.str c.name), ("criteria", Json.arr crit.toArray),
+    let (gameJ, gameFs) ← match KiroView.gameOf protoArgs game s!"change {c.name}" crit.toArray with
+      | .ok x => pure x
+      | .error e => return .error e
+    findings := findings ++ gameFs.toArray
+    changeSpecs := changeSpecs.push (Json.mkObj [("feature", Json.str c.name), ("criteria", Json.arr crit.toArray), ("game", gameJ),
       ("external", Json.arr external.toArray), ("tasks", Json.arr (c.tasks.toArray.map (taskJson known)))])
   let allCrit := (specs ++ changeSpecs).toList.flatMap fun s => (((s.getObjValD "criteria").getArr?).toOption.getD #[]).toList
   let proved := (allCrit.filter (get · "verdict" == "proved")).length
@@ -117,6 +128,7 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let body := ((((((body.setObjVal! "verdict" (Json.str (if allFindings.isEmpty then "consistent" else "findings"))).setObjVal! "reading" (Json.str reading)).setObjVal!
     "findings" (toJson allFindings)).setObjVal! "file" (Json.str file)).setObjVal! "protocol" (Json.str protoName)).setObjVal!
     "specs" (Json.arr specs)).setObjVal! "changeSpecs" (Json.arr changeSpecs)
+  let lines := lines ++ KiroView.gameLines (specs ++ changeSpecs).toList
   return .ok (reading ++ "\n" ++ "\n".intercalate lines ++
     (if allFindings.isEmpty then "" else "\n" ++ "\n".intercalate (allFindings.map ("- " ++ ·))), body)
 

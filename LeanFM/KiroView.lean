@@ -1,6 +1,7 @@
 import LeanFM.Ears
 import LeanFM.OpenSpecView
 import LeanFM.SessionTools
+import LeanFM.SpecGame
 
 /-! # kiro_check: a project's Kiro specs, read inside its root and checked over a protocol
 (clause selfhost.requirements.kiro)
@@ -51,6 +52,41 @@ def criterionJson (id requirement title text pattern : String) (tr : Translation
 def contradiction (whose : String) (verdict report : String) : Option String :=
   if verdict == "disproved" || verdict == "vacuous" then some s!"{whose} is {verdict}: {report}" else none
 
+/-- The system roles a call names for the game (selfhost.requirements.game), and its strategy limit;
+none when it names none. -/
+def gameArgs (args : Json) : Except String (Option (List String × Nat)) := do
+  match args.getObjVal? "system" with
+  | .error _ => return none
+  | .ok j => match fromJson? (α := List String) j with
+    | .ok [] => throw "system names no role; name the roles that are the system, such as [\"Shop\"]"
+    | .ok rs => return some (rs, (args.getObjValAs? Nat "maxStrategies").toOption.getD SpecGame.defaultMaxStrategies)
+    | .error _ => throw "system is a list of the protocol's role names, such as [\"Shop\"]"
+
+/-- The game over one spec's decided criteria: its JSON (null without system) and its findings, each
+prefixed with whose they are. -/
+def gameOf (protoArgs : Json) (game : Option (List String × Nat)) (whose : String) (crit : Array Json) : Except String (Json × List String) := do
+  let some (players, maxS) := game | return (Json.null, [])
+  let pairs := crit.toList.filterMap fun c => match c.getObjValD "formula" with
+    | .str f => some (get c "id", f)
+    | _ => none
+  if pairs.isEmpty then return (Json.null, [])
+  let (j, fs) ← SpecGame.play protoArgs players maxS pairs
+  return (j, fs.map (s!"{whose}: " ++ ·))
+
+/-- The game in words, per spec: its reading, and how the system could make each disproved criterion
+hold alone. -/
+def gameLines (specs : List Json) : List String :=
+  specs.flatMap fun sp =>
+    let g := sp.getObjValD "game"
+    if g == Json.null then [] else
+    let crit := ((sp.getObjValD "criteria").getArr?).toOption.getD #[]
+    let disproved := (crit.toList.filter (get · "verdict" == "disproved")).map (get · "id")
+    let alone := ((g.getObjValD "alone").getArr?).toOption.getD #[]
+    [s!"{get sp "feature"} game: {get g "reading"}"] ++ (alone.toList.filterMap fun a =>
+      if !disproved.contains (get a "id") then none
+      else if (a.getObjValAs? Bool "realizable").toOption == some true then some s!"  {get a "id"}: the system could make it hold alone by {get a "how"}"
+      else some s!"  {get a "id"}: the environment defeats it whatever the system keeps")
+
 /-- kiro_check over one project, already resolved. -/
 def check (p : Project) (args : Json) : IO (Except String (String × Json)) := do
   let dir := (args.getObjValAs? String "dir").toOption.getD ".kiro/specs"
@@ -60,6 +96,9 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
     | return .error "kiro_check needs file, the protocol file the criteria speak of (such as LeanFM/LLMGenerated/LeanFM.leanfm)"
   let (protoArgs, protoName, messages) ← match ← loadProtocol p file (args.getObjValAs? String "protocolName").toOption with
     | .ok x => pure x
+    | .error e => return .error e
+  let game ← match gameArgs args with
+    | .ok g => pure g
     | .error e => return .error e
   let mut findings : Array String := #[]
   let mut specsJ : Array Json := #[]
@@ -90,7 +129,11 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
         | some v =>
           if v != "proved" then
             findings := findings.push s!"{feature}: task \"{t.text}\" is ticked, but criterion {ref} is {v}"
-    specsJ := specsJ.push (Json.mkObj [("feature", Json.str feature), ("criteria", Json.arr critJ),
+    let (gameJ, gameFs) ← match gameOf protoArgs game feature critJ with
+      | .ok x => pure x
+      | .error e => return .error e
+    findings := findings ++ gameFs.toArray
+    specsJ := specsJ.push (Json.mkObj [("feature", Json.str feature), ("criteria", Json.arr critJ), ("game", gameJ),
       ("tasks", Json.arr (tasks.toArray.map fun t => Json.mkObj [("text", Json.str t.text), ("done", Json.bool t.done), ("requirements", toJson t.refs)]))])
   let crit := specsJ.foldl (fun n s => n + (((s.getObjValD "criteria").getArr?).toOption.getD #[]).size) 0
   let proved := specsJ.foldl (fun n s => n + ((((s.getObjValD "criteria").getArr?).toOption.getD #[]).filter (get · "verdict" == "proved")).size) 0
@@ -103,6 +146,7 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
       (match c.getObjValD "formula" with
        | .str f => s!" {f}" ++ (if get c "verdict" == "proved" || (get c "report").isEmpty then "" else s!"; {get c "report"}")
        | _ => s!", {get c "report"}"))
+  let lines := lines ++ gameLines specsJ.toList
   return .ok (reading ++ "\n" ++ "\n".intercalate lines ++ (if findings.isEmpty then "" else "\n" ++ "\n".intercalate (findings.toList.map ("- " ++ ·))), body)
 
 def answer (args : Json) : IO (Except String (String × Json)) := do

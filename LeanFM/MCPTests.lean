@@ -439,6 +439,27 @@ def projectViewTests : IO Unit := do
      shop.contains "checkout 2.1 (event-driven): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay" &&
      shop.contains "criterion 3.2 names `Refund`, which is no message of PlaceOrder" &&
      shop.contains "names criterion 3.3, which does not exist")
+  -- the game (selfhost.requirements.game): the Shop as the system
+  let shopGame ← kiroCall "{\"dir\":\"examples/kiro-shop/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\",\"system\":[\"Shop\"]}"
+  expect "the game says which failures the Shop could fix alone and which the environment defeats"
+    (shopGame.contains "checkout game: not realizable by Shop: 1 core, minimal" &&
+     shopGame.contains "1.1: the system could make it hold alone by never sending SoldOut at s1" &&
+     shopGame.contains "3.1: the system could make it hold alone by never sending SoldOut at s1" &&
+     shopGame.contains "checkout: criterion 2.1 cannot be made to hold by Shop: the environment's choices defeat it whatever Shop keeps")
+  let conflict ← kiroCall "{\"dir\":\"examples/kiro-game/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\",\"system\":[\"Shop\"]}"
+  expect "the game finds a conflict core: always sold out makes payment impossible, so the payment feature cannot hold"
+    (conflict.contains "2 cores, each minimal and disjoint" && conflict.contains "stock: criteria 1.2, 2.2 conflict: no choice Shop can make satisfies them together" &&
+     conflict.contains "stock: criterion 2.1 cannot be made to hold by Shop")
+  let osGame ← osCall "{\"dir\":\"examples/openspec-orders/openspec\",\"file\":\"examples/sessions/PlaceOrder.leanfm\",\"system\":[\"Shop\"]}"
+  expect "openspec_check plays the game per area and per open change"
+    (osGame.contains "checkout game: not realizable by Shop" && osGame.contains "add-refunds game: realizable by Shop: its one criterion holds by dropping nothing" &&
+     osGame.contains "checkout: criterion 4.1 cannot be made to hold by Shop")
+  let badRole ← kiroCall "{\"dir\":\"examples/kiro-game/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\",\"system\":[\"Store\"]}"
+  expect "the game refuses a system role the protocol does not have, naming its roles" (badRole.contains "system role Store is no role of PlaceOrder; its roles are Client, Shop, Bank")
+  let cut ← kiroCall "{\"dir\":\"examples/kiro-game/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\",\"system\":[\"Shop\"],\"maxStrategies\":2}"
+  expect "past maxStrategies the game is cut and concludes nothing" (cut.contains "3 strategies for Shop, over the limit of 2: nothing is concluded" && !cut.contains "conflict:")
+  let noGame ← kiroCall "{\"dir\":\"examples/kiro-game/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"
+  expect "without system there is no game" (!noGame.contains "game:" && !noGame.contains "conflict")
   let noFile ← kiroCall "{}"
   expect "kiro_check needs the protocol file" (noFile.contains "kiro_check needs file")
   for bad in ["../x.leanfm", "/etc/passwd", "a//b.leanfm"] do

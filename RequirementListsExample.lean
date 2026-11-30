@@ -163,6 +163,11 @@ def main : IO Unit := do
       | .error e => throw <| IO.userError s!"kiro_diagram {fig}: {e}"
     write s!"{fig}.tex" ("\\begin{figure}[H]\n\\centering\n\\AccessibleFigure{" ++ alt ++ "}{\\ThemedDiagram{width=\\textwidth}{" ++ fig ++
       "}}\n\\caption{" ++ caption ++ "}\n\\end{figure}\n")
+  -- the game (selfhost.requirements.game): the stock example with the Shop as the system
+  let gArgs := Json.mkObj [("dir", "examples/kiro-game/.kiro/specs"), ("file", "examples/sessions/PlaceOrder.leanfm"), ("system", toJson ["Shop"])]
+  match ← LeanFM.KiroView.answer gArgs with
+  | .ok (text, _) => write "kiro-game.tex" (listing ("tools/call kiro_check\n" ++ gArgs.compress ++ "\n\nanswer\n" ++ text))
+  | .error e => throw <| IO.userError s!"kiro_check with system: {e}"
   -- openspec_check with file over the planted orders, and openspec_diagram of one counterexample and a change's trace
   let osArgs : List (String × Json) := [("dir", Json.str "examples/openspec-orders/openspec"), ("file", Json.str "examples/sessions/PlaceOrder.leanfm")]
   match ← LeanFM.OpenSpecDecide.answer (Json.mkObj osArgs) with
