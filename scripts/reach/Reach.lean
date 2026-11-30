@@ -54,15 +54,23 @@ unsafe def main (args : List String) : IO Unit := do
     for d in ci.getUsedConstantsAsSet.toList do
       if !seen.contains d then stack := stack.push d
     if let some impl := Compiler.getImplementedBy? env c then stack := stack.push impl
+    -- a partial definition's body is its `_unsafe_rec` companion; the opaque constant has none
+    let rec_ := Name.str c "_unsafe_rec"
+    if env.contains rec_ then stack := stack.push rec_
     -- an inductive's constructors and a structure's fields come with it
     if let .inductInfo ii := ci then
       for k in ii.ctors do stack := stack.push k
   let mut rows : Array Json := #[]
-  for (c, _) in env.constants.toList do
+  for (c, ci) in env.constants.toList do
     let some m := modOf c | continue
     if !ours m || c.isInternal then continue
+    -- a theorem is a proved fact, not code to delete; a derived instance goes with its deriving clause
+    if (match ci with | .thmInfo _ => true | _ => false) then continue
+    if c.components.any (fun p => p.toString.startsWith "inst") then continue
+    -- the pretty printer's formatter and parenthesizer, which a syntax declaration generates
+    if c.toString.endsWith "formatter" || c.toString.endsWith "parenthesizer" then continue
     let some r := declRangeExt.find? env c | continue
     rows := rows.push (Json.mkObj [("name", Json.str c.toString), ("module", Json.str m.toString),
-      ("start", toJson r.range.pos.line), ("end", toJson r.range.endPos.line), ("reached", Json.bool (seen.contains c))])
+      ("start", toJson r.range.pos.line), ("end", toJson r.range.endPos.line), ("reached", Json.bool (seen.contains c || seen.contains (Name.str c "_unsafe_rec")))])
   IO.FS.writeFile out (Json.arr rows).compress
   IO.println s!"{rootMod}: {rows.size} declarations, {(rows.filter (·.getObjValD "reached" == Json.bool true)).size} reached"
