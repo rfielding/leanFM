@@ -394,6 +394,26 @@ def projectViewTests : IO Unit := do
     expect s!"openspec_check refuses dir {bad}" (r.contains "a relative path inside the project root")
   let none_ ← osCall "{\"dir\":\"no/such/dir\"}"
   expect "openspec_check refuses a directory that is not there" (none_.contains "no such directory")
+  -- kiro_check (selfhost.requirements.kiro): LeanFM's own Kiro spec over McpCall (dogfooding), and the planted example
+  let kiroCall (args : String) : IO String := do
+    let r ← dispatch ("{\"jsonrpc\":\"2.0\",\"id\":82,\"method\":\"tools/call\",\"params\":{\"name\":\"kiro_check\",\"arguments\":" ++ args ++ "}}")
+    pure r.body
+  let own ← kiroCall "{\"file\":\"LeanFM/LLMGenerated/LeanFM.leanfm\",\"protocolName\":\"McpCall\"}"
+  expect "kiro_check proves LeanFM's own EARS criteria over McpCall and reports its one honest finding"
+    (own.contains "1 spec, 3 criteria, 2 proved; 1 finding" && own.contains "kiro-check 1.1 (event-driven): proved (leadsTo (on Call) (on Answer))" &&
+     own.contains "kiro-check 2.1 (unwanted behavior): proved (weaklyImplies (on Call) (inevitably (on Answer)))" &&
+     own.contains "task \\\"3. Translate criteria by pattern alone\\\" is ticked, but criterion 3.1 is sorry")
+  let shop ← kiroCall "{\"dir\":\"examples/kiro-shop/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"
+  expect "kiro_check over the planted example: disproved criteria with paths, an unknown message, and three ticked tasks with nothing to show"
+    (shop.contains "1 spec, 5 criteria, 1 proved; 4 findings" && shop.contains "checkout 1.2 (event-driven): proved (leadsTo (on Pay) (on Charge))" &&
+     shop.contains "checkout 2.1 (event-driven): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay" &&
+     shop.contains "criterion 3.2 names `Refund`, which is no message of PlaceOrder" &&
+     shop.contains "names criterion 3.3, which does not exist")
+  let noFile ← kiroCall "{}"
+  expect "kiro_check needs the protocol file" (noFile.contains "kiro_check needs file")
+  for bad in ["../x.leanfm", "/etc/passwd", "a//b.leanfm"] do
+    let r ← kiroCall ("{\"file\":\"" ++ bad ++ "\"}")
+    expect s!"kiro_check refuses file {bad}" (r.contains "a relative path inside the project root")
   expect "a large file's text comes a page at a time with its mappings"
     (lfile.contains "\"next\":" && !lfile.contains "\"next\":null" && lfile.contains "\"selected\"" && lfile.contains "\"tests\":" && lfile.length < LeanFM.ProjectView.maxAnswerChars)
   for bad in ["../../etc/passwd", "/etc/passwd", "projects/GoServer/source/server.go", "LeanFM/../../etc/passwd"] do
@@ -997,7 +1017,7 @@ def main : IO Unit := do
   expect "MCP every tool LeanFM's checks run in lists the limits argument"
     (!listedTools.isEmpty && listedTools.all fun t =>
       let n := (t.getObjValAs? String "name").toOption.getD ""
-      n == "server_logs" || n == "project_view" || n == "server_info" || n == "introduction" || n == "setup_script" || n == "openspec_check" || (((t.getObjValD "inputSchema").getObjValD "properties").getObjVal? "limits").isOk)
+      n == "server_logs" || n == "project_view" || n == "server_info" || n == "introduction" || n == "setup_script" || n == "openspec_check" || n == "kiro_check" || (((t.getObjValD "inputSchema").getObjValD "properties").getObjVal? "limits").isOk)
   expect "MCP the instructions say how to raise a limit and list the limits" (LeanFM.MCP.instructions.contains "\"limits\": {\"states\": 100000}" && LeanFM.MCP.instructions.contains "datasetEvents 1000000")
   expect "MCP tools/list stays under the client's result limit" (listed.body.length < 100000)
   let imagesLean := (Json.str "protocol Images (Browser, Server) {\n  g: GetImage from Browser to Server;\n  choice {\n    Image from Server to Browser cause g;\n  } or {\n    NotFound from Server to Browser cause g;\n  }\n}").compress

@@ -1,0 +1,11 @@
+\begin{lstlisting}[language=MCP,basicstyle=\ttfamily\footnotesize,breaklines=true]
+tools/call kiro_check
+{"file":"LeanFM/LLMGenerated/LeanFM.leanfm","protocolName":"McpCall"}
+
+answer
+LeanFM .kiro/specs over McpCall: 1 spec, 3 criteria, 2 proved; 1 finding
+kiro-check 1.1 (event-driven): proved (leadsTo (on Call) (on Answer))
+kiro-check 2.1 (unwanted behavior): proved (weaklyImplies (on Call) (inevitably (on Answer)))
+kiro-check 3.1 (ubiquitous): sorry, LeanFM does not translate the ubiquitous pattern yet
+- kiro-check: task "3. Translate criteria by pattern alone" is ticked, but criterion 3.1 is sorry
+\end{lstlisting}

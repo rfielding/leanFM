@@ -1,6 +1,7 @@
 import LeanFM.BookListing
 import LeanFM.ProjectView
 import LeanFM.OpenSpecView
+import LeanFM.KiroView
 
 /-!
 Generates the listings, diagram and tables of the book's chapter on requirement and implementation
@@ -139,6 +140,12 @@ def main : IO Unit := do
   match ← LeanFM.OpenSpecView.answer (Json.mkObj [("dir", "examples/openspec-shop/openspec")]) with
   | .ok (text, _) => write "openspec-check.tex" (listing ("tools/call openspec_check\n{\"dir\": \"examples/openspec-shop/openspec\"}\n\nanswer\n" ++ text))
   | .error e => throw <| IO.userError s!"openspec_check: {e}"
+  -- kiro_check over LeanFM's own Kiro spec (dogfooding) and over the planted example
+  for (out, args) in [("kiro-check-own.tex", Json.mkObj [("file", "LeanFM/LLMGenerated/LeanFM.leanfm"), ("protocolName", "McpCall")]),
+      ("kiro-check-shop.tex", Json.mkObj [("dir", "examples/kiro-shop/.kiro/specs"), ("file", "examples/sessions/PlaceOrder.leanfm")])] do
+    match ← LeanFM.KiroView.answer args with
+    | .ok (text, _) => write out (listing ("tools/call kiro_check\n" ++ args.compress ++ "\n\nanswer\n" ++ text))
+    | .error e => throw <| IO.userError s!"kiro_check: {e}"
   write "req-provenance.txt" <| "\n".intercalate
     [ "prompt: every requirements file ends in a map from requirement names to pointers; implementations import requirements, add their own CTL and hints; requirements and implementations are things that convert to CTL, and sorry is what does not yet; the book's examples must say what is required"
     , "question: what does each requirement of a small shop require, in CTL and in words, what does an implementation of it add, and which entries are met, sorry or failing?"

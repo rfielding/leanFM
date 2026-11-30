@@ -14,6 +14,7 @@ import LeanFM.ProjectView
 import LeanFM.ModelCache
 import LeanFM.Reduce
 import LeanFM.OpenSpecView
+import LeanFM.KiroView
 import LeanFM.Introduction
 import LeanFM.Deps
 
@@ -501,9 +502,24 @@ def openspecTool : Json :=
     (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
       ("dir", stringSchema "the openspec directory, relative to the project root (default openspec)")] [])
 
+/-- kiro_check (selfhost.requirements.kiro): served where project files are. -/
+def kiroTool : Json :=
+  tool "kiro_check" "Check a project's Kiro specs (EARS) over a protocol"
+    ("Read a project's Kiro specs (.kiro/specs/<feature>/requirements.md and tasks.md) and translate each acceptance " ++
+     "criterion by its EARS pattern alone: WHEN `T` THE SYSTEM SHALL `R` becomes (leadsTo (on T) (on R)), a feature " ++
+     "(strong implication); IF `T` THEN THE SYSTEM SHALL `R` becomes (weaklyImplies (on T) (inevitably (on R))), a " ++
+     "guarantee (weak implication); messages are named in backquotes. Each formula is decided over the protocol of file " ++
+     "(and protocolName): proved, disproved with its path, or vacuous; any other criterion is sorry, saying why. Findings: " ++
+     "a backquoted name that is no message of the protocol, and a ticked task whose _Requirements: N.k_ criteria are not " ++
+     "proved or do not exist. Deterministic and read-only.")
+    (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
+      ("dir", stringSchema "the specs directory, relative to the project root (default .kiro/specs)"),
+      ("file", stringSchema "the protocol file the criteria speak of, relative to the project root"),
+      ("protocolName", stringSchema "optional: which protocol of the file (default its last)")] ["file"])
+
 /-- The tools listed on this host. -/
 def listedTools : IO (Array Json) := do
-  if ← LeanFM.ServerLogs.enabled.get then return (((((tools.push serverLogsTool).push projectViewTool).push serverInfoTool).push introductionTool).push setupScriptTool).push openspecTool
+  if ← LeanFM.ServerLogs.enabled.get then return ((((((tools.push serverLogsTool).push projectViewTool).push serverInfoTool).push introductionTool).push setupScriptTool).push openspecTool).push kiroTool
   return (tools.push introductionTool).push setupScriptTool
 
 /-- The one-line text of a logic tool result: tool, verdict, and the reading or rejection reason, at most
@@ -829,6 +845,13 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
           let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
           pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
         | .error err => pure (ok id (logicResult "introduction" (.error err)))
+      | .ok "kiro_check" =>
+        if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) "kiro_check reads project files, which this server does not serve" else
+        match ← LeanFM.KiroView.answer ((field params "arguments").toOption.getD (Json.mkObj [])) with
+        | .ok (text, body) =>
+          let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
+          pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
+        | .error err => pure (ok id (logicResult "kiro_check" (.error err)))
       | .ok "openspec_check" =>
         if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) "openspec_check reads project files, which this server does not serve" else
         match ← LeanFM.OpenSpecView.answer ((field params "arguments").toOption.getD (Json.mkObj [])) with
