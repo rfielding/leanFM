@@ -136,19 +136,22 @@ checker evaluates, not what the generator asked for.
 
 The points lie on a line, but a line is easy to imagine. The ratio test decides it. Guess an order
 $g$, and divide each time by $g(|f|)$. If $g$ grows too fast the ratio falls toward 0; if it grows
-too slowly the ratio climbs; at the right order it stays flat. ``Flat'' is a number here: the slope
-of $\log(\text{time}/g)$ against $\log |f|$, fitted by least squares.
+too slowly the ratio climbs; at the right order it stays flat. ``Flat'' is a number here: the
+spread, the sum of squared distances of the $\log(\text{time}/g)$ values from their mean, which is
+0 exactly when time is a constant times $g$. The order with the smallest spread is the one found.
+The slope of $\log(\text{time}/g)$ against $\log |f|$ says which way every other guess leaves flat.
 
 \input{generated/ctl-ratio.tex}
 
 \begin{figure}[H]
 \centering
 \AccessibleFigure{The ratio test: for each candidate order the time divided by that order relative to the smallest formula on log scales. The line for n stays flat. The lines for 1 and lg n climb. The line for n squared falls.}{\ThemedDiagram{width=\textwidth}{ctl-ratio-test}}
-\caption{The ratio test. Each line is one guess at the order, labelled with its slope; the flat one is the order found.}
+\caption{The ratio test. Each line is one guess at the order, labelled with its spread and slope; the one with the smallest spread is the order found.}
 \end{figure}
 
-The order found is $n$: its ratio is flat, $n^2$'s falls, and $1$'s climbs. $n \lg n$ is nearly
-flat too, because $\lg |f|$ barely changes over two decades, and $n$ is the closer of the two.
+The order found is $n$: its ratio is flat, $n^2$'s falls, and $1$'s climbs. The slopes alone
+barely separate $n$ from $n \lg n$, because $\lg |f|$ changes slowly over two decades. The spread
+separates them clearly, since it counts every point's distance from flat and not only the trend.
 The times are this machine's, so the book keeps the committed run. \texttt{make check} holds that
 run to the result: if $n^2$ stopped falling or $1$ stopped climbing, the check would fail.
 

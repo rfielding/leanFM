@@ -88,28 +88,44 @@ def slope (xs ys : List Float) : Float :=
   let den := xs.foldl (fun a x => a + (x - mx) * (x - mx)) 0
   if den == 0 then 0 else num / den
 
-/-- Each order's ratios (time / g(|f|)) and the slope of log ratio against log |f|. -/
-def ratios (pts : List Point) : List (String × List Float × Float) :=
+/-- The sum of squared distances of `ys` from their mean: 0 exactly when they are all equal. -/
+def spread (ys : List Float) : Float :=
+  let m := ys.foldl (· + ·) 0 / ys.length.toFloat
+  ys.foldl (fun a y => a + (y - m) * (y - m)) 0
+
+structure Order where
+  name : String
+  ratios : List Float
+  /-- the slope of log ratio against log |f|: which way the ratio leaves flat -/
+  slope : Float
+  /-- the sum of squared distances of the log ratios from their mean: how far from flat -/
+  spread : Float
+  deriving Inhabited
+
+/-- Each order's ratios (time / g(|f|)), their slope and their spread, on log ratios. -/
+def ratios (pts : List Point) : List Order :=
   orders.map fun (name, g) =>
     let rs := pts.map fun p => p.ms / g p.size.toFloat
-    (name, rs, slope (pts.map (Float.log ·.size.toFloat)) (rs.map Float.log))
+    let ls := rs.map Float.log
+    { name, ratios := rs, slope := slope (pts.map (Float.log ·.size.toFloat)) ls, spread := spread ls }
 
 /-- What a slope says, in words. -/
 def reading (s : Float) : String :=
   if s < -0.2 then "falls toward 0: grows too fast" else if s > 0.2 then "climbs: grows too slowly" else "flat"
 
-def found (rs : List (String × List Float × Float)) : String :=
-  (rs.foldl (fun (best : Option (String × Float)) (n, _, s) =>
+/-- The order found: the smallest spread, the ratio nearest a constant. -/
+def found (rs : List Order) : String :=
+  (rs.foldl (fun (best : Option Order) o =>
     match best with
-    | some (_, b) => if s.abs < b.abs then some (n, s) else best
-    | none => some (n, s)) none).map (·.1) |>.getD ""
+    | some b => if o.spread < b.spread then some o else best
+    | none => some o) none).map (·.name) |>.getD ""
 
-/-- The three conditions the target holds the slopes to; the failures, in words. -/
-def failures (rs : List (String × List Float × Float)) : List String :=
-  let s (n : String) := ((rs.find? (·.1 == n)).map (·.2.2)).getD 0
+/-- The three conditions the target holds the result to; the failures, in words. -/
+def failures (rs : List Order) : List String :=
+  let s (n : String) := ((rs.find? (·.name == n)).map (·.slope)).getD 0
   (if s "n^2" > -0.5 then [s!"n^2's ratio does not fall (slope {s "n^2"})"] else []) ++
   (if s "1" < 0.5 then [s!"1's ratio does not climb (slope {s "1"})"] else []) ++
-  (if !["n", "n lg n"].contains (found rs) then [s!"the order found is {found rs}, not n or n lg n"] else [])
+  (if !["n", "n lg n"].contains (found rs) then [s!"the order found (smallest spread) is {found rs}, not n or n lg n"] else [])
 
 /-! ## Charts, drawn with the diagram shapes so both themes read -/
 
@@ -166,13 +182,14 @@ def scatter (pts : List Point) : DiagramModel := Id.run do
 
 /-- The ratio test: each order's ratios normalised to its first, on a log scale against log |f|;
 each line is labelled with its order and its slope in words. -/
-def ratioChart (pts : List Point) (rs : List (String × List Float × Float)) : DiagramModel := Id.run do
+def ratioChart (pts : List Point) (rs : List Order) : DiagramModel := Id.run do
   let lx := pts.map (Float.log ·.size.toFloat)
-  let norm := rs.map fun (n, v, s) => (n, v.map (fun r => Float.log (r / v.head!)), s)
-  let ys := norm.flatMap (·.2.1)
+  let best := found rs
+  let norm := rs.map fun o => (o, o.ratios.map (fun r => Float.log (r / o.ratios.head!)))
+  let ys := norm.flatMap (·.2)
   let (ylo, yhi) := (ys.foldl min 0, ys.foldl max 0)
   let (xlo, xhi) := (lx.foldl min 1e9, lx.foldl max 0)
-  let W2 := W + 240
+  let W2 := W + 300
   let x (v : Float) := px v xlo xhi left (W - right)
   let y (v : Float) := px v ylo yhi (H - bottom) top
   let mut sh : Array Shape := #[
@@ -183,12 +200,14 @@ def ratioChart (pts : List Point) (rs : List (String × List Float × Float)) : 
     Diagram.text 14 (top - 10) "time / g(|f|), relative to the smallest |f| (log scale)" "start" .fg 13]
   for p in pts do
     sh := sh.push (Diagram.text (x (Float.log p.size.toFloat)) (H - bottom + 18) (toString p.size) "middle" .muted 11)
-  for (n, v, s) in norm do
-    let k : Ink := if s.abs ≤ 0.2 then .arrow else if s < 0 then .frame else .muted
+  for (o, v) in norm do
+    let won := o.name == best
+    let k : Ink := if won then .arrow else if o.slope < 0 then .frame else .muted
     let d := " ".intercalate ((lx.zip v).zipIdx.map fun ((a, b), i) => s!"{if i == 0 then "M" else "L"}{x a} {y b}")
     sh := sh.push (.path "ratio" d .none k "" false)
     let last := v.getLast!
-    sh := sh.push (Diagram.text (W - right + 8) (y last + 4) s!"{n}: slope {fmt s}, {reading s}" "start" k 12 (s.abs ≤ 0.2))
+    sh := sh.push (Diagram.text (W - right + 8) (y last + 4)
+      s!"{o.name}: spread {fmt o.spread 3}, slope {fmt o.slope}{if won then ", the order found" else ""}" "start" k 12 won)
   return { width := W2, height := H, shapes := sh }
 
 end LeanFM.CtlRatio

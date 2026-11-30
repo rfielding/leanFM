@@ -37,20 +37,20 @@ def main : IO UInt32 := do
     IO.println s!"|f| = {p.size} (asked {s}): average {fmt p.ms 3} ms over {perSize} formulas"
     pts := pts.push p
   let rs := ratios pts.toList
-  for (n, _, s) in rs do IO.println s!"  {n}: slope {fmt s}, {reading s}"
+  for o in rs do IO.println s!"  {o.name}: spread {fmt o.spread 4}, slope {fmt o.slope}, {reading o.slope}"
   IO.println s!"order found: {found rs} (model of {m.size} nodes; checksum {checksum})"
   let out := "book/generated/"
   let j := Json.mkObj [("model", toJson m.size), ("perSize", toJson perSize), ("found", Json.str (found rs)),
     ("points", Json.arr (pts.map fun p => Json.mkObj [("asked", toJson p.asked), ("size", toJson p.size), ("ms", Json.str (fmt p.ms 4))])),
-    ("orders", Json.arr (rs.toArray.map fun (n, v, s) => Json.mkObj [("order", Json.str n), ("slope", Json.str (fmt s 3)),
-      ("reading", Json.str (reading s)), ("ratios", toJson (v.map (fmt · 6)))]))]
+    ("orders", Json.arr (rs.toArray.map fun o => Json.mkObj [("order", Json.str o.name), ("slope", Json.str (fmt o.slope 3)),
+      ("spread", Json.str (fmt o.spread 5)), ("reading", Json.str (reading o.slope)), ("ratios", toJson (o.ratios.map (fmt · 6)))]))]
   IO.FS.writeFile (out ++ "ctl-ratio.json") (j.pretty ++ "\n")
   let rows := pts.toList.map fun p => s!"{p.size} & {fmt p.ms 3} \\\\"
-  let slopes := rs.map fun (n, _, s) => s!"${n.replace "lg" "\\lg"}$ & {fmt s} & {reading s} \\\\"
+  let slopes := rs.map fun o => s!"${o.name.replace "lg" "\\lg"}$ & {fmt o.spread 3} & {fmt o.slope} & {reading o.slope} \\\\"
   IO.FS.writeFile (out ++ "ctl-ratio.tex") (
     s!"\\noindent Model: {m.size} nodes. Sizes: {pts[0]!.size} to {pts.back!.size} distinct subformulas, {perSize} formulas at each. Order found: ${(found rs).replace "lg" "\\lg"}$.\n" ++
     "\\begin{center}\\begin{tabular}{rr}\n$|f|$ & average finish (ms) \\\\ \\hline\n" ++ "\n".intercalate rows ++
-    "\n\\end{tabular}\\qquad\\begin{tabular}{lrl}\norder $g$ & slope & the ratio \\\\ \\hline\n" ++ "\n".intercalate slopes ++
+    "\n\\end{tabular}\\qquad\\begin{tabular}{lrrl}\norder $g$ & spread & slope & the ratio \\\\ \\hline\n" ++ "\n".intercalate slopes ++
     "\n\\end{tabular}\\end{center}\n")
   for (name, d) in [("ctl-ratio-scatter", scatter pts.toList), ("ctl-ratio-test", ratioChart pts.toList rs)] do
     IO.FS.writeFile s!"{out}{name}-light.svg" (d.svg .light)
