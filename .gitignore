@@ -99,3 +99,6 @@ video/tictactoe/build/
 video/openspec/build/
 video/openspec/data/*.svg
 video/openspec/data/ctl-ratio.tex
+video/kiro/build/
+video/kiro/data/*.svg
+video/__pycache__/

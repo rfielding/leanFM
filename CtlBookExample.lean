@@ -434,7 +434,8 @@ def main : IO Unit := do
     let ruleN := per.foldl (fun n x => n + (rules x).length) 0
     let det := per.all (·.deterministic)
     rows := rows.push s!"{tex name} & {threads.length} & {nodes} & {count} & {look} & {ruleN} & {if det then "yes" else "no"} & {t.count} \\\\"
-  write "ctl-corpus.tex" ("\\begin{tabular}{@{}lrrrrrlr@{}}\n\\toprule\nProtocol & Threads & Nodes & Typestates & Lookahead & Rules & Deterministic & Interleaved \\\\\n\\midrule\n" ++ "\n".intercalate rows.toList ++ "\n\\bottomrule\n\\end{tabular}\n")
+  -- eight columns fit the text width only small and with narrower gaps (scripts/book_overfull_check.py)
+  write "ctl-corpus.tex" ("{\\small\\setlength{\\tabcolsep}{3.5pt}\\begin{tabular}{@{}lrrrrrlr@{}}\n\\toprule\nProtocol & Threads & Nodes & Typestates & Lookahead & Rules & Deterministic & Interleaved \\\\\n\\midrule\n" ++ "\n".intercalate rows.toList ++ "\n\\bottomrule\n\\end{tabular}}\n")
   -- faithfulness: a candidate that never answers 404, and the two branches that choose at different steps
   let no404 := images.replace "  choice {\n    i: Image from Server to Browser cause g status 200 media \"image/png\" where i.imageId = g.id;\n  } or {\n    NotFound from Server to Browser cause g status 404;\n  }" "  i: Image from Server to Browser cause g status 200 media \"image/png\" where i.imageId = g.id;"
   let fc ← tool "session_ctl" (ctl (withLean images [("faithful", Json.mkObj [("lean", Json.str no404)])]))

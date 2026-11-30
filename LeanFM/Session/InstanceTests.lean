@@ -109,7 +109,7 @@ def unlockAfterLock : SystemSpec :=
 -- a per-instance property is checked for each instance, and the instance where it fails is named
 def holdEverywhere : SystemSpec := { sys := OrderedShop, instances := 1, perInstance := [.EF (sent% Hold)] }
 #guard holdEverywhere.check ==
-  ["property {\"possibly\":{\"on\":\"Hold\"}} disproved for s1: OrderedShop s1: it is possible that eventually false (s1 never sends Hold, so it reads as false)"]
+  ["property {\"possibly\":{\"on\":\"Hold\"}} disproved for s1: OrderedShop s1: it is possible that eventually false; no path has it: evaluated over all 17 reachable nodes (s1 never sends Hold, so it reads as false)"]
 
 /-! ## Isolation over every step -/
 

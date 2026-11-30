@@ -109,7 +109,7 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let st ← standings p
   let fs := findings main changes (fun n => st.lookup n)
   let openN := (changes.filter (!·.archived)).length
-  let reading := s!"{p.name} {dir}: {main.length} requirements, {openN} open change{if openN == 1 then "" else "s"}" ++
+  let reading := s!"{p.name} {dir}: {main.length} requirement{if main.length == 1 then "" else "s"}, {openN} open change{if openN == 1 then "" else "s"}" ++
     s!" ({changes.length - openN} archived); {fs.length} finding{if fs.length == 1 then "" else "s"}" ++
     (if cut.isEmpty then "" else s!"; cut short at the bounds: {", ".intercalate cut.toList}")
   let body := Json.mkObj [("tool", "openspec_check"), ("project", Json.str p.name), ("dir", Json.str dir),

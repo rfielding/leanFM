@@ -187,6 +187,14 @@ video-openspec: needs-videos build
 	python3 video/openspec/capture.py
 	python3 video/openspec/produce.py
 
+# Kiro and the requirements game (video/kiro), made as video-openspec is, from video/capturelib.py and
+# video/scenes.py (selfhost.video.kiro).
+.PHONY: video-kiro
+video-kiro: needs-videos build
+	lake build leanfm-ctl-ratio
+	python3 video/kiro/capture.py
+	python3 video/kiro/produce.py
+
 # The book tour (video/book-tour): real terminal steps, real LeanFM answers, local narration.
 .PHONY: video-tour
 video-tour: needs-videos
@@ -398,6 +406,7 @@ deps-check:
 .PHONY: book-structure-check
 book-structure-check:
 	python3 -I scripts/book_structure_check.py --self-test
+	python3 -I scripts/book_overfull_check.py --self-test
 	python3 -I scripts/book_structure_check.py --strict
 
 # Every listing of LeanFM text in the book passes the checker as printed (selfhost.book.listings).

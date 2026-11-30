@@ -137,7 +137,7 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
       ("tasks", Json.arr (tasks.toArray.map fun t => Json.mkObj [("text", Json.str t.text), ("done", Json.bool t.done), ("requirements", toJson t.refs)]))])
   let crit := specsJ.foldl (fun n s => n + (((s.getObjValD "criteria").getArr?).toOption.getD #[]).size) 0
   let proved := specsJ.foldl (fun n s => n + ((((s.getObjValD "criteria").getArr?).toOption.getD #[]).filter (get · "verdict" == "proved")).size) 0
-  let reading := s!"{p.name} {dir} over {protoName}: {specsJ.size} spec{if specsJ.size == 1 then "" else "s"}, {crit} criteria, {proved} proved; {findings.size} finding{if findings.size == 1 then "" else "s"}"
+  let reading := s!"{p.name} {dir} over {protoName}: {specsJ.size} spec{if specsJ.size == 1 then "" else "s"}, {crit} {if crit == 1 then "criterion" else "criteria"}, {proved} proved; {findings.size} finding{if findings.size == 1 then "" else "s"}"
   let body := Json.mkObj [("tool", "kiro_check"), ("project", Json.str p.name), ("dir", Json.str dir), ("file", Json.str file),
     ("protocol", Json.str protoName), ("verdict", Json.str (if findings.isEmpty then "consistent" else "findings")),
     ("reading", Json.str reading), ("findings", toJson findings.toList), ("specs", Json.arr specsJ)]

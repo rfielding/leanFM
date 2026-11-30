@@ -84,7 +84,7 @@ def criteriaModel (m : DiagramModel) (crit : List Json) (focus : Option Json)
       [Shape.rect "cx" lo top (hi - lo) (r.bottom + 6 - top) 6 .none .frame,
        Diagram.text (lo - min lo 10) (r.y + 4) s!"{i + 1}" "end" .frame 13 true "cx-step"]
     shapes := shapes ++ boxes.toArray
-    legendFocus := [s!"Boxed: the counterexample to {get f "id"}, {" -> ".intercalate path}; after it, {get f "response"} never follows."]
+    legendFocus := [s!"Boxed: the counterexample to {get f "id"}, {" -> ".intercalate path}: on this run, {get f "response"} never follows."]
     note := match missing with
       | some x => s!"; the path message {x} has no row in the diagram, so the boxes stop before it"
       | none => s!"; the {found.length} row{if found.length == 1 then "" else "s"} of {get f "id"}'s counterexample {if found.length == 1 then "is" else "are"} boxed in order"
@@ -275,7 +275,7 @@ def drawFrom (tool : String) (body spec : Json) (args : Json) : IO (Except Strin
       let (m, n) := criteriaModel (SessionTools.annotatedModel p) crit focus strike
       model := m; note := n ++ (match strike with | some (ds, _) => s!"; {ds.length} message{if ds.length == 1 then "" else "s"} struck as dropped by {players}" | none => "")
   let proved := (crit.filter (get · "verdict" == "proved")).length
-  let reading := s!"{get spec "feature"} over {get body "protocol"}: {view} drawing of {crit.length} criteria, {proved} proved{note}"
+  let reading := s!"{get spec "feature"} over {get body "protocol"}: {view} drawing of {crit.length} {if crit.length == 1 then "criterion" else "criteria"}, {proved} proved{note}"
   let alt := altText view spec focus
   -- the messages the drawing is about, so the session view opens the frames around them and lights them
   let named := (crit.flatMap fun c => [get c "trigger", get c "response"]).filter (!·.isEmpty)

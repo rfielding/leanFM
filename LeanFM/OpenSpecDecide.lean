@@ -118,7 +118,7 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let unbacked (f : String) : Bool := decided.any fun n => f.endsWith s!"but no LeanFM requirement named {n} backs it"
   let allFindings := (before.toList.filterMap (·.getStr?.toOption)).filter (!unbacked ·) ++ findings.toList
   let parts := (get body "reading").splitOn "; "
-  let reading := s!"{parts.headD ""}; over {protoName}: {allCrit.length} scenarios, {proved} proved; {allFindings.length} finding{if allFindings.length == 1 then "" else "s"}" ++
+  let reading := s!"{parts.headD ""}; over {protoName}: {allCrit.length} scenario{if allCrit.length == 1 then "" else "s"}, {proved} proved; {allFindings.length} finding{if allFindings.length == 1 then "" else "s"}" ++
     String.join ((parts.drop 2).map ("; " ++ ·))
   let lines := (specs ++ changeSpecs).toList.flatMap fun s => ((((s.getObjValD "criteria").getArr?).toOption.getD #[]).toList.map fun c =>
     s!"{get s "feature"} {get c "id"} ({get c "title"}; {get c "pattern"}): {get c "verdict"}" ++

@@ -83,7 +83,7 @@ def main():
                    not missing, f"missing: {missing}")
         code, out = make(root, "check")
         expect("a fresh project's make check passes, its Kiro criterion and its OpenSpec scenario proved",
-               code == 0 and "1 criteria, 1 proved; 0 findings" in out and "over Requests: 1 scenarios, 1 proved; 0 findings" in out
+               code == 0 and "1 criterion, 1 proved; 0 findings" in out and "over Requests: 1 scenario, 1 proved; 0 findings" in out
                and "passes session_check, kiro_check, openspec_check" in out, out)
         with open(os.path.join(root, "Makefile"), "a") as f:
             f.write(PLANT)

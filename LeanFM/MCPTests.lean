@@ -414,7 +414,7 @@ def projectViewTests : IO Unit := do
   let file := ",\"file\":\"examples/sessions/PlaceOrder.leanfm\""
   let oCrit ← osd (file ++ ",\"criterion\":\"4.1\"")
   expect "openspec_diagram tags the scenarios on the protocol and boxes 4.1's counterexample"
-    (oCrit.contains "4.1 when" && oCrit.contains "3.1 then" && oCrit.contains "the 3 rows of 4.1's counterexample are boxed in order" && oCrit.contains "\"tool\":\"openspec_diagram\"")
+    (oCrit.contains "4.1 when" && oCrit.contains "3.1 then" && oCrit.contains "the 6 rows of 4.1's counterexample are boxed in order" && oCrit.contains "\"tool\":\"openspec_diagram\"")
   let oTrace ← osd (file ++ ",\"change\":\"add-refunds\",\"view\":\"trace\"")
   expect "openspec_diagram draws an open change's trace with the finding edge"
     (oTrace.contains "add-refunds over PlaceOrder: trace drawing of 2 criteria, 1 proved" && oTrace.contains "class=\\\"finding\\\"")
@@ -517,7 +517,7 @@ def projectViewTests : IO Unit := do
     (Json.mkObj [("file", "spec/Fresh.leanfm")])
   let freshText := match fresh with | .ok (t, _) => t | .error e => e
   expect "a fresh project's Kiro spec is proved over its starter protocol by kiro_check"
-    (freshText.contains "1 spec, 1 criteria, 1 proved; 0 findings" && freshText.contains "proved (leadsTo (on Request) (on Reply))")
+    (freshText.contains "1 spec, 1 criterion, 1 proved; 0 findings" && freshText.contains "proved (leadsTo (on Request) (on Reply))")
   IO.FS.removeDirAll tmpInit
   IO.FS.removeFile scriptPath
   IO.FS.writeFile scriptPath initScript
@@ -545,7 +545,7 @@ def projectViewTests : IO Unit := do
      kCrit.contains "3.2 sorry: no formula" && !kCrit.contains "Refund when" && kCrit.contains "<svg")
   let kCx ← kd ",\"criterion\":\"2.1\""
   expect "kiro_diagram boxes a disproved criterion's counterexample rows in order and says which response never follows"
-    (kCx.contains "the 3 rows of 2.1's counterexample are boxed in order" && kCx.contains "after it, Receipt never follows" && kCx.contains "cx-step")
+    (kCx.contains "the 6 rows of 2.1's counterexample are boxed in order" && kCx.contains "on this run, Receipt never follows" && kCx.contains "cx-step")
   let kProved ← kd ",\"criterion\":\"1.2\""
   expect "kiro_diagram refuses a counterexample for a proved criterion" (kProved.contains "1.2 is proved, so it has no counterexample to draw")
   let kTrace ← kd ",\"view\":\"trace\""

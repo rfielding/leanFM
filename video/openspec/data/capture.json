@@ -119,7 +119,7 @@
  },
  "orders": {
   "tool": "openspec_check",
-  "text": "LeanFM examples/openspec-orders/openspec: 4 requirements, 1 open change (0 archived); over PlaceOrder: 6 scenarios, 3 proved; 4 findings\ncheckout 1.1 (Quote every order; WHEN/THEN): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder\ncheckout 2.1 (Charge every payment; WHEN/THEN): proved (leadsTo (on Pay) (on Charge))\ncheckout 3.1 (No charge when sold out; WHEN/THEN NOT): proved (weaklyImplies (on SoldOut) (never (on Charge)))\ncheckout 4.1 (Receipts; WHEN/THEN): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay\nadd-refunds 1.1 (Refund on decline; WHEN/THEN): sorry, its THEN names no message of the protocol\nadd-refunds 2.1 (Receipts; WHEN/THEN): proved (leadsTo (on Charged) (on Receipt))\n- checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder\n- checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay\n- change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder\n- change add-refunds: task \"1.2 Implement `Refund on decline`\" is ticked, but scenario 1.1 of requirement Refund on decline is sorry",
+  "text": "LeanFM examples/openspec-orders/openspec: 4 requirements, 1 open change (0 archived); over PlaceOrder: 6 scenarios, 3 proved; 4 findings\ncheckout 1.1 (Quote every order; WHEN/THEN): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder -> SoldOut (and stays there)\ncheckout 2.1 (Charge every payment; WHEN/THEN): proved (leadsTo (on Pay) (on Charge))\ncheckout 3.1 (No charge when sold out; WHEN/THEN NOT): proved (weaklyImplies (on SoldOut) (never (on Charge)))\ncheckout 4.1 (Receipts; WHEN/THEN): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)\nadd-refunds 1.1 (Refund on decline; WHEN/THEN): sorry, its THEN names no message of the protocol\nadd-refunds 2.1 (Receipts; WHEN/THEN): proved (leadsTo (on Charged) (on Receipt))\n- checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder -> SoldOut (and stays there)\n- checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)\n- change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder\n- change add-refunds: task \"1.2 Implement `Refund on decline`\" is ticked, but scenario 1.1 of requirement Refund on decline is sorry",
   "body": {
    "changeSpecs": [
     {
@@ -222,8 +222,8 @@
    "file": "examples/sessions/PlaceOrder.leanfm",
    "filesRead": 3,
    "findings": [
-    "checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder",
-    "checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay",
+    "checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder -> SoldOut (and stays there)",
+    "checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)",
     "change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder",
     "change add-refunds: task \"1.2 Implement `Refund on decline`\" is ticked, but scenario 1.1 of requirement Refund on decline is sorry"
    ],
@@ -295,10 +295,11 @@
        "formula": "(leadsTo (on CreateOrder) (on Quote))",
        "id": "1.1",
        "path": [
-        "CreateOrder"
+        "CreateOrder",
+        "SoldOut"
        ],
        "pattern": "WHEN/THEN",
-       "report": "counterexample: CreateOrder",
+       "report": "counterexample: CreateOrder -> SoldOut (and stays there)",
        "requirement": "1",
        "response": "Quote",
        "text": "**WHEN** the customer sends a `CreateOrder` **THEN** the shop answers with a `Quote`",
@@ -338,10 +339,13 @@
        "path": [
         "CreateOrder",
         "Quote",
-        "Pay"
+        "Pay",
+        "Charge",
+        "Declined",
+        "PaymentDeclined"
        ],
        "pattern": "WHEN/THEN",
-       "report": "counterexample: CreateOrder -> Quote -> Pay",
+       "report": "counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)",
        "requirement": "4",
        "response": "Receipt",
        "text": "**WHEN** the customer sends a `Pay` **THEN** the shop answers with a `Receipt`",
@@ -376,17 +380,20 @@
  },
  "cx": {
   "tool": "openspec_diagram",
-  "text": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 3 rows of 4.1's counterexample are boxed in order\nSequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 4.1: CreateOrder then Quote then Pay.",
+  "text": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 6 rows of 4.1's counterexample are boxed in order\nSequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 4.1: CreateOrder then Quote then Pay then Charge then Declined then PaymentDeclined.",
   "body": {
-   "alt": "Sequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 4.1: CreateOrder then Quote then Pay.",
+   "alt": "Sequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 4.1: CreateOrder then Quote then Pay then Charge then Declined then PaymentDeclined.",
    "feature": "checkout",
    "labels": [
     "CreateOrder",
     "Quote",
     "Pay",
+    "Charge",
+    "Declined",
+    "PaymentDeclined",
     "Receipt"
    ],
-   "reading": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 3 rows of 4.1's counterexample are boxed in order",
+   "reading": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 6 rows of 4.1's counterexample are boxed in order",
    "tool": "openspec_diagram",
    "verdict": "drawn",
    "view": "criteria"
@@ -407,7 +414,7 @@
  },
  "game": {
   "tool": "openspec_check",
-  "text": "LeanFM examples/openspec-orders/openspec: 4 requirements, 1 open change (0 archived); over PlaceOrder: 6 scenarios, 3 proved; 5 findings\ncheckout 1.1 (Quote every order; WHEN/THEN): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder\ncheckout 2.1 (Charge every payment; WHEN/THEN): proved (leadsTo (on Pay) (on Charge))\ncheckout 3.1 (No charge when sold out; WHEN/THEN NOT): proved (weaklyImplies (on SoldOut) (never (on Charge)))\ncheckout 4.1 (Receipts; WHEN/THEN): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay\nadd-refunds 1.1 (Refund on decline; WHEN/THEN): sorry, its THEN names no message of the protocol\nadd-refunds 2.1 (Receipts; WHEN/THEN): proved (leadsTo (on Charged) (on Receipt))\ncheckout game: not realizable by Shop: 1 core, minimal; another may share its criteria (3 strategies searched)\n  1.1: the system could make it hold alone by never sending SoldOut at s1\n  4.1: the environment defeats it whatever the system keeps\nadd-refunds game: realizable by Shop: its one criterion holds by dropping nothing (3 strategies searched)\n- checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder\n- checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay\n- checkout: criterion 4.1 cannot be made to hold by Shop: the environment's choices defeat it whatever Shop keeps\n- change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder\n- change add-refunds: task \"1.2 Implement `Refund on decline`\" is ticked, but scenario 1.1 of requirement Refund on decline is sorry",
+  "text": "LeanFM examples/openspec-orders/openspec: 4 requirements, 1 open change (0 archived); over PlaceOrder: 6 scenarios, 3 proved; 5 findings\ncheckout 1.1 (Quote every order; WHEN/THEN): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder -> SoldOut (and stays there)\ncheckout 2.1 (Charge every payment; WHEN/THEN): proved (leadsTo (on Pay) (on Charge))\ncheckout 3.1 (No charge when sold out; WHEN/THEN NOT): proved (weaklyImplies (on SoldOut) (never (on Charge)))\ncheckout 4.1 (Receipts; WHEN/THEN): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)\nadd-refunds 1.1 (Refund on decline; WHEN/THEN): sorry, its THEN names no message of the protocol\nadd-refunds 2.1 (Receipts; WHEN/THEN): proved (leadsTo (on Charged) (on Receipt))\ncheckout game: not realizable by Shop: 1 core, minimal; another may share its criteria (3 strategies searched)\n  1.1: the system could make it hold alone by never sending SoldOut at s1\n  4.1: the environment defeats it whatever the system keeps\nadd-refunds game: realizable by Shop: its one criterion holds by dropping nothing (3 strategies searched)\n- checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder -> SoldOut (and stays there)\n- checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)\n- checkout: criterion 4.1 cannot be made to hold by Shop: the environment's choices defeat it whatever Shop keeps\n- change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder\n- change add-refunds: task \"1.2 Implement `Refund on decline`\" is ticked, but scenario 1.1 of requirement Refund on decline is sorry",
   "body": {
    "changeSpecs": [
     {
@@ -539,8 +546,8 @@
    "file": "examples/sessions/PlaceOrder.leanfm",
    "filesRead": 3,
    "findings": [
-    "checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder",
-    "checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay",
+    "checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder -> SoldOut (and stays there)",
+    "checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)",
     "checkout: criterion 4.1 cannot be made to hold by Shop: the environment's choices defeat it whatever Shop keeps",
     "change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder",
     "change add-refunds: task \"1.2 Implement `Refund on decline`\" is ticked, but scenario 1.1 of requirement Refund on decline is sorry"
@@ -613,10 +620,11 @@
        "formula": "(leadsTo (on CreateOrder) (on Quote))",
        "id": "1.1",
        "path": [
-        "CreateOrder"
+        "CreateOrder",
+        "SoldOut"
        ],
        "pattern": "WHEN/THEN",
-       "report": "counterexample: CreateOrder",
+       "report": "counterexample: CreateOrder -> SoldOut (and stays there)",
        "requirement": "1",
        "response": "Quote",
        "text": "**WHEN** the customer sends a `CreateOrder` **THEN** the shop answers with a `Quote`",
@@ -656,10 +664,13 @@
        "path": [
         "CreateOrder",
         "Quote",
-        "Pay"
+        "Pay",
+        "Charge",
+        "Declined",
+        "PaymentDeclined"
        ],
        "pattern": "WHEN/THEN",
-       "report": "counterexample: CreateOrder -> Quote -> Pay",
+       "report": "counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)",
        "requirement": "4",
        "response": "Receipt",
        "text": "**WHEN** the customer sends a `Pay` **THEN** the shop answers with a `Receipt`",
@@ -749,15 +760,16 @@
  },
  "fix": {
   "tool": "openspec_diagram",
-  "text": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 1 row of 1.1's counterexample is boxed in order; 1 message struck as dropped by Shop\nSequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 1.1: CreateOrder.",
+  "text": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 2 rows of 1.1's counterexample are boxed in order; 1 message struck as dropped by Shop\nSequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 1.1: CreateOrder then SoldOut.",
   "body": {
-   "alt": "Sequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 1.1: CreateOrder.",
+   "alt": "Sequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 1.1: CreateOrder then SoldOut.",
    "feature": "checkout",
    "labels": [
     "CreateOrder",
+    "SoldOut",
     "Quote"
    ],
-   "reading": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 1 row of 1.1's counterexample is boxed in order; 1 message struck as dropped by Shop",
+   "reading": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 2 rows of 1.1's counterexample are boxed in order; 1 message struck as dropped by Shop",
    "tool": "openspec_diagram",
    "verdict": "drawn",
    "view": "criteria"
@@ -998,110 +1010,110 @@
    "protocol": "spec/Fresh.leanfm",
    "tool": "project_init"
   },
-  "made": "git init /tmp/leanfm-video-sq7f04u6/Fresh\nwrote manifest.json\nwrote Makefile\nwrote book/main.tex\nwrote spec/Fresh.leanfm\nwrote .kiro/specs/Fresh/requirements.md\nwrote .kiro/specs/Fresh/tasks.md\nwrote openspec/specs/Fresh/spec.md\nwrote openspec/AGENTS.md\nwrote .gitignore\nwrote .mcp.json\n",
-  "check": "python3 /home/rfielding/code/leanFM/scripts/project_check.py /home/rfielding/code/leanFM\nsession_check ok: Requests: no issues; 2 roles, 2 messages, 1 top-level calls\nFresh .kiro/specs over Requests: 1 spec, 1 criteria, 1 proved; 0 findings\nFresh 1.1 (event-driven): proved (leadsTo (on Request) (on Reply))\nFresh openspec: 1 requirements, 0 open changes (0 archived); over Requests: 1 scenarios, 1 proved; 0 findings\nFresh 1.1 (Answer every request; WHEN/THEN): proved (leadsTo (on Request) (on Reply))\nmake check: Fresh passes session_check, kiro_check, openspec_check\n",
-  "checkExit": 0
+  "made": "git init /tmp/leanfm-video-w6gtpt9l/Fresh\nwrote manifest.json\nwrote Makefile\nwrote book/main.tex\nwrote spec/Fresh.leanfm\nwrote .kiro/specs/Fresh/requirements.md\nwrote .kiro/specs/Fresh/tasks.md\nwrote openspec/specs/Fresh/spec.md\nwrote openspec/AGENTS.md\nwrote .gitignore\nwrote .mcp.json\n",
+  "check": "python3 /home/rfielding/code/leanFM/scripts/project_check.py /home/rfielding/code/leanFM\nsession_check ok: Requests: no issues; 2 roles, 2 messages, 1 top-level call\nFresh .kiro/specs over Requests: 1 spec, 1 criterion, 1 proved; 0 findings\nFresh 1.1 (event-driven): proved (leadsTo (on Request) (on Reply))\nFresh openspec: 1 requirement, 0 open changes (0 archived); over Requests: 1 scenario, 1 proved; 0 findings\nFresh 1.1 (Answer every request; WHEN/THEN): proved (leadsTo (on Request) (on Reply))\nmake check: Fresh passes session_check, kiro_check, openspec_check\n",
+  "files": {}
  },
  "ratio": {
-  "text": "|f| = 82 (asked 100): average 2.398 ms over 5 formulas\n|f| = 246 (asked 300): average 7.582 ms over 5 formulas\n|f| = 810 (asked 1000): average 23.893 ms over 5 formulas\n|f| = 2439 (asked 3000): average 74.727 ms over 5 formulas\n|f| = 8088 (asked 10000): average 242.930 ms over 5 formulas\n|f| = 24175 (asked 30000): average 757.568 ms over 5 formulas\n  1: spread 23.2237, slope 1.01, climbs: grows too slowly\n  lg n: spread 17.0602, slope 0.86, climbs: grows too slowly\n  n: spread 0.0036, slope 0.01, flat\n  n lg n: spread 0.4363, slope -0.14, flat\n  n^2: spread 22.5330, slope -0.99, falls toward 0: grows too fast\norder found: n (model of 2878 nodes; checksum 0)\n",
+  "text": "|f| = 82 (asked 100): average 2.389 ms over 5 formulas\n|f| = 246 (asked 300): average 7.511 ms over 5 formulas\n|f| = 810 (asked 1000): average 23.638 ms over 5 formulas\n|f| = 2439 (asked 3000): average 75.583 ms over 5 formulas\n|f| = 8088 (asked 10000): average 244.020 ms over 5 formulas\n|f| = 24175 (asked 30000): average 738.585 ms over 5 formulas\n  1: spread 23.1717, slope 1.01, climbs: grows too slowly\n  lg n: spread 17.0137, slope 0.86, climbs: grows too slowly\n  n: spread 0.0033, slope 0.01, flat\n  n lg n: spread 0.4414, slope -0.14, flat\n  n^2: spread 22.5843, slope -0.99, falls toward 0: grows too fast\norder found: n (model of 2878 nodes; checksum 0)\n",
   "body": {
    "points": [
     {
      "size": 82,
-     "ms": "2.3978",
+     "ms": "2.3894",
      "asked": 100
     },
     {
      "size": 246,
-     "ms": "7.5817",
+     "ms": "7.5113",
      "asked": 300
     },
     {
      "size": 810,
-     "ms": "23.8933",
+     "ms": "23.6379",
      "asked": 1000
     },
     {
      "size": 2439,
-     "ms": "74.7271",
+     "ms": "75.5828",
      "asked": 3000
     },
     {
      "size": 8088,
-     "ms": "242.9297",
+     "ms": "244.0200",
      "asked": 10000
     },
     {
      "size": 24175,
-     "ms": "757.5678",
+     "ms": "738.5855",
      "asked": 30000
     }
    ],
    "perSize": 5,
    "orders": [
     {
-     "spread": "23.22365",
-     "slope": "1.008",
+     "spread": "23.17171",
+     "slope": "1.006",
      "reading": "climbs: grows too slowly",
      "ratios": [
-      "2.397838",
-      "7.581670",
-      "23.893334",
-      "74.727103",
-      "242.929678",
-      "757.567758"
+      "2.389388",
+      "7.511319",
+      "23.637903",
+      "75.582770",
+      "244.020000",
+      "738.585451"
      ],
      "order": "1"
     },
     {
-     "spread": "17.06019",
-     "slope": "0.863",
+     "spread": "17.01365",
+     "slope": "0.862",
      "reading": "climbs: grows too slowly",
      "ratios": [
-      "0.377164",
-      "0.954568",
-      "2.472975",
-      "6.641185",
-      "18.713432",
-      "52.026364"
+      "0.375835",
+      "0.945710",
+      "2.446538",
+      "6.717230",
+      "18.797422",
+      "50.722744"
      ],
      "order": "lg n"
     },
     {
-     "spread": "0.00359",
-     "slope": "0.008",
+     "spread": "0.00329",
+     "slope": "0.006",
      "reading": "flat",
      "ratios": [
-      "0.029242",
-      "0.030820",
-      "0.029498",
-      "0.030638",
-      "0.030036",
-      "0.031337"
+      "0.029139",
+      "0.030534",
+      "0.029183",
+      "0.030989",
+      "0.030171",
+      "0.030552"
      ],
      "order": "n"
     },
     {
-     "spread": "0.43632",
-     "slope": "-0.137",
+     "spread": "0.44143",
+     "slope": "-0.138",
      "reading": "flat",
      "ratios": [
-      "0.004600",
-      "0.003880",
-      "0.003053",
-      "0.002723",
-      "0.002314",
-      "0.002152"
+      "0.004583",
+      "0.003844",
+      "0.003020",
+      "0.002754",
+      "0.002324",
+      "0.002098"
      ],
      "order": "n lg n"
     },
     {
-     "spread": "22.53296",
-     "slope": "-0.992",
+     "spread": "22.58430",
+     "slope": "-0.994",
      "reading": "falls toward 0: grows too fast",
      "ratios": [
-      "0.000357",
-      "0.000125",
+      "0.000355",
+      "0.000124",
       "0.000036",
       "0.000013",
       "0.000004",

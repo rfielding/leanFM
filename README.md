@@ -258,7 +258,8 @@ selected event as JSON.*
 | Real runs | `session_conform` (a log against the protocol, sessions derived when the log names none), `session_spans` |
 | Questions | `session_ctl` (temporal properties, with witnesses and counterexamples), `check_ctl`, `explain_formula`, `knows` (what an actor can derive) |
 | Security | `check_protocol` (attacks on a security protocol), `check_reassembly` (stream-reassembly evasions) |
-| Projects | `project_view`, `requirements_interrogation`, `code_generation_prompt`, `validate_generated_artifacts`, `classify_requirement`, `server_logs`, `server_info` |
+| Requirements | `kiro_check` and `openspec_check` (Kiro's EARS criteria and OpenSpec's scenarios, decided over a protocol; with `system`, judged as a game: conflict cores and blame), `kiro_diagram` and `openspec_diagram` (drawn on the protocol and traced to tasks) |
+| Projects | `project_init` (makes a directory a LeanFM project, like `git init`), `project_view`, `requirements_interrogation`, `code_generation_prompt`, `validate_generated_artifacts`, `classify_requirement`, `server_logs`, `server_info` |
 
 The full list, with every argument, is generated into the book's chapter *Asking LeanFM* from the
 server's own tool list.
@@ -267,19 +268,28 @@ server's own tool list.
 
 ## Videos
 
-Every frame is drawn from LeanFM's own answers, saved beside each video.
+Every frame is drawn from LeanFM's own answers, saved beside each video. The videos themselves are
+not kept in git; each folder's README says how its video is made, and the newer ones have a make
+target that captures and narrates them from scratch.
 
-- [GoServer, live](video/goserver/leanfm-goserver-live.mp4): 930 calls from seven browsers in two
-  games, untangled into sessions with no session ids in the log; on first contact 7 of 58 sessions
-  broke the protocol (the browsers poll), so the protocol was corrected; then 78 CTL formulas,
-  all proved over a 10,969-state graph.
-- [Diagrams as CTL](video/ctl/leanfm-diagrams-as-ctl.mp4): every interaction diagram as CTL, decided
-  by a model checker; PlaceOrder gives forty formulas, and each broken variant fails a named one.
-- [Session separation](video/sessions/leanfm-session-separation.mp4): `cause`, `Fresh`, `Link` and
-  `given`/`with` separate interleaved conversations into sessions, children and threads.
-- [A Lean tutorial](video/lean-tutorial/leanfm-lean-tutorial.mp4): Lean as the programming language
-  LeanFM is written in, then the LeanFM language, every snippet compiled
-  ([`video/lean-tutorial`](video/lean-tutorial)).
+- [OpenSpec, checked](video/openspec) (`make video-openspec`): structure from the files alone,
+  scenarios decided over a protocol and drawn, the requirements judged as a game, LeanFM checking its
+  own `openspec/`, a fresh project passing `make check`, and the ratio test showing that checking is
+  linear, measured during the capture.
+- [Kiro and the requirements game](video/kiro) (`make video-kiro`): EARS criteria translated by their
+  pattern and decided, a counterexample boxed, the trace from requirements to tasks, conflict cores
+  and blame drawn, LeanFM's own Kiro spec as a game, and Kiro set up in a new project.
+- [TicTacToe, from a prompt to a checked game](video/tictactoe) (`make video-tictactoe`).
+- [GoServer, live](video/goserver): 930 calls from seven browsers in two games, untangled into
+  sessions with no session ids in the log; on first contact 7 of 58 sessions broke the protocol (the
+  browsers poll), so the protocol was corrected; then 78 CTL formulas, all proved over a
+  10,969-state graph.
+- [Diagrams as CTL](video/ctl): every interaction diagram as CTL, decided by a model checker;
+  PlaceOrder gives forty formulas, and each broken variant fails a named one.
+- [Session separation](video/sessions): `cause`, `Fresh`, `Link` and `given`/`with` separate
+  interleaved conversations into sessions, children and threads.
+- [A Lean tutorial](video/lean-tutorial): Lean as the programming language LeanFM is written in, then
+  the LeanFM language, every snippet compiled.
 
 ![Seven people, two games, and the joins between them](book/assets/readme/goserver-untangled.png)
 
@@ -297,6 +307,13 @@ Each is a complete LeanFM project with its own book, requirements, implementatio
   partitioned for a day.
 
 ## A project in its own repository
+
+The quickest start is the `project_init` tool: ask for it by name, and it answers a script that makes
+a directory a LeanFM project, like `git init`. The script writes only files that are missing: a
+manifest, a book, a starter protocol, a Kiro spec and an OpenSpec spec already proved over it, the
+MCP configuration for Claude, Kiro or Codex, and a Makefile with the targets every LeanFM project
+answers (`make help`, `deps`, `deps-install`, `deps-help`, `check`, `book`, `all`, `clean`). Each target
+tests the programs it needs before it starts and names any that are missing, with how to install it.
 
 A project does not have to live under `projects/`. Name its root with `--project` (repeat it for
 several). From an MCP client, start `leanfm-mcp` from the project's own `.mcp.json`; a relative

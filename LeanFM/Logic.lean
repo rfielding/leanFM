@@ -1867,7 +1867,8 @@ deriving Inhabited
 def extend (e : Evidence) (more : Option Evidence) : Evidence :=
   match more with
   | some e2 =>
-    if e2.path.length ≤ 1 then e else
+    -- a one-state continuation that loops is the end state staying where it is: keep that it stays
+    if e2.path.length ≤ 1 then (match e2.loopStart with | some _ => { e with loopStart := some (e.path.length - 1) } | none => e) else
     { e with path := e.path ++ e2.path.drop 1,
              loopStart := e2.loopStart.map (· + e.path.length - 1) }
   | none => e
@@ -1908,14 +1909,16 @@ partial def evidence (m : Model) (i : Nat) (holds : Bool) (f : Formula) (bd : Bo
   | false, .stronglyImplies a b =>
     if !get (sat (.ef a)) i then
       some { kind := "vacuous", path := [i], note := "the antecedent is unreachable, so the claim would hold vacuously; stronglyImplies rejects that" }
-    else reach (.and [a, .not b]) "counterexample"
+    -- reach the state where a holds and b fails, then show why b fails from there (for leadsTo, the
+    -- run on which b never comes), as the AG case does
+    else (reach (.and [a, .not b]) "counterexample").map fun e => extend e (evidence (bd := bd) m (e.path.getLastD i) false b)
   | false, .outcomes fs =>
     match fs.find? (fun g => !get (sat (.ef g)) i) with
     | some g => some { kind := "unreachable", path := [i], note := s!"the outcome {g.symbols} can never happen" }
     | none => evidence (bd := bd) m i false (.af (.or fs))
   | false, .and fs => (fs.find? (fun g => !get (sat g) i)).bind (evidence (bd := bd) m i false)
   | h, f@(.follows ..) | h, f@(.leadsTo ..) | h, f@(.precedes ..) | h, f@(.word ..) | h, f@(.transition ..) | h, f@(.final _) => evidence (bd := bd) m i h f.expand
-  | false, .implies a b => (evidence (bd := bd) m i true a).orElse fun _ => evidence (bd := bd) m i false b
+  | false, .implies a b | false, .ifEver a b => (evidence (bd := bd) m i true a).orElse fun _ => evidence (bd := bd) m i false b
   | _, _ => none
 
 def nodeJson (m : Model) (i : Nat) : Json :=

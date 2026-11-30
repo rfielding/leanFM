@@ -759,7 +759,9 @@ def check (args : Json) : Except String Json := do
   let problems := issues ++ cuts
   let verdict := if problems.isEmpty then "ok" else "issues"
   let reading := if problems.isEmpty
-    then s!"{p.name}: no issues; {p.roles.length} roles, {messageCount g} messages, {g.calls.length} top-level calls"
+    then s!"{p.name}: no issues; {p.roles.length} role{if p.roles.length == 1 then "" else "s"}, " ++
+      s!"{messageCount g} message{if messageCount g == 1 then "" else "s"}, " ++
+      s!"{g.calls.length} top-level call{if g.calls.length == 1 then "" else "s"}"
     else s!"{p.name}: {problems.length} issue{if problems.length == 1 then "" else "s"}: {problems.head!}"
   return fit <| Json.mkObj
     [ ("tool", "session_check"), ("verdict", verdict), ("reading", reading), ("name", p.name)

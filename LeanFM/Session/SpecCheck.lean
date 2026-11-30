@@ -73,7 +73,14 @@ def checkDraft (name : String) (draft formula : Json) (b : LeanFM.Logic.Bounds :
     | some 0 => " (then repeats from the start)"
     | some i => if i >= steps.length then " (and stays there)" else s!" (then repeats from {steps.getD i ""})"
     | none => ""
-  let report := if steps.isEmpty then "" else s!"{kind}: {" -> ".intercalate steps}{loop}"
+  -- a path of no messages is the start itself: say so, rather than an empty report beside a verdict
+  let atStart := match evidence.getObjVal? "path" with | .ok (.arr a) => a.size == 1 | _ => false
+  let report := if !steps.isEmpty then s!"{kind}: {" -> ".intercalate steps}{loop}"
+    else if atStart then s!"{kind}: at the start, before any message"
+    -- a claim that some path exists, disproved: no single path shows that, so say how it was decided
+    else if kind == "exhaustive" && (answer.getObjValAs? String "verdict").toOption == some "disproved" then
+      s!"no path has it: {(evidence.getObjValAs? String "note").toOption.getD "every reachable state was checked"}"
+    else ""
   return answer |>.setObjVal! "report" (Json.str report)
     |>.setObjVal! "reading" (Json.str s!"{name}: {reading}")
 

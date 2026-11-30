@@ -1,0 +1,144 @@
+"""Shared by the narrated videos (video/openspec, video/kiro): the 1080p cards in the book's rules (a tool's
+output in the double gray rule), the links card, Piper narration, ffmpeg assembly, and the check that the
+video's first frame is its title card, never black. A video's produce.py adds its scenes with @scene and
+calls assemble(OUT, WORK)."""
+import os, subprocess, sys, wave
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PIPER = f"{ROOT}/video/.conda/bin/piper"; VOICE = f"{ROOT}/video/voices/en_US-lessac-medium.onnx"
+FPS, W, H = 30, 1920, 1080
+BG = (13, 17, 23); CARD = (24, 30, 41); EDGE = (51, 65, 85)
+GREEN = (52, 211, 153); AMBER = (251, 191, 36); TEXT = (241, 245, 249); MUTED = (148, 163, 184); BLUE = (125, 175, 255)
+B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"; R = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+M = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+_f = {}
+def F(p, s):
+    if (p, s) not in _f: _f[p, s] = ImageFont.truetype(p, s)
+    return _f[p, s]
+def run(cmd, **kw): subprocess.run(cmd, check=True, **kw)
+
+def wrap(d, x, y, s, font, width, fill, gap=8):
+    line = ""
+    for wd in s.split():
+        t = (line + " " + wd).strip()
+        if d.textlength(t, font=font) > width and line: d.text((x, y), line, font=font, fill=fill); y += font.size + gap; line = wd
+        else: line = t
+    if line: d.text((x, y), line, font=font, fill=fill); y += font.size + gap
+    return y
+
+def base(tag, title, sub=None):
+    img = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(img)
+    d.rectangle([80, 50, W - 80, 54], fill=GREEN); d.text((80, 70), tag, font=F(M, 24), fill=GREEN)
+    d.text((80, 112), title, font=F(B, 50), fill=TEXT)
+    if sub: d.text((80, 182), sub, font=F(R, 28), fill=AMBER)
+    return img, d
+
+def tool_out(d, x, y, w, h, head, lines, size=27, plain=False):
+    """A tool's answer: the double gray rule the book uses for everything a tool wrote."""
+    d.rectangle([x, y, x + w, y + h], fill=CARD)
+    d.rectangle([x, y, x + w, y + h], outline=(128, 128, 128), width=2)
+    d.rectangle([x - 5, y - 5, x + w + 5, y + h + 5], outline=(128, 128, 128), width=2)
+    d.text((x + 20, y + 14), head, font=F(M, 22), fill=BLUE)
+    f = F(M, size); lh = int(size * 1.38); yy = y + 54; cw = d.textlength("M", font=f)
+    room = int((w - 40) / cw)
+    for line in lines:
+        for k in range(0, max(1, len(line)), room):
+            if yy + lh > y + h - 8: return
+            part = line[k:k + room]
+            # an answer's findings amber and its proofs green; a file's text (plain) all one colour
+            fill = TEXT if plain else AMBER if ("disproved" in part or part.startswith("- ")) else GREEN if " proved" in part else TEXT
+            d.text((x + 20 + (0 if k == 0 else 2 * cw), yy), part, font=f, fill=fill); yy += lh
+
+def picture(img, path, box):
+    src = Image.open(path).convert("RGB")
+    bw, bh = box[2] - box[0], box[3] - box[1]; s = min(bw / src.width, bh / src.height)
+    im = src.resize((int(src.width * s), int(src.height * s)), Image.LANCZOS)
+    x = box[0] + (bw - im.width) // 2; y = box[1] + (bh - im.height) // 2; img.paste(im, (x, y))
+    d = ImageDraw.Draw(img)
+    d.rectangle([x - 4, y - 4, x + im.width + 3, y + im.height + 3], outline=(128, 128, 128), width=2)
+    d.rectangle([x - 9, y - 9, x + im.width + 8, y + im.height + 8], outline=(128, 128, 128), width=2)
+
+REPO = "github.com/rfielding/leanFM"
+BOOK_DARK = "rfielding.github.io/leanFM-dark.pdf"
+
+def links(d, y):
+    """The source and the book, on the first and the last card."""
+    d.rounded_rectangle([80, y, W - 80, y + 140], radius=16, fill=CARD, outline=EDGE, width=2)
+    d.text((120, y + 30), "source", font=F(R, 28), fill=MUTED); d.text((360, y + 26), REPO, font=F(M, 36), fill=BLUE)
+    d.text((120, y + 82), "the book", font=F(R, 28), fill=MUTED); d.text((360, y + 78), BOOK_DARK, font=F(M, 36), fill=BLUE)
+
+scenes = []
+def scene(id, narration):
+    def deco(fn): scenes.append((id, narration, fn)); return fn
+    return deco
+
+def tts(s, path):
+    run([PIPER, "--model", VOICE, "--length_scale", "1.08", "--output_file", path], input=s.encode(), stderr=subprocess.DEVNULL)
+    with wave.open(path) as w: return w.getnframes() / w.getframerate()
+
+LEAD, TAIL = 0.6, 1.0
+
+def assemble(OUT, WORK):
+    only = os.environ.get("ONLY")
+    parts, voice_at, t = [], [], 0.0
+    for id, narration, fn in scenes:
+        png = os.path.join(WORK, f"{id}.png")
+        if only:
+            if id == only: fn(png)
+            continue
+        fn(png)
+        wav = os.path.join(WORK, f"{id}.wav"); mp4 = os.path.join(WORK, f"{id}.mp4")
+        secs = LEAD + tts(narration.replace("_", " "), wav) + TAIL
+        fade_in = "" if not parts else "fade=t=in:st=0:d=0.4,"
+        fade = f"{fade_in}fade=t=out:st={secs - 0.4:.3f}:d=0.4,format=yuv420p"
+        run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS), "-t", f"{secs:.3f}",
+             "-i", png, "-vf", fade, "-c:v", "libx264", "-preset", "medium", "-crf", "20", mp4])
+        voice_at.append((wav, t + LEAD)); parts.append(mp4); t += secs
+        print(f"{id}: {secs:.1f}s")
+    if only: return
+    video = os.path.join(WORK, "video.mp4")
+    with open(os.path.join(WORK, "parts.txt"), "w") as f:
+        for p in parts: f.write(f"file '{p}'\n")
+    run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", os.path.join(WORK, "parts.txt"), "-c", "copy", video])
+    inputs = ["-i", video]; voices = []
+    for k, (wav, at) in enumerate(voice_at):
+        inputs += ["-i", wav]; ms = int(at * 1000)
+        voices.append(f"[{k + 1}:a]adelay={ms}|{ms},aformat=sample_rates=48000:channel_layouts=stereo[v{k}]")
+    mix = ";".join(voices) + ";" + "".join(f"[v{k}]" for k in range(len(voices))) + \
+          f"amix=inputs={len(voices)}:normalize=0,apad,atrim=0:{t:.3f},alimiter=limit=0.95[a]"
+    run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *inputs, "-filter_complex", mix, "-map", "0:v", "-map", "[a]",
+         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", f"{t:.3f}", OUT])
+    # the first frame is the title card, never black: read it back from the video and compare
+    first = os.path.join(WORK, "first-frame.png")
+    run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", OUT, "-vframes", "1", first])
+    fr = Image.open(first).convert("L").resize((192, 108)); title = Image.open(os.path.join(WORK, "title.png")).convert("L").resize((192, 108))
+    bright = sum(1 for v in fr.getdata() if v > 120) / (192 * 108)
+    diff = sum(abs(a - b) for a, b in zip(fr.getdata(), title.getdata())) / (192 * 108)
+    if bright < 0.002 or diff > 6:
+        sys.exit(f"the video's first frame is not the title card (bright pixels {bright:.3f}, difference {diff:.1f}): {first}")
+    print(f"first frame is the title card (bright pixels {bright:.1%}, mean difference {diff:.1f})")
+    print(f"wrote {OUT} ({t / 60:.1f} min)")
+
+
+def hide_root(s):
+    """The checkout's absolute path shown as <LeanFM checkout>: a home directory is no one's business."""
+    return s.replace(ROOT, "<LeanFM checkout>")
+
+
+def linear_words(ratio):
+    """The linear-evidence narration, every number read from the ratio test's answer."""
+    o = {x["order"]: x for x in ratio["orders"]}; pts = ratio["points"]
+    return (f"Finally, the evidence that checking scales. Random formulas, from about {pts[0]['size']} to {pts[-1]['size']} "
+            f"distinct subformulas, were checked during this capture, on this machine. Divide each time by a guess at the order. "
+            f"The guess whose ratio stays flat wins: linear, with a sum of squares of {float(o['n']['spread']):.3f}, against "
+            f"{float(o['n lg n']['spread']):.2f} for n log n, and {float(o['n^2']['spread']):.1f} for n squared.")
+
+
+def linear_card(p, data, ratio):
+    img, d = base("evidence", "Checking is linear in the formula", "the ratio test, measured during this capture")
+    picture(img, os.path.join(data, "ctl-ratio-scatter.png"), (80, 240, 760, 700))
+    picture(img, os.path.join(data, "ctl-ratio-test.png"), (800, 240, W - 80, 700))
+    rows = [f"{o['order']:>7}   spread {float(o['spread']):9.4f}   slope {float(o['slope']):6.2f}   {o['reading']}" for o in ratio["orders"]]
+    tool_out(d, 80, 740, W - 160, 290, f"leanfm-ctl-ratio: order found {ratio['found']}", rows, 26)
+    img.save(p)

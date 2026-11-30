@@ -4,17 +4,17 @@ tools/call kiro_check
 
 answer
 LeanFM examples/kiro-game/.kiro/specs over PlaceOrder: 1 spec, 4 criteria, 1 proved; 5 findings
-stock 1.1 (event-driven): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder
-stock 1.2 (event-driven): disproved (leadsTo (on CreateOrder) (on SoldOut)); counterexample: CreateOrder
-stock 2.1 (event-driven): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay
+stock 1.1 (event-driven): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder -> SoldOut (and stays there)
+stock 1.2 (event-driven): disproved (leadsTo (on CreateOrder) (on SoldOut)); counterexample: CreateOrder -> Quote -> Pay -> Charge -> Charged -> Receipt (and stays there)
+stock 2.1 (event-driven): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)
 stock 2.2 (event-driven): proved (leadsTo (on Pay) (on Charge))
 stock game: not realizable by Shop: 2 cores, each minimal and disjoint from the others; another may share their criteria (3 strategies searched)
   1.1: the system could make it hold alone by never sending SoldOut at s1
   1.2: the system could make it hold alone by never sending Quote at s1
   2.1: the environment defeats it whatever the system keeps
-- stock: criterion 1.1 is disproved: counterexample: CreateOrder
-- stock: criterion 1.2 is disproved: counterexample: CreateOrder
-- stock: criterion 2.1 is disproved: counterexample: CreateOrder -> Quote -> Pay
+- stock: criterion 1.1 is disproved: counterexample: CreateOrder -> SoldOut (and stays there)
+- stock: criterion 1.2 is disproved: counterexample: CreateOrder -> Quote -> Pay -> Charge -> Charged -> Receipt (and stays there)
+- stock: criterion 2.1 is disproved: counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)
 - stock: criterion 2.1 cannot be made to hold by Shop: the environment's choices defeat it whatever Shop keeps
 - stock: criteria 1.2, 2.2 conflict: no choice Shop can make satisfies them together, though each smaller set can be
 \end{lstlisting}
