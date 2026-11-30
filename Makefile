@@ -141,6 +141,11 @@ book-lean: build
 reach: build
 	python3 -I scripts/reach/reach.py
 
+# The import graph's shape: family-level tangles (strongly connected) and nested-sink levels
+.PHONY: shape
+shape:
+	python3 -I scripts/graph_shape.py
+
 # A diagram of LeanFM's Lean code by layer (book/generated/structure-*); a portion with
 # make structure ARGS="--focus LeanFM.Session" or ARGS="--layer served" or ARGS="--all"
 .PHONY: structure
