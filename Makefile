@@ -151,6 +151,7 @@ shape:
 shape-check:
 	python3 -I scripts/graph_shape.py --self-test
 	python3 -I scripts/graph_shape.py --check
+	python3 -I scripts/layer_map.py --check
 
 # The structure drawings the book shows, by sink level: the code without tests, and Session opened
 .PHONY: structure-book

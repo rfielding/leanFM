@@ -80,7 +80,10 @@ Modules group into families: \texttt{LeanFM.Session.*} is one box, and a family'
 their own. Each row is a sink level. Level 0 imports nothing of LeanFM, and a box on level $k$ imports
 only boxes below it, so reading upward is the order the code can be understood, tested or moved. A
 tangle would be a set of families that import each other in a cycle; \texttt{make shape-check} fails
-when one appears, and there are none.
+when one appears, and there are none. Each module also has a layer, shown by its colour: foundational
+(blue), the specification (yellow), served (green) and support. No import points from a layer to a
+later one, so the checker and the renderers take LeanFM's own specification as an argument and never
+read it; \texttt{make shape-check} fails on such an import too.
 
 \begin{landscape}
 \begin{figure}[p]

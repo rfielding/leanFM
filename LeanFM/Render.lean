@@ -1,9 +1,17 @@
+import LeanFM.Artifacts
 import LeanFM.Protocol
 import LeanFM.UiModel
-import LeanFM.LLMGenerated.Requirements
 import LeanFM.StaticAssets
 
 namespace LeanFM
+
+/-- What the pages, metrics and drawings about a requirement render: the requirement, its aggregate
+graph and the validation report. Render knows no specification of its own; a program passes one
+(LeanFM's own is LLMGenerated.RenderSpec.worker). -/
+structure RenderSpec where
+  worker : RequirementSpec
+  graph : AggregateGraphData
+  validation : String
 
 def joinWith (sep : String) : List String -> String
   | [] => ""
@@ -335,7 +343,7 @@ def promTaskMetrics (task : String) (fsm : TaskFSM) (m : Metrics) : List String 
 def promMessageCount (task proto : String) (count : Nat) : String :=
   promMetricLine "messages_total" s!"task=\"{task}\",proto=\"{proto}\"" (toString count)
 
-def prometheusMetrics : String :=
+def prometheusMetrics (s : RenderSpec) : String :=
   joinWith "\n" <|
     [ "# HELP leanfm_success_probability Weighted success probability by component or task."
     , "# TYPE leanfm_success_probability gauge"
@@ -366,7 +374,7 @@ def prometheusMetrics : String :=
     , "# HELP leanfm_desired_output_info Prompt-derived output catalog; output_id links metrics and renderings to durable requirements provenance."
     , "# TYPE leanfm_desired_output_info gauge"
     ] ++
-    (LeanFM.LLMGenerated.Requirements.workerRequirement.desiredOutputs.map promDesiredOutput) ++
+    (s.worker.desiredOutputs.map promDesiredOutput) ++
     promComponentMetrics "auth_group" authMetrics ++
     promTaskMetrics "get_docs" purchaseTaskFSM purchaseMetrics ++
     promTaskMetrics "post_review" reviewTaskFSM reviewMetrics ++
@@ -526,7 +534,7 @@ def openApiRouteYaml (route : OpenApiRoute) : List String :=
   , s!"              type: {route.schema}"
   ]
 
-def openApiYaml : String :=
+def openApiYaml (s : RenderSpec) : String :=
   joinWith "\n" <|
     [ "openapi: 3.1.0"
     , "info:"
@@ -536,15 +544,15 @@ def openApiYaml : String :=
     , "servers:"
     , "  - url: http://127.0.0.1:8080"
     , "x-leanfm-requirement:"
-    , s!"  id: {jsonString LeanFM.LLMGenerated.Requirements.workerRequirement.id}"
-    , s!"  title: {jsonString LeanFM.LLMGenerated.Requirements.workerRequirement.title}"
+    , s!"  id: {jsonString s.worker.id}"
+    , s!"  title: {jsonString s.worker.title}"
     , "paths:"
     ] ++
     indentLines "  " (openApiRoutes.foldr (fun route acc => openApiRouteYaml route ++ acc) []) ++
     [ "components:"
     , "  schemas:"
     ] ++
-    indentLines "    " (LeanFM.LLMGenerated.Requirements.workerRequirement.messages.foldr (fun msg acc => openApiMessageSchema msg ++ acc) [])
+    indentLines "    " (s.worker.messages.foldr (fun msg acc => openApiMessageSchema msg ++ acc) [])
 
 def taskListName (tasks : List TaskKind) : String :=
   joinWith ", " (tasks.map taskName)
@@ -777,8 +785,8 @@ def desiredOutputSummaryLine (output : DesiredOutput) : String :=
     "; events=" ++ output.eventSource ++ "; reducer=" ++ output.reducer ++
     "; requested by: " ++ output.prompt
 
-def currentRequirementSubjectJson : String :=
-  let spec := LeanFM.LLMGenerated.Requirements.workerRequirement
+def currentRequirementSubjectJson (s : RenderSpec) : String :=
+  let spec := s.worker
   let markdown :=
     joinWith "\n" <|
       [ spec.title
@@ -814,8 +822,8 @@ def htmlList (items : List String) : String :=
 def linkList (items : List (String × String)) : String :=
   "<ul>" ++ String.join (items.map fun item => "<li><a href=\"" ++ item.2 ++ "\">" ++ htmlEscape item.1 ++ "</a></li>") ++ "</ul>"
 
-def frontPageOverview : String :=
-  let spec := LeanFM.LLMGenerated.Requirements.workerRequirement
+def frontPageOverview (s : RenderSpec) : String :=
+  let spec := s.worker
   "<section class=\"modelOverview\"><div><h2>Current Actor Model</h2>" ++
   "<p>The front page is the current compiled LeanFM requirement: visible actors, protobuf-backed messages, proof obligations, and graph artifacts derived from those messages.</p>" ++
   "<div class=\"overviewGrid\">" ++
@@ -830,9 +838,9 @@ def frontPageOverview : String :=
   "<div class=\"overviewCard wide\"><h3>Prompt-derived outputs</h3>" ++ htmlList (spec.desiredOutputs.map desiredOutputSummaryLine) ++ "</div>" ++
   "</div></div></section>"
 
-def liveSubjectGraph : String :=
+def liveSubjectGraph (s : RenderSpec) : String :=
   "<section><h2>Current Requirement Graph</h2><div class=\"controlPanel\"><label><input id=\"subjectCutEdges\" type=\"checkbox\" checked> edge corridors push boxes out of arrow paths</label> <span class=\"zoomControls\"><button id=\"subjectZoomOut\" type=\"button\">-</button><span id=\"subjectZoomLabel\">100%</span><button id=\"subjectZoomIn\" type=\"button\">+</button><button id=\"subjectZoomReset\" type=\"button\">reset</button></span></div><div class=\"subjectPanel\"><canvas id=\"subjectGraph\" width=\"1180\" height=\"720\"></canvas><div><h3 id=\"subjectTitle\">Current compiled requirement</h3><p id=\"subjectSummary\">Actors, messages, proof obligations, and reducers are loaded from the current Lean model.</p><div id=\"subjectArtifacts\" class=\"artifactPanel\"></div></div></div></section>" ++
-  "<script id=\"subjectInitialModel\" type=\"application/json\">" ++ currentRequirementSubjectJson ++ "</script>" ++
+  "<script id=\"subjectInitialModel\" type=\"application/json\">" ++ (currentRequirementSubjectJson s) ++ "</script>" ++
   "<script>" ++ LeanFM.StaticAssets.subjectGraphJs ++ "</script>"
 
 def chatWorkbench : String :=
@@ -990,8 +998,8 @@ def taskById! (spec : RequirementSpec) (id : String) : TaskRequirement :=
   (spec.tasks.find? (fun task => task.id == id)).getD
     { id := id, title := id, actors := [], initialState := "", states := [], transitions := [] }
 
-def renderSvg (name : String) : Option String :=
-  let worker := LeanFM.LLMGenerated.Requirements.workerRequirement
+def renderSvg (s : RenderSpec) (name : String) : Option String :=
+  let worker := s.worker
   match name with
   | "get_docs-interaction" => some <| interactionSvg worker (taskById! worker "get_docs")
   | "post_review-interaction" => some <| interactionSvg worker (taskById! worker "post_review")
@@ -1031,11 +1039,11 @@ def logicTheoremCards : String :=
   "<article class=\"theorem\"><h3>Why this alternating tail?</h3><math display=\"block\"><mrow><msub><mi>Tail</mi><mi>B</mi></msub><mo>(</mo><mn>0</mn><mo>)</mo><mo>=</mo><mi>F</mi><mo>(</mo><mo>−</mo><mn>1</mn><mo>)</mo><mo>∧</mo><msub><mi>Tail</mi><mi>B</mi></msub><mo>(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo>)</mo><mo>=</mo><msub><mi>Tail</mi><mi>B</mi></msub><mo>(</mo><mi>n</mi><mo>)</mo><mo>−</mo><mo>(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo>)</mo><msup><mrow><mo>(</mo><mo>−</mo><mn>1</mn><mo>)</mo></mrow><mi>n</mi></msup></mrow></math><pre>theorem whyTailB (n : ℕ) : Tail_B 0 = F (-1) ∧ Tail_B (n+1) = … := by …</pre></article>" ++
   "<article class=\"theorem\"><h3>Target identity</h3><math display=\"block\"><mrow><mo>⊢</mo><mspace width=\".5em\"/><mo>∀</mo><mi>n</mi><mo>∈</mo><mi>ℕ</mi><mo>,</mo><mspace width=\".5em\"/><mo>−</mo><mfrac><mn>1</mn><mn>12</mn></mfrac><mo>=</mo><mfrac><mrow><mi>n</mi><mo>(</mo><mi>n</mi><mo>+</mo><mn>1</mn><mo>)</mo></mrow><mn>2</mn></mfrac><mo>+</mo><msub><mi>Tail</mi><mi>S</mi></msub><mo>(</mo><mi>n</mi><mo>)</mo></mrow></math><pre>theorem Goal (n : ℕ) : -1/12 = n*(n+1)/2 + Tail_S n := by …</pre><p>This is the target stated by <code>Goal</code>; proof status is unverified until the source compiles. The correction tail is explicit, so this identity does not claim convergence of the ordinary partial sums.</p></article></section>"
 
-def theoremRenderPage : String :=
+def theoremRenderPage (s : RenderSpec) : String :=
   "<!doctype html><html><head><meta charset=\"utf-8\"><title>LeanFM theorem renderings</title><meta name=\"color-scheme\" content=\"dark only\">" ++
   "<style>html,body{background:#111;color:#f8f8f8;font-family:system-ui,sans-serif;line-height:1.45}body{max-width:1100px;margin:2rem auto;padding:0 1rem}a{color:#93c5fd}.theorem{background:#090909;border:1px solid #444;border-left:4px solid #60a5fa;padding:1rem;margin:1rem 0}math{font-size:1.5rem;padding:1rem;overflow:auto}pre{white-space:pre-wrap;background:#171717;padding:.8rem;color:#dbeafe}</style></head><body>" ++
   "<h1>Lean theorem renderings</h1><p>These notation cards are hand-maintained summaries, not generated from Lean elaboration and not proof-status evidence. Consult the linked source and its successful build output.</p><p><a href=\"/renders/\">visual artifact gallery</a> · <a href=\"/lean/logic.lean\">complete Lean source</a></p>" ++
-  logicTheoremCards ++ temporalProofCards "Worker temporal proof obligations" LeanFM.LLMGenerated.Requirements.workerRequirement ++ "</body></html>"
+  logicTheoremCards ++ temporalProofCards "Worker temporal proof obligations" s.worker ++ "</body></html>"
 
 def diagramRenderPage (selected : String) : String :=
   "<!doctype html><html><head><meta charset=\"utf-8\"><title>LeanFM Render</title>" ++
@@ -1276,12 +1284,12 @@ def docsIndex : String :=
     , "- [Assembled System](/docs/assembled.md)"
     ]
 
-def aggregateGraphDataValidationReport : String :=
-  LeanFM.LLMGenerated.Requirements.validationReport
+def aggregateGraphDataValidationReport (s : RenderSpec) : String :=
+  s.validation
 
-def aggregateGraphAnimation : String :=
+def aggregateGraphAnimation (s : RenderSpec) : String :=
   "<section id=\"aggregate\"><h2>Aggregate Graph</h2><div class=\"controlPanel\"><label><input id=\"aggCutEdges\" type=\"checkbox\" checked> edge corridors push boxes out of arrow paths</label> <span class=\"zoomControls\"><button id=\"aggZoomOut\" type=\"button\">-</button><span id=\"aggZoomLabel\">100%</span><button id=\"aggZoomIn\" type=\"button\">+</button><button id=\"aggZoomReset\" type=\"button\">reset</button></span></div><div class=\"canvasPanel\"><canvas id=\"aggGraph\" width=\"1000\" height=\"520\"></canvas><div id=\"aggInfo\"></div></div></section>" ++
-  "<script id=\"aggGraphModel\" type=\"application/json\">" ++ aggregateGraphJson LeanFM.LLMGenerated.Requirements.aggregateGraphData ++ "</script>" ++
+  "<script id=\"aggGraphModel\" type=\"application/json\">" ++ aggregateGraphJson s.graph ++ "</script>" ++
   "<script>" ++ LeanFM.StaticAssets.aggregateGraphJs ++ "</script>"
 
 def pageCss : String :=
@@ -1291,21 +1299,21 @@ def pageCss : String :=
 def topNav : String :=
   "<p><a href=\"/\">ask</a> | <a href=\"/examples\">examples</a> | <a href=\"/renders/\">canvas renders</a> | <a href=\"/metrics\">prometheus metrics</a> | <a href=\"/report\">generated report</a> | <a href=\"/docs/\">generated docs</a></p>"
 
-def htmlPage : String :=
+def htmlPage (s : RenderSpec) : String :=
   "<!doctype html><html><head><meta charset=\"utf-8\"><title>LeanFM Workbench</title>" ++
   pageCss ++
   "</head><body><h1>LeanFM Workbench</h1>" ++
   "<p>Current visible-behavior model, proof obligations, and derived graph artifacts.</p>" ++
   topNav ++
-  frontPageOverview ++
-  liveSubjectGraph ++
+  (frontPageOverview s) ++
+  (liveSubjectGraph s) ++
   chartsSection ++
-  aggregateGraphAnimation ++
+  (aggregateGraphAnimation s) ++
   canvasDiagramGallery ++
   chatWorkbench ++
   "</body></html>"
 
-def examplesPage : String :=
+def examplesPage (s : RenderSpec) : String :=
   "<!doctype html><html><head><meta charset=\"utf-8\"><title>LeanFM Examples</title>" ++
   pageCss ++
   "</head><body><h1>LeanFM</h1><p>Lean-native model of message-passing processes.</p>" ++
@@ -1315,7 +1323,7 @@ def examplesPage : String :=
   trafficAnimation ++
   interactionDiagram ++
   chartsSection ++
-  aggregateGraphAnimation ++
+  (aggregateGraphAnimation s) ++
   canvasDiagramGallery ++
   "<pre>" ++ textReport ++ "</pre></body></html>"
 

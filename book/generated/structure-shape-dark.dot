@@ -8,14 +8,16 @@ subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#
 1093 lines", fillcolor="#172554"];
   "LeanFM.Reduce" [label="Reduce
 775 lines", fillcolor="#052e16"];
-  "LeanFM.ServerLogs" [label="ServerLogs
-395 lines", fillcolor="#052e16"];
   "LeanFM.Signal" [label="Signal
 485 lines", fillcolor="#172554"];
 }
 subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.ChatUI" [label="ChatUI
 2657 lines", fillcolor="#172554"];
+  "LeanFM.Render" [label="Render
+1330 lines", fillcolor="#172554"];
+  "LeanFM.ServerLogs" [label="ServerLogs
+395 lines", fillcolor="#052e16"];
   "LeanFM.Session" [label="Session
 13943 lines", fillcolor="#172554"];
   "LeanFM.StreamStats" [label="StreamStats
@@ -27,13 +29,11 @@ subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_4 { rank=same; "level 4" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.LLMGenerated" [label="LLMGenerated
-2701 lines", fillcolor="#422006"];
+2716 lines", fillcolor="#422006"];
   "LeanFM.SessionCtl" [label="SessionCtl
 1054 lines", fillcolor="#172554"];
 }
 subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
-  "LeanFM.Render" [label="Render
-1322 lines", fillcolor="#172554"];
   "LeanFM.SessionTools" [label="SessionTools
 3330 lines", fillcolor="#172554"];
 }
@@ -75,6 +75,7 @@ subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor=
 "LeanFM.KiroDiagram" -> "LeanFM.ProjectView" [style=dashed];
 "LeanFM.LLMGenerated" -> "LeanFM.ChatUI";
 "LeanFM.LLMGenerated" -> "LeanFM.Logic";
+"LeanFM.LLMGenerated" -> "LeanFM.Render";
 "LeanFM.Logic" -> "LeanFM.Session";
 "LeanFM.MCP" -> "LeanFM.KiroDiagram";
 "LeanFM.MCP" -> "LeanFM.Reduce";
@@ -82,7 +83,7 @@ subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor=
 "LeanFM.ProjectView" -> "LeanFM.LLMGenerated";
 "LeanFM.ProjectView" -> "LeanFM.ServerLogs";
 "LeanFM.ProjectView" -> "LeanFM.SessionTools" [style=dashed];
-"LeanFM.Render" -> "LeanFM.LLMGenerated";
+"LeanFM.Render" -> "LeanFM.Artifacts";
 "LeanFM.Render" -> "LeanFM.Protocol";
 "LeanFM.Session" -> "LeanFM.Artifacts";
 "LeanFM.Session" -> "LeanFM.Signal";

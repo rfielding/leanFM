@@ -17,6 +17,7 @@ import LeanFM.Logic
 import LeanFM.Overlay
 import LeanFM.ReliabilityDiagram
 import LeanFM.LLMGenerated.Requirements
+import LeanFM.LLMGenerated.RenderSpec
 import LeanFM.LLMGenerated.Implementation
 import LeanFM.StaticAssets
 import LeanFM.Render

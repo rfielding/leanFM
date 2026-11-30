@@ -1,5 +1,5 @@
-import LeanFM.EventLog
-import LeanFM.LogIndex
+import LeanFM.EventLine
+import LeanFM.LogScan
 import Lean.Data.Json
 import LeanFM.Session.Global
 import LeanFM.Session.Http

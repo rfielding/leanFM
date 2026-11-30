@@ -22,7 +22,7 @@ def main : IO Unit := do
   writeDiagram "tasks" LeanFM.taskGraphDot
   writeDiagram "assembled" LeanFM.assembledGraphDot
   for name in LeanFM.svgArtifactNames do
-    match LeanFM.renderSvg name with
+    match (LeanFM.renderSvg LeanFM.LLMGenerated.RenderSpec.worker) name with
     | some body =>
         let path := s!"diagrams/{name}.svg"
         IO.FS.writeFile path body
@@ -30,5 +30,5 @@ def main : IO Unit := do
     | none => pure ()
   IO.FS.writeFile "diagrams/index.html" offlineSvgGallery
   IO.println "wrote diagrams/index.html"
-  IO.FS.writeFile "diagrams/theorems.html" LeanFM.theoremRenderPage
+  IO.FS.writeFile "diagrams/theorems.html" (LeanFM.theoremRenderPage LeanFM.LLMGenerated.RenderSpec.worker)
   IO.println "wrote diagrams/theorems.html"

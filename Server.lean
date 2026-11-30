@@ -326,12 +326,12 @@ def requestTarget (request : String) : String :=
 def responseBody (path : String) (request : String) : IO Response := do
   if path.startsWith "/renders/" && path.endsWith ".svg" then
     let name := ((path.drop "/renders/".length).dropEnd ".svg".length).toString
-    match LeanFM.renderSvg name with
+    match (LeanFM.renderSvg LeanFM.LLMGenerated.RenderSpec.worker) name with
     | some body => pure <| response 200 "image/svg+xml; charset=utf-8" body
     | none => pure <| response 404 "text/plain; charset=utf-8" "unknown render\n"
   else match path with
-  | "/" => pure <| response 200 "text/html; charset=utf-8" LeanFM.htmlPage
-  | "/examples" => pure <| response 200 "text/html; charset=utf-8" LeanFM.examplesPage
+  | "/" => pure <| response 200 "text/html; charset=utf-8" (LeanFM.htmlPage LeanFM.LLMGenerated.RenderSpec.worker)
+  | "/examples" => pure <| response 200 "text/html; charset=utf-8" (LeanFM.examplesPage LeanFM.LLMGenerated.RenderSpec.worker)
   | "/diagrams/" => pure <| response 200 "text/html; charset=utf-8" (LeanFM.diagramRenderPage "all")
   | "/renders/" => pure <| response 200 "text/html; charset=utf-8" (LeanFM.diagramRenderPage "all")
   | "/renders/auth" => pure <| response 200 "text/html; charset=utf-8" (LeanFM.diagramRenderPage "auth")
@@ -340,11 +340,11 @@ def responseBody (path : String) (request : String) : IO Response := do
   | "/renders/post_review" => pure <| response 200 "text/html; charset=utf-8" (LeanFM.diagramRenderPage "post_review")
   | "/renders/tasks" => pure <| response 200 "text/html; charset=utf-8" (LeanFM.diagramRenderPage "tasks")
   | "/renders/assembled" => pure <| response 200 "text/html; charset=utf-8" (LeanFM.diagramRenderPage "assembled")
-  | "/renders/theorems" => pure <| response 200 "text/html; charset=utf-8" LeanFM.theoremRenderPage
+  | "/renders/theorems" => pure <| response 200 "text/html; charset=utf-8" (LeanFM.theoremRenderPage LeanFM.LLMGenerated.RenderSpec.worker)
   | "/metrics" => do
       let checks ← LeanFM.CheckMetrics.checkStats.get
-      pure <| response 200 "text/plain; version=0.0.4; charset=utf-8" (LeanFM.prometheusMetrics ++ "\n" ++ checks.render)
-  | "/openapi.yaml" => pure <| response 200 "application/yaml; charset=utf-8" LeanFM.openApiYaml
+      pure <| response 200 "text/plain; version=0.0.4; charset=utf-8" ((LeanFM.prometheusMetrics LeanFM.LLMGenerated.RenderSpec.worker) ++ "\n" ++ checks.render)
+  | "/openapi.yaml" => pure <| response 200 "application/yaml; charset=utf-8" (LeanFM.openApiYaml LeanFM.LLMGenerated.RenderSpec.worker)
   | "/report" => pure <| response 200 "text/plain; charset=utf-8" LeanFM.textReport
   | "/tools/scenarios" => pure <| response 200 "application/json; charset=utf-8" LeanFM.scenarioCatalogJson
   | "/tools/protocol-sketches" => pure <| response 200 "application/json; charset=utf-8" LeanFM.protocolSketchCatalogJson
@@ -361,7 +361,7 @@ def responseBody (path : String) (request : String) : IO Response := do
   | "/tools/llm-generated/requirements/validate" => pure <| response 200 "text/plain; charset=utf-8" LeanFM.LLMGenerated.Requirements.validationReport
   | "/tools/llm-generated/implementation/validate" => pure <| response 200 "text/plain; charset=utf-8" LeanFM.LLMGenerated.Implementation.validationReport
   | "/tools/generated-artifacts/validate" => pure <| response 200 "text/plain; charset=utf-8" (LeanFM.LLMGenerated.Requirements.validationReport ++ LeanFM.LLMGenerated.Implementation.validationReport)
-  | "/tools/aggregate-graph/validate" => pure <| response 200 "text/plain; charset=utf-8" LeanFM.aggregateGraphDataValidationReport
+  | "/tools/aggregate-graph/validate" => pure <| response 200 "text/plain; charset=utf-8" (LeanFM.aggregateGraphDataValidationReport LeanFM.LLMGenerated.RenderSpec.worker)
   | "/api/session" => sessionRequiredResponse request
   | "/api/session/files" => sessionRequiredResponse request
   | "/api/session/generated/requirements.lean" => sessionGeneratedLeanResponse request
