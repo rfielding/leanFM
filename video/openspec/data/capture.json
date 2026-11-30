@@ -15,7 +15,8 @@
        "modified": [
         "Ship orders"
        ],
-       "removed": []
+       "removed": [],
+       "renamed": []
       }
      ],
      "name": "add-refunds",
@@ -43,7 +44,8 @@
        "modified": [
         "Place an order"
        ],
-       "removed": []
+       "removed": [],
+       "renamed": []
       }
      ],
      "name": "tidy-orders",
@@ -63,7 +65,8 @@
        "modified": [],
        "removed": [
         "Old checkout"
-       ]
+       ],
+       "renamed": []
       }
      ],
      "name": "2026-01-10-first-cut",
@@ -197,7 +200,8 @@
        "modified": [
         "Receipts"
        ],
-       "removed": []
+       "removed": [],
+       "renamed": []
       }
      ],
      "name": "add-refunds",
@@ -521,7 +525,8 @@
        "modified": [
         "Receipts"
        ],
-       "removed": []
+       "removed": [],
+       "renamed": []
       }
      ],
      "name": "add-refunds",
@@ -851,7 +856,8 @@
        ],
        "area": "openspec-check",
        "modified": [],
-       "removed": []
+       "removed": [],
+       "renamed": []
       }
      ],
      "name": "decide-scenarios",
@@ -1010,111 +1016,111 @@
    "protocol": "spec/Fresh.leanfm",
    "tool": "project_init"
   },
-  "made": "git init /tmp/leanfm-video-w6gtpt9l/Fresh\nwrote manifest.json\nwrote Makefile\nwrote book/main.tex\nwrote spec/Fresh.leanfm\nwrote .kiro/specs/Fresh/requirements.md\nwrote .kiro/specs/Fresh/tasks.md\nwrote openspec/specs/Fresh/spec.md\nwrote openspec/AGENTS.md\nwrote .gitignore\nwrote .mcp.json\n",
+  "made": "git init /tmp/leanfm-video-rxzpfnc_/Fresh\nwrote manifest.json\nwrote Makefile\nwrote book/main.tex\nwrote spec/Fresh.leanfm\nwrote .kiro/specs/Fresh/requirements.md\nwrote .kiro/specs/Fresh/tasks.md\nwrote openspec/specs/Fresh/spec.md\nwrote openspec/AGENTS.md\nwrote .gitignore\nwrote .mcp.json\n",
   "check": "python3 /home/rfielding/code/leanFM/scripts/project_check.py /home/rfielding/code/leanFM\nsession_check ok: Requests: no issues; 2 roles, 2 messages, 1 top-level call\nFresh .kiro/specs over Requests: 1 spec, 1 criterion, 1 proved; 0 findings\nFresh 1.1 (event-driven): proved (leadsTo (on Request) (on Reply))\nFresh openspec: 1 requirement, 0 open changes (0 archived); over Requests: 1 scenario, 1 proved; 0 findings\nFresh 1.1 (Answer every request; WHEN/THEN): proved (leadsTo (on Request) (on Reply))\nmake check: Fresh passes session_check, kiro_check, openspec_check\n",
   "files": {}
  },
  "ratio": {
-  "text": "|f| = 82 (asked 100): average 2.389 ms over 5 formulas\n|f| = 246 (asked 300): average 7.511 ms over 5 formulas\n|f| = 810 (asked 1000): average 23.638 ms over 5 formulas\n|f| = 2439 (asked 3000): average 75.583 ms over 5 formulas\n|f| = 8088 (asked 10000): average 244.020 ms over 5 formulas\n|f| = 24175 (asked 30000): average 738.585 ms over 5 formulas\n  1: spread 23.1717, slope 1.01, climbs: grows too slowly\n  lg n: spread 17.0137, slope 0.86, climbs: grows too slowly\n  n: spread 0.0033, slope 0.01, flat\n  n lg n: spread 0.4414, slope -0.14, flat\n  n^2: spread 22.5843, slope -0.99, falls toward 0: grows too fast\norder found: n (model of 2878 nodes; checksum 0)\n",
+  "text": "|f| = 82 (asked 100): average 2.410 ms over 5 formulas\n|f| = 246 (asked 300): average 7.580 ms over 5 formulas\n|f| = 810 (asked 1000): average 24.070 ms over 5 formulas\n|f| = 2439 (asked 3000): average 74.698 ms over 5 formulas\n|f| = 8088 (asked 10000): average 242.806 ms over 5 formulas\n|f| = 24175 (asked 30000): average 742.042 ms over 5 formulas\n  1: spread 23.0654, slope 1, climbs: grows too slowly\n  lg n: spread 16.9228, slope 0.86, climbs: grows too slowly\n  n: spread 0.0019, slope 0, flat\n  n lg n: spread 0.4555, slope -0.14, flat\n  n^2: spread 22.6878, slope -1, falls toward 0: grows too fast\norder found: n (model of 2878 nodes; checksum 0)\n",
   "body": {
    "points": [
     {
      "size": 82,
-     "ms": "2.3894",
+     "ms": "2.4102",
      "asked": 100
     },
     {
      "size": 246,
-     "ms": "7.5113",
+     "ms": "7.5801",
      "asked": 300
     },
     {
      "size": 810,
-     "ms": "23.6379",
+     "ms": "24.0696",
      "asked": 1000
     },
     {
      "size": 2439,
-     "ms": "75.5828",
+     "ms": "74.6978",
      "asked": 3000
     },
     {
      "size": 8088,
-     "ms": "244.0200",
+     "ms": "242.8059",
      "asked": 10000
     },
     {
      "size": 24175,
-     "ms": "738.5855",
+     "ms": "742.0416",
      "asked": 30000
     }
    ],
    "perSize": 5,
    "orders": [
     {
-     "spread": "23.17171",
-     "slope": "1.006",
+     "spread": "23.06542",
+     "slope": "1.004",
      "reading": "climbs: grows too slowly",
      "ratios": [
-      "2.389388",
-      "7.511319",
-      "23.637903",
-      "75.582770",
-      "244.020000",
-      "738.585451"
+      "2.410178",
+      "7.580055",
+      "24.069604",
+      "74.697771",
+      "242.805907",
+      "742.041616"
      ],
      "order": "1"
     },
     {
-     "spread": "17.01365",
-     "slope": "0.862",
+     "spread": "16.92282",
+     "slope": "0.860",
      "reading": "climbs: grows too slowly",
      "ratios": [
-      "0.375835",
-      "0.945710",
-      "2.446538",
-      "6.717230",
-      "18.797422",
-      "50.722744"
+      "0.379105",
+      "0.954365",
+      "2.491219",
+      "6.638578",
+      "18.703898",
+      "50.960098"
      ],
      "order": "lg n"
     },
     {
-     "spread": "0.00329",
-     "slope": "0.006",
+     "spread": "0.00190",
+     "slope": "0.004",
      "reading": "flat",
      "ratios": [
-      "0.029139",
-      "0.030534",
-      "0.029183",
-      "0.030989",
-      "0.030171",
-      "0.030552"
+      "0.029392",
+      "0.030813",
+      "0.029716",
+      "0.030626",
+      "0.030021",
+      "0.030695"
      ],
      "order": "n"
     },
     {
-     "spread": "0.44143",
-     "slope": "-0.138",
+     "spread": "0.45549",
+     "slope": "-0.140",
      "reading": "flat",
      "ratios": [
-      "0.004583",
-      "0.003844",
-      "0.003020",
-      "0.002754",
-      "0.002324",
-      "0.002098"
+      "0.004623",
+      "0.003880",
+      "0.003076",
+      "0.002722",
+      "0.002313",
+      "0.002108"
      ],
      "order": "n lg n"
     },
     {
-     "spread": "22.58430",
-     "slope": "-0.994",
+     "spread": "22.68781",
+     "slope": "-0.996",
      "reading": "falls toward 0: grows too fast",
      "ratios": [
-      "0.000355",
-      "0.000124",
-      "0.000036",
+      "0.000358",
+      "0.000125",
+      "0.000037",
       "0.000013",
       "0.000004",
       "0.000001"
