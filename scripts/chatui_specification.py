@@ -162,7 +162,7 @@ def check(root_name, requirement, implementation="", constraints=""):
                                           capture_output=True, text=True, timeout=10, check=True)
         toolchain = Path(toolchain_result.stdout.strip()).resolve().parent.parent
         library = INSTALLATION / ".lake/build/lib/lean"
-        if not (library / "LeanFM/ChatUI/Server.olean").is_file():
+        if not (library / "LeanFM/ChatServer.olean").is_file():
             raise ValueError("LeanFM installation needs make build before project validation")
         with tempfile.TemporaryDirectory(prefix="specification-", dir=scratch_root) as temporary:
             scratch = Path(temporary)
@@ -205,7 +205,7 @@ def check(root_name, requirement, implementation="", constraints=""):
 
             atomic(log_path, "Canonical project specification check\n")
             run(["-R", "/work", "/work/spec/Requirements.lean", "-o", sandbox_scratch + "/spec/Requirements.olean"], "requirements")
-            driver = "import spec.Requirements\nimport LeanFM.ChatUI.Server\n"
+            driver = "import spec.Requirements\nimport LeanFM.ChatServer\n"
             driver += "def main : IO Unit := do\n  let requirements : LeanFM.RequirementSpec := " + requirement + "\n"
             driver += "  let errors := LeanFM.validateRequirementSpec requirements\n"
             driver += '    ++ LeanFM.validateRequirementProtoFile requirements (include_str "/work/spec/Requirements.proto")\n'

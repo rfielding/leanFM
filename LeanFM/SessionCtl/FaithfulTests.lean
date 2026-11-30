@@ -1,5 +1,5 @@
 import LeanFM.SessionTools
-import LeanFM.Session.Faithful
+import LeanFM.SessionCtl.Faithful
 
 /-! Tests for selfhost.session.faithful (decision session-faithful), on LeanFM's own MCP protocol:
 its typestates and rules, every rule proved by the CTL checker, and broken copies of its graph

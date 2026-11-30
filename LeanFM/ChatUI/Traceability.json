@@ -6,7 +6,7 @@
     "acceptance": "reports/shared-projects/acceptance.json",
     "sources": [
       "LeanFM/ChatUI/Store.lean",
-      "LeanFM/ChatUI/Server.lean",
+      "LeanFM/ChatServer.lean",
       "Server.lean",
       "ui/src/main.tsx",
       "scripts/chatui_workspace.py",
@@ -35,7 +35,7 @@
       "sources": [
         "scripts/chatui_specification.py",
         "scripts/chatui_command_runner.py",
-        "LeanFM/ChatUI/Server.lean",
+        "LeanFM/ChatServer.lean",
         "LeanFM/ChatUI/Provider.lean"
       ],
       "tests": [
@@ -75,7 +75,7 @@
         "property:feature_completion_pairs_positive_and_negative_invariants"
       ],
       "sources": [
-        "LeanFM/ChatUI/Server.lean",
+        "LeanFM/ChatServer.lean",
         "LeanFM/ChatUI/Provider.lean",
         "scripts/chatui_command.sh",
         "scripts/chatui_specification.py"
@@ -95,7 +95,7 @@
       ],
       "sources": [
         "LeanFM/ChatUI/Store.lean",
-        "LeanFM/ChatUI/Server.lean",
+        "LeanFM/ChatServer.lean",
         "scripts/chatui_command.sh",
         "Makefile",
         "scripts/http_smoke.py"
@@ -129,7 +129,7 @@
       "sources": [
         "LeanFM/ChatUI/Store.lean",
         "LeanFM/ChatUI/Provider.lean",
-        "LeanFM/ChatUI/Server.lean",
+        "LeanFM/ChatServer.lean",
         "ui/src/main.tsx",
         "ui/src/types.ts"
       ],
@@ -150,7 +150,7 @@
       ],
       "sources": [
         "LeanFM/ChatUI/Provider.lean",
-        "LeanFM/ChatUI/Server.lean"
+        "LeanFM/ChatServer.lean"
       ],
       "tests": [
         "LeanFM/ChatUI/ProviderTests.lean",
@@ -165,7 +165,7 @@
       ],
       "sources": [
         "LeanFM/ChatUI/Store.lean",
-        "LeanFM/ChatUI/Server.lean",
+        "LeanFM/ChatServer.lean",
         "LeanFM/ChatUI/Web.lean",
         "scripts/chatui_crypto.py"
       ],
@@ -180,7 +180,7 @@
       ],
       "sources": [
         "LeanFM/ChatUI/Store.lean",
-        "LeanFM/ChatUI/Server.lean"
+        "LeanFM/ChatServer.lean"
       ],
       "tests": [
         "scripts/chatui_http_check.sh"
@@ -194,7 +194,7 @@
       ],
       "sources": [
         "LeanFM/ChatUI/Provider.lean",
-        "LeanFM/ChatUI/Server.lean",
+        "LeanFM/ChatServer.lean",
         "assets/chatui.js"
       ],
       "tests": [
@@ -208,7 +208,7 @@
       ],
       "sources": [
         "LeanFM/ChatUI/Provider.lean",
-        "LeanFM/ChatUI/Server.lean",
+        "LeanFM/ChatServer.lean",
         "assets/chatui.js"
       ],
       "tests": [
@@ -225,7 +225,7 @@
         "LeanFM/ChatUI/Web.lean",
         "assets/chatui.js",
         "assets/chatui.css",
-        "LeanFM/ChatUI/Server.lean"
+        "LeanFM/ChatServer.lean"
       ],
       "tests": [
         "scripts/chatui_http_check.sh"
@@ -239,7 +239,7 @@
       "sources": [
         "LeanFM/ChatUI/Store.lean",
         "scripts/chatui_crypto.py",
-        "LeanFM/ChatUI/Server.lean"
+        "LeanFM/ChatServer.lean"
       ],
       "tests": [
         "scripts/chatui_http_check.sh",
@@ -254,7 +254,7 @@
         "proof:No wasteful identical recovery"
       ],
       "sources": [
-        "LeanFM/ChatUI/Server.lean",
+        "LeanFM/ChatServer.lean",
         "LeanFM/ChatUI/Provider.lean",
         "scripts/chatui_command.sh",
         "scripts/chatui_patch.py"
@@ -273,7 +273,7 @@
       ],
       "sources": [
         "LeanFM/ChatUI/Store.lean",
-        "LeanFM/ChatUI/Server.lean"
+        "LeanFM/ChatServer.lean"
       ],
       "tests": [
         "scripts/chatui_session_test.py",
@@ -288,7 +288,7 @@
         "property:book_grows_with_durable_decisions"
       ],
       "sources": [
-        "LeanFM/ChatUI/Server.lean"
+        "LeanFM/ChatServer.lean"
       ],
       "tests": [
         "scripts/chatui_pdf_test.py",
@@ -307,7 +307,7 @@
       ],
       "sources": [
         "LeanFM/ChatUI/Provider.lean",
-        "LeanFM/ChatUI/Server.lean",
+        "LeanFM/ChatServer.lean",
         "SKILL.md"
       ],
       "tests": [
@@ -325,7 +325,7 @@
         "property:prompts_stack_in_project_order"
       ],
       "sources": [
-        "LeanFM/ChatUI/Server.lean",
+        "LeanFM/ChatServer.lean",
         "LeanFM/ChatUI/Provider.lean",
         "ui/src/main.tsx",
         "scripts/chatui_media.py",
@@ -346,7 +346,7 @@
       ],
       "sources": [
         "LeanFM/ChatUI/Requirements.lean",
-        "LeanFM/ChatUI/Server.lean",
+        "LeanFM/ChatServer.lean",
         "ui/src/main.tsx"
       ],
       "tests": [

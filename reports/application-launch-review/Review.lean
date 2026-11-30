@@ -1,5 +1,5 @@
 import LeanFM.LLMGenerated.ApplicationLaunch
-import LeanFM.ChatUI.Server
+import LeanFM.ChatServer
 
 def main : IO Unit := do
   let requirements := LeanFM.LLMGenerated.ApplicationLaunch.requirements

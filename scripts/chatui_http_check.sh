@@ -108,8 +108,8 @@ rg -q '/api/client-errors' <<<"$react_bundle"
 rg -q 'reportedDiagnosticFingerprints' ui/src/api.ts
 rg -q 'Copy reference' <<<"$react_bundle"
 rg -q 'Copying an image reference to the clipboard' <<<"$react_bundle"
-rg -Fq 'default text foregrounds to white or near-white over dark canvas drawing backgrounds and black or near-black over light canvas drawing backgrounds' LeanFM/ChatUI/Server.lean
-rg -Fq 'preserve a text color only when the user specifically requests it' LeanFM/ChatUI/Server.lean
+rg -Fq 'default text foregrounds to white or near-white over dark canvas drawing backgrounds and black or near-black over light canvas drawing backgrounds' LeanFM/ChatServer.lean
+rg -Fq 'preserve a text color only when the user specifically requests it' LeanFM/ChatServer.lean
 rg -q 'Qualify this decision or provide a better answer' <<<"$react_bundle"
 rg -q 'No predefined option selected' <<<"$react_bundle"
 rg -q 'Qualification:' <<<"$react_bundle"
@@ -117,8 +117,8 @@ rg -q 'Your next message will answer:' <<<"$react_bundle"
 rg -q 'Question ID: \$\{pendingQuestion.id\}' ui/src/main.tsx
 rg -q 'Qualification: \$\{text\}' ui/src/main.tsx
 rg -q 'composer_question_id: item.pendingQuestion.id' ui/src/main.tsx
-rg -q 'structured_question_composer_submission' LeanFM/ChatUI/Server.lean
-rg -q 'structured_question_asked' LeanFM/ChatUI/Server.lean
+rg -q 'structured_question_composer_submission' LeanFM/ChatServer.lean
+rg -q 'structured_question_asked' LeanFM/ChatServer.lean
 composer_source="$(rg -n 'className="composer"' ui/src/main.tsx)"
 [[ "$composer_source" == *'<textarea'*'>Send</button><label className="model-picker">'* ]]
 rg -q 'Long-running model or tool work is still active' <<<"$react_bundle"
@@ -432,8 +432,8 @@ echo 'ok: encrypted credentials, account isolation, migration and restart invali
 
 # Requirement: large generated text changes preserve a checked canonical file and recover incrementally.
 rg -q 'project-local scratch candidate' LeanFM/ChatUI/Provider.lean
-rg -q 'project-local scratch candidate' LeanFM/ChatUI/Server.lean
-rg -q 'Never resubmit the complete failing candidate' LeanFM/ChatUI/Server.lean
+rg -q 'project-local scratch candidate' LeanFM/ChatServer.lean
+rg -q 'Never resubmit the complete failing candidate' LeanFM/ChatServer.lean
 rg -q 'No wholesale retry after failed large-file validation' LeanFM/ChatUI/Requirements.lean
 rg -Fq 'disabled={disabled} onClick={submitAnswers}' ui/src/main.tsx
 rg -Fq 'role="alert"' ui/src/main.tsx

@@ -3,8 +3,8 @@ import LeanFM.LLMGenerated.Catalog
 import LeanFM.SessionTools
 import LeanFM.MCP
 import LeanFM.Logic
-import LeanFM.Session.Faithful
-import LeanFM.Session.Threads
+import LeanFM.SessionCtl.Faithful
+import LeanFM.SessionCtl.Threads
 import Lean.Data.Json.Elab
 
 /-!

@@ -72,3 +72,47 @@ Call & Answers \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+\section{How LeanFM's own code is arranged}\label{sec:code-structure}
+
+LeanFM's Lean code is drawn from its import graph, the way a protocol is drawn from its text.
+Modules group into families: \texttt{LeanFM.Session.*} is one box, and a family's tests are a box of
+their own. Each row is a sink level. Level 0 imports nothing of LeanFM, and a box on level $k$ imports
+only boxes below it, so reading upward is the order the code can be understood, tested or moved. A
+tangle would be a set of families that import each other in a cycle; \texttt{make shape-check} fails
+when one appears, and there are none.
+
+\begin{landscape}
+\begin{figure}[p]
+\centering
+\AccessibleFigure{The families of LeanFM's code of 300 lines or more in rows by sink level: Server and McpServer at the top; then MCP and the project and session tools; then the specification and Logic and Session; and Protocol and Artifacts and Signal and ServerLogs and Reduce on level 1.}{\ThemedDiagram{width=.96\linewidth}{structure-shape}}
+\caption{The whole code by sink level, from \texttt{make structure-book}.}
+\end{figure}
+\end{landscape}
+
+Drawn whole, the graph is too wide for a page, so the figures use the simplifying
+arguments of \texttt{make structure}. \texttt{--min-lines 300} hides the small families; an import
+that went through a hidden one is drawn dashed, so what reaches what is kept. \texttt{--reduce} leaves
+out every arrow that a longer path already implies. \texttt{--focus} opens one family into its modules,
+with the families it imports and the ones that import it. \texttt{--levels} keeps a band of sink
+levels, numbered as in the whole graph.
+
+\begin{lstlisting}[language={},style=tooloutput]
+make structure ARGS="--shape"                      # every family, every arrow
+make structure ARGS="--shape --reduce --min-lines 300"
+make structure ARGS="--shape --reduce --focus LeanFM.Session."
+make structure ARGS="--shape --levels 0-4"         # only the bottom five levels
+make shape                                         # tangles and levels as text
+\end{lstlisting}
+
+\begin{landscape}
+\begin{figure}[p]
+\centering
+\AccessibleFigure{The Session family opened into its modules of 300 lines or more in rows by sink level: SessionTools at the top; SessionCtl and the specification in the middle; Session.Text and Session.Conform and Logic below them; Session.Global and Session.Types near the bottom.}{\ThemedDiagram{width=.96\linewidth}{structure-shape-session}}
+\caption{The session family opened (\texttt{--focus LeanFM.Session.}).}
+\end{figure}
+\end{landscape}
+
+The session modules that call the CTL checker sit in their own family, \texttt{SessionCtl}, above
+\texttt{Logic}. The session language below it imports no checker, so the language and its checker
+can be read, and changed, one after the other.

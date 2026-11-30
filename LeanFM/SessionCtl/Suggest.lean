@@ -1,4 +1,4 @@
-import LeanFM.Session.SpecCheck
+import LeanFM.SessionCtl.SpecCheck
 import LeanFM.Session.Calls
 
 /-!

@@ -121,7 +121,7 @@ stop:
 	  echo "no leanfm-server listening on :$(PORT)"; \
 	fi
 
-check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check chatui-check constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check
+check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check chatui-check constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check
 
 # the ratio test (selfhost.session.ctl-ratio): make ctl-ratio times the checker natively and writes
 # book/generated/ctl-ratio*; make check only reads the committed result, since timings vary by machine
@@ -145,6 +145,18 @@ reach: build
 .PHONY: shape
 shape:
 	python3 -I scripts/graph_shape.py
+
+# No tangle among LeanFM's families (selfhost.build.structure)
+.PHONY: shape-check
+shape-check:
+	python3 -I scripts/graph_shape.py --self-test
+	python3 -I scripts/graph_shape.py --check
+
+# The structure drawings the book shows, by sink level: the code without tests, and Session opened
+.PHONY: structure-book
+structure-book:
+	python3 -I scripts/structure_diagram.py --shape --reduce --min-lines 300 --out book/generated/structure-shape
+	python3 -I scripts/structure_diagram.py --shape --reduce --min-lines 300 --focus LeanFM.Session. --out book/generated/structure-shape-session
 
 # A diagram of LeanFM's Lean code by layer (book/generated/structure-*); a portion with
 # make structure ARGS="--focus LeanFM.Session" or ARGS="--layer served" or ARGS="--all"
@@ -331,7 +343,7 @@ scripts:
 	node scripts/format_assets.js
 	node scripts/embed_static_assets.js
 
-book: needs-book lean book-lean
+book: needs-book lean book-lean structure-book
 	lake -d book/lean env lean --run book/lean/RuntimeReliabilityDiagram.lean
 	lake -d book/lean env lean --run book/lean/NestedForkJoinExample.lean
 	lake -d book/lean env lean --run book/lean/StochasticUserMDPExample.lean

@@ -1,4 +1,4 @@
-import LeanFM.ChatUI.Server
+import LeanFM.ChatServer
 
 namespace LeanFM.ChatUI.ProviderTests
 

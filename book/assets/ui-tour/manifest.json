@@ -5,7 +5,7 @@
   "source_sha256": {
     "ui/src/main.tsx": "6ce2204232eb5e8d518f842dd46b7321679dfd7fe0bbdddd9fcc62fa5a7b2149",
     "assets/chatui.css": "a1ba02caca9e7b43fa0d741a0f32759504b167361238da3cb830c29dcdc1fc3e",
-    "LeanFM/ChatUI/Server.lean": "205ecc3f40e21723456e8c6a0f84aa2aa1d6d2f8ee43ecd70bfe56a16e5d656e",
+    "LeanFM/ChatServer.lean": "205ecc3f40e21723456e8c6a0f84aa2aa1d6d2f8ee43ecd70bfe56a16e5d656e",
     "LeanFM/ChatUI/Store.lean": "5487cf842522c7757398b25cda628a806dbbcfbb2ef1b28c781835dff1115d12",
     "LeanFM/ChatUI/Web.lean": "840495520721ca5783f789ae39bd2b296819c3a71d22f77e4b13e8d8b6083133",
     "Server.lean": "cdd4f2e87b9b420ffbd876aaa03cefca349b2d6ef467a132103122f856babf92",

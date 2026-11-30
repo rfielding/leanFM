@@ -1,4 +1,4 @@
-import LeanFM.Overlay
+import LeanFM.Rational
 
 /-! Typed metadata for selfhost.session.generative; it never changes Global. -/
 namespace LeanFM.Session.Generative

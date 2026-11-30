@@ -21,7 +21,7 @@ def implementation : ImplementationSpec :=
    actors :=
      [{actor := "UserBrowser", typeName := "ApplicationControls", sourceFile := "ui/src/main.tsx",
        justifications := [justification "property:Every app link names a ready owned live instance" "Display native Start/Restart/Stop/Open controls and actual project-owned lifecycle status without a model request."]},
-      {actor := "LeanFMServer", typeName := "ApplicationSupervisor", sourceFile := "LeanFM/ChatUI/Server.lean",
+      {actor := "LeanFMServer", typeName := "ApplicationSupervisor", sourceFile := "LeanFM/ChatServer.lean",
        justifications := [justification requirements.id "Authorize lifecycle routes and delegate fixed commands to the isolated project runtime supervisor."]}],
    messages := requirements.messages.map fun message =>
      {message := message.name, wireType := message.name, transport := transport message.name,

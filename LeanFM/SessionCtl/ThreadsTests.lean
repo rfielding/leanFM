@@ -1,5 +1,5 @@
 import LeanFM.SessionTools
-import LeanFM.Session.Threads
+import LeanFM.SessionCtl.Threads
 
 /-! Tests for selfhost.session.threads (decision session-threads): each thread runs its own instance
 of the protocol, so typestates and faithful rules add up over the threads instead of multiplying,

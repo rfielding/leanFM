@@ -1,5 +1,5 @@
 import LeanFM.SessionTools
-import LeanFM.Session.Faithful
+import LeanFM.SessionCtl.Faithful
 
 /-! The checker model, the refinement rounds and the typestate graph of each protocol the video
 draws, as LeanFM's own `Faithful.typestates` computes them (the book's `typestatesOf`). The video

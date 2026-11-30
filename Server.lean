@@ -2,7 +2,7 @@
 import LeanFM.Library
 import LeanFM.CallLimitsHost
 import LeanFM.MCPHost
-import LeanFM.ChatUI.Server
+import LeanFM.ChatServer
 import LeanFM.ChatUI.HttpRequest
 import LeanFM.KeepAlive
 import Std.Async.TCP

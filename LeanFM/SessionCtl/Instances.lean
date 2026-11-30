@@ -1,7 +1,7 @@
 import Std.Data.HashMap
 import LeanFM.Session.System
 import LeanFM.Session.Text
-import LeanFM.Session.SpecCheck
+import LeanFM.SessionCtl.SpecCheck
 import LeanFM.Session.Actors
 
 /-!

@@ -1,8 +1,8 @@
 import LeanFMBook.BookListing
-import LeanFM.Session.InstanceTests
+import LeanFM.SessionCtl.InstanceTests
 
 /-! Generates the book's section on instances from the systems of
-LeanFM/Session/InstanceTests.lean: the system as written, the deadlock session_instances finds, the
+LeanFM/SessionCtl/InstanceTests.lean: the system as written, the deadlock session_instances finds, the
 fixed system's proofs, the number of states for each system and instance count, and a log whose
 fresh actor appears in two sessions. Nothing here is written by hand: every listing is the checked
 text or a tool's answer, and every number is the explorer's. Run from the LeanFM root:

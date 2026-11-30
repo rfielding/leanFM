@@ -1,6 +1,6 @@
 import LeanFM.Logic
 import LeanFM.LLMGenerated.Catalog
-import LeanFM.Session.SpecCheck
+import LeanFM.SessionCtl.SpecCheck
 
 /-! Tests for selfhost.session.ctl-scale (decision session-ctl-scale) and selfhost.session.ctl-sexpr
 (decision session-ctl-sexpr): the shared evaluation gives the fixpoint evaluation's answer on every

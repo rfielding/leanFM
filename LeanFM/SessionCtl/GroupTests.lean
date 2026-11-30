@@ -1,5 +1,5 @@
 import LeanFM.SessionTools
-import LeanFM.Session.Faithful
+import LeanFM.SessionCtl.Faithful
 
 /-! Tests for groups (selfhost.session.group): a bracket for people that no answer sees, drawn as a
 group frame, foldable only where nothing interleaves with it. -/

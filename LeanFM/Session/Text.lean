@@ -3,6 +3,7 @@ import LeanFM.Session.GenerativeTypes
 import LeanFM.Session.Types
 import LeanFM.Session.Grammar
 import LeanFM.Session.Topology
+import LeanFM.Signal
 
 /-!
 # Protocol text, read with the grammar (clauses selfhost.mcp.session.tools, selfhost.session.lean-syntax)

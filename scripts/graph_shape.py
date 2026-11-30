@@ -78,7 +78,38 @@ def tarjan(nodes, succ):
     return comps
 
 
+def family_tangles(imp, layer):
+    """The family graph's strongly connected components of more than one family, and for each pair
+    of families the module imports behind its edge."""
+    fam = collections.defaultdict(set)
+    why = collections.defaultdict(list)
+    for m in layer:
+        for i in imp[m]:
+            a, b = family(m, layer[m]), family(i, layer[i])
+            if a != b:
+                fam[a].add(b)
+                why[(a, b)].append(f"{m} imports {i}")
+    return [c for c in tarjan({family(m, layer[m]) for m in layer}, fam) if len(c) > 1], why
+
+
+def self_test():
+    layer = {"LeanFM.A.Core": "foundational", "LeanFM.A.CoreTests": "support", "LeanFM.Tools": "served",
+             "LeanFM.B.X": "foundational", "LeanFM.C.Y": "foundational"}
+    imp = {"LeanFM.A.Core": [], "LeanFM.A.CoreTests": ["LeanFM.Tools"], "LeanFM.Tools": ["LeanFM.A.Core"],
+           "LeanFM.B.X": [], "LeanFM.C.Y": []}
+    comps, _ = family_tangles(imp, layer)
+    assert comps == [], f"a test importing the tools above its family closed a cycle: {comps}"
+    assert family("LeanFM.A.CoreTests", "support") == "LeanFM.A tests"
+    imp["LeanFM.B.X"], imp["LeanFM.C.Y"] = ["LeanFM.C.Y"], ["LeanFM.B.X"]
+    comps, why = family_tangles(imp, layer)
+    assert [sorted(c) for c in comps] == [["LeanFM.B", "LeanFM.C"]], comps
+    assert why[("LeanFM.B", "LeanFM.C")] == ["LeanFM.B.X imports LeanFM.C.Y"]
+    print("ok: shape self-test")
+
+
 def main():
+    if "--self-test" in sys.argv:
+        return self_test()
     mods, layer, _ = classify()
     imp = {m: header_imports(mods[m], layer) for m in layer}
     # modules: a cycle would be a bug in this reader, so say so rather than loop
@@ -91,19 +122,11 @@ def main():
             level[m] = k
         remaining -= sinks
         k += 1
-    fam = collections.defaultdict(set)
-    why = collections.defaultdict(list)
-    for m in layer:
-        for i in imp[m]:
-            a, b = family(m), family(i)
-            if a != b:
-                fam[a].add(b)
-                why[(a, b)].append(f"{m} imports {i}")
-    comps = [c for c in tarjan({family(m) for m in layer}, fam) if len(c) > 1]
+    comps, why = family_tangles(imp, layer)
     print(f"tangles (families in a cycle): {len(comps)}")
     tangles = []
     for c in comps:
-        ls = sum(lines(mods, m) for m in layer if family(m) in c)
+        ls = sum(lines(mods, m) for m in layer if family(m, layer[m]) in c)
         closing = [w for (a, b), ws in why.items() if a in c and b in c for w in ws]
         tangles.append({"families": sorted(c), "lines": ls, "imports": sorted(closing)})
         print(f"  {', '.join(sorted(x.replace('LeanFM.', '') for x in c))}: {ls} lines, held together by {len(closing)} imports")
@@ -117,6 +140,10 @@ def main():
         code = sorted(m for m in byl[l] if layer[m] != "support")
         print(f"  level {l:2d}: {len(byl[l]):3d} modules, {len(code):3d} of them code: "
               + ", ".join(x.replace("LeanFM.", "") for x in code[:6]) + (" ..." if len(code) > 6 else ""))
+    if "--check" in sys.argv:
+        if tangles:
+            sys.exit(f"shape: {len(tangles)} tangle(s) among LeanFM's families (above); move a module so each family imports only families below it")
+        print("ok: no tangle among LeanFM's families")
     if "--json" in sys.argv:
         os.makedirs(os.path.join(ROOT, ".cache"), exist_ok=True)
         json.dump({"levels": level, "tangles": tangles}, open(os.path.join(ROOT, ".cache", "shape.json"), "w"), indent=1)

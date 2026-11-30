@@ -1,5 +1,5 @@
 import LeanFM.Logic
-import LeanFM.Session.SpecCheck
+import LeanFM.SessionCtl.SpecCheck
 
 /-!
 # Faithful CTL (selfhost.session.faithful)

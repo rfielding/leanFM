@@ -46,7 +46,7 @@ root unless the lakefile changes.
 | File | Executable | What it does | Run by |
 |---|---|---|---|
 | `Main.lean` | `leanfm` | Prints `LeanFM.textReport` (per-task FSM and CTL checks) | `make run`, `make validate` |
-| `Server.lean` (589) | `leanfm-server` | TCP listener and HTTP loop on 127.0.0.1:8080; hands requests to `LeanFM/ChatUI/Server.lean` | `make serve`, `make build` |
+| `Server.lean` (589) | `leanfm-server` | TCP listener and HTTP loop on 127.0.0.1:8080; hands requests to `LeanFM/ChatServer.lean` | `make serve`, `make build` |
 | `Diagrams.lean` | `leanfm-diagrams` | Writes Graphviz `.dot` files and an SVG gallery into `diagrams/` | `make diagrams` |
 | `Validate.lean` | `leanfm-validate` | Prints the validation reports for the canonical requirements and implementation | `make validate` |
 

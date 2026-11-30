@@ -16,7 +16,7 @@ FINAL=ROOT/'book/assets/ui-tour'
 # Captures are staged and published only when the whole tour succeeds, so a
 # failed run never leaves screenshots that disagree with the manifest.
 OUT=FINAL/'.staging'
-INPUTS=['ui/src/main.tsx','assets/chatui.css','LeanFM/ChatUI/Server.lean','LeanFM/ChatUI/Store.lean','LeanFM/ChatUI/Web.lean','Server.lean','scripts/chatui_application_test.py','scripts/chatui_ui_tour.py']
+INPUTS=['ui/src/main.tsx','assets/chatui.css','LeanFM/ChatServer.lean','LeanFM/ChatUI/Store.lean','LeanFM/ChatUI/Web.lean','Server.lean','scripts/chatui_application_test.py','scripts/chatui_ui_tour.py']
 PROMPT='Document how to use the LeanFM Chat UI in detail, with screenshots.'
 
 class Tour:

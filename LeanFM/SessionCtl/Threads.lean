@@ -1,4 +1,4 @@
-import LeanFM.Session.Faithful
+import LeanFM.SessionCtl.Faithful
 
 /-!
 # Each thread runs its own instance of the protocol (clause selfhost.session.threads)

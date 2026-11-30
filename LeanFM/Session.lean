@@ -3,7 +3,7 @@ import LeanFM.Session.Physics
 import LeanFM.Session.Topology
 import LeanFM.Session.Http
 import LeanFM.Session.Spec
-import LeanFM.Session.SpecCheck
+import LeanFM.SessionCtl.SpecCheck
 import LeanFM.Session.Syntax
 import LeanFM.Session.Knowledge
 import LeanFM.Session.Diagram
@@ -12,7 +12,7 @@ import LeanFM.Session.Events
 import LeanFM.Session.Text
 import LeanFM.Session.Conform
 import LeanFM.Session.System
-import LeanFM.Session.Instances
+import LeanFM.SessionCtl.Instances
 import LeanFM.Session.Deployment
 import LeanFM.Session.Versions
 import LeanFM.Session.Skeleton
@@ -20,7 +20,7 @@ import LeanFM.Session.SkeletonTs
 import LeanFM.Session.Evolution
 import LeanFM.Session.OpenApi
 import LeanFM.Session.Review
-import LeanFM.Session.Suggest
+import LeanFM.SessionCtl.Suggest
 import LeanFM.Session.LogSessions
 import LeanFM.Session.ProjectionTests
 import LeanFM.Session.SessionTests

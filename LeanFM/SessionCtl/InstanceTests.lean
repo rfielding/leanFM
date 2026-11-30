@@ -1,5 +1,5 @@
 import LeanFM.Session.Syntax
-import LeanFM.Session.Instances
+import LeanFM.SessionCtl.Instances
 import LeanFM.SessionTools
 
 /-! Tests for selfhost.session.instances (decision session-instances): a system is Lean; its
