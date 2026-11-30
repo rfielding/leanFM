@@ -1,4 +1,4 @@
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 import LeanFM.Session.VersionTests
 
 /-! Generates the book's section on versions from LeanFM/Session/VersionTests.lean: the versions as
@@ -13,7 +13,7 @@ open Lean LeanFM LeanFM.Session LeanFM.SessionTools LeanFM.Session.VersionTests
 def out := "book/generated/"
 
 def listing (body : String) : String :=
-  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\scriptsize,breaklines=true" (body.trimAscii.toString)
+  LeanFMBook.BookListing.listingWith ",basicstyle=\\ttfamily\\scriptsize,breaklines=true" (body.trimAscii.toString)
 
 def main : IO Unit := do
   let kept := lookupText [v1, v2, v4]

@@ -102,3 +102,4 @@ video/openspec/data/ctl-ratio.tex
 video/kiro/build/
 video/kiro/data/*.svg
 video/__pycache__/
+book/lean/.lake/

@@ -60,30 +60,30 @@ modules.
 
 | File | Lines | Writes (`book/generated/…`) | Chapter | Run by `make book`? |
 |---|---|---|---|---|
-| `LanguageChapterExample.lean` | 154 | `lang-*` (21 + 4 PDFs via `scripts/svg_to_pdf.py`) | Part I and II (the language), MCP tools appendix | **no** |
-| `SlaChapterExample.lean` | 56 | `sla-*` (4) | Assumptions and promises; Event stream | **no** |
-| `SecretsChapterExample.lean` | 66 | `secrets-*` (3) | Protocol exercises (marking secrets) | **no** |
-| `SessionExample.lean` | 303 | `session-*.tex` (11) | TFTP (only `session-transfer`) | **no** |
-| `BakeryFlowExample.lean` | 191 | `bakery-*.tex` (10) | Bakery | yes |
-| `OAuthGrammarExample.lean` | 79 | `oauth-*.tex` (5) | OAuth | yes |
-| `MCPInteractionExample.lean` | 38 | `mcp-interaction.tex` | MCP tools appendix | yes |
-| `LogicInteractionExample.lean` | 71 | `mcp-logic-*.tex` | MCP tools appendix | yes |
-| `WebServerProtocolChapter.lean` | 136 | `web-protocol-*.tex` (7) | Web-server protocol appendix | yes |
+| `book/lean/LanguageChapterExample.lean` | 154 | `lang-*` (21 + 4 PDFs via `scripts/svg_to_pdf.py`) | Part I and II (the language), MCP tools appendix | **no** |
+| `book/lean/SlaChapterExample.lean` | 56 | `sla-*` (4) | Assumptions and promises; Event stream | **no** |
+| `book/lean/SecretsChapterExample.lean` | 66 | `secrets-*` (3) | Protocol exercises (marking secrets) | **no** |
+| `book/lean/SessionExample.lean` | 303 | `session-*.tex` (11) | TFTP (only `session-transfer`) | **no** |
+| `book/lean/BakeryFlowExample.lean` | 191 | `bakery-*.tex` (10) | Bakery | yes |
+| `book/lean/OAuthGrammarExample.lean` | 79 | `oauth-*.tex` (5) | OAuth | yes |
+| `book/lean/MCPInteractionExample.lean` | 38 | `mcp-interaction.tex` | MCP tools appendix | yes |
+| `book/lean/LogicInteractionExample.lean` | 71 | `mcp-logic-*.tex` | MCP tools appendix | yes |
+| `book/lean/WebServerProtocolChapter.lean` | 136 | `web-protocol-*.tex` (7) | Web-server protocol appendix | yes |
 | `LegalDepositExample.lean` | 261 | `legal-*.tex` (6) | Legal example | **no** |
-| `NeedhamSchroeder.lean` | 350 | `ns-*.tex` (12): Lowe's attack, reflection, defender, reassembly | Protocol exercises | yes |
-| `TopologyExample.lean` | 482 | `topology-*.tex` (8) | none since 2026-11-12 | yes |
+| `book/lean/NeedhamSchroeder.lean` | 350 | `ns-*.tex` (12): Lowe's attack, reflection, defender, reassembly | Protocol exercises | yes |
+| `book/lean/TopologyExample.lean` | 482 | `topology-*.tex` (8) | none since 2026-11-12 | yes |
 | `ProbabilityOverlayExample.lean` | 135 | `overlay-*.tex` (7) | none since 2026-11-12 | **no** |
-| `StochasticUserMDPExample.lean` | 152 | `stochastic-user-*.tex` (4) | none since 2026-11-12 | yes (also `mdp-example-check`) |
-| `RuntimeReliabilityDiagram.lean` | 41 | `runtime-actor-network.tex` | none since 2026-11-12 | yes |
-| `NestedForkJoinExample.lean` | 75 | `nested-race.tex`, TLA+ provenance | none since 2026-11-12 | yes |
+| `book/lean/StochasticUserMDPExample.lean` | 152 | `stochastic-user-*.tex` (4) | none since 2026-11-12 | yes (also `mdp-example-check`) |
+| `book/lean/RuntimeReliabilityDiagram.lean` | 41 | `runtime-actor-network.tex` | none since 2026-11-12 | yes |
+| `book/lean/NestedForkJoinExample.lean` | 75 | `nested-race.tex`, TLA+ provenance | none since 2026-11-12 | yes |
 
 The book was reorganised around the LeanFM language on 2026-11-12. The last five
 generators above feed no chapter any more; `make book` still runs those it lists, so
 removing them is a Makefile change. The three new generators are run by hand until the
 Makefile lists them.
 
-`make diagrams` runs the same list as `make book`, minus `NeedhamSchroeder.lean`.
-`SessionExample.lean` and `NeedhamSchroeder.lean` also carry `#guard` checks that
+`make diagrams` runs the same list as `make book`, minus `book/lean/NeedhamSchroeder.lean`.
+`book/lean/SessionExample.lean` and `book/lean/NeedhamSchroeder.lean` also carry `#guard` checks that
 run whenever the file is elaborated.
 
 ### 3. Review generators
@@ -119,7 +119,7 @@ This is the newest layer, and what the book's first chapters describe.
 | `Reassembly.lean` | 187 | Stream reassembly evasion search (first-wins and last-wins overlap policies) |
 
 `Session.lean` imports the first seven. `Attack` and `Reassembly` are imported
-directly by `Logic.lean` and `NeedhamSchroeder.lean`.
+directly by `Logic.lean` and `book/lean/NeedhamSchroeder.lean`.
 
 ### Logic and MCP: what agents call
 
@@ -243,7 +243,7 @@ Each project is a self-contained root with `manifest.json`, `AGENTS.md`,
 
 - **`reports/`**: review records from finished work, not inputs to any build.
   - `application-launch-review/` holds its own `Review.lean` files and logs.
-  - `shared-projects/` is written by `ReviewSharedProjects.lean`.
+  - `shared-projects/` was written by `ReviewSharedProjects.lean`, now removed.
   - `resumable-work/` is written by `ReviewResumableWork.lean`.
   - `chatui/`, `chatui-ci/`, `named-projects/`, `runnable-delivery/` and `ui-tour/` are logs and reviews.
 - **`examples/`**: `bakery-events.jsonl` (the corpus) and `bakery-stats.json`. `make validate` checks that the statistics still match the corpus.
@@ -303,9 +303,9 @@ Each project is a self-contained root with `manifest.json`, `AGENTS.md`,
 
 These are things that look wrong or stale. None of them has been changed.
 
-1. **Three book generators are not run by `make book`.** `SessionExample.lean`,
-   `ProbabilityOverlayExample.lean` and `LegalDepositExample.lean` write
-   `session-*`, `overlay-*` and `legal-*` into `book/generated/`. A change to
+1. **Book generators not run by `make book`.** `ProbabilityOverlayExample.lean` and
+   `LegalDepositExample.lean` and their `overlay-*` and `legal-*` outputs were removed (no chapter
+   included them); `book/lean/SessionExample.lean` writes `session-*` into `book/generated/`. A change to
    `LeanFM.Session`, `Overlay` or `Logic` can leave those chapters showing old
    output while the book still builds. Neither `make book` nor CI notices.
 2. **`OverlayTests.lean` is run by nothing.**
@@ -325,7 +325,7 @@ These are things that look wrong or stale. None of them has been changed.
    ```text
    Main.lean Server.lean Diagrams.lean Validate.lean LeanFM.lean   (stay)
    examples/book/   SessionExample, TopologyExample, … NeedhamSchroeder   (13 generators)
-   reviews/         ReviewSelfHosting, ReviewResumableWork, ReviewSharedProjects
+   reviews/         ReviewSelfHosting, ReviewResumableWork
    notes/           BROWSER_SERVER_OAUTH.md, MULTIPARTY_GRAMMAR_EXAMPLE.md, … (old notes)
    ```
 

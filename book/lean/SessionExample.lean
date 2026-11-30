@@ -1,4 +1,4 @@
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 import LeanFM.Session
 
 /-!
@@ -285,7 +285,7 @@ def block (src name : String) : String :=
   | none => panic! s!"no block {name}"
 
 def listing (body : String) : String :=
-  LeanFM.BookListing.listingWith "" (body)
+  LeanFMBook.BookListing.listingWith "" (body)
 
 def localsTeX (g : Global Role) (roles : List Role) : String :=
   "\n".intercalate (roles.map fun r =>
@@ -297,7 +297,7 @@ def issuesTeX (xs : List String) : String :=
   if xs.isEmpty then listing "(no issues)" else listing ("\n".intercalate xs)
 
 def main : IO Unit := do
-  let src ← IO.FS.readFile "SessionExample.lean"
+  let src ← IO.FS.readFile "book/lean/SessionExample.lean"
   let out := "book/generated/"
   IO.FS.writeFile (out ++ "session-purchase.tex") (listing (block src "Purchase"))
   IO.FS.writeFile (out ++ "session-purchase-locals.tex") (localsTeX purchase roles3)

@@ -1,4 +1,4 @@
-import LeanFM.BookListing
+import LeanFMBook.BookListing
 import LeanFM.Session.ActorTests
 
 /-! Generates the book's section on actors and timing from the lookup log of
@@ -12,7 +12,7 @@ open Lean LeanFM LeanFM.SessionTools LeanFM.Session.ActorTests
 def out := "book/generated/"
 
 def listing (body : String) : String :=
-  LeanFM.BookListing.listingWith ",basicstyle=\\ttfamily\\scriptsize,breaklines=true" (body.trimAscii.toString)
+  LeanFMBook.BookListing.listingWith ",basicstyle=\\ttfamily\\scriptsize,breaklines=true" (body.trimAscii.toString)
 
 def s (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD "-"
 

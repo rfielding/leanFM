@@ -24,6 +24,6 @@ cp book/main-dark.pdf book/main.pdf
 make chatui-check
 make validate
 make selfhost-check
-lake env lean --run NeedhamSchroeder.lean
+lake -d book/lean env lean --run book/lean/NeedhamSchroeder.lean
 git diff --exit-code -- book/generated SELF_HOSTING_REVIEW.md LeanFM/LLMGenerated/proofs.json
 echo "ok: CI's steps pass in a clean copy"
