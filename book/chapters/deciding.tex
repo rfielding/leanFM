@@ -120,6 +120,38 @@ complete, so a reference inside its own expression is to an undefined label and 
 refused; no cycle can be written. An answer whose formula would be too large to write
 as a tree gives it back as an s-expression with its shared parts labelled.
 
+\section{Linear, measured}\label{sec:ratio-test}
+
+The cost above is an argument; this section is a measurement. \texttt{make ctl-ratio} checks
+random formulas over one fixed random model, from a fixed seed, natively. The sizes span over two
+orders of magnitude, with several formulas at each size; the run below states its own model, sizes
+and counts. Each size is read from the formula's DAG, so $|f|$ counts what the
+checker evaluates, not what the generator asked for.
+
+\begin{figure}[H]
+\centering
+\AccessibleFigure{Scatterplot of average check time in milliseconds against the number of distinct subformulas: the points lie on a straight line through the origin.}{\ThemedDiagram{width=.8\textwidth}{ctl-ratio-scatter}}
+\caption{Average finish time against $|f|$, from \texttt{make ctl-ratio}.}
+\end{figure}
+
+The points lie on a line, but a line is easy to imagine. The ratio test decides it. Guess an order
+$g$, and divide each time by $g(|f|)$. If $g$ grows too fast the ratio falls toward 0; if it grows
+too slowly the ratio climbs; at the right order it stays flat. ``Flat'' is a number here: the slope
+of $\log(\text{time}/g)$ against $\log |f|$, fitted by least squares.
+
+\input{generated/ctl-ratio.tex}
+
+\begin{figure}[H]
+\centering
+\AccessibleFigure{The ratio test: for each candidate order the time divided by that order relative to the smallest formula on log scales. The line for n stays flat. The lines for 1 and lg n climb. The line for n squared falls.}{\ThemedDiagram{width=\textwidth}{ctl-ratio-test}}
+\caption{The ratio test. Each line is one guess at the order, labelled with its slope; the flat one is the order found.}
+\end{figure}
+
+The order found is $n$: its ratio is flat, $n^2$'s falls, and $1$'s climbs. $n \lg n$ is nearly
+flat too, because $\lg |f|$ barely changes over two decades, and $n$ is the closer of the two.
+The times are this machine's, so the book keeps the committed run. \texttt{make check} holds that
+run to the result: if $n^2$ stopped falling or $1$ stopped climbing, the check would fail.
+
 \section{The protocols LeanFM carries}
 
 \begin{table}[ht]

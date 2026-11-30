@@ -1,0 +1,60 @@
+import LeanFM.CtlRatio
+
+/-! `make ctl-ratio`: time the checker on random formulas and run the ratio test (clause
+selfhost.session.ctl-ratio). Native, so the times are the compiled checker's. Writes
+book/generated/ctl-ratio.json, ctl-ratio.tex and the two charts in both themes; exits non-zero,
+naming the slopes, when they break the clause's conditions. -/
+
+open Lean LeanFM.Logic LeanFM.CtlRatio LeanFM.Session
+
+def sizes : List Nat := [100, 300, 1000, 3000, 10000, 30000]
+def perSize : Nat := 5
+def states : Nat := 2000
+
+def main : IO UInt32 := do
+  let some m := model states | IO.eprintln "ctl-ratio: the random model could not be built"; return 1
+  -- fail at the first assumption: the timings mean nothing over a model smaller than its states
+  if m.size < states then
+    IO.eprintln s!"ctl-ratio: the random model has {m.size} nodes, fewer than its {states} states; nothing was timed"
+    return 1
+  let mut checksum := 0
+  -- warm-up: one formula of each size, untimed
+  for s in sizes do
+    checksum := checksum + ((Model.sat m (formula s 99)).filter id).size
+  let mut pts : Array Point := #[]
+  for s in sizes do
+    let mut total : Float := 0
+    let mut measured := 0
+    for k in [0:perSize] do
+      let f := formula s (UInt64.ofNat (1000 * s + k))
+      measured := measured + dagSize f
+      let t0 ← IO.monoNanosNow
+      let r := Model.sat m f
+      checksum := checksum + (r.filter id).size
+      let t1 ← IO.monoNanosNow
+      total := total + (t1 - t0).toFloat / 1e6
+    let p : Point := { asked := s, size := measured / perSize, ms := total / perSize.toFloat }
+    IO.println s!"|f| = {p.size} (asked {s}): average {fmt p.ms 3} ms over {perSize} formulas"
+    pts := pts.push p
+  let rs := ratios pts.toList
+  for (n, _, s) in rs do IO.println s!"  {n}: slope {fmt s}, {reading s}"
+  IO.println s!"order found: {found rs} (model of {m.size} nodes; checksum {checksum})"
+  let out := "book/generated/"
+  let j := Json.mkObj [("model", toJson m.size), ("perSize", toJson perSize), ("found", Json.str (found rs)),
+    ("points", Json.arr (pts.map fun p => Json.mkObj [("asked", toJson p.asked), ("size", toJson p.size), ("ms", Json.str (fmt p.ms 4))])),
+    ("orders", Json.arr (rs.toArray.map fun (n, v, s) => Json.mkObj [("order", Json.str n), ("slope", Json.str (fmt s 3)),
+      ("reading", Json.str (reading s)), ("ratios", toJson (v.map (fmt · 6)))]))]
+  IO.FS.writeFile (out ++ "ctl-ratio.json") (j.pretty ++ "\n")
+  let rows := pts.toList.map fun p => s!"{p.size} & {fmt p.ms 3} \\\\"
+  let slopes := rs.map fun (n, _, s) => s!"${n.replace "lg" "\\lg"}$ & {fmt s} & {reading s} \\\\"
+  IO.FS.writeFile (out ++ "ctl-ratio.tex") (
+    s!"\\noindent Model: {m.size} nodes. Sizes: {pts[0]!.size} to {pts.back!.size} distinct subformulas, {perSize} formulas at each. Order found: ${(found rs).replace "lg" "\\lg"}$.\n" ++
+    "\\begin{center}\\begin{tabular}{rr}\n$|f|$ & average finish (ms) \\\\ \\hline\n" ++ "\n".intercalate rows ++
+    "\n\\end{tabular}\\qquad\\begin{tabular}{lrl}\norder $g$ & slope & the ratio \\\\ \\hline\n" ++ "\n".intercalate slopes ++
+    "\n\\end{tabular}\\end{center}\n")
+  for (name, d) in [("ctl-ratio-scatter", scatter pts.toList), ("ctl-ratio-test", ratioChart pts.toList rs)] do
+    IO.FS.writeFile s!"{out}{name}-light.svg" (d.svg .light)
+    IO.FS.writeFile s!"{out}{name}-dark.svg" (d.svg .dark)
+  let bad := failures rs
+  for b in bad do IO.eprintln s!"ctl-ratio: {b}"
+  return if bad.isEmpty then 0 else 1

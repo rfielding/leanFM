@@ -88,7 +88,18 @@ stop:
 	  echo "no leanfm-server listening on :$(PORT)"; \
 	fi
 
-check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check chatui-check constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check
+check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check chatui-check constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check
+
+# the ratio test (selfhost.session.ctl-ratio): make ctl-ratio times the checker natively and writes
+# book/generated/ctl-ratio*; make check only reads the committed result, since timings vary by machine
+ctl-ratio: build
+	lake build leanfm-ctl-ratio
+	.lake/build/bin/leanfm-ctl-ratio
+	python3 scripts/svg_to_pdf.py book/generated/ctl-ratio-*.svg
+
+ctl-ratio-check:
+	python3 -I scripts/ctl_ratio_check.py --self-test
+	python3 -I scripts/ctl_ratio_check.py
 
 mdp-example-check:
 	lake env lean --run StochasticUserMDPExample.lean

@@ -35,3 +35,8 @@ root = "LeanFM.MCPTests"
 [[lean_exe]]
 name = "leanfm-logic-tests"
 root = "LeanFM.LogicTests"
+
+# the ratio test: the checker's order of growth, measured natively (selfhost.session.ctl-ratio)
+[[lean_exe]]
+name = "leanfm-ctl-ratio"
+root = "LeanFM.CtlRatioMain"

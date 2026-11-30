@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""make check's part of selfhost.session.ctl-ratio: the committed ratio test still says linear.
+
+The timing itself runs only in `make ctl-ratio` (native, machine-dependent). This reads its committed
+output, book/generated/ctl-ratio.json, and holds the slopes to the clause's three conditions, so a
+regression that is measured and committed cannot pass silently."""
+import json
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PATH = os.path.join(ROOT, "book", "generated", "ctl-ratio.json")
+
+
+def failures(j):
+    s = {o["order"]: float(o["slope"]) for o in j.get("orders", [])}
+    out = []
+    for need in ("1", "lg n", "n", "n lg n", "n^2"):
+        if need not in s:
+            out.append(f"no slope for order {need}")
+    if out:
+        return out
+    if s["n^2"] > -0.5:
+        out.append(f"n^2's ratio does not fall (slope {s['n^2']})")
+    if s["1"] < 0.5:
+        out.append(f"1's ratio does not climb (slope {s['1']})")
+    if j.get("found") not in ("n", "n lg n"):
+        out.append(f"the order found is {j.get('found')}, not n or n lg n")
+    sizes = [p["size"] for p in j.get("points", [])]
+    if len(sizes) < 3 or not sizes[0] or sizes[-1] / sizes[0] < 100:
+        out.append(f"the sizes {sizes} do not span two orders of magnitude")
+    return out
+
+
+def self_test():
+    good = {"found": "n", "points": [{"size": 80}, {"size": 800}, {"size": 24000}],
+            "orders": [{"order": o, "slope": v} for o, v in [("1", "1"), ("lg n", "0.8"), ("n", "0"), ("n lg n", "-0.1"), ("n^2", "-1")]]}
+    assert failures(good) == [], failures(good)
+    bad = dict(good, found="n^2")
+    assert failures(bad) and "order found" in failures(bad)[0]
+    print("ok: ctl_ratio_check self-test")
+
+
+def main():
+    if "--self-test" in sys.argv:
+        self_test()
+        return 0
+    if not os.path.exists(PATH):
+        print(f"FAIL: {os.path.relpath(PATH, ROOT)} is missing; run make ctl-ratio")
+        return 1
+    bad = failures(json.load(open(PATH)))
+    for b in bad:
+        print("FAIL: ctl-ratio:", b, "(rerun make ctl-ratio; if it still fails, the checker is no longer linear)")
+    if not bad:
+        print("ok: the committed ratio test finds the checker's time linear in |f|")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
