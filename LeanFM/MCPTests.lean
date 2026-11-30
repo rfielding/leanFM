@@ -528,7 +528,7 @@ def projectViewTests : IO Unit := do
   let _ ← (IO.FS.removeDirAll (checkout ++ "/.cache/leanfm-init-refused") |>.toBaseIO)
   let kiroOnly := match LeanFM.ProjectInit.answer checkout (Json.mkObj [("name", "K"), ("agents", toJson ["kiro"])]) with
     | .ok (_, b) => (b.getObjValD "files").compress | .error e => e
-  expect "project_init writes only the named agents' files" (kiroOnly.contains ".kiro/settings/mcp.json" && !kiroOnly.contains ".mcp.json\"" && !kiroOnly.contains "AGENTS.md")
+  expect "project_init writes only the named agents' files" (kiroOnly.contains ".kiro/settings/mcp.json" && !kiroOnly.contains ".mcp.json\"" && !kiroOnly.contains "\"AGENTS.md\"" && kiroOnly.contains "openspec/AGENTS.md")
   let badName ← initCall "{\"name\":\"../x\"}"
   expect "project_init refuses a name other than letters, digits, _ and -" (badName.contains "letters, digits, _ and - only")
   let badAgent ← initCall "{\"name\":\"X\",\"agents\":[\"cursor\"]}"

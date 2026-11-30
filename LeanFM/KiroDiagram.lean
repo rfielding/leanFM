@@ -48,7 +48,14 @@ def criteriaModel (m : DiagramModel) (crit : List Json) (focus : Option Json)
     (strike : Option (List Json × String) := none) : DiagramModel × String := Id.run do
   let rows := m.steps.toList.filter (!·.isAct)
   let laneR := (m.lanes.map (·.2)).foldl max 0
-  let x0 := m.width - 30
+  -- the tags start right of everything drawn (frames and activation bars reach past the last lifeline),
+  -- so no tag sits on a frame's border
+  let rightmost := m.shapes.foldl (fun r sh => match sh with
+    | .rect _ x _ w _ _ _ _ => max r (x + w)
+    | .line _ x1 _ x2 _ _ _ _ _ => max r (max x1 x2)
+    | _ => r) laneR
+  let x0 := rightmost + 24
+  let guideFrom := rightmost + 6
   -- a row the strategy drops: its message sent by the role that drops it (selfhost.requirements.game.diagram)
   let droppedBy (r : Diagram.Row) : Option String := match strike with
     | some (ds, _) => (ds.find? fun d => get d "drops" == r.label && get d "role" == r.src).map (get · "role")
@@ -66,10 +73,17 @@ def criteriaModel (m : DiagramModel) (crit : List Json) (focus : Option Json)
   if let some f := focus then
     let path := strs f "path"
     let (found, missing) := matchPath rows path
+    -- each message boxed around its own arrow and label, between its lifelines, so a box crosses no frame
+    -- header and no other box; its step number stands just left of it
+    let laneAt (role : String) : Nat := (m.lanes.lookup role).getD 0
     let boxes := found.zipIdx.flatMap fun (r, i) =>
-      [Shape.rect "cx" 6 (r.top + 6) (m.width + widest - 12) (r.bottom - r.top) 4 .none .frame,
-       Diagram.text 20 (r.y + 4) s!"{i + 1}" "middle" .frame 13 true "cx-step"]
-    shapes := boxes.toArray ++ shapes
+      let (a, b) := (laneAt r.src, laneAt r.dst)
+      let lo := (min a b) - min (min a b) 16
+      let hi := if a == b then a + 120 else max a b + 16
+      let top := r.y - min r.y 20
+      [Shape.rect "cx" lo top (hi - lo) (r.bottom + 6 - top) 6 .none .frame,
+       Diagram.text (lo - min lo 10) (r.y + 4) s!"{i + 1}" "end" .frame 13 true "cx-step"]
+    shapes := shapes ++ boxes.toArray
     legendFocus := [s!"Boxed: the counterexample to {get f "id"}, {" -> ".intercalate path}; after it, {get f "response"} never follows."]
     note := match missing with
       | some x => s!"; the path message {x} has no row in the diagram, so the boxes stop before it"
@@ -81,12 +95,12 @@ def criteriaModel (m : DiagramModel) (crit : List Json) (focus : Option Json)
       let (a, b) := (laneX r.src, laneX r.dst)
       let (lo, hi) := (min a b, max a b)
       shapes := shapes ++ #[Shape.line "struck" lo r.y hi r.y .muted "7" "8 5" false,
-        Diagram.text ((lo + hi) / 2) (r.y + 6) "×" "middle" .muted 20 true "struck-mark"]
+        Diagram.text ((lo + hi) / 2) (r.y + 5) "×" "middle" .muted 15 true "struck-mark"]
   -- the tags, each row's in a line at the right, with a guide back to the rightmost lifeline
   for r in rows do
     let tags := tagsOf r
     if tags.isEmpty then continue
-    shapes := shapes.push (Shape.line "guide" (laneR + 8) r.y (x0 - 6) r.y .muted "1" "2 4" false)
+    shapes := shapes.push (Shape.line "guide" guideFrom r.y (x0 - 8) r.y .muted "1" "2 4" false)
     let mut x := x0
     for (t, k) in tags do
       shapes := shapes.push (Diagram.text x (r.y + 4) t "start" k 12 true "tag")
@@ -95,7 +109,7 @@ def criteriaModel (m : DiagramModel) (crit : List Json) (focus : Option Json)
   let lines := (crit.map fun c =>
     let f := match c.getObjValD "formula" with | .str f => f | _ => s!"no formula: {get c "report"}"
     s!"{get c "id"} {get c "verdict"}: {f}") ++ legendFocus ++ (match strike with | some (_, l) => [l] | none => [])
-  let width := max (m.width + widest) (lines.foldl (fun w l => max w (l.length * charW + 40)) 0)
+  let width := max (x0 + widest + 10) (lines.foldl (fun w l => max w (l.length * charW + 40)) 0)
   let legend := lines.zipIdx.map fun (l, i) =>
     let c := crit[i]?
     Diagram.text 20 (m.height + 18 + i * 20) l "start" (match c with | some c => inkOf (get c "verdict") | none => .frame) 12 false "legend"
@@ -132,8 +146,8 @@ def traceModel (spec : Json) (findings : List String) : DiagramModel := Id.run d
   let yOf (id : String) : Nat := yC ((critIds.idxOf id))
   let mut shapes : Array Shape := #[
     Diagram.text (xr + wr / 2) 22 "requirements" "middle" .muted 12 true,
-    Diagram.text (xc + wc / 2) 22 "criteria" "middle" .muted 12 true,
-    Diagram.text (xt + wt / 2) 22 "tasks" "middle" .muted 12 true]
+    Diagram.text (xc + wc / 2) 22 "criteria (inside their requirement)" "middle" .muted 12 true,
+    Diagram.text (xt + wt / 2) 22 "tasks (cite criteria)" "middle" .muted 12 true]
   -- requirements span their criteria
   let reqs := (crit.map fun c => (get c "requirement", get c "title")).eraseDups
   for (n, title) in reqs do
@@ -188,7 +202,8 @@ def traceModel (spec : Json) (findings : List String) : DiagramModel := Id.run d
       s!"core {i + 1}: {", ".intercalate c} conflict; no choice {who} can make satisfies them together, though each smaller set can be") ++
     (if defeated.isEmpty then [] else [s!"environment: {", ".intercalate defeated} cannot be made to hold by {who} alone; the other roles' choices defeat it"]) ++
     (if game == Json.null then [] else [s!"game: {get game "reading"}"])
-  let lines := [s!"Dashed amber edges: a ticked task over a criterion that is not proved ({nFind}); dashed box: a criterion a task names that does not exist."] ++
+  let lines := ["Nesting and citing: a requirement box spans the criteria written inside it; a task's edges are the criteria its _Requirements:_ line cites."] ++
+    [s!"Dashed amber edges: a ticked task over a criterion that is not proved ({nFind}); dashed box: a criterion a task names that does not exist."] ++
     gameLines ++ findings.map ("finding: " ++ ·)
   let width := max (xt + wt + 20) (lines.foldl (fun w l => max w (l.length * charW + 40)) 0)
   let legend := lines.zipIdx.map fun (l, i) => Diagram.text 20 (bottom + 10 + i * 20) l "start" (if i == 0 then .muted else .frame) 12 false "legend"

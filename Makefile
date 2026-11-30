@@ -179,6 +179,14 @@ video-tictactoe: needs-videos
 	python3 video/tictactoe/capture.py
 	python3 video/tictactoe/produce.py
 
+# OpenSpec, checked (video/openspec): LeanFM's real answers over stdio, a fresh project's make check and the
+# ratio test measured during the capture, then narrated (selfhost.video.openspec).
+.PHONY: video-openspec
+video-openspec: needs-videos build
+	lake build leanfm-ctl-ratio
+	python3 video/openspec/capture.py
+	python3 video/openspec/produce.py
+
 # The book tour (video/book-tour): real terminal steps, real LeanFM answers, local narration.
 .PHONY: video-tour
 video-tour: needs-videos

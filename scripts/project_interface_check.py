@@ -82,7 +82,9 @@ def main():
             expect(f"{os.path.relpath(d, ROOT) if d.startswith(ROOT) else 'a fresh project'} answers every common target",
                    not missing, f"missing: {missing}")
         code, out = make(root, "check")
-        expect("a fresh project's make check passes, its Kiro criterion proved", code == 0 and "1 proved; 0 findings" in out, out)
+        expect("a fresh project's make check passes, its Kiro criterion and its OpenSpec scenario proved",
+               code == 0 and "1 criteria, 1 proved; 0 findings" in out and "over Requests: 1 scenarios, 1 proved; 0 findings" in out
+               and "passes session_check, kiro_check, openspec_check" in out, out)
         with open(os.path.join(root, "Makefile"), "a") as f:
             f.write(PLANT)
         code, out = make(root, "videos")

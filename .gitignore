@@ -96,3 +96,6 @@ video/book-tour/build/
 video/tictactoe/build/
 # a project app's own logs (selfhost.project.logs), such as IslandUploads's simulated busy day
 /projects/*/logs/
+video/openspec/build/
+video/openspec/data/*.svg
+video/openspec/data/ctl-ratio.tex

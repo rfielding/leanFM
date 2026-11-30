@@ -25,7 +25,8 @@ project only where nothing is yet. Running it again keeps every file. Each MCP c
 writes starts this checkout's server for the new project, so no \texttt{make serve} is needed.
 
 The project begins consistent. Its starter protocol is a request answered by a reply. Its Kiro spec
-has one criterion over that protocol, and \texttt{kiro\_check} proves it. LeanFM eats the same food:
+has one criterion over that protocol, its OpenSpec spec one scenario saying the same, and its
+\texttt{make check} proves both. LeanFM eats the same food:
 its own Kiro steering file is exactly the text the script writes, and a test holds them equal.
 
 \ToolOutput{generated/project-init.tex}

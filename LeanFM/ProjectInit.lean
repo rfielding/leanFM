@@ -33,6 +33,8 @@ This workspace's MCP server `leanfm` checks requirements deterministically. Writ
 - After writing or changing a spec, call `kiro_check` with the protocol file the criteria speak of. Do not
   tick a task until kiro_check proves its criteria; a disproved criterion comes back with the path that
   breaks it, and is a reason to change the requirement or the protocol, never to tick the task anyway.
+- To ask whether the system could satisfy the criteria at all, call `kiro_check` with `system`, the roles
+  that are the system: it names any conflict core and says which failures the system could fix.
 "
 
 /-- The command and arguments that serve the project from this checkout. -/
@@ -122,8 +124,32 @@ book: need-book
 clean:
 \trm -f book/main.aux book/main.log book/main.pdf
 "
+  let openspecSpec := s!"# {name} Specification
+
+## Purpose
+{name}'s requirements as OpenSpec scenarios over the protocol in {protocolFile name}. Messages are named
+in backquotes.
+
+## Requirements
+
+### Requirement: Answer every request
+The service SHALL answer every request.
+
+#### Scenario: A request is answered
+- **WHEN** a client sends a `Request`
+- **THEN** the service sends a `Reply`
+"
+  let openspecAgents := s!"# OpenSpec in {name}
+
+Write each requirement with SHALL or MUST and at least one scenario. In a scenario, name the messages of
+{protocolFile name} in backquotes: WHEN `Trigger` ... THEN `Response` is a feature, and a THEN that says
+NOT or never is a guarantee. After changing a spec or a change, call `openspec_check` with file
+{protocolFile name}: every scenario is decided over the protocol, and a disproved one comes back with the
+path that breaks it. Do not tick a task until the scenarios of the requirement it names are proved.
+"
   [("manifest.json", manifest), ("Makefile", makefile), ("book/main.tex", book), (protocolFile name, protocol),
    (s!".kiro/specs/{name}/requirements.md", reqs), (s!".kiro/specs/{name}/tasks.md", tasks),
+   (s!"openspec/specs/{name}/spec.md", openspecSpec), ("openspec/AGENTS.md", openspecAgents),
    (".gitignore", "logs/\n.cache/\nbook/main.aux\nbook/main.log\n")] ++
   (if agents.contains "claude" then [(".mcp.json", mcpConfig checkout true)] else []) ++
   (if agents.contains "kiro" then [(".kiro/settings/mcp.json", mcpConfig checkout false), (".kiro/steering/leanfm.md", steering)] else []) ++

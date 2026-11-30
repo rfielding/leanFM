@@ -1,0 +1,1117 @@
+{
+ "shop": {
+  "tool": "openspec_check",
+  "text": "LeanFM examples/openspec-shop/openspec: 2 requirements, 2 open changes (1 archived); 6 findings\n- orders: requirement Refund window says none of SHALL, MUST, SHOULD or MAY\n- orders: requirement Refund window has no scenario\n- change add-refunds: modifies orders requirement Ship orders, which orders does not have\n- change add-refunds: adds orders requirement Place an order, which orders already has\n- changes add-refunds and tidy-orders both touch orders requirement Place an order\n- change add-refunds: task \"Write the refund handler for `Place an order`\" is ticked, but no LeanFM requirement named Place an order backs it",
+  "body": {
+   "changes": [
+    {
+     "archived": false,
+     "deltas": [
+      {
+       "added": [
+        "Place an order"
+       ],
+       "area": "orders",
+       "modified": [
+        "Ship orders"
+       ],
+       "removed": []
+      }
+     ],
+     "name": "add-refunds",
+     "tasks": [
+      {
+       "done": true,
+       "text": "Write the refund handler for `Place an order`"
+      },
+      {
+       "done": true,
+       "text": "Make sure `The session can always end`"
+      },
+      {
+       "done": false,
+       "text": "Email the customer a receipt"
+      }
+     ]
+    },
+    {
+     "archived": false,
+     "deltas": [
+      {
+       "added": [],
+       "area": "orders",
+       "modified": [
+        "Place an order"
+       ],
+       "removed": []
+      }
+     ],
+     "name": "tidy-orders",
+     "tasks": [
+      {
+       "done": false,
+       "text": "Reword the order requirement"
+      }
+     ]
+    },
+    {
+     "archived": true,
+     "deltas": [
+      {
+       "added": [],
+       "area": "orders",
+       "modified": [],
+       "removed": [
+        "Old checkout"
+       ]
+      }
+     ],
+     "name": "2026-01-10-first-cut",
+     "tasks": []
+    }
+   ],
+   "cut": [],
+   "dir": "examples/openspec-shop/openspec",
+   "filesRead": 6,
+   "findings": [
+    "orders: requirement Refund window says none of SHALL, MUST, SHOULD or MAY",
+    "orders: requirement Refund window has no scenario",
+    "change add-refunds: modifies orders requirement Ship orders, which orders does not have",
+    "change add-refunds: adds orders requirement Place an order, which orders already has",
+    "changes add-refunds and tidy-orders both touch orders requirement Place an order",
+    "change add-refunds: task \"Write the refund handler for `Place an order`\" is ticked, but no LeanFM requirement named Place an order backs it"
+   ],
+   "project": "LeanFM",
+   "reading": "LeanFM examples/openspec-shop/openspec: 2 requirements, 2 open changes (1 archived); 6 findings",
+   "requirements": [
+    {
+     "area": "orders",
+     "name": "Place an order",
+     "scenarios": [
+      {
+       "name": "In stock",
+       "steps": [
+        "GIVEN the item is in stock",
+        "WHEN the customer sends an order",
+        "THEN the shop answers with a quote"
+       ]
+      },
+      {
+       "name": "Sold out",
+       "steps": [
+        "WHEN the customer orders an item that is sold out",
+        "THEN the shop answers sold out"
+       ]
+      }
+     ],
+     "text": "The shop SHALL answer every order with a quote or with sold out."
+    },
+    {
+     "area": "orders",
+     "name": "Refund window",
+     "scenarios": [],
+     "text": "Refunds are accepted within thirty days."
+    }
+   ],
+   "tool": "openspec_check",
+   "verdict": "findings"
+  }
+ },
+ "orders": {
+  "tool": "openspec_check",
+  "text": "LeanFM examples/openspec-orders/openspec: 4 requirements, 1 open change (0 archived); over PlaceOrder: 6 scenarios, 3 proved; 4 findings\ncheckout 1.1 (Quote every order; WHEN/THEN): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder\ncheckout 2.1 (Charge every payment; WHEN/THEN): proved (leadsTo (on Pay) (on Charge))\ncheckout 3.1 (No charge when sold out; WHEN/THEN NOT): proved (weaklyImplies (on SoldOut) (never (on Charge)))\ncheckout 4.1 (Receipts; WHEN/THEN): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay\nadd-refunds 1.1 (Refund on decline; WHEN/THEN): sorry, its THEN names no message of the protocol\nadd-refunds 2.1 (Receipts; WHEN/THEN): proved (leadsTo (on Charged) (on Receipt))\n- checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder\n- checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay\n- change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder\n- change add-refunds: task \"1.2 Implement `Refund on decline`\" is ticked, but scenario 1.1 of requirement Refund on decline is sorry",
+  "body": {
+   "changeSpecs": [
+    {
+     "criteria": [
+      {
+       "formula": null,
+       "id": "1.1",
+       "path": [],
+       "pattern": "WHEN/THEN",
+       "report": "its THEN names no message of the protocol",
+       "requirement": "1",
+       "response": "",
+       "text": "**WHEN** the bank answers `Declined` **THEN** the shop sends a `Refund`",
+       "title": "Refund on decline",
+       "trigger": "",
+       "verdict": "sorry"
+      },
+      {
+       "formula": "(leadsTo (on Charged) (on Receipt))",
+       "id": "2.1",
+       "path": [],
+       "pattern": "WHEN/THEN",
+       "report": "witness: CreateOrder -> Quote -> Pay -> Charge -> Charged",
+       "requirement": "2",
+       "response": "Receipt",
+       "text": "**WHEN** the bank answers `Charged` **THEN** the shop answers with a `Receipt`",
+       "title": "Receipts",
+       "trigger": "Charged",
+       "verdict": "proved"
+      }
+     ],
+     "external": [
+      {
+       "id": "checkout 1.1",
+       "title": "Quote every order",
+       "verdict": "disproved"
+      }
+     ],
+     "feature": "add-refunds",
+     "game": null,
+     "tasks": [
+      {
+       "done": true,
+       "requirements": [
+        "2.1"
+       ],
+       "text": "1.1 Send `Receipts` after the charge"
+      },
+      {
+       "done": true,
+       "requirements": [
+        "1.1"
+       ],
+       "text": "1.2 Implement `Refund on decline`"
+      },
+      {
+       "done": false,
+       "requirements": [
+        "checkout 1.1"
+       ],
+       "text": "1.3 Revisit `Quote every order`"
+      }
+     ]
+    }
+   ],
+   "changes": [
+    {
+     "archived": false,
+     "deltas": [
+      {
+       "added": [
+        "Refund on decline"
+       ],
+       "area": "checkout",
+       "modified": [
+        "Receipts"
+       ],
+       "removed": []
+      }
+     ],
+     "name": "add-refunds",
+     "tasks": [
+      {
+       "done": true,
+       "text": "1.1 Send `Receipts` after the charge"
+      },
+      {
+       "done": true,
+       "text": "1.2 Implement `Refund on decline`"
+      },
+      {
+       "done": false,
+       "text": "1.3 Revisit `Quote every order`"
+      }
+     ]
+    }
+   ],
+   "cut": [],
+   "dir": "examples/openspec-orders/openspec",
+   "file": "examples/sessions/PlaceOrder.leanfm",
+   "filesRead": 3,
+   "findings": [
+    "checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder",
+    "checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay",
+    "change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder",
+    "change add-refunds: task \"1.2 Implement `Refund on decline`\" is ticked, but scenario 1.1 of requirement Refund on decline is sorry"
+   ],
+   "project": "LeanFM",
+   "protocol": "PlaceOrder",
+   "reading": "LeanFM examples/openspec-orders/openspec: 4 requirements, 1 open change (0 archived); over PlaceOrder: 6 scenarios, 3 proved; 4 findings",
+   "requirements": [
+    {
+     "area": "checkout",
+     "name": "Quote every order",
+     "scenarios": [
+      {
+       "name": "Quoted",
+       "steps": [
+        "**WHEN** the customer sends a `CreateOrder`",
+        "**THEN** the shop answers with a `Quote`"
+       ]
+      }
+     ],
+     "text": "The shop SHALL quote every order."
+    },
+    {
+     "area": "checkout",
+     "name": "Charge every payment",
+     "scenarios": [
+      {
+       "name": "Charged",
+       "steps": [
+        "**WHEN** the customer sends a `Pay`",
+        "**THEN** the shop sends the bank a `Charge`"
+       ]
+      }
+     ],
+     "text": "The shop SHALL charge the card for every payment."
+    },
+    {
+     "area": "checkout",
+     "name": "No charge when sold out",
+     "scenarios": [
+      {
+       "name": "Sold out is never charged",
+       "steps": [
+        "**WHEN** the shop answers `SoldOut`",
+        "**THEN** the shop does NOT send a `Charge`"
+       ]
+      }
+     ],
+     "text": "The shop MUST NOT charge for an order it could not fill."
+    },
+    {
+     "area": "checkout",
+     "name": "Receipts",
+     "scenarios": [
+      {
+       "name": "Paid",
+       "steps": [
+        "**WHEN** the customer sends a `Pay`",
+        "**THEN** the shop answers with a `Receipt`"
+       ]
+      }
+     ],
+     "text": "The shop SHALL send a receipt for every payment."
+    }
+   ],
+   "specs": [
+    {
+     "criteria": [
+      {
+       "formula": "(leadsTo (on CreateOrder) (on Quote))",
+       "id": "1.1",
+       "path": [
+        "CreateOrder"
+       ],
+       "pattern": "WHEN/THEN",
+       "report": "counterexample: CreateOrder",
+       "requirement": "1",
+       "response": "Quote",
+       "text": "**WHEN** the customer sends a `CreateOrder` **THEN** the shop answers with a `Quote`",
+       "title": "Quote every order",
+       "trigger": "CreateOrder",
+       "verdict": "disproved"
+      },
+      {
+       "formula": "(leadsTo (on Pay) (on Charge))",
+       "id": "2.1",
+       "path": [],
+       "pattern": "WHEN/THEN",
+       "report": "witness: CreateOrder -> Quote -> Pay",
+       "requirement": "2",
+       "response": "Charge",
+       "text": "**WHEN** the customer sends a `Pay` **THEN** the shop sends the bank a `Charge`",
+       "title": "Charge every payment",
+       "trigger": "Pay",
+       "verdict": "proved"
+      },
+      {
+       "formula": "(weaklyImplies (on SoldOut) (never (on Charge)))",
+       "id": "3.1",
+       "path": [],
+       "pattern": "WHEN/THEN NOT",
+       "report": "PlaceOrder: on every path, always (if SoldOut was just delivered ever happens, then (on every path, never Charge was just delivered))",
+       "requirement": "3",
+       "response": "Charge",
+       "text": "**WHEN** the shop answers `SoldOut` **THEN** the shop does NOT send a `Charge`",
+       "title": "No charge when sold out",
+       "trigger": "SoldOut",
+       "verdict": "proved"
+      },
+      {
+       "formula": "(leadsTo (on Pay) (on Receipt))",
+       "id": "4.1",
+       "path": [
+        "CreateOrder",
+        "Quote",
+        "Pay"
+       ],
+       "pattern": "WHEN/THEN",
+       "report": "counterexample: CreateOrder -> Quote -> Pay",
+       "requirement": "4",
+       "response": "Receipt",
+       "text": "**WHEN** the customer sends a `Pay` **THEN** the shop answers with a `Receipt`",
+       "title": "Receipts",
+       "trigger": "Pay",
+       "verdict": "disproved"
+      }
+     ],
+     "feature": "checkout",
+     "game": null,
+     "tasks": [
+      {
+       "done": true,
+       "requirements": [
+        "4.1"
+       ],
+       "text": "1.1 Send `Receipts` after the charge"
+      },
+      {
+       "done": false,
+       "requirements": [
+        "1.1"
+       ],
+       "text": "1.3 Revisit `Quote every order`"
+      }
+     ]
+    }
+   ],
+   "tool": "openspec_check",
+   "verdict": "findings"
+  }
+ },
+ "cx": {
+  "tool": "openspec_diagram",
+  "text": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 3 rows of 4.1's counterexample are boxed in order\nSequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 4.1: CreateOrder then Quote then Pay.",
+  "body": {
+   "alt": "Sequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 4.1: CreateOrder then Quote then Pay.",
+   "feature": "checkout",
+   "labels": [
+    "CreateOrder",
+    "Quote",
+    "Pay",
+    "Receipt"
+   ],
+   "reading": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 3 rows of 4.1's counterexample are boxed in order",
+   "tool": "openspec_diagram",
+   "verdict": "drawn",
+   "view": "criteria"
+  }
+ },
+ "change": {
+  "tool": "openspec_diagram",
+  "text": "add-refunds over PlaceOrder: trace drawing of 2 criteria, 1 proved\nTrace of spec add-refunds: requirements to criteria to tasks; 1.1 sorry (its THEN names no message of the protocol); 2.1 proved (Charged then Receipt).",
+  "body": {
+   "alt": "Trace of spec add-refunds: requirements to criteria to tasks; 1.1 sorry (its THEN names no message of the protocol); 2.1 proved (Charged then Receipt).",
+   "feature": "add-refunds",
+   "labels": [],
+   "reading": "add-refunds over PlaceOrder: trace drawing of 2 criteria, 1 proved",
+   "tool": "openspec_diagram",
+   "verdict": "drawn",
+   "view": "trace"
+  }
+ },
+ "game": {
+  "tool": "openspec_check",
+  "text": "LeanFM examples/openspec-orders/openspec: 4 requirements, 1 open change (0 archived); over PlaceOrder: 6 scenarios, 3 proved; 5 findings\ncheckout 1.1 (Quote every order; WHEN/THEN): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder\ncheckout 2.1 (Charge every payment; WHEN/THEN): proved (leadsTo (on Pay) (on Charge))\ncheckout 3.1 (No charge when sold out; WHEN/THEN NOT): proved (weaklyImplies (on SoldOut) (never (on Charge)))\ncheckout 4.1 (Receipts; WHEN/THEN): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay\nadd-refunds 1.1 (Refund on decline; WHEN/THEN): sorry, its THEN names no message of the protocol\nadd-refunds 2.1 (Receipts; WHEN/THEN): proved (leadsTo (on Charged) (on Receipt))\ncheckout game: not realizable by Shop: 1 core, minimal; another may share its criteria (3 strategies searched)\n  1.1: the system could make it hold alone by never sending SoldOut at s1\n  4.1: the environment defeats it whatever the system keeps\nadd-refunds game: realizable by Shop: its one criterion holds by dropping nothing (3 strategies searched)\n- checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder\n- checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay\n- checkout: criterion 4.1 cannot be made to hold by Shop: the environment's choices defeat it whatever Shop keeps\n- change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder\n- change add-refunds: task \"1.2 Implement `Refund on decline`\" is ticked, but scenario 1.1 of requirement Refund on decline is sorry",
+  "body": {
+   "changeSpecs": [
+    {
+     "criteria": [
+      {
+       "formula": null,
+       "id": "1.1",
+       "path": [],
+       "pattern": "WHEN/THEN",
+       "report": "its THEN names no message of the protocol",
+       "requirement": "1",
+       "response": "",
+       "text": "**WHEN** the bank answers `Declined` **THEN** the shop sends a `Refund`",
+       "title": "Refund on decline",
+       "trigger": "",
+       "verdict": "sorry"
+      },
+      {
+       "formula": "(leadsTo (on Charged) (on Receipt))",
+       "id": "2.1",
+       "path": [],
+       "pattern": "WHEN/THEN",
+       "report": "witness: CreateOrder -> Quote -> Pay -> Charge -> Charged",
+       "requirement": "2",
+       "response": "Receipt",
+       "text": "**WHEN** the bank answers `Charged` **THEN** the shop answers with a `Receipt`",
+       "title": "Receipts",
+       "trigger": "Charged",
+       "verdict": "proved"
+      }
+     ],
+     "external": [
+      {
+       "id": "checkout 1.1",
+       "title": "Quote every order",
+       "verdict": "disproved"
+      }
+     ],
+     "feature": "add-refunds",
+     "game": {
+      "alone": [
+       {
+        "how": "dropping nothing",
+        "id": "2.1",
+        "realizable": true,
+        "strategy": []
+       }
+      ],
+      "choicePoints": [
+       {
+        "messages": [
+         "Quote",
+         "SoldOut"
+        ],
+        "mustKeep": true,
+        "state": "s1"
+       }
+      ],
+      "cores": [],
+      "cut": false,
+      "maxStrategies": 4096,
+      "reading": "realizable by Shop: its one criterion holds by dropping nothing (3 strategies searched)",
+      "realizable": true,
+      "strategies": 3,
+      "strategy": [],
+      "system": [
+       "Shop"
+      ]
+     },
+     "tasks": [
+      {
+       "done": true,
+       "requirements": [
+        "2.1"
+       ],
+       "text": "1.1 Send `Receipts` after the charge"
+      },
+      {
+       "done": true,
+       "requirements": [
+        "1.1"
+       ],
+       "text": "1.2 Implement `Refund on decline`"
+      },
+      {
+       "done": false,
+       "requirements": [
+        "checkout 1.1"
+       ],
+       "text": "1.3 Revisit `Quote every order`"
+      }
+     ]
+    }
+   ],
+   "changes": [
+    {
+     "archived": false,
+     "deltas": [
+      {
+       "added": [
+        "Refund on decline"
+       ],
+       "area": "checkout",
+       "modified": [
+        "Receipts"
+       ],
+       "removed": []
+      }
+     ],
+     "name": "add-refunds",
+     "tasks": [
+      {
+       "done": true,
+       "text": "1.1 Send `Receipts` after the charge"
+      },
+      {
+       "done": true,
+       "text": "1.2 Implement `Refund on decline`"
+      },
+      {
+       "done": false,
+       "text": "1.3 Revisit `Quote every order`"
+      }
+     ]
+    }
+   ],
+   "cut": [],
+   "dir": "examples/openspec-orders/openspec",
+   "file": "examples/sessions/PlaceOrder.leanfm",
+   "filesRead": 3,
+   "findings": [
+    "checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder",
+    "checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay",
+    "checkout: criterion 4.1 cannot be made to hold by Shop: the environment's choices defeat it whatever Shop keeps",
+    "change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder",
+    "change add-refunds: task \"1.2 Implement `Refund on decline`\" is ticked, but scenario 1.1 of requirement Refund on decline is sorry"
+   ],
+   "project": "LeanFM",
+   "protocol": "PlaceOrder",
+   "reading": "LeanFM examples/openspec-orders/openspec: 4 requirements, 1 open change (0 archived); over PlaceOrder: 6 scenarios, 3 proved; 5 findings",
+   "requirements": [
+    {
+     "area": "checkout",
+     "name": "Quote every order",
+     "scenarios": [
+      {
+       "name": "Quoted",
+       "steps": [
+        "**WHEN** the customer sends a `CreateOrder`",
+        "**THEN** the shop answers with a `Quote`"
+       ]
+      }
+     ],
+     "text": "The shop SHALL quote every order."
+    },
+    {
+     "area": "checkout",
+     "name": "Charge every payment",
+     "scenarios": [
+      {
+       "name": "Charged",
+       "steps": [
+        "**WHEN** the customer sends a `Pay`",
+        "**THEN** the shop sends the bank a `Charge`"
+       ]
+      }
+     ],
+     "text": "The shop SHALL charge the card for every payment."
+    },
+    {
+     "area": "checkout",
+     "name": "No charge when sold out",
+     "scenarios": [
+      {
+       "name": "Sold out is never charged",
+       "steps": [
+        "**WHEN** the shop answers `SoldOut`",
+        "**THEN** the shop does NOT send a `Charge`"
+       ]
+      }
+     ],
+     "text": "The shop MUST NOT charge for an order it could not fill."
+    },
+    {
+     "area": "checkout",
+     "name": "Receipts",
+     "scenarios": [
+      {
+       "name": "Paid",
+       "steps": [
+        "**WHEN** the customer sends a `Pay`",
+        "**THEN** the shop answers with a `Receipt`"
+       ]
+      }
+     ],
+     "text": "The shop SHALL send a receipt for every payment."
+    }
+   ],
+   "specs": [
+    {
+     "criteria": [
+      {
+       "formula": "(leadsTo (on CreateOrder) (on Quote))",
+       "id": "1.1",
+       "path": [
+        "CreateOrder"
+       ],
+       "pattern": "WHEN/THEN",
+       "report": "counterexample: CreateOrder",
+       "requirement": "1",
+       "response": "Quote",
+       "text": "**WHEN** the customer sends a `CreateOrder` **THEN** the shop answers with a `Quote`",
+       "title": "Quote every order",
+       "trigger": "CreateOrder",
+       "verdict": "disproved"
+      },
+      {
+       "formula": "(leadsTo (on Pay) (on Charge))",
+       "id": "2.1",
+       "path": [],
+       "pattern": "WHEN/THEN",
+       "report": "witness: CreateOrder -> Quote -> Pay",
+       "requirement": "2",
+       "response": "Charge",
+       "text": "**WHEN** the customer sends a `Pay` **THEN** the shop sends the bank a `Charge`",
+       "title": "Charge every payment",
+       "trigger": "Pay",
+       "verdict": "proved"
+      },
+      {
+       "formula": "(weaklyImplies (on SoldOut) (never (on Charge)))",
+       "id": "3.1",
+       "path": [],
+       "pattern": "WHEN/THEN NOT",
+       "report": "PlaceOrder: on every path, always (if SoldOut was just delivered ever happens, then (on every path, never Charge was just delivered))",
+       "requirement": "3",
+       "response": "Charge",
+       "text": "**WHEN** the shop answers `SoldOut` **THEN** the shop does NOT send a `Charge`",
+       "title": "No charge when sold out",
+       "trigger": "SoldOut",
+       "verdict": "proved"
+      },
+      {
+       "formula": "(leadsTo (on Pay) (on Receipt))",
+       "id": "4.1",
+       "path": [
+        "CreateOrder",
+        "Quote",
+        "Pay"
+       ],
+       "pattern": "WHEN/THEN",
+       "report": "counterexample: CreateOrder -> Quote -> Pay",
+       "requirement": "4",
+       "response": "Receipt",
+       "text": "**WHEN** the customer sends a `Pay` **THEN** the shop answers with a `Receipt`",
+       "title": "Receipts",
+       "trigger": "Pay",
+       "verdict": "disproved"
+      }
+     ],
+     "feature": "checkout",
+     "game": {
+      "alone": [
+       {
+        "how": "never sending SoldOut at s1",
+        "id": "1.1",
+        "realizable": true,
+        "strategy": [
+         {
+          "drops": "SoldOut",
+          "role": "Shop",
+          "state": "s1"
+         }
+        ]
+       },
+       {
+        "how": "dropping nothing",
+        "id": "2.1",
+        "realizable": true,
+        "strategy": []
+       },
+       {
+        "how": "dropping nothing",
+        "id": "3.1",
+        "realizable": true,
+        "strategy": []
+       },
+       {
+        "id": "4.1",
+        "realizable": false
+       }
+      ],
+      "choicePoints": [
+       {
+        "messages": [
+         "Quote",
+         "SoldOut"
+        ],
+        "mustKeep": true,
+        "state": "s1"
+       }
+      ],
+      "cores": [
+       [
+        "4.1"
+       ]
+      ],
+      "cut": false,
+      "maxStrategies": 4096,
+      "reading": "not realizable by Shop: 1 core, minimal; another may share its criteria (3 strategies searched)",
+      "realizable": false,
+      "strategies": 3,
+      "strategy": null,
+      "system": [
+       "Shop"
+      ]
+     },
+     "tasks": [
+      {
+       "done": true,
+       "requirements": [
+        "4.1"
+       ],
+       "text": "1.1 Send `Receipts` after the charge"
+      },
+      {
+       "done": false,
+       "requirements": [
+        "1.1"
+       ],
+       "text": "1.3 Revisit `Quote every order`"
+      }
+     ]
+    }
+   ],
+   "tool": "openspec_check",
+   "verdict": "findings"
+  }
+ },
+ "fix": {
+  "tool": "openspec_diagram",
+  "text": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 1 row of 1.1's counterexample is boxed in order; 1 message struck as dropped by Shop\nSequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 1.1: CreateOrder.",
+  "body": {
+   "alt": "Sequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 1.1: CreateOrder.",
+   "feature": "checkout",
+   "labels": [
+    "CreateOrder",
+    "Quote"
+   ],
+   "reading": "checkout over PlaceOrder: criteria drawing of 4 criteria, 2 proved; the 1 row of 1.1's counterexample is boxed in order; 1 message struck as dropped by Shop",
+   "tool": "openspec_diagram",
+   "verdict": "drawn",
+   "view": "criteria"
+  }
+ },
+ "own": {
+  "tool": "openspec_check",
+  "text": "LeanFM openspec: 2 requirements, 1 open change (0 archived); over McpCall: 4 scenarios, 3 proved; 1 finding\nopenspec-check 1.1 (Answer every check; WHEN/THEN): proved (leadsTo (on Call) (on Answer))\nopenspec-check 1.2 (Answer every check; WHEN/THEN): proved (leadsTo (on Call) (on Answer))\nopenspec-check 2.1 (Translate scenarios by their words; WHEN/THEN): sorry, its WHEN names no message of the protocol\ndecide-scenarios 1.1 (Draw the decided scenarios; WHEN/THEN): proved (leadsTo (on Call) (on Answer))\n- change decide-scenarios: task \"1.3 Translate by `Translate scenarios by their words`\" is ticked, but scenario openspec-check 2.1 of requirement Translate scenarios by their words is sorry",
+  "body": {
+   "changeSpecs": [
+    {
+     "criteria": [
+      {
+       "formula": "(leadsTo (on Call) (on Answer))",
+       "id": "1.1",
+       "path": [],
+       "pattern": "WHEN/THEN",
+       "report": "witness: Call",
+       "requirement": "1",
+       "response": "Answer",
+       "text": "**WHEN** a client sends a `Call` for openspec_diagram **THEN** the server sends an `Answer` with the drawing",
+       "title": "Draw the decided scenarios",
+       "trigger": "Call",
+       "verdict": "proved"
+      }
+     ],
+     "external": [
+      {
+       "id": "openspec-check 1.1",
+       "title": "Answer every check",
+       "verdict": "proved"
+      },
+      {
+       "id": "openspec-check 1.2",
+       "title": "Answer every check",
+       "verdict": "proved"
+      },
+      {
+       "id": "openspec-check 2.1",
+       "title": "Translate scenarios by their words",
+       "verdict": "sorry"
+      }
+     ],
+     "feature": "decide-scenarios",
+     "game": null,
+     "tasks": [
+      {
+       "done": true,
+       "requirements": [
+        "openspec-check 1.1",
+        "openspec-check 1.2"
+       ],
+       "text": "1.1 Decide `Answer every check` over McpCall"
+      },
+      {
+       "done": true,
+       "requirements": [
+        "1.1"
+       ],
+       "text": "1.2 Draw with `Draw the decided scenarios`"
+      },
+      {
+       "done": true,
+       "requirements": [
+        "openspec-check 2.1"
+       ],
+       "text": "1.3 Translate by `Translate scenarios by their words`"
+      }
+     ]
+    }
+   ],
+   "changes": [
+    {
+     "archived": false,
+     "deltas": [
+      {
+       "added": [
+        "Draw the decided scenarios"
+       ],
+       "area": "openspec-check",
+       "modified": [],
+       "removed": []
+      }
+     ],
+     "name": "decide-scenarios",
+     "tasks": [
+      {
+       "done": true,
+       "text": "1.1 Decide `Answer every check` over McpCall"
+      },
+      {
+       "done": true,
+       "text": "1.2 Draw with `Draw the decided scenarios`"
+      },
+      {
+       "done": true,
+       "text": "1.3 Translate by `Translate scenarios by their words`"
+      }
+     ]
+    }
+   ],
+   "cut": [],
+   "dir": "openspec",
+   "file": "LeanFM/LLMGenerated/LeanFM.leanfm",
+   "filesRead": 3,
+   "findings": [
+    "change decide-scenarios: task \"1.3 Translate by `Translate scenarios by their words`\" is ticked, but scenario openspec-check 2.1 of requirement Translate scenarios by their words is sorry"
+   ],
+   "project": "LeanFM",
+   "protocol": "McpCall",
+   "reading": "LeanFM openspec: 2 requirements, 1 open change (0 archived); over McpCall: 4 scenarios, 3 proved; 1 finding",
+   "requirements": [
+    {
+     "area": "openspec-check",
+     "name": "Answer every check",
+     "scenarios": [
+      {
+       "name": "A call is answered",
+       "steps": [
+        "**WHEN** a client sends a `Call`",
+        "**THEN** the server sends an `Answer`"
+       ]
+      },
+      {
+       "name": "A project without OpenSpec is refused, not ignored",
+       "steps": [
+        "**GIVEN** a project with no openspec directory",
+        "**WHEN** a client sends a `Call` naming it",
+        "**THEN** the server sends an `Answer` that refuses it"
+       ]
+      }
+     ],
+     "text": "The server SHALL answer every openspec_check call."
+    },
+    {
+     "area": "openspec-check",
+     "name": "Translate scenarios by their words",
+     "scenarios": [
+      {
+       "name": "A scenario naming no message",
+       "steps": [
+        "**WHEN** a scenario names no message",
+        "**THEN** it stays sorry, saying why"
+       ]
+      }
+     ],
+     "text": "The server SHALL translate a scenario by its step words and its backquoted message names, and nothing else."
+    }
+   ],
+   "specs": [
+    {
+     "criteria": [
+      {
+       "formula": "(leadsTo (on Call) (on Answer))",
+       "id": "1.1",
+       "path": [],
+       "pattern": "WHEN/THEN",
+       "report": "witness: Call",
+       "requirement": "1",
+       "response": "Answer",
+       "text": "**WHEN** a client sends a `Call` **THEN** the server sends an `Answer`",
+       "title": "Answer every check",
+       "trigger": "Call",
+       "verdict": "proved"
+      },
+      {
+       "formula": "(leadsTo (on Call) (on Answer))",
+       "id": "1.2",
+       "path": [],
+       "pattern": "WHEN/THEN",
+       "report": "witness: Call",
+       "requirement": "1",
+       "response": "Answer",
+       "text": "**GIVEN** a project with no openspec directory **WHEN** a client sends a `Call` naming it **THEN** the server sends an `Answer` that refuses it",
+       "title": "Answer every check",
+       "trigger": "Call",
+       "verdict": "proved"
+      },
+      {
+       "formula": null,
+       "id": "2.1",
+       "path": [],
+       "pattern": "WHEN/THEN",
+       "report": "its WHEN names no message of the protocol",
+       "requirement": "2",
+       "response": "",
+       "text": "**WHEN** a scenario names no message **THEN** it stays sorry, saying why",
+       "title": "Translate scenarios by their words",
+       "trigger": "",
+       "verdict": "sorry"
+      }
+     ],
+     "feature": "openspec-check",
+     "game": null,
+     "tasks": [
+      {
+       "done": true,
+       "requirements": [
+        "1.1",
+        "1.2"
+       ],
+       "text": "1.1 Decide `Answer every check` over McpCall"
+      },
+      {
+       "done": true,
+       "requirements": [
+        "2.1"
+       ],
+       "text": "1.3 Translate by `Translate scenarios by their words`"
+      }
+     ]
+    }
+   ],
+   "tool": "openspec_check",
+   "verdict": "findings"
+  }
+ },
+ "init": {
+  "tool": "project_init",
+  "text": "Save as leanfm-init.sh and run: bash leanfm-init.sh DIR (the new project's root; the current directory unless given).\nIt writes only files that do not exist, so running it again changes nothing. Then open DIR in claude.\n\n#!/usr/bin/env bash\n# LeanFM project_init for Fresh (clause selfhost.project.init): writes only files that do not exist.\nset -euo pipefail\nroot=\"${1:-.}\"\nmkdir -p \"$root\"\ncd \"$root\"\nhere=\"$(pwd -P)\"\ncheckout='/home/rfielding/code/leanFM'\ncase \"$here/\" in\n  \"$checkout\"/*) echo \"refused: $here is inside the LeanFM checkout $checkout; initialize a project outside it\" >&2; exit 1;;\nesac\nif [ ! -e .git ] && command -v git >/dev/null 2>&1; then git init -q && echo \"git init $here\"; fi\nif [ -e 'manifest.json' ]; then echo \"kept manifest.json\"; else\n  cat > 'manifest.json' <<'end-of-leanfm-file'\n{\"source\": \"source/\",\n \"root\": \".\",\n \"protocol\": \"spec/Fresh.leanfm\",\n \"display_name\": \"Fresh\",\n \"book_source\": \"book/main.tex\",\n \"book\": \"book/main.pdf\"}\nend-of-leanfm-file\n  echo \"wrote manifest.json\"\nfi\nif [ -e 'Makefile' ]; then echo \"kept Makefile\"; else\n  cat > 'Makefile' <<'end-of-leanfm-file'\n# Fresh: a LeanFM project. Its targets are the ones every LeanFM project answers (make help);\n# each checks the programs it needs before it starts (mk/project.mk in the LeanFM checkout).\nLEANFM := /home/rfielding/code/leanFM\nifeq ($(wildcard $(LEANFM)/mk/project.mk),)\n$(error LeanFM is not at $(LEANFM): set LEANFM in this Makefile to your LeanFM checkout)\nendif\ninclude $(LEANFM)/mk/project.mk\n\ncheck: need-check\n\tpython3 $(LEANFM)/scripts/project_check.py $(LEANFM)\n\nbook: need-book\n\tcd book && pdflatex -interaction=nonstopmode -halt-on-error main.tex >/dev/null && echo \"wrote book/main.pdf\"\n\nclean:\n\trm -f book/main.aux book/main.log book/main.pdf\nend-of-leanfm-file\n  echo \"wrote Makefile\"\nfi\nif [ -e 'book/main.tex' ]; then echo \"kept book/main.tex\"; else\n  mkdir -p 'book'\n  cat > 'book/main.tex' <<'end-of-leanfm-file'\n\\documentclass{article}\n\\title{Fresh}\n\\begin{document}\n\\maketitle\n\\section{What Fresh is for}\nWrite here, in plain words, what Fresh must do and must never do. The requirements come from this\nbook; the code comes from the requirements.\n\\end{document}\nend-of-leanfm-file\n  echo \"wrote book/main.tex\"\nfi\nif [ -e 'spec/Fresh.leanfm' ]; then echo \"kept spec/Fresh.leanfm\"; else\n  mkdir -p 'spec'\n  cat > 'spec/Fresh.leanfm' <<'end-of-leanfm-file'\nimport LeanFM.Session.Syntax\n\n/-- Fresh's first protocol: a client's request, answered. Replace it with the project's own. -/\nprotocol Requests (Client, Service) {\n  sessions {\n    r: Request from Client to Service;\n    Reply from Service to Client cause r;\n  }\n}\nend-of-leanfm-file\n  echo \"wrote spec/Fresh.leanfm\"\nfi\nif [ -e '.kiro/specs/Fresh/requirements.md' ]; then echo \"kept .kiro/specs/Fresh/requirements.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/requirements.md' <<'end-of-leanfm-file'\n# Requirements Document\n\n## Introduction\n\nFresh's requirements, in EARS, over the protocol in spec/Fresh.leanfm. Messages are named in backquotes.\n\n## Requirements\n\n### Requirement 1\n\n**User Story:** As a client, I want every request answered, so that I never wait forever.\n\n#### Acceptance Criteria\n\n1. WHEN a client sends a `Request` THE SYSTEM SHALL send a `Reply`\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/requirements.md\"\nfi\nif [ -e '.kiro/specs/Fresh/tasks.md' ]; then echo \"kept .kiro/specs/Fresh/tasks.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/tasks.md' <<'end-of-leanfm-file'\n# Implementation Plan\n\n- [ ] 1. Answer every request\n  - _Requirements: 1.1_\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/tasks.md\"\nfi\nif [ -e 'openspec/specs/Fresh/spec.md' ]; then echo \"kept openspec/specs/Fresh/spec.md\"; else\n  mkdir -p 'openspec/specs/Fresh'\n  cat > 'openspec/specs/Fresh/spec.md' <<'end-of-leanfm-file'\n# Fresh Specification\n\n## Purpose\nFresh's requirements as OpenSpec scenarios over the protocol in spec/Fresh.leanfm. Messages are named\nin backquotes.\n\n## Requirements\n\n### Requirement: Answer every request\nThe service SHALL answer every request.\n\n#### Scenario: A request is answered\n- **WHEN** a client sends a `Request`\n- **THEN** the service sends a `Reply`\nend-of-leanfm-file\n  echo \"wrote openspec/specs/Fresh/spec.md\"\nfi\nif [ -e 'openspec/AGENTS.md' ]; then echo \"kept openspec/AGENTS.md\"; else\n  mkdir -p 'openspec'\n  cat > 'openspec/AGENTS.md' <<'end-of-leanfm-file'\n# OpenSpec in Fresh\n\nWrite each requirement with SHALL or MUST and at least one scenario. In a scenario, name the messages of\nspec/Fresh.leanfm in backquotes: WHEN `Trigger` ... THEN `Response` is a feature, and a THEN that says\nNOT or never is a guarantee. After changing a spec or a change, call `openspec_check` with file\nspec/Fresh.leanfm: every scenario is decided over the protocol, and a disproved one comes back with the\npath that breaks it. Do not tick a task until the scenarios of the requirement it names are proved.\nend-of-leanfm-file\n  echo \"wrote openspec/AGENTS.md\"\nfi\nif [ -e '.gitignore' ]; then echo \"kept .gitignore\"; else\n  cat > '.gitignore' <<'end-of-leanfm-file'\nlogs/\n.cache/\nbook/main.aux\nbook/main.log\nend-of-leanfm-file\n  echo \"wrote .gitignore\"\nfi\nif [ -e '.mcp.json' ]; then echo \"kept .mcp.json\"; else\n  cat > '.mcp.json' <<'end-of-leanfm-file'\n{\"mcpServers\":\n {\"leanfm\":\n  {\"type\": \"stdio\",\n   \"command\": \"/home/rfielding/code/leanFM/.lake/build/bin/leanfm-mcp\",\n   \"args\":\n   [\"--stdio\", \"--root\", \"/home/rfielding/code/leanFM\", \"--project\", \".\"]}}}\nend-of-leanfm-file\n  echo \"wrote .mcp.json\"\nfi\n[ -x '/home/rfielding/code/leanFM/.lake/build/bin/leanfm-mcp' ] || echo \"note: /home/rfielding/code/leanFM/.lake/build/bin/leanfm-mcp is not built yet; run make build in /home/rfielding/code/leanFM\"\n",
+  "body": {
+   "agents": [
+    "claude"
+   ],
+   "files": [
+    "manifest.json",
+    "Makefile",
+    "book/main.tex",
+    "spec/Fresh.leanfm",
+    ".kiro/specs/Fresh/requirements.md",
+    ".kiro/specs/Fresh/tasks.md",
+    "openspec/specs/Fresh/spec.md",
+    "openspec/AGENTS.md",
+    ".gitignore",
+    ".mcp.json"
+   ],
+   "name": "Fresh",
+   "protocol": "spec/Fresh.leanfm",
+   "tool": "project_init"
+  },
+  "made": "git init /tmp/leanfm-video-sq7f04u6/Fresh\nwrote manifest.json\nwrote Makefile\nwrote book/main.tex\nwrote spec/Fresh.leanfm\nwrote .kiro/specs/Fresh/requirements.md\nwrote .kiro/specs/Fresh/tasks.md\nwrote openspec/specs/Fresh/spec.md\nwrote openspec/AGENTS.md\nwrote .gitignore\nwrote .mcp.json\n",
+  "check": "python3 /home/rfielding/code/leanFM/scripts/project_check.py /home/rfielding/code/leanFM\nsession_check ok: Requests: no issues; 2 roles, 2 messages, 1 top-level calls\nFresh .kiro/specs over Requests: 1 spec, 1 criteria, 1 proved; 0 findings\nFresh 1.1 (event-driven): proved (leadsTo (on Request) (on Reply))\nFresh openspec: 1 requirements, 0 open changes (0 archived); over Requests: 1 scenarios, 1 proved; 0 findings\nFresh 1.1 (Answer every request; WHEN/THEN): proved (leadsTo (on Request) (on Reply))\nmake check: Fresh passes session_check, kiro_check, openspec_check\n",
+  "checkExit": 0
+ },
+ "ratio": {
+  "text": "|f| = 82 (asked 100): average 2.398 ms over 5 formulas\n|f| = 246 (asked 300): average 7.582 ms over 5 formulas\n|f| = 810 (asked 1000): average 23.893 ms over 5 formulas\n|f| = 2439 (asked 3000): average 74.727 ms over 5 formulas\n|f| = 8088 (asked 10000): average 242.930 ms over 5 formulas\n|f| = 24175 (asked 30000): average 757.568 ms over 5 formulas\n  1: spread 23.2237, slope 1.01, climbs: grows too slowly\n  lg n: spread 17.0602, slope 0.86, climbs: grows too slowly\n  n: spread 0.0036, slope 0.01, flat\n  n lg n: spread 0.4363, slope -0.14, flat\n  n^2: spread 22.5330, slope -0.99, falls toward 0: grows too fast\norder found: n (model of 2878 nodes; checksum 0)\n",
+  "body": {
+   "points": [
+    {
+     "size": 82,
+     "ms": "2.3978",
+     "asked": 100
+    },
+    {
+     "size": 246,
+     "ms": "7.5817",
+     "asked": 300
+    },
+    {
+     "size": 810,
+     "ms": "23.8933",
+     "asked": 1000
+    },
+    {
+     "size": 2439,
+     "ms": "74.7271",
+     "asked": 3000
+    },
+    {
+     "size": 8088,
+     "ms": "242.9297",
+     "asked": 10000
+    },
+    {
+     "size": 24175,
+     "ms": "757.5678",
+     "asked": 30000
+    }
+   ],
+   "perSize": 5,
+   "orders": [
+    {
+     "spread": "23.22365",
+     "slope": "1.008",
+     "reading": "climbs: grows too slowly",
+     "ratios": [
+      "2.397838",
+      "7.581670",
+      "23.893334",
+      "74.727103",
+      "242.929678",
+      "757.567758"
+     ],
+     "order": "1"
+    },
+    {
+     "spread": "17.06019",
+     "slope": "0.863",
+     "reading": "climbs: grows too slowly",
+     "ratios": [
+      "0.377164",
+      "0.954568",
+      "2.472975",
+      "6.641185",
+      "18.713432",
+      "52.026364"
+     ],
+     "order": "lg n"
+    },
+    {
+     "spread": "0.00359",
+     "slope": "0.008",
+     "reading": "flat",
+     "ratios": [
+      "0.029242",
+      "0.030820",
+      "0.029498",
+      "0.030638",
+      "0.030036",
+      "0.031337"
+     ],
+     "order": "n"
+    },
+    {
+     "spread": "0.43632",
+     "slope": "-0.137",
+     "reading": "flat",
+     "ratios": [
+      "0.004600",
+      "0.003880",
+      "0.003053",
+      "0.002723",
+      "0.002314",
+      "0.002152"
+     ],
+     "order": "n lg n"
+    },
+    {
+     "spread": "22.53296",
+     "slope": "-0.992",
+     "reading": "falls toward 0: grows too fast",
+     "ratios": [
+      "0.000357",
+      "0.000125",
+      "0.000036",
+      "0.000013",
+      "0.000004",
+      "0.000001"
+     ],
+     "order": "n^2"
+    }
+   ],
+   "model": 2878,
+   "found": "n"
+  }
+ }
+}

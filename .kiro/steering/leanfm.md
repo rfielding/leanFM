@@ -12,3 +12,5 @@ This workspace's MCP server `leanfm` checks requirements deterministically. Writ
 - After writing or changing a spec, call `kiro_check` with the protocol file the criteria speak of. Do not
   tick a task until kiro_check proves its criteria; a disproved criterion comes back with the path that
   breaks it, and is a reason to change the requirement or the protocol, never to tick the task anyway.
+- To ask whether the system could satisfy the criteria at all, call `kiro_check` with `system`, the roles
+  that are the system: it names any conflict core and says which failures the system could fix.

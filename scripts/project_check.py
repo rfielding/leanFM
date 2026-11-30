@@ -39,7 +39,7 @@ def main():
     if os.path.isdir(".kiro/specs"):
         calls.append(("kiro_check", {"project": name, "file": protocol}))
     if os.path.isdir("openspec"):
-        calls.append(("openspec_check", {"project": name}))
+        calls.append(("openspec_check", {"project": name, "file": protocol}))
     msgs = [{"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18",
             "capabilities": {}, "clientInfo": {"name": "project-check", "version": "1"}}},
             {"jsonrpc": "2.0", "method": "notifications/initialized"}]

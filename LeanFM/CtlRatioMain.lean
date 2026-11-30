@@ -11,7 +11,9 @@ def sizes : List Nat := [100, 300, 1000, 3000, 10000, 30000]
 def perSize : Nat := 5
 def states : Nat := 2000
 
-def main : IO UInt32 := do
+/-- `leanfm-ctl-ratio [DIR/]`: the outputs go to DIR (book/generated/ unless given), so a video's capture
+measures afresh without touching the book's committed run. -/
+def main (args : List String) : IO UInt32 := do
   let some m := model states | IO.eprintln "ctl-ratio: the random model could not be built"; return 1
   -- fail at the first assumption: the timings mean nothing over a model smaller than its states
   if m.size < states then
@@ -39,7 +41,9 @@ def main : IO UInt32 := do
   let rs := ratios pts.toList
   for o in rs do IO.println s!"  {o.name}: spread {fmt o.spread 4}, slope {fmt o.slope}, {reading o.slope}"
   IO.println s!"order found: {found rs} (model of {m.size} nodes; checksum {checksum})"
-  let out := "book/generated/"
+  let out : String := match args with
+    | d :: _ => if d.endsWith "/" then d else d ++ "/"
+    | [] => "book/generated/"
   let j := Json.mkObj [("model", toJson m.size), ("perSize", toJson perSize), ("found", Json.str (found rs)),
     ("points", Json.arr (pts.map fun p => Json.mkObj [("asked", toJson p.asked), ("size", toJson p.size), ("ms", Json.str (fmt p.ms 4))])),
     ("orders", Json.arr (rs.toArray.map fun o => Json.mkObj [("order", Json.str o.name), ("slope", Json.str (fmt o.slope 3)),
