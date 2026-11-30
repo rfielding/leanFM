@@ -4,6 +4,7 @@ import LeanFM.OpenSpecView
 import LeanFM.KiroView
 import LeanFM.ProjectInit
 import LeanFM.KiroDiagram
+import LeanFM.OpenSpecDecide
 
 /-!
 Generates the listings, diagram and tables of the book's chapter on requirement and implementation
@@ -160,6 +161,23 @@ def main : IO Unit := do
         IO.FS.writeFile s!"book/generated/{fig}-{theme}.svg" ((b.getObjValAs? String "svg").toOption.getD "")
         alt := (b.getObjValAs? String "alt").toOption.getD ""
       | .error e => throw <| IO.userError s!"kiro_diagram {fig}: {e}"
+    write s!"{fig}.tex" ("\\begin{figure}[H]\n\\centering\n\\AccessibleFigure{" ++ alt ++ "}{\\ThemedDiagram{width=\\textwidth}{" ++ fig ++
+      "}}\n\\caption{" ++ caption ++ "}\n\\end{figure}\n")
+  -- openspec_check with file over the planted orders, and openspec_diagram of one counterexample and a change's trace
+  let osArgs : List (String × Json) := [("dir", Json.str "examples/openspec-orders/openspec"), ("file", Json.str "examples/sessions/PlaceOrder.leanfm")]
+  match ← LeanFM.OpenSpecDecide.answer (Json.mkObj osArgs) with
+  | .ok (text, _) => write "openspec-scenarios.tex" (listing ("tools/call openspec_check\n" ++ (Json.mkObj osArgs).compress ++ "\n\nanswer\n" ++ text))
+  | .error e => throw <| IO.userError s!"openspec_check with file: {e}"
+  for (fig, extra, caption) in [
+      ("req-openspec-cx", [("criterion", Json.str "4.1")], "The orders spec's scenarios on PlaceOrder, drawn by \\texttt{openspec\\_diagram}, with the counterexample to scenario 4.1 boxed: after a payment the bank may decline, so no receipt follows."),
+      ("req-openspec-change", [("change", Json.str "add-refunds"), ("view", Json.str "trace")], "The open change add-refunds traced: its modified Receipts scenario is proved, its refund scenario names a message the protocol does not have, and the ticked task over it is a dashed finding.")] do
+    let mut alt := ""
+    for theme in ["light", "dark"] do
+      match ← LeanFM.KiroDiagram.openspecAnswer (Json.mkObj (osArgs ++ [("theme", Json.str theme)] ++ extra)) with
+      | .ok (_, b) =>
+        IO.FS.writeFile s!"book/generated/{fig}-{theme}.svg" ((b.getObjValAs? String "svg").toOption.getD "")
+        alt := (b.getObjValAs? String "alt").toOption.getD ""
+      | .error e => throw <| IO.userError s!"openspec_diagram {fig}: {e}"
     write s!"{fig}.tex" ("\\begin{figure}[H]\n\\centering\n\\AccessibleFigure{" ++ alt ++ "}{\\ThemedDiagram{width=\\textwidth}{" ++ fig ++
       "}}\n\\caption{" ++ caption ++ "}\n\\end{figure}\n")
   -- project_init: the script run in a fresh root, then kiro_check over the fresh project

@@ -1,0 +1,17 @@
+\begin{lstlisting}[language=MCP,basicstyle=\ttfamily\footnotesize,breaklines=true]
+tools/call openspec_check
+{"dir":"examples/openspec-orders/openspec","file":"examples/sessions/PlaceOrder.leanfm"}
+
+answer
+LeanFM examples/openspec-orders/openspec: 4 requirements, 1 open change (0 archived); over PlaceOrder: 6 scenarios, 3 proved; 4 findings
+checkout 1.1 (Quote every order; WHEN/THEN): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder
+checkout 2.1 (Charge every payment; WHEN/THEN): proved (leadsTo (on Pay) (on Charge))
+checkout 3.1 (No charge when sold out; WHEN/THEN NOT): proved (weaklyImplies (on SoldOut) (never (on Charge)))
+checkout 4.1 (Receipts; WHEN/THEN): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay
+add-refunds 1.1 (Refund on decline; WHEN/THEN): sorry, its THEN names no message of the protocol
+add-refunds 2.1 (Receipts; WHEN/THEN): proved (leadsTo (on Charged) (on Receipt))
+- checkout: scenario 1.1 (Quote every order / Quoted) is disproved: counterexample: CreateOrder
+- checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay
+- change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder
+- change add-refunds: task "1.2 Implement `Refund on decline`" is ticked, but scenario 1.1 of requirement Refund on decline is sorry
+\end{lstlisting}

@@ -158,4 +158,53 @@ def translate (messages : List String) (c : Criterion) : Translation :=
   | .none_ => { pattern := pat, formula := none, why := "it follows no EARS pattern", unknown }
   | p => { pattern := p, formula := none, why := s!"LeanFM does not translate the {p.name} pattern yet", unknown }
 
+/-! ## OpenSpec scenarios (clause selfhost.requirements.openspec.scenarios)
+
+A scenario's steps are read by their first word, GIVEN, WHEN, THEN or AND (AND continues the step
+before it), with or without `**` around the word. -/
+
+/-- A step's kind and its text after the word; AND takes the kind before it. -/
+def stepsOf (steps : List String) : List (String × String) := Id.run do
+  let mut out : Array (String × String) := #[]
+  let mut last := ""
+  for st in steps do
+    let t := trimmed (((trimmed st).dropWhile (fun c => c == '-' || c == ' ')).toString.replace "**" "" |>.replace "*" "")
+    let w := upper (String.ofList (t.toList.takeWhile Char.isAlpha))
+    let rest := trimmed (t.drop w.length).toString
+    let kind := if ["GIVEN", "WHEN", "THEN"].contains w then w else if w == "AND" then last else ""
+    if kind != "" then
+      out := out.push (kind, rest)
+      last := kind
+  return out.toList
+
+/-- Whether a THEN step forbids its message: it says NOT or never, as a word. -/
+def forbids (t : String) : Bool :=
+  let ws := (upper t).splitOn " " |>.map (fun w => String.ofList (w.toList.filter Char.isAlpha))
+  ws.contains "NOT" || ws.contains "NEVER"
+
+/-- A scenario translated: WHEN `T` THEN `R` is (leadsTo (on T) (on R)), a feature; a THEN that says NOT
+or never makes it (weaklyImplies (on T) (never (on R))), a guarantee. Anything else stays sorry. -/
+def translateScenario (messages : List String) (steps : List String) : Translation :=
+  let ss := stepsOf steps
+  let all := String.intercalate " " (ss.map (·.2))
+  let unknown := (quoted all).filter (!messages.contains ·)
+  let part (k : String) := String.intercalate " " ((ss.filter (·.1 == k)).map (·.2))
+  let one (text : String) : Except String String :=
+    match (quoted text).filter messages.contains with
+    | [m] => .ok m
+    | [] => .error "names no message of the protocol"
+    | _ => .error "names two messages"
+  let guarantee := (ss.filter (·.1 == "THEN")).any (forbids ·.2)
+  let pat : Pattern := if guarantee then .unwanted else .event
+  if !(ss.any (·.1 == "WHEN")) then { pattern := .none_, formula := none, why := "it has no WHEN step", unknown }
+  else if !(ss.any (·.1 == "THEN")) then { pattern := .none_, formula := none, why := "it has no THEN step", unknown }
+  else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
+    { pattern := pat, formula := none, why := "a GIVEN naming a message is not translated yet", unknown }
+  else match one (part "WHEN"), one (part "THEN") with
+    | .ok t, .ok r =>
+      let f := if guarantee then s!"(weaklyImplies (on {t}) (never (on {r})))" else s!"(leadsTo (on {t}) (on {r}))"
+      { pattern := pat, formula := some f, why := "", unknown, trigger := t, response := r }
+    | .error e, _ => { pattern := pat, formula := none, why := s!"its WHEN {e}", unknown }
+    | _, .error e => { pattern := pat, formula := none, why := s!"its THEN {e}", unknown }
+
 end LeanFM.Ears

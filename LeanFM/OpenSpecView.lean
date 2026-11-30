@@ -50,7 +50,17 @@ def standings (p : Project) : IO (List (String × String)) := do
     let t := tableRow r ev
     [(g t "id", g t "standing")] ++ (if g t "short" == "" then [] else [(g t "short", g t "standing")])
 
-def answer (args : Json) : IO (Except String (String × Json)) := do
+/-- An OpenSpec directory read: the project, the directory, the main requirements, the changes, the
+files read and the paths cut short at the bounds. -/
+structure Read where
+  project : Project
+  dir : String
+  main : List Requirement
+  changes : List Change
+  read : Nat
+  cut : Array String
+
+def gather (args : Json) : IO (Except String Read) := do
   let ps ← projects
   let name := (args.getObjValAs? String "project").toOption.getD "LeanFM"
   let some p := ps.find? (·.name == name)
@@ -89,6 +99,13 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
     if read ≥ maxFiles then cut := cut.push s!"{dir}/changes/archive/{cname}"; continue
     let (c, n, cuts) ← readChange s!"{dir}/changes/archive" cname true
     read := read + n; cut := cut ++ cuts.toArray; changes := changes ++ [c]
+  return .ok { project := p, dir, main, changes, read, cut }
+
+def answer (args : Json) : IO (Except String (String × Json)) := do
+  let r ← match ← gather args with
+    | .ok r => pure r
+    | .error e => return .error e
+  let (p, dir, main, changes, read, cut) := (r.project, r.dir, r.main, r.changes, r.read, r.cut)
   let st ← standings p
   let fs := findings main changes (fun n => st.lookup n)
   let openN := (changes.filter (!·.archived)).length

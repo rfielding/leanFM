@@ -394,6 +394,36 @@ def projectViewTests : IO Unit := do
     expect s!"openspec_check refuses dir {bad}" (r.contains "a relative path inside the project root")
   let none_ ← osCall "{\"dir\":\"no/such/dir\"}"
   expect "openspec_check refuses a directory that is not there" (none_.contains "no such directory")
+  -- openspec_check with file (selfhost.requirements.openspec.scenarios): scenarios decided over a protocol
+  let ownSpec ← osCall "{\"file\":\"LeanFM/LLMGenerated/LeanFM.leanfm\",\"protocolName\":\"McpCall\"}"
+  expect "openspec_check decides LeanFM's own scenarios over McpCall and reports its one honest finding"
+    (ownSpec.contains "over McpCall: 4 scenarios, 3 proved; 1 finding" && ownSpec.contains "openspec-check 1.1 (Answer every check; WHEN/THEN): proved (leadsTo (on Call) (on Answer))" &&
+     ownSpec.contains "decide-scenarios 1.1 (Draw the decided scenarios; WHEN/THEN): proved" &&
+     ownSpec.contains "is ticked, but scenario openspec-check 2.1 of requirement Translate scenarios by their words is sorry" && !ownSpec.contains "no LeanFM requirement named")
+  let orders ← osCall "{\"dir\":\"examples/openspec-orders/openspec\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"
+  expect "openspec_check over the planted orders: disproved scenarios with paths, a proved guarantee, a change's unknown message and the ticked task over it"
+    (orders.contains "over PlaceOrder: 6 scenarios, 3 proved; 4 findings" &&
+     orders.contains "checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay" &&
+     orders.contains "checkout 3.1 (No charge when sold out; WHEN/THEN NOT): proved (weaklyImplies (on SoldOut) (never (on Charge)))" &&
+     orders.contains "add-refunds 2.1 (Receipts; WHEN/THEN): proved (leadsTo (on Charged) (on Receipt))" &&
+     orders.contains "change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder" &&
+     orders.contains "is ticked, but scenario 1.1 of requirement Refund on decline is sorry")
+  let osd (extra : String) : IO String := do
+    let r ← dispatch ("{\"jsonrpc\":\"2.0\",\"id\":86,\"method\":\"tools/call\",\"params\":{\"name\":\"openspec_diagram\",\"arguments\":{\"dir\":\"examples/openspec-orders/openspec\",\"theme\":\"light\"" ++ extra ++ "}}}")
+    pure r.body
+  let file := ",\"file\":\"examples/sessions/PlaceOrder.leanfm\""
+  let oCrit ← osd (file ++ ",\"criterion\":\"4.1\"")
+  expect "openspec_diagram tags the scenarios on the protocol and boxes 4.1's counterexample"
+    (oCrit.contains "4.1 when" && oCrit.contains "3.1 then" && oCrit.contains "the 3 rows of 4.1's counterexample are boxed in order" && oCrit.contains "\"tool\":\"openspec_diagram\"")
+  let oTrace ← osd (file ++ ",\"change\":\"add-refunds\",\"view\":\"trace\"")
+  expect "openspec_diagram draws an open change's trace with the finding edge"
+    (oTrace.contains "add-refunds over PlaceOrder: trace drawing of 2 criteria, 1 proved" && oTrace.contains "class=\\\"finding\\\"")
+  let oNoFile ← osd ""
+  expect "openspec_diagram needs file" (oNoFile.contains "openspec_diagram needs file")
+  let oArea ← osd (file ++ ",\"area\":\"payments\"")
+  expect "openspec_diagram refuses an unknown area, naming the areas" (oArea.contains "area payments is not one of checkout")
+  let oProved ← osd (file ++ ",\"criterion\":\"2.1\"")
+  expect "openspec_diagram refuses a counterexample for a proved scenario" (oProved.contains "2.1 is proved, so it has no counterexample to draw")
   -- kiro_check (selfhost.requirements.kiro): LeanFM's own Kiro spec over McpCall (dogfooding), and the planted example
   let kiroCall (args : String) : IO String := do
     let r ← dispatch ("{\"jsonrpc\":\"2.0\",\"id\":82,\"method\":\"tools/call\",\"params\":{\"name\":\"kiro_check\",\"arguments\":" ++ args ++ "}}")
@@ -404,8 +434,8 @@ def projectViewTests : IO Unit := do
      own.contains "kiro-check 2.1 (unwanted behavior): proved (weaklyImplies (on Call) (inevitably (on Answer)))" &&
      own.contains "task \\\"3. Translate criteria by pattern alone\\\" is ticked, but criterion 3.1 is sorry")
   let shop ← kiroCall "{\"dir\":\"examples/kiro-shop/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"
-  expect "kiro_check over the planted example: disproved criteria with paths, an unknown message, and three ticked tasks with nothing to show"
-    (shop.contains "1 spec, 5 criteria, 1 proved; 4 findings" && shop.contains "checkout 1.2 (event-driven): proved (leadsTo (on Pay) (on Charge))" &&
+  expect "kiro_check over the planted example: disproved criteria are findings with their paths, an unknown message, and three ticked tasks with nothing to show"
+    (shop.contains "1 spec, 5 criteria, 1 proved; 7 findings" && shop.contains "checkout: criterion 1.1 is disproved: counterexample: CreateOrder" && shop.contains "checkout 1.2 (event-driven): proved (leadsTo (on Pay) (on Charge))" &&
      shop.contains "checkout 2.1 (event-driven): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay" &&
      shop.contains "criterion 3.2 names `Refund`, which is no message of PlaceOrder" &&
      shop.contains "names criterion 3.3, which does not exist")
@@ -818,7 +848,11 @@ def main : IO Unit := do
     match ← LeanFM.KiroDiagram.answer (Json.mkObj ([("dir", Json.str "examples/kiro-shop/.kiro/specs"), ("file", Json.str "examples/sessions/PlaceOrder.leanfm")] ++ extra)) with
     | .ok (text, body) => pure (Json.mkObj [("content", Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]), ("structuredContent", body)])
     | .error e => throw <| IO.userError s!"kiro_diagram: {e}"
-  let results := (results.setObjVal! "kiroCriteria" (← kiroDraw [("criterion", "2.1")])).setObjVal! "kiroTrace" (← kiroDraw [("view", "trace")])
+  let openspecDraw ← match ← LeanFM.KiroDiagram.openspecAnswer (Json.mkObj [("dir", Json.str "examples/openspec-orders/openspec"),
+      ("file", Json.str "examples/sessions/PlaceOrder.leanfm"), ("criterion", Json.str "4.1")]) with
+    | .ok (text, body) => pure (Json.mkObj [("content", Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]), ("structuredContent", body)])
+    | .error e => throw <| IO.userError s!"openspec_diagram: {e}"
+  let results := ((results.setObjVal! "kiroCriteria" (← kiroDraw [("criterion", "2.1")])).setObjVal! "kiroTrace" (← kiroDraw [("view", "trace")])).setObjVal! "openspecCriteria" openspecDraw
   let results := results.setObjVal! "projectView" (← projectViewResults)
   IO.FS.writeFile ".cache/tests/session-view.html" shtml
   IO.FS.writeFile ".cache/tests/session-view-results.json" results.compress
@@ -1100,7 +1134,7 @@ def main : IO Unit := do
   expect "MCP every tool LeanFM's checks run in lists the limits argument"
     (!listedTools.isEmpty && listedTools.all fun t =>
       let n := (t.getObjValAs? String "name").toOption.getD ""
-      n == "server_logs" || n == "project_view" || n == "server_info" || n == "introduction" || n == "setup_script" || n == "openspec_check" || n == "kiro_check" || n == "project_init" || n == "kiro_diagram" || (((t.getObjValD "inputSchema").getObjValD "properties").getObjVal? "limits").isOk)
+      n == "server_logs" || n == "project_view" || n == "server_info" || n == "introduction" || n == "setup_script" || n == "openspec_check" || n == "kiro_check" || n == "project_init" || n == "kiro_diagram" || n == "openspec_diagram" || (((t.getObjValD "inputSchema").getObjValD "properties").getObjVal? "limits").isOk)
   expect "MCP the instructions say how to raise a limit and list the limits" (LeanFM.MCP.instructions.contains "\"limits\": {\"states\": 100000}" && LeanFM.MCP.instructions.contains "datasetEvents 1000000")
   expect "MCP tools/list stays under the client's result limit" (listed.body.length < 100000)
   let imagesLean := (Json.str "protocol Images (Browser, Server) {\n  g: GetImage from Browser to Server;\n  choice {\n    Image from Server to Browser cause g;\n  } or {\n    NotFound from Server to Browser cause g;\n  }\n}").compress

@@ -57,7 +57,8 @@ names it writes in backquotes, and decides it over a protocol.
 
 Nothing in the translation is a model's judgment. A criterion that names no message, or a pattern
 LeanFM does not translate yet, stays sorry, Lean's word for not shown yet, and says why. A name that is no message of the protocol
-is a finding. So is a ticked task whose criteria are not proved, or name nothing. LeanFM's own spec
+is a finding. So is a criterion the protocol disproves, since the spec then asks for what the
+protocol does not do, and a ticked task whose criteria are not proved, or name nothing. LeanFM's own spec
 for this feature is written this way and checked over its MCP protocol:
 
 \ToolOutput{generated/kiro-check-own.tex}
@@ -110,4 +111,26 @@ task marked done with nothing to show for it. Over a small example with six prob
 \ToolOutput{generated/openspec-check.tex}
 
 Creating and archiving changes stays with OpenSpec's own command line: the MCP server only reads.
+
+\subsection*{Scenarios, decided}
+
+Given a protocol file, \texttt{openspec\_check} also decides every scenario, as \texttt{kiro\_check}
+decides a criterion. A scenario's steps are read by their first word. WHEN \texttt{T} \dots{} THEN
+\texttt{R} is \texttt{(leadsTo (on T) (on R))}, a feature. A THEN that says NOT or never makes it
+\texttt{(weaklyImplies (on T) (never (on R)))}, a guarantee. Anything else stays sorry, saying why.
+
+The scenarios of open changes are decided too, so a proposal that would contradict the protocol is
+found before it is archived. Over an orders spec with failures planted in it, two accepted scenarios
+are disproved with their paths, the guarantee holds, and the change names a message the protocol
+lacks:
+
+\ToolOutput{generated/openspec-scenarios.tex}
+
+\input{generated/req-openspec-cx.tex}
+
+\input{generated/req-openspec-change.tex}
+
+LeanFM's own \texttt{openspec/} states this feature over its MCP protocol and is checked the same way.
+Its one finding is honest, as the Kiro spec's is: a ticked task rests on a scenario about how the
+translation works, which tests show and CTL cannot.
 

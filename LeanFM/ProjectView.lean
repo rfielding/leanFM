@@ -58,15 +58,15 @@ def textPageJsonChars : Nat := 40000
 
 /-- The page of `chars` from `offset`: at most textPageChars characters and at most textPageJsonChars
 once escaped as JSON (cut shorter when escaping grows it), with the offset of the next page. -/
-def pageOfChars (chars : List Char) (offset : Nat) : String × Nat := Id.run do
+def pageOfChars (chars : List Char) (offset : Nat) (budget : Nat := textPageJsonChars) : String × Nat := Id.run do
   let rest := chars.drop offset
-  let mut n := min textPageChars rest.length
+  let mut n := min (min textPageChars budget) rest.length
   let mut text := String.ofList (rest.take n)
   -- each pass cuts the page in proportion to how far over it is; it ends at one character at least
   for _ in [0:20] do
     let esc := (Json.str text).compress.length
-    if esc ≤ textPageJsonChars || n ≤ 1 then break
-    n := max 1 (n * textPageJsonChars / esc - 1)
+    if esc ≤ budget || n ≤ 1 then break
+    n := max 1 (n * budget / esc - 1)
     text := String.ofList (rest.take n)
   return (text, offset + n)
 def renderTimeoutMs : Nat := 10000
@@ -1076,12 +1076,16 @@ def code (p : Project) (file : Option String) (offset : Nat) (impl : Option Impl
     let some path ← inside p f | return .error "file must stay inside the project root"
     let (bytes, over) ← headBytes path maxFileBytes
     let chars := (decodeLossy bytes).toList
-    let (text, next) := pageOfChars chars offset
     let links := linksOf f
+    let maps := Json.arr (links.filterMap fun i => msArr[i]?.map (fitItem ·.json))
+    -- the page's text gets what the answer's bound leaves after the file's mappings and the rest of
+    -- the answer, so a file many mappings name is paged, never refused
+    let rest := head.compress.length + maps.compress.length + 4000
+    let budget := min textPageJsonChars (max 2000 (maxAnswerChars - min maxAnswerChars rest))
+    let (text, next) := pageOfChars chars offset budget
     return .ok <| head.setObjVal! "selected" (Json.mkObj [("path", f), ("text", text), ("offset", offset),
       ("total", chars.length), ("next", if next < chars.length then toJson next else Json.null),
-      ("cut", over), ("links", toJson links),
-      ("mappings", Json.arr (links.filterMap fun i => msArr[i]?.map (fitItem ·.json)))])
+      ("cut", over), ("links", toJson links), ("mappings", maps)])
 
 /-! ## The tool -/
 

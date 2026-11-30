@@ -3,12 +3,15 @@ tools/call kiro_check
 {"dir":"examples/kiro-shop/.kiro/specs","file":"examples/sessions/PlaceOrder.leanfm"}
 
 answer
-LeanFM examples/kiro-shop/.kiro/specs over PlaceOrder: 1 spec, 5 criteria, 1 proved; 4 findings
+LeanFM examples/kiro-shop/.kiro/specs over PlaceOrder: 1 spec, 5 criteria, 1 proved; 7 findings
 checkout 1.1 (event-driven): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder
 checkout 1.2 (event-driven): proved (leadsTo (on Pay) (on Charge))
 checkout 2.1 (event-driven): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay
 checkout 3.1 (unwanted behavior): disproved (weaklyImplies (on SoldOut) (inevitably (on Charge))); counterexample: CreateOrder -> SoldOut
 checkout 3.2 (unwanted behavior): sorry, its trigger names no message of the protocol
+- checkout: criterion 1.1 is disproved: counterexample: CreateOrder
+- checkout: criterion 2.1 is disproved: counterexample: CreateOrder -> Quote -> Pay
+- checkout: criterion 3.1 is disproved: counterexample: CreateOrder -> SoldOut
 - checkout: criterion 3.2 names `Refund`, which is no message of PlaceOrder
 - checkout: task "1. Quote every order" is ticked, but criterion 1.1 is disproved
 - checkout: task "2. Charge the card on payment" is ticked, but criterion 2.1 is disproved

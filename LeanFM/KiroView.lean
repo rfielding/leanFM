@@ -15,6 +15,42 @@ open Lean LeanFM.ProjectView LeanFM.Ears
 
 def get (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
 
+/-- A protocol file of a project, read inside its root and parsed: the arguments the session tools
+take for it, its name and its messages. -/
+def loadProtocol (p : Project) (file : String) (protocolName : Option String) : IO (Except String (Json × String × List String)) := do
+  if !OpenSpecView.safeDir file then return .error s!"file {file}: a file is a relative path inside the project root"
+  let some (lean, _) ← OpenSpecView.readText p file | return .error s!"file {file}: no such file inside {p.name}'s root"
+  let protoArgs := Json.mkObj ([("lean", Json.str lean)] ++
+    (match protocolName with | some n => [("protocolName", Json.str n)] | none => []))
+  match SessionTools.parseProtocol protoArgs with
+  | .ok q => return .ok (protoArgs, q.name, q.global.labels.eraseDups)
+  | .error e => return .error s!"file {file}: {e}"
+
+/-- A translated formula decided over the protocol: verdict, report, and the messages of the path when
+disproved; a criterion with no formula is sorry, its report saying why. -/
+def decide (protoArgs : Json) (tr : Translation) : String × String × List String :=
+  match tr.formula with
+  | some f =>
+    match SessionTools.ctl (protoArgs.setObjVal! "formula" (Json.str f)) with
+    | .ok a =>
+      let steps := (((a.getObjValD "evidence").getObjValD "path").getArr?).toOption.getD #[]
+      let msgs := steps.toList.filterMap fun st => (st.getObjValAs? String "message").toOption
+      (get a "verdict", (if (get a "report").isEmpty then get a "reading" else get a "report"),
+        if get a "verdict" == "disproved" then msgs else [])
+    | .error e => ("refused", e, [])
+  | none => ("sorry", tr.why, [])
+
+/-- One decided criterion as kiro_check and openspec_check answer it, and kiro_diagram draws it. -/
+def criterionJson (id requirement title text pattern : String) (tr : Translation) (verdict report : String) (path : List String) : Json :=
+  Json.mkObj [("id", Json.str id), ("requirement", Json.str requirement), ("title", Json.str title),
+    ("text", Json.str text), ("pattern", Json.str pattern),
+    ("trigger", Json.str tr.trigger), ("response", Json.str tr.response), ("path", toJson path),
+    ("formula", match tr.formula with | some f => Json.str f | none => Json.null), ("verdict", Json.str verdict), ("report", Json.str report)]
+
+/-- The finding a decided criterion makes when the protocol contradicts it, if any. -/
+def contradiction (whose : String) (verdict report : String) : Option String :=
+  if verdict == "disproved" || verdict == "vacuous" then some s!"{whose} is {verdict}: {report}" else none
+
 /-- kiro_check over one project, already resolved. -/
 def check (p : Project) (args : Json) : IO (Except String (String × Json)) := do
   let dir := (args.getObjValAs? String "dir").toOption.getD ".kiro/specs"
@@ -22,14 +58,9 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
   if (← inside p dir).isNone then return .error s!"dir {dir}: no such directory inside {p.name}'s root"
   let some file := (args.getObjValAs? String "file").toOption
     | return .error "kiro_check needs file, the protocol file the criteria speak of (such as LeanFM/LLMGenerated/LeanFM.leanfm)"
-  if !OpenSpecView.safeDir file then return .error s!"file {file}: a file is a relative path inside the project root"
-  let some (lean, _) ← OpenSpecView.readText p file | return .error s!"file {file}: no such file inside {p.name}'s root"
-  let protoArgs := Json.mkObj ([("lean", Json.str lean)] ++
-    (match (args.getObjValAs? String "protocolName").toOption with | some n => [("protocolName", Json.str n)] | none => []))
-  let proto ← match SessionTools.parseProtocol protoArgs with
-    | .ok q => pure q
-    | .error e => return .error s!"file {file}: {e}"
-  let messages := proto.global.labels.eraseDups
+  let (protoArgs, protoName, messages) ← match ← loadProtocol p file (args.getObjValAs? String "protocolName").toOption with
+    | .ok x => pure x
+    | .error e => return .error e
   let mut findings : Array String := #[]
   let mut specsJ : Array Json := #[]
   let mut read := 0
@@ -47,22 +78,11 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
       for c in r.criteria do
         let tr := translate messages c
         for u in tr.unknown do
-          findings := findings.push s!"{feature}: criterion {c.id} names `{u}`, which is no message of {proto.name}"
-        let (verdict, report, path) ← match tr.formula with
-          | some f =>
-            match SessionTools.ctl (protoArgs.setObjVal! "formula" (Json.str f)) with
-            | .ok a =>
-              let steps := (((a.getObjValD "evidence").getObjValD "path").getArr?).toOption.getD #[]
-              let msgs := steps.toList.filterMap fun st => (st.getObjValAs? String "message").toOption
-              pure (get a "verdict", (if (get a "report").isEmpty then get a "reading" else get a "report"),
-                if get a "verdict" == "disproved" then msgs else [])
-            | .error e => pure ("refused", e, [])
-          | none => pure ("sorry", tr.why, [])
+          findings := findings.push s!"{feature}: criterion {c.id} names `{u}`, which is no message of {protoName}"
+        let (verdict, report, path) := decide protoArgs tr
+        if let some f := contradiction s!"{feature}: criterion {c.id}" verdict report then findings := findings.push f
         verdicts := verdicts ++ [(c.id, verdict)]
-        critJ := critJ.push (Json.mkObj [("id", Json.str c.id), ("requirement", Json.str r.number), ("title", Json.str r.title),
-          ("text", Json.str c.text), ("pattern", Json.str tr.pattern.name),
-          ("trigger", Json.str tr.trigger), ("response", Json.str tr.response), ("path", toJson path),
-          ("formula", match tr.formula with | some f => Json.str f | none => Json.null), ("verdict", Json.str verdict), ("report", Json.str report)])
+        critJ := critJ.push (criterionJson c.id r.number r.title c.text tr.pattern.name tr verdict report path)
     for t in tasks.filter (·.done) do
       for ref in t.refs do
         match verdicts.lookup ref with
@@ -74,9 +94,9 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
       ("tasks", Json.arr (tasks.toArray.map fun t => Json.mkObj [("text", Json.str t.text), ("done", Json.bool t.done), ("requirements", toJson t.refs)]))])
   let crit := specsJ.foldl (fun n s => n + (((s.getObjValD "criteria").getArr?).toOption.getD #[]).size) 0
   let proved := specsJ.foldl (fun n s => n + ((((s.getObjValD "criteria").getArr?).toOption.getD #[]).filter (get · "verdict" == "proved")).size) 0
-  let reading := s!"{p.name} {dir} over {proto.name}: {specsJ.size} spec{if specsJ.size == 1 then "" else "s"}, {crit} criteria, {proved} proved; {findings.size} finding{if findings.size == 1 then "" else "s"}"
+  let reading := s!"{p.name} {dir} over {protoName}: {specsJ.size} spec{if specsJ.size == 1 then "" else "s"}, {crit} criteria, {proved} proved; {findings.size} finding{if findings.size == 1 then "" else "s"}"
   let body := Json.mkObj [("tool", "kiro_check"), ("project", Json.str p.name), ("dir", Json.str dir), ("file", Json.str file),
-    ("protocol", Json.str proto.name), ("verdict", Json.str (if findings.isEmpty then "consistent" else "findings")),
+    ("protocol", Json.str protoName), ("verdict", Json.str (if findings.isEmpty then "consistent" else "findings")),
     ("reading", Json.str reading), ("findings", toJson findings.toList), ("specs", Json.arr specsJ)]
   let lines := specsJ.toList.flatMap fun s => ((((s.getObjValD "criteria").getArr?).toOption.getD #[]).toList.map fun c =>
     s!"{get s "feature"} {get c "id"} ({get c "pattern"}): {get c "verdict"}" ++

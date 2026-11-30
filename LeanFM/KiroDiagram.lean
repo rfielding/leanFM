@@ -1,4 +1,5 @@
 import LeanFM.KiroView
+import LeanFM.OpenSpecDecide
 
 /-! # kiro_diagram: a Kiro spec drawn (clause selfhost.requirements.kiro.diagram)
 
@@ -93,13 +94,15 @@ def dashedBox (x y w h : Nat) : Shape := .path "missing" s!"M{x} {y} h{w} v{h} h
 def traceModel (spec : Json) (findings : List String) : DiagramModel := Id.run do
   let crit := arr spec "criteria"
   let tasks := arr spec "tasks"
+  let external := arr spec "external"
   let known := crit.map (get · "id")
+  let ext := external.map (get · "id")
   let refs := (tasks.flatMap (strs · "requirements")).eraseDups
-  let missing := refs.filter (!known.contains ·)
+  let missing := refs.filter fun r => !known.contains r && !ext.contains r
   let rowH := 50
   let boxH := 38
   let (xr, wr, xc, wc, xt, wt) := (20, 200, 290, 250, 610, 300)
-  let critIds := known ++ missing
+  let critIds := known ++ ext ++ missing
   let yC (i : Nat) := 40 + i * rowH
   let yOf (id : String) : Nat := yC ((critIds.idxOf id))
   let mut shapes : Array Shape := #[
@@ -124,11 +127,18 @@ def traceModel (spec : Json) (findings : List String) : DiagramModel := Id.run d
     shapes := shapes ++ #[Shape.rect "crit" xc y wc boxH 4 .actFill k,
       Diagram.text (xc + 10) (y + 16) s!"{get c "id"} {get c "verdict"}" "start" k 12 true,
       Diagram.text (xc + 10) (y + 31) (clip (if (get c "trigger").isEmpty then get c "report" else s!"{get c "pattern"}: {get c "trigger"} → {get c "response"}") 33) "start" .muted 11]
+  -- a main-spec scenario a change's task names: solid, its verdict in words, marked main spec
+  for e in external do
+    let y := yOf (get e "id")
+    let k := inkOf (get e "verdict")
+    shapes := shapes ++ #[Shape.rect "external" xc y wc boxH 4 .bg k,
+      Diagram.text (xc + 10) (y + 16) s!"{get e "id"} {get e "verdict"}" "start" k 12 true,
+      Diagram.text (xc + 10) (y + 31) (clip s!"main spec: {get e "title"}" 33) "start" .muted 11]
   for id in missing do
     let y := yOf id
     shapes := shapes ++ #[dashedBox xc y wc boxH, Diagram.text (xc + 10) (y + 23) s!"{id} missing" "start" .frame 12 true]
   -- tasks, one per row, with their edges; a ticked task over a criterion not proved is a finding
-  let verdictOf (id : String) := (crit.find? (get · "id" == id)).map (get · "verdict")
+  let verdictOf (id : String) := ((crit ++ external).find? (get · "id" == id)).map (get · "verdict")
   let mut nFind := 0
   for (t, i) in tasks.zipIdx do
     let y := yC i
@@ -155,8 +165,8 @@ def altText (view : String) (spec : Json) (focus : Option Json) : String :=
   let words := crit.map fun c =>
     if (get c "trigger").isEmpty then s!"{get c "id"} {get c "verdict"} ({get c "report"})"
     else s!"{get c "id"} {get c "verdict"} ({get c "trigger"} then {get c "response"})"
-  let base := if view == "trace" then s!"Trace of Kiro spec {get spec "feature"}: requirements to criteria to tasks; "
-    else s!"Sequence diagram of the protocol with Kiro spec {get spec "feature"}'s criteria tagged on their messages; "
+  let base := if view == "trace" then s!"Trace of spec {get spec "feature"}: requirements to criteria to tasks; "
+    else s!"Sequence diagram of the protocol with the criteria of spec {get spec "feature"} tagged on their messages; "
   let f := match focus with | some f => s!"; boxed the counterexample to {get f "id"}: {" then ".intercalate (strs f "path")}" | none => ""
   (base ++ "; ".intercalate words ++ f ++ ".").replace "," ""
 
@@ -169,18 +179,9 @@ def protocolText (project file : String) : IO (Option String) := do
   | some p => return (← OpenSpecView.readText p file).map (·.1)
   | none => return none
 
-/-- The tool's answer. -/
-def answer (args : Json) : IO (Except String (String × Json)) := do
-  let body ← match ← KiroView.answer args with
-    | .error e => return .error e
-    | .ok (_, b) => pure b
-  let specs := arr body "specs"
-  let feature := (args.getObjValAs? String "feature").toOption
-  let spec? := match feature with | some f => specs.find? (get · "feature" == f) | none => specs.head?
-  let some spec := spec?
-    | return .error (match feature with
-        | some f => s!"feature {f} is not one of {", ".intercalate (specs.map (get · "feature"))}"
-        | none => s!"{get body "dir"} has no Kiro spec")
+/-- One spec of a checked answer (kiro_check's, or openspec_check's with file) drawn: `tool` names the
+answer. -/
+def drawFrom (tool : String) (body spec : Json) (args : Json) : IO (Except String (String × Json)) := do
   let view := (args.getObjValAs? String "view").toOption.getD "criteria"
   if view != "criteria" && view != "trace" then return .error s!"view {view} is not criteria or trace"
   let crit := arr spec "criteria"
@@ -195,7 +196,7 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let mut model : DiagramModel := { width := 0, height := 0, shapes := #[] }
   let mut note := ""
   if view == "trace" then
-    let fs := (strs body "findings").filter (·.startsWith s!"{get spec "feature"}:")
+    let fs := (strs body "findings").filter fun f => f.startsWith s!"{get spec "feature"}:" || f.startsWith s!"change {get spec "feature"}:"
     model := traceModel spec fs
   else
     let file := get body "file"
@@ -214,9 +215,41 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   -- the messages the drawing is about, so the session view opens the frames around them and lights them
   let named := (crit.flatMap fun c => [get c "trigger", get c "response"]).filter (!·.isEmpty)
   let labels := match focus with | some f => (strs f "path" ++ [get f "response"]).eraseDups | none => named.eraseDups
-  return .ok (reading ++ "\n" ++ alt, Json.mkObj [("tool", "kiro_diagram"), ("verdict", "drawn"), ("reading", Json.str reading),
+  return .ok (reading ++ "\n" ++ alt, Json.mkObj [("tool", Json.str tool), ("verdict", "drawn"), ("reading", Json.str reading),
     ("alt", Json.str alt), ("feature", spec.getObjValD "feature"), ("view", Json.str view),
     ("labels", toJson (if view == "trace" then [] else labels)),
     ("svg", Json.str (svgOf model theme)), ("diagram", SessionTools.modelJson model)])
+
+/-- kiro_diagram: a Kiro spec of kiro_check's answer, by feature (the first unless named). -/
+def answer (args : Json) : IO (Except String (String × Json)) := do
+  let body ← match ← KiroView.answer args with
+    | .error e => return .error e
+    | .ok (_, b) => pure b
+  let specs := arr body "specs"
+  let feature := (args.getObjValAs? String "feature").toOption
+  let spec? := match feature with | some f => specs.find? (get · "feature" == f) | none => specs.head?
+  let some spec := spec?
+    | return .error (match feature with
+        | some f => s!"feature {f} is not one of {", ".intercalate (specs.map (get · "feature"))}"
+        | none => s!"{get body "dir"} has no Kiro spec")
+  drawFrom "kiro_diagram" body spec args
+
+/-- openspec_diagram: an area of openspec_check's answer with file (the first unless named), or an open
+change's scenarios (clause selfhost.requirements.openspec.scenarios). -/
+def openspecAnswer (args : Json) : IO (Except String (String × Json)) := do
+  if (args.getObjValAs? String "file").toOption.isNone then
+    return .error "openspec_diagram needs file, the protocol file the scenarios speak of"
+  let body ← match ← OpenSpecDecide.answer args with
+    | .error e => return .error e
+    | .ok (_, b) => pure b
+  let (specs, key, what) := match (args.getObjValAs? String "change").toOption with
+    | some c => (arr body "changeSpecs", some c, "open change")
+    | none => (arr body "specs", (args.getObjValAs? String "area").toOption, "area")
+  let spec? := match key with | some k => specs.find? (get · "feature" == k) | none => specs.head?
+  let some spec := spec?
+    | return .error (match key with
+        | some k => s!"{what} {k} is not one of {", ".intercalate (specs.map (get · "feature"))}"
+        | none => s!"{get body "dir"} has no {what} with scenarios")
+  drawFrom "openspec_diagram" body spec args
 
 end LeanFM.KiroDiagram

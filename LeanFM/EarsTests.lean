@@ -32,4 +32,16 @@ def msgs := ["Pay", "Receipt", "Forged", "Reject"]
 #guard tasksOf "- [x] 1. Pay\n  - _Requirements: 1.1, 2.3_\n- [ ] 2. Later\n  - _Requirements: 3.1_" ==
   [{ text := "1. Pay", done := true, refs := ["1.1", "2.3"] }, { text := "2. Later", done := false, refs := ["3.1"] }]
 
+-- OpenSpec scenarios: step words with or without **, AND continuing, NOT making a guarantee
+#guard (stepsOf ["**GIVEN** stock", "**WHEN** a `Pay` arrives", "AND it is valid", "- THEN a `Receipt` is sent"]).map (·.1) == ["GIVEN", "WHEN", "WHEN", "THEN"]
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN the shop sends a `Receipt`"]).formula == some "(leadsTo (on Pay) (on Receipt))"
+#guard (translateScenario msgs ["**WHEN** a `Forged` call arrives", "**THEN** the shop does NOT send a `Receipt`"]).formula == some "(weaklyImplies (on Forged) (never (on Receipt)))"
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is never sent"]).pattern == .unwanted
+#guard (translateScenario msgs ["GIVEN a `Pay` was made", "WHEN a `Forged` arrives", "THEN a `Reject` is sent"]).why == "a GIVEN naming a message is not translated yet"
+#guard (translateScenario msgs ["THEN a `Receipt` is sent"]).why == "it has no WHEN step"
+#guard (translateScenario msgs ["WHEN the customer orders", "THEN a `Receipt` is sent"]).why == "its WHEN names no message of the protocol"
+#guard (translateScenario msgs ["WHEN a `Refund` arrives", "THEN a `Receipt` is sent"]).unknown == ["Refund"]
+-- NOTHING and NOTE are not NOT
+#guard !(forbids "the shop sends a NOTE") && forbids "the shop does not answer" && !(forbids "nothing else")
+
 end LeanFM.EarsTests

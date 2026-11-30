@@ -499,12 +499,18 @@ def openspecTool : Json :=
      "report what can be decided from the files alone: requirements without SHALL/MUST/SHOULD/MAY or without a scenario, " ++
      "names given twice, changes that modify or remove a requirement that does not exist or add one that does, open changes " ++
      "that touch the same requirement, and ticked tasks naming a requirement (in backquotes) whose LeanFM requirement stands " ++
-     "sorry or failing, or that no LeanFM requirement backs. Deterministic: no model judges anything. Read-only: creating and " ++
-     "archiving changes stays with OpenSpec's own command line.")
+     "sorry or failing, or that no LeanFM requirement backs. With file (a protocol of the project), every scenario of the main " ++
+     "specs and of each open change's ADDED and MODIFIED requirements is decided over it: WHEN `T` ... THEN `R` is " ++
+     "(leadsTo (on T) (on R)), a feature; a THEN saying NOT or never makes it (weaklyImplies (on T) (never (on R))), a " ++
+     "guarantee; a disproved or vacuous scenario, an unknown message name, and a ticked task over a scenario not proved are " ++
+     "findings. Deterministic: no model judges anything. Read-only: creating and archiving changes stays with OpenSpec's own " ++
+     "command line.")
     (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
-      ("dir", stringSchema "the openspec directory, relative to the project root (default openspec)")] [])
+      ("dir", stringSchema "the openspec directory, relative to the project root (default openspec)"),
+      ("file", stringSchema "optional: the protocol file the scenarios speak of, to decide them over"),
+      ("protocolName", stringSchema "optional: which protocol of the file (default its last)")] [])
 
-/-- kiro_check (selfhost.requirements.kiro): served where project files are. -/
+/-- project_init (selfhost.project.init): served where project files are. -/
 def projectInitTool : Json :=
   tool "project_init" "The script that makes a directory a LeanFM project, like git init"
     ("Answer, as text, a bash script that makes a directory a LeanFM project: manifest.json, a book, a starter protocol, " ++
@@ -533,6 +539,24 @@ def kiroDiagramTool : Json :=
       ("criterion", stringSchema "optional: a disproved criterion's id (such as 2.1) whose counterexample to box"),
       ("theme", Json.mkObj [("type", "string"), ("enum", toJson ["dark", "light"]), ("description", "the SVG's theme (default dark)")])] ["file"])
 
+def openspecDiagramTool : Json :=
+  withSessionView <| tool "openspec_diagram" "Draw OpenSpec scenarios on the protocol, or the trace to tasks"
+    ("Draw a project's OpenSpec scenarios as openspec_check with file decides them. view criteria (default): the protocol's " ++
+     "sequence diagram with each scenario's messages tagged (N.k when, N.k then; scenario k of requirement N) in its verdict's " ++
+     "colour, every verdict in words in the legend; with criterion naming a disproved scenario, its counterexample's rows boxed " ++
+     "and numbered. view trace: requirements, their scenarios with verdicts, and the tasks that name them; a task naming a " ++
+     "requirement that does not exist is a dashed box, a ticked task over a scenario not proved a dashed finding edge. area picks " ++
+     "a main spec (the first unless named); change draws an open change's ADDED and MODIFIED scenarios instead. Read-only.")
+    (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
+      ("dir", stringSchema "the OpenSpec directory, relative to the project root (default openspec)"),
+      ("file", stringSchema "the protocol file the scenarios speak of, relative to the project root"),
+      ("protocolName", stringSchema "optional: which protocol of the file (default its last)"),
+      ("area", stringSchema "optional: which main spec (default the first)"),
+      ("change", stringSchema "optional: an open change whose scenarios to draw instead"),
+      ("view", Json.mkObj [("type", "string"), ("enum", toJson ["criteria", "trace"]), ("description", "criteria (default) or trace")]),
+      ("criterion", stringSchema "optional: a disproved scenario's id (such as 4.1) whose counterexample to box"),
+      ("theme", Json.mkObj [("type", "string"), ("enum", toJson ["dark", "light"]), ("description", "the SVG's theme (default dark)")])] ["file"])
+
 def kiroTool : Json :=
   tool "kiro_check" "Check a project's Kiro specs (EARS) over a protocol"
     ("Read a project's Kiro specs (.kiro/specs/<feature>/requirements.md and tasks.md) and translate each acceptance " ++
@@ -549,7 +573,7 @@ def kiroTool : Json :=
 
 /-- The tools listed on this host. -/
 def listedTools : IO (Array Json) := do
-  if ← LeanFM.ServerLogs.enabled.get then return ((((((((tools.push serverLogsTool).push projectViewTool).push serverInfoTool).push introductionTool).push setupScriptTool).push openspecTool).push kiroTool).push kiroDiagramTool).push projectInitTool
+  if ← LeanFM.ServerLogs.enabled.get then return (((((((((tools.push serverLogsTool).push projectViewTool).push serverInfoTool).push introductionTool).push setupScriptTool).push openspecTool).push kiroTool).push kiroDiagramTool).push openspecDiagramTool).push projectInitTool
   return (tools.push introductionTool).push setupScriptTool
 
 /-- The one-line text of a logic tool result: tool, verdict, and the reading or rejection reason, at most
@@ -883,6 +907,13 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
           let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
           pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
         | .error err => pure (ok id (logicResult "project_init" (.error err)))
+      | .ok "openspec_diagram" =>
+        if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) "openspec_diagram reads project files, which this server does not serve" else
+        match ← LeanFM.KiroDiagram.openspecAnswer ((field params "arguments").toOption.getD (Json.mkObj [])) with
+        | .ok (text, body) =>
+          let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
+          pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
+        | .error err => pure (ok id (logicResult "openspec_diagram" (.error err)))
       | .ok "kiro_diagram" =>
         if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) "kiro_diagram reads project files, which this server does not serve" else
         match ← LeanFM.KiroDiagram.answer ((field params "arguments").toOption.getD (Json.mkObj [])) with
@@ -899,7 +930,7 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
         | .error err => pure (ok id (logicResult "kiro_check" (.error err)))
       | .ok "openspec_check" =>
         if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) "openspec_check reads project files, which this server does not serve" else
-        match ← LeanFM.OpenSpecView.answer ((field params "arguments").toOption.getD (Json.mkObj [])) with
+        match ← LeanFM.OpenSpecDecide.answer ((field params "arguments").toOption.getD (Json.mkObj [])) with
         | .ok (text, body) =>
           let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
           pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))

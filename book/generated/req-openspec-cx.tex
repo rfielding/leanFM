@@ -1,0 +1,5 @@
+\begin{figure}[H]
+\centering
+\AccessibleFigure{Sequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 2.1 proved (Pay then Charge); 3.1 proved (SoldOut then Charge); 4.1 disproved (Pay then Receipt); boxed the counterexample to 4.1: CreateOrder then Quote then Pay.}{\ThemedDiagram{width=\textwidth}{req-openspec-cx}}
+\caption{The orders spec's scenarios on PlaceOrder, drawn by \texttt{openspec\_diagram}, with the counterexample to scenario 4.1 boxed: after a payment the bank may decline, so no receipt follows.}
+\end{figure}
