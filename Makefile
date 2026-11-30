@@ -136,6 +136,11 @@ ctl-ratio: build
 book-lean: build
 	cd book/lean && lake build
 
+# Who reaches each declaration: the product, only the book, or nothing (REACH.md, scripts/reach)
+.PHONY: reach
+reach: build
+	python3 -I scripts/reach/reach.py
+
 # LeanFM's modules by layer: foundational, specification, served, support (LAYERS.md)
 .PHONY: layers
 layers:
