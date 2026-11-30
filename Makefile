@@ -130,6 +130,11 @@ ctl-ratio: build
 	.lake/build/bin/leanfm-ctl-ratio
 	python3 scripts/svg_to_pdf.py book/generated/ctl-ratio-*.svg
 
+# LeanFM's modules by layer: foundational, specification, served, support (LAYERS.md)
+.PHONY: layers
+layers:
+	python3 -I scripts/layer_map.py
+
 # every LeanFM project answers the same targets (selfhost.project.interface)
 project-interface-check: build
 	python3 -I scripts/project_interface_check.py
