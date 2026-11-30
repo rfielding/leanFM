@@ -54,6 +54,29 @@ the item is sold out.
 
 \ToolOutput{generated/kiro-check-shop.tex}
 
+\section{Seeing a spec}
+
+A stakeholder reads a picture faster than a log, so \texttt{kiro\_diagram} draws what
+\texttt{kiro\_check} decided. The first drawing is the protocol's own sequence diagram, with each
+criterion tagged on the messages it names. A tag reads \emph{when} at the trigger and \emph{then}
+at the response, and its colour is the verdict. Colour is never the only sign: the legend writes each
+verdict and formula in words.
+
+\input{generated/req-kiro-criteria.tex}
+
+Named with a disproved criterion, the drawing boxes the rows of its counterexample and numbers them
+in order. The path is the one \texttt{session\_ctl} found, so the picture shows the run that breaks
+the requirement, not a sketch of it.
+
+\input{generated/req-kiro-cx.tex}
+
+The second drawing follows the work: requirements, their criteria, and the tasks that name them. A
+ticked task over a criterion that is not proved is a dashed edge, and a criterion that does not exist
+is a dashed box. Both drawings are computed from the files on every call, and the session view
+shows them the same way.
+
+\input{generated/req-kiro-trace.tex}
+
 \section{OpenSpec projects}
 
 Many teams already write requirements as OpenSpec Markdown: \texttt{\#\#\# Requirement:}

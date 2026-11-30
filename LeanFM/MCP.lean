@@ -16,6 +16,7 @@ import LeanFM.Reduce
 import LeanFM.OpenSpecView
 import LeanFM.KiroView
 import LeanFM.ProjectInit
+import LeanFM.KiroDiagram
 import LeanFM.Introduction
 import LeanFM.Deps
 
@@ -515,6 +516,23 @@ def projectInitTool : Json :=
       ("agents", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string"), ("enum", toJson ProjectInit.agentsAllowed)]),
         ("description", "which assistants to configure (default all three)")])] ["name"])
 
+def kiroDiagramTool : Json :=
+  withSessionView <| tool "kiro_diagram" "Draw a Kiro spec: criteria on the protocol, or the trace to tasks"
+    ("Draw a project's Kiro spec as kiro_check decides it. view criteria (default): the protocol's sequence diagram " ++
+     "with each message a criterion names tagged at its right (N.k when, N.k then) in its verdict's colour, every verdict " ++
+     "also in words in the legend; with criterion naming a disproved criterion, its counterexample's rows boxed and numbered " ++
+     "in order. view trace: requirements, criteria with their verdicts, and tasks with their _Requirements:_ edges; a " ++
+     "missing criterion is a dashed box and a ticked task over a criterion not proved is a dashed finding edge. Answers " ++
+     "the shapes the session view draws, an SVG in theme, a reading and an alt text. Read-only.")
+    (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
+      ("dir", stringSchema "the specs directory, relative to the project root (default .kiro/specs)"),
+      ("file", stringSchema "the protocol file the criteria speak of, relative to the project root"),
+      ("protocolName", stringSchema "optional: which protocol of the file (default its last)"),
+      ("feature", stringSchema "optional: which spec (default the first)"),
+      ("view", Json.mkObj [("type", "string"), ("enum", toJson ["criteria", "trace"]), ("description", "criteria (default) or trace")]),
+      ("criterion", stringSchema "optional: a disproved criterion's id (such as 2.1) whose counterexample to box"),
+      ("theme", Json.mkObj [("type", "string"), ("enum", toJson ["dark", "light"]), ("description", "the SVG's theme (default dark)")])] ["file"])
+
 def kiroTool : Json :=
   tool "kiro_check" "Check a project's Kiro specs (EARS) over a protocol"
     ("Read a project's Kiro specs (.kiro/specs/<feature>/requirements.md and tasks.md) and translate each acceptance " ++
@@ -531,7 +549,7 @@ def kiroTool : Json :=
 
 /-- The tools listed on this host. -/
 def listedTools : IO (Array Json) := do
-  if ← LeanFM.ServerLogs.enabled.get then return (((((((tools.push serverLogsTool).push projectViewTool).push serverInfoTool).push introductionTool).push setupScriptTool).push openspecTool).push kiroTool).push projectInitTool
+  if ← LeanFM.ServerLogs.enabled.get then return ((((((((tools.push serverLogsTool).push projectViewTool).push serverInfoTool).push introductionTool).push setupScriptTool).push openspecTool).push kiroTool).push kiroDiagramTool).push projectInitTool
   return (tools.push introductionTool).push setupScriptTool
 
 /-- The one-line text of a logic tool result: tool, verdict, and the reading or rejection reason, at most
@@ -865,6 +883,13 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
           let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
           pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
         | .error err => pure (ok id (logicResult "project_init" (.error err)))
+      | .ok "kiro_diagram" =>
+        if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) "kiro_diagram reads project files, which this server does not serve" else
+        match ← LeanFM.KiroDiagram.answer ((field params "arguments").toOption.getD (Json.mkObj [])) with
+        | .ok (text, body) =>
+          let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
+          pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
+        | .error err => pure (ok id (logicResult "kiro_diagram" (.error err)))
       | .ok "kiro_check" =>
         if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) "kiro_check reads project files, which this server does not serve" else
         match ← LeanFM.KiroView.answer ((field params "arguments").toOption.getD (Json.mkObj [])) with

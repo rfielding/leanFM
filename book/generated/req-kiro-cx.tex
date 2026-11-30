@@ -1,0 +1,5 @@
+\begin{figure}[H]
+\centering
+\AccessibleFigure{Sequence diagram of the protocol with Kiro spec checkout's criteria tagged on their messages; 1.1 disproved (CreateOrder then Quote); 1.2 proved (Pay then Charge); 2.1 disproved (Pay then Receipt); 3.1 disproved (SoldOut then Charge); 3.2 sorry (its trigger names no message of the protocol); boxed the counterexample to 2.1: CreateOrder then Quote then Pay.}{\ThemedDiagram{width=\textwidth}{req-kiro-cx}}
+\caption{The counterexample to criterion 2.1, boxed and numbered on the protocol: after a payment the bank may decline, so a receipt never follows.}
+\end{figure}

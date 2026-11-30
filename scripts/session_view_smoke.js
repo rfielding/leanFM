@@ -522,6 +522,15 @@ const show = async (result) => { deliver({ jsonrpc: "2.0", method: "ui/notificat
   await show(R.skeleton);
   expectText("session_skeleton result renders its reading", byId.results, "typestate as classes");
 
+  // kiro_diagram (selfhost.requirements.kiro.diagram): criteria on the protocol, then the trace, both drawn as SVG
+  for (const [key, title] of [["kiroCriteria", "Criteria on the protocol of checkout"], ["kiroTrace", "Requirements, criteria and tasks of checkout"]]) {
+    if (!R[key]) continue;
+    await show(R[key]);
+    expectText("kiro_diagram renders " + key, byId.results, title);
+    if (!byId.results.all().some((n) => n.tag === "svg")) throw new Error("kiro_diagram drew no SVG for " + key);
+    expectText("kiro_diagram tags criteria or shows verdicts in words", byId.results, key === "kiroTrace" ? "2.1 disproved" : "2.1 then");
+  }
+
   // the navigator (clause selfhost.mcp.session.navigator): project and implementation, then book, spec, impl, code
   if (R.projectView) {
     const bar = root.all().find((n) => n.tag === "nav" && n.className.includes("stagenav"));

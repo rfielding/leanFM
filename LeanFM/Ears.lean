@@ -133,6 +133,9 @@ structure Translation where
   formula : Option String
   why : String
   unknown : List String
+  /-- the trigger and response messages, when it translates -/
+  trigger : String := ""
+  response : String := ""
   deriving Repr, Inhabited
 
 def translate (messages : List String) (c : Criterion) : Translation :=
@@ -149,7 +152,7 @@ def translate (messages : List String) (c : Criterion) : Translation :=
     match one cond, one resp with
     | .ok t, .ok r =>
       let f := if pat == .event then s!"(leadsTo (on {t}) (on {r}))" else s!"(weaklyImplies (on {t}) (inevitably (on {r})))"
-      { pattern := pat, formula := some f, why := "", unknown }
+      { pattern := pat, formula := some f, why := "", unknown, trigger := t, response := r }
     | .error e, _ => { pattern := pat, formula := none, why := s!"its trigger {e}", unknown }
     | _, .error e => { pattern := pat, formula := none, why := s!"its response {e}", unknown }
   | .none_ => { pattern := pat, formula := none, why := "it follows no EARS pattern", unknown }

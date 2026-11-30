@@ -3,6 +3,7 @@ import LeanFM.ProjectView
 import LeanFM.OpenSpecView
 import LeanFM.KiroView
 import LeanFM.ProjectInit
+import LeanFM.KiroDiagram
 
 /-!
 Generates the listings, diagram and tables of the book's chapter on requirement and implementation
@@ -147,6 +148,20 @@ def main : IO Unit := do
     match ← LeanFM.KiroView.answer args with
     | .ok (text, _) => write out (listing ("tools/call kiro_check\n" ++ args.compress ++ "\n\nanswer\n" ++ text))
     | .error e => throw <| IO.userError s!"kiro_check: {e}"
+  -- kiro_diagram over the checkout example: criteria on the protocol, one counterexample boxed, and the trace
+  for (fig, extra, caption) in [
+      ("req-kiro-criteria", [("view", Json.str "criteria")], "The checkout spec's criteria on PlaceOrder, drawn by \\texttt{kiro\\_diagram}: each tag is a criterion's trigger (when) or response (then), coloured by its verdict, which the legend also writes in words."),
+      ("req-kiro-cx", [("criterion", Json.str "2.1")], "The counterexample to criterion 2.1, boxed and numbered on the protocol: after a payment the bank may decline, so a receipt never follows."),
+      ("req-kiro-trace", [("view", Json.str "trace")], "The checkout spec's trace: requirements, criteria with their verdicts, and tasks. Dashed edges are ticked tasks with nothing proved behind them; the dashed box is a criterion a task names that does not exist.")] do
+    let mut alt := ""
+    for theme in ["light", "dark"] do
+      match ← LeanFM.KiroDiagram.answer (Json.mkObj ([("dir", Json.str "examples/kiro-shop/.kiro/specs"), ("file", Json.str "examples/sessions/PlaceOrder.leanfm"), ("theme", Json.str theme)] ++ extra)) with
+      | .ok (_, b) =>
+        IO.FS.writeFile s!"book/generated/{fig}-{theme}.svg" ((b.getObjValAs? String "svg").toOption.getD "")
+        alt := (b.getObjValAs? String "alt").toOption.getD ""
+      | .error e => throw <| IO.userError s!"kiro_diagram {fig}: {e}"
+    write s!"{fig}.tex" ("\\begin{figure}[H]\n\\centering\n\\AccessibleFigure{" ++ alt ++ "}{\\ThemedDiagram{width=\\textwidth}{" ++ fig ++
+      "}}\n\\caption{" ++ caption ++ "}\n\\end{figure}\n")
   -- project_init: the script run in a fresh root, then kiro_check over the fresh project
   let checkout := (← IO.FS.realPath ".").toString
   match LeanFM.ProjectInit.answer checkout (Json.mkObj [("name", "Fresh")]) with

@@ -465,6 +465,33 @@ def projectViewTests : IO Unit := do
   expect "project_init refuses an agent it does not know, naming the allowed ones" (badAgent.contains "is not one of claude, kiro, codex")
   let noName ← initCall "{}"
   expect "project_init needs a name" (noName.contains "project_init needs name")
+  -- kiro_diagram (selfhost.requirements.kiro.diagram)
+  let kd (extra : String) : IO String := do
+    let r ← dispatch ("{\"jsonrpc\":\"2.0\",\"id\":85,\"method\":\"tools/call\",\"params\":{\"name\":\"kiro_diagram\",\"arguments\":{\"dir\":\"examples/kiro-shop/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\",\"theme\":\"light\"" ++ extra ++ "}}}")
+    pure r.body
+  let kCrit ← kd ""
+  expect "kiro_diagram tags each named message with its criterion and writes every verdict in words in the legend"
+    (kCrit.contains "1.2 when" && kCrit.contains "1.2 then" && kCrit.contains "2.1 then" && kCrit.contains "1.2 proved: (leadsTo (on Pay) (on Charge))" &&
+     kCrit.contains "3.2 sorry: no formula" && !kCrit.contains "Refund when" && kCrit.contains "<svg")
+  let kCx ← kd ",\"criterion\":\"2.1\""
+  expect "kiro_diagram boxes a disproved criterion's counterexample rows in order and says which response never follows"
+    (kCx.contains "the 3 rows of 2.1's counterexample are boxed in order" && kCx.contains "after it, Receipt never follows" && kCx.contains "cx-step")
+  let kProved ← kd ",\"criterion\":\"1.2\""
+  expect "kiro_diagram refuses a counterexample for a proved criterion" (kProved.contains "1.2 is proved, so it has no counterexample to draw")
+  let kTrace ← kd ",\"view\":\"trace\""
+  expect "kiro_diagram's trace draws verdicts in words, the missing criterion dashed, and the finding edges"
+    (kTrace.contains "2.1 disproved" && kTrace.contains "3.3 missing" && kTrace.contains "class=\\\"finding\\\"" && kTrace.contains "class=\\\"missing\\\"" &&
+     kTrace.contains "a ticked task over a criterion that is not proved (3)")
+  let kBadView ← kd ",\"view\":\"pie\""
+  expect "kiro_diagram refuses an unknown view" (kBadView.contains "view pie is not criteria or trace")
+  let rows : List LeanFM.Session.Diagram.Row := [
+    { id := none, label := "A", status := none, src := "x", dst := "y", top := 0, y := 10, bottom := 20, scope := 0, answers := none, isAct := false },
+    { id := none, label := "B", status := none, src := "x", dst := "y", top := 20, y := 30, bottom := 40, scope := 0, answers := none, isAct := false }]
+  expect "a counterexample's rows are matched in order, and a message with no row is named, never passed over"
+    ((LeanFM.KiroDiagram.matchPath rows ["A", "B"]).1.length == 2 && (LeanFM.KiroDiagram.matchPath rows ["B", "A"]).2 == some "A" &&
+     (LeanFM.KiroDiagram.matchPath rows ["A", "Z"]).2 == some "Z")
+  let evil := LeanFM.KiroDiagram.traceModel (Json.mkObj [("feature", "f"), ("criteria", Json.arr #[Json.mkObj [("id", "1.1"), ("requirement", "1"), ("title", "<script>"), ("verdict", "sorry"), ("report", "x")]]), ("tasks", Json.arr #[])]) []
+  expect "spec text reaches the SVG escaped" (!(evil.svg .light).contains "<script>" && (evil.svg .light).contains "&lt;script&gt;")
   expect "a large file's text comes a page at a time with its mappings"
     (lfile.contains "\"next\":" && !lfile.contains "\"next\":null" && lfile.contains "\"selected\"" && lfile.contains "\"tests\":" && lfile.length < LeanFM.ProjectView.maxAnswerChars)
   for bad in ["../../etc/passwd", "/etc/passwd", "projects/GoServer/source/server.go", "LeanFM/../../etc/passwd"] do
@@ -787,6 +814,11 @@ def main : IO Unit := do
     ("next", Json.arr #[← callTool "session_next" [], ← callTool "session_next" [("events", borrow)]])]
   assertContains "session_simulate derives the stream's sessions" (results.getObjValD "simulate").compress "\"derivedSessions\""
   assertContains "the session tools' diagrams carry their calls for folding" (results.getObjValD "check").compress "\"calls\":[{"
+  let kiroDraw (extra : List (String × Json)) : IO Json := do
+    match ← LeanFM.KiroDiagram.answer (Json.mkObj ([("dir", Json.str "examples/kiro-shop/.kiro/specs"), ("file", Json.str "examples/sessions/PlaceOrder.leanfm")] ++ extra)) with
+    | .ok (text, body) => pure (Json.mkObj [("content", Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]), ("structuredContent", body)])
+    | .error e => throw <| IO.userError s!"kiro_diagram: {e}"
+  let results := (results.setObjVal! "kiroCriteria" (← kiroDraw [("criterion", "2.1")])).setObjVal! "kiroTrace" (← kiroDraw [("view", "trace")])
   let results := results.setObjVal! "projectView" (← projectViewResults)
   IO.FS.writeFile ".cache/tests/session-view.html" shtml
   IO.FS.writeFile ".cache/tests/session-view-results.json" results.compress
@@ -1068,7 +1100,7 @@ def main : IO Unit := do
   expect "MCP every tool LeanFM's checks run in lists the limits argument"
     (!listedTools.isEmpty && listedTools.all fun t =>
       let n := (t.getObjValAs? String "name").toOption.getD ""
-      n == "server_logs" || n == "project_view" || n == "server_info" || n == "introduction" || n == "setup_script" || n == "openspec_check" || n == "kiro_check" || n == "project_init" || (((t.getObjValD "inputSchema").getObjValD "properties").getObjVal? "limits").isOk)
+      n == "server_logs" || n == "project_view" || n == "server_info" || n == "introduction" || n == "setup_script" || n == "openspec_check" || n == "kiro_check" || n == "project_init" || n == "kiro_diagram" || (((t.getObjValD "inputSchema").getObjValD "properties").getObjVal? "limits").isOk)
   expect "MCP the instructions say how to raise a limit and list the limits" (LeanFM.MCP.instructions.contains "\"limits\": {\"states\": 100000}" && LeanFM.MCP.instructions.contains "datasetEvents 1000000")
   expect "MCP tools/list stays under the client's result limit" (listed.body.length < 100000)
   let imagesLean := (Json.str "protocol Images (Browser, Server) {\n  g: GetImage from Browser to Server;\n  choice {\n    Image from Server to Browser cause g;\n  } or {\n    NotFound from Server to Browser cause g;\n  }\n}").compress

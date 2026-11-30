@@ -1,0 +1,222 @@
+import LeanFM.KiroView
+
+/-! # kiro_diagram: a Kiro spec drawn (clause selfhost.requirements.kiro.diagram)
+
+Two drawings from kiro_check's answer, built from the same shapes as session_diagram so the session
+view and the book draw them alike in both themes:
+
+- criteria: the protocol's sequence diagram with each message a criterion names tagged at its right
+  (`N.k when`, `N.k then`), coloured by verdict and written in words in the legend; with a disproved
+  criterion named, the rows of its counterexample boxed and numbered in order.
+- trace: requirements, their criteria and the tasks, with each `_Requirements:_` edge; a missing
+  criterion is a dashed box and an edge from a ticked task to a criterion not proved is a dashed
+  finding.
+
+A verdict is never shown by colour alone: every box and legend line says it in words. -/
+
+namespace LeanFM.KiroDiagram
+open Lean LeanFM.Session
+
+def get (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
+def arr (j : Json) (k : String) : List Json := (((j.getObjValD k).getArr?).toOption.getD #[]).toList
+def strs (j : Json) (k : String) : List String := (arr j k).filterMap (·.getStr?.toOption)
+
+/-- The ink of a verdict: proved blue, disproved amber, anything else muted. The words say it too. -/
+def inkOf (verdict : String) : Ink :=
+  if verdict == "proved" then .arrow else if verdict == "disproved" then .frame else .muted
+
+def charW : Nat := 7
+
+/-- Cut a text to `n` characters, marking the cut. -/
+def clip (s : String) (n : Nat) : String := if s.length ≤ n then s else (s.take (n - 1)).toString ++ "…"
+
+/-- The rows of `path`, matched in order: each message to the first row below the last one matched
+that carries it. Returns the rows found and the first message with no row, if any. -/
+def matchPath (rows : List Diagram.Row) (path : List String) : List Diagram.Row × Option String := Id.run do
+  let mut out : Array Diagram.Row := #[]
+  let mut lastY := 0
+  for m in path do
+    match rows.find? (fun r => !r.isAct && r.label == m && (out.isEmpty || r.y > lastY)) with
+    | some r => out := out.push r; lastY := r.y
+    | none => return (out.toList, some m)
+  return (out.toList, none)
+
+/-- The criteria drawing over a protocol's diagram model. `crit` is kiro_check's criteria of one spec;
+`focus` a disproved criterion whose path is boxed. Returns the model and what the reading adds. -/
+def criteriaModel (m : DiagramModel) (crit : List Json) (focus : Option Json) : DiagramModel × String := Id.run do
+  let rows := m.steps.toList.filter (!·.isAct)
+  let laneR := (m.lanes.map (·.2)).foldl max 0
+  let x0 := m.width - 30
+  let tagsOf (r : Diagram.Row) : List (String × Ink) :=
+    crit.flatMap fun c =>
+      (if get c "trigger" == r.label then [(s!"{get c "id"} when", inkOf (get c "verdict"))] else []) ++
+      (if get c "response" == r.label then [(s!"{get c "id"} then", inkOf (get c "verdict"))] else [])
+  let widest := rows.foldl (fun w r => max w ((tagsOf r).foldl (fun a (t, _) => a + t.length * charW + 12) 0)) 0
+  let mut shapes : Array Shape := m.shapes
+  -- the counterexample's rows, boxed and numbered first so the arrows stay on top
+  let mut note := ""
+  let mut legendFocus : List String := []
+  if let some f := focus then
+    let path := strs f "path"
+    let (found, missing) := matchPath rows path
+    let boxes := found.zipIdx.flatMap fun (r, i) =>
+      [Shape.rect "cx" 6 (r.top + 6) (m.width + widest - 12) (r.bottom - r.top) 4 .none .frame,
+       Diagram.text 20 (r.y + 4) s!"{i + 1}" "middle" .frame 13 true "cx-step"]
+    shapes := boxes.toArray ++ shapes
+    legendFocus := [s!"Boxed: the counterexample to {get f "id"}, {" -> ".intercalate path}; after it, {get f "response"} never follows."]
+    note := match missing with
+      | some x => s!"; the path message {x} has no row in the diagram, so the boxes stop before it"
+      | none => s!"; the {found.length} rows of {get f "id"}'s counterexample are boxed in order"
+  -- the tags, each row's in a line at the right, with a guide back to the rightmost lifeline
+  for r in rows do
+    let tags := tagsOf r
+    if tags.isEmpty then continue
+    shapes := shapes.push (Shape.line "guide" (laneR + 8) r.y (x0 - 6) r.y .muted "1" "2 4" false)
+    let mut x := x0
+    for (t, k) in tags do
+      shapes := shapes.push (Diagram.text x (r.y + 4) t "start" k 12 true "tag")
+      x := x + t.length * charW + 12
+  -- the legend: every criterion with its verdict in words
+  let lines := (crit.map fun c =>
+    let f := match c.getObjValD "formula" with | .str f => f | _ => s!"no formula: {get c "report"}"
+    s!"{get c "id"} {get c "verdict"}: {f}") ++ legendFocus
+  let width := max (m.width + widest) (lines.foldl (fun w l => max w (l.length * charW + 40)) 0)
+  let legend := lines.zipIdx.map fun (l, i) =>
+    let c := crit[i]?
+    Diagram.text 20 (m.height + 18 + i * 20) l "start" (match c with | some c => inkOf (get c "verdict") | none => .frame) 12 false "legend"
+  return ({ m with width, height := m.height + 20 + lines.length * 20, shapes := shapes ++ legend.toArray }, note)
+
+/-- A dashed rectangle, for a criterion a task names that does not exist. -/
+def dashedBox (x y w h : Nat) : Shape := .path "missing" s!"M{x} {y} h{w} v{h} h-{w} z" .none .frame "5 4" false
+
+/-- The trace drawing of one spec from kiro_check's answer. -/
+def traceModel (spec : Json) (findings : List String) : DiagramModel := Id.run do
+  let crit := arr spec "criteria"
+  let tasks := arr spec "tasks"
+  let known := crit.map (get · "id")
+  let refs := (tasks.flatMap (strs · "requirements")).eraseDups
+  let missing := refs.filter (!known.contains ·)
+  let rowH := 50
+  let boxH := 38
+  let (xr, wr, xc, wc, xt, wt) := (20, 200, 290, 250, 610, 300)
+  let critIds := known ++ missing
+  let yC (i : Nat) := 40 + i * rowH
+  let yOf (id : String) : Nat := yC ((critIds.idxOf id))
+  let mut shapes : Array Shape := #[
+    Diagram.text (xr + wr / 2) 22 "requirements" "middle" .muted 12 true,
+    Diagram.text (xc + wc / 2) 22 "criteria" "middle" .muted 12 true,
+    Diagram.text (xt + wt / 2) 22 "tasks" "middle" .muted 12 true]
+  -- requirements span their criteria
+  let reqs := (crit.map fun c => (get c "requirement", get c "title")).eraseDups
+  for (n, title) in reqs do
+    let ids := (crit.filter (get · "requirement" == n)).map (get · "id")
+    let top := yOf ids.head!
+    let bot := yOf ids.getLast! + boxH
+    shapes := shapes ++ #[Shape.rect "req" xr top wr (bot - top) 4 .actFill .fg,
+      Diagram.text (xr + 10) (top + 16) (clip s!"Requirement {n}" 26) "start" .fg 12 true,
+      Diagram.text (xr + 10) (top + 32) (clip title 26) "start" .muted 11]
+    for id in ids do
+      shapes := shapes.push (Shape.line "edge" (xr + wr) (yOf id + boxH / 2) xc (yOf id + boxH / 2) .line "1.5" "" false)
+  -- criteria with their verdicts in words
+  for c in crit do
+    let y := yOf (get c "id")
+    let k := inkOf (get c "verdict")
+    shapes := shapes ++ #[Shape.rect "crit" xc y wc boxH 4 .actFill k,
+      Diagram.text (xc + 10) (y + 16) s!"{get c "id"} {get c "verdict"}" "start" k 12 true,
+      Diagram.text (xc + 10) (y + 31) (clip (if (get c "trigger").isEmpty then get c "report" else s!"{get c "pattern"}: {get c "trigger"} → {get c "response"}") 33) "start" .muted 11]
+  for id in missing do
+    let y := yOf id
+    shapes := shapes ++ #[dashedBox xc y wc boxH, Diagram.text (xc + 10) (y + 23) s!"{id} missing" "start" .frame 12 true]
+  -- tasks, one per row, with their edges; a ticked task over a criterion not proved is a finding
+  let verdictOf (id : String) := (crit.find? (get · "id" == id)).map (get · "verdict")
+  let mut nFind := 0
+  for (t, i) in tasks.zipIdx do
+    let y := yC i
+    let done := (t.getObjValAs? Bool "done").toOption.getD false
+    shapes := shapes ++ #[Shape.rect "task" xt y wt boxH 4 .actFill .fg,
+      Diagram.text (xt + 10) (y + 23) (clip s!"{if done then "[x]" else "[ ]"} {get t "text"}" 40) "start" .fg 12]
+    for ref in strs t "requirements" do
+      let bad := done && verdictOf ref != some "proved"
+      if bad then nFind := nFind + 1
+      shapes := shapes.push (Shape.line (if bad then "finding" else "edge") xt (y + boxH / 2) (xc + wc) (yOf ref + boxH / 2)
+        (if bad then .frame else .line) (if bad then "2.5" else "1.5") (if bad then "6 4" else "") false)
+  let rowsN := max critIds.length tasks.length
+  let bottom := 40 + rowsN * rowH
+  let lines := [s!"Dashed amber edges: a ticked task over a criterion that is not proved ({nFind}); dashed box: a criterion a task names that does not exist."] ++
+    findings.map ("finding: " ++ ·)
+  let width := max (xt + wt + 20) (lines.foldl (fun w l => max w (l.length * charW + 40)) 0)
+  let legend := lines.zipIdx.map fun (l, i) => Diagram.text 20 (bottom + 10 + i * 20) l "start" (if i == 0 then .muted else .frame) 12 false "legend"
+  return { width, height := bottom + 20 + lines.length * 20, shapes := shapes ++ legend.toArray }
+
+/-- The drawing in words, for a reader who cannot see it (no commas: the book's alt text is a
+key-value argument). -/
+def altText (view : String) (spec : Json) (focus : Option Json) : String :=
+  let crit := arr spec "criteria"
+  let words := crit.map fun c =>
+    if (get c "trigger").isEmpty then s!"{get c "id"} {get c "verdict"} ({get c "report"})"
+    else s!"{get c "id"} {get c "verdict"} ({get c "trigger"} then {get c "response"})"
+  let base := if view == "trace" then s!"Trace of Kiro spec {get spec "feature"}: requirements to criteria to tasks; "
+    else s!"Sequence diagram of the protocol with Kiro spec {get spec "feature"}'s criteria tagged on their messages; "
+  let f := match focus with | some f => s!"; boxed the counterexample to {get f "id"}: {" then ".intercalate (strs f "path")}" | none => ""
+  (base ++ "; ".intercalate words ++ f ++ ".").replace "," ""
+
+def svgOf (m : DiagramModel) (t : DiagramTheme) : String := m.svg t
+
+/-- The protocol text kiro_check read, read again for the drawing. -/
+def protocolText (project file : String) : IO (Option String) := do
+  let ps ← ProjectView.projects
+  match ps.find? (·.name == project) with
+  | some p => return (← OpenSpecView.readText p file).map (·.1)
+  | none => return none
+
+/-- The tool's answer. -/
+def answer (args : Json) : IO (Except String (String × Json)) := do
+  let body ← match ← KiroView.answer args with
+    | .error e => return .error e
+    | .ok (_, b) => pure b
+  let specs := arr body "specs"
+  let feature := (args.getObjValAs? String "feature").toOption
+  let spec? := match feature with | some f => specs.find? (get · "feature" == f) | none => specs.head?
+  let some spec := spec?
+    | return .error (match feature with
+        | some f => s!"feature {f} is not one of {", ".intercalate (specs.map (get · "feature"))}"
+        | none => s!"{get body "dir"} has no Kiro spec")
+  let view := (args.getObjValAs? String "view").toOption.getD "criteria"
+  if view != "criteria" && view != "trace" then return .error s!"view {view} is not criteria or trace"
+  let crit := arr spec "criteria"
+  let mut focus : Option Json := none
+  if let some id := (args.getObjValAs? String "criterion").toOption then
+    let some c := crit.find? (get · "id" == id)
+      | return .error s!"criterion {id} is not one of {", ".intercalate (crit.map (get · "id"))}"
+    if get c "verdict" != "disproved" then
+      return .error s!"criterion {id} is {get c "verdict"}, so it has no counterexample to draw"
+    focus := some c
+  let theme := SessionTools.themeOf args
+  let mut model : DiagramModel := { width := 0, height := 0, shapes := #[] }
+  let mut note := ""
+  if view == "trace" then
+    let fs := (strs body "findings").filter (·.startsWith s!"{get spec "feature"}:")
+    model := traceModel spec fs
+  else
+    let file := get body "file"
+    let some lean ← protocolText (get body "project") file
+      | return .error s!"file {file} could not be read again"
+    let protoArgs := Json.mkObj ([("lean", Json.str lean)] ++
+      (match (args.getObjValAs? String "protocolName").toOption with | some n => [("protocolName", Json.str n)] | none => []))
+    match SessionTools.parseProtocol protoArgs with
+    | .error e => return .error e
+    | .ok p =>
+      let (m, n) := criteriaModel (SessionTools.annotatedModel p) crit focus
+      model := m; note := n
+  let proved := (crit.filter (get · "verdict" == "proved")).length
+  let reading := s!"{get spec "feature"} over {get body "protocol"}: {view} drawing of {crit.length} criteria, {proved} proved{note}"
+  let alt := altText view spec focus
+  -- the messages the drawing is about, so the session view opens the frames around them and lights them
+  let named := (crit.flatMap fun c => [get c "trigger", get c "response"]).filter (!·.isEmpty)
+  let labels := match focus with | some f => (strs f "path" ++ [get f "response"]).eraseDups | none => named.eraseDups
+  return .ok (reading ++ "\n" ++ alt, Json.mkObj [("tool", "kiro_diagram"), ("verdict", "drawn"), ("reading", Json.str reading),
+    ("alt", Json.str alt), ("feature", spec.getObjValD "feature"), ("view", Json.str view),
+    ("labels", toJson (if view == "trace" then [] else labels)),
+    ("svg", Json.str (svgOf model theme)), ("diagram", SessionTools.modelJson model)])
+
+end LeanFM.KiroDiagram

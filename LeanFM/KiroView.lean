@@ -48,14 +48,20 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
         let tr := translate messages c
         for u in tr.unknown do
           findings := findings.push s!"{feature}: criterion {c.id} names `{u}`, which is no message of {proto.name}"
-        let (verdict, report) ← match tr.formula with
+        let (verdict, report, path) ← match tr.formula with
           | some f =>
             match SessionTools.ctl (protoArgs.setObjVal! "formula" (Json.str f)) with
-            | .ok a => pure (get a "verdict", (if (get a "report").isEmpty then get a "reading" else get a "report"))
-            | .error e => pure ("refused", e)
-          | none => pure ("sorry", tr.why)
+            | .ok a =>
+              let steps := (((a.getObjValD "evidence").getObjValD "path").getArr?).toOption.getD #[]
+              let msgs := steps.toList.filterMap fun st => (st.getObjValAs? String "message").toOption
+              pure (get a "verdict", (if (get a "report").isEmpty then get a "reading" else get a "report"),
+                if get a "verdict" == "disproved" then msgs else [])
+            | .error e => pure ("refused", e, [])
+          | none => pure ("sorry", tr.why, [])
         verdicts := verdicts ++ [(c.id, verdict)]
-        critJ := critJ.push (Json.mkObj [("id", Json.str c.id), ("text", Json.str c.text), ("pattern", Json.str tr.pattern.name),
+        critJ := critJ.push (Json.mkObj [("id", Json.str c.id), ("requirement", Json.str r.number), ("title", Json.str r.title),
+          ("text", Json.str c.text), ("pattern", Json.str tr.pattern.name),
+          ("trigger", Json.str tr.trigger), ("response", Json.str tr.response), ("path", toJson path),
           ("formula", match tr.formula with | some f => Json.str f | none => Json.null), ("verdict", Json.str verdict), ("report", Json.str report)])
     for t in tasks.filter (·.done) do
       for ref in t.refs do

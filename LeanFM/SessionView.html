@@ -1445,6 +1445,16 @@ function show(result) {
   const body = result && result.structuredContent;
   if (!body || typeof body !== "object") { status("The result has no content to show.", true); return; }
   if (body.tool === "project_view") { stageView(body); return; }
+  if (body.tool === "kiro_diagram") {
+    // a Kiro spec drawn (selfhost.requirements.kiro.diagram): its reading, then the drawing, alt text kept for screen readers
+    editorBox.replaceChildren(); walkBox.replaceChildren();
+    const names = Array.isArray(body.labels) ? body.labels.filter((x) => typeof x === "string").slice(0, 64) : [];
+    const holder = diagram(body.diagram || {}, names.length ? { labels: new Set(names) } : {});
+    if (holder && holder.setAttribute) holder.setAttribute("aria-label", String(body.alt || body.reading || ""));
+    results.replaceChildren(el("p", "meta", String(body.reading || "")),
+      panel(body.view === "trace" ? "Requirements, criteria and tasks of " + String(body.feature || "") : "Criteria on the protocol of " + String(body.feature || ""), holder));
+    reportSize(); return;
+  }
   currentOverlay = body.overlay || null;
   if (typeof body.lean === "string") editor(body.lean);
   // a conformance answer over a server log is read a window at a time (selfhost.session.log-paging)
