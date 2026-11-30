@@ -1,0 +1,25 @@
+\begin{lstlisting}[language=MCP,basicstyle=\ttfamily\footnotesize,breaklines=true]
+tools/call project_init
+{"name":"Fresh"}
+
+bash leanfm-init.sh Fresh
+wrote manifest.json
+wrote book/main.tex
+wrote spec/Fresh.leanfm
+wrote .kiro/specs/Fresh/requirements.md
+wrote .kiro/specs/Fresh/tasks.md
+wrote .gitignore
+wrote .mcp.json
+wrote .kiro/settings/mcp.json
+wrote .kiro/steering/leanfm.md
+wrote AGENTS.md
+
+bash leanfm-init.sh Fresh   (again: 10 kept, none written)
+
+tools/call kiro_check
+{"project":"Fresh","file":"spec/Fresh.leanfm"}
+
+answer
+Fresh .kiro/specs over Requests: 1 spec, 1 criteria, 1 proved; 0 findings
+Fresh 1.1 (event-driven): proved (leadsTo (on Request) (on Reply))
+\end{lstlisting}

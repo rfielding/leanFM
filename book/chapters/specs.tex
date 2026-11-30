@@ -1,0 +1,74 @@
+\chapter{Kiro and OpenSpec, checked}\label{ch:specs}
+
+Many teams already write requirements in a spec tool. Kiro writes acceptance criteria in EARS, a
+constrained English. OpenSpec writes requirements and the changes to them in Markdown. Both lean on a
+model to review the prose, so their checks are probable, not certain. LeanFM reads the same files and
+decides what they settle, with no model involved. A wrong requirement comes back with the path that
+breaks it.
+
+The workflow runs left to right, each step checked before the next:
+
+\begin{center}
+chat $\to$ book $\to$ Kiro or OpenSpec $\to$ LeanFM $\to$ CTL $\to$ implementation $\to$ code
+\end{center}
+
+\noindent The book says in plain words what the system must do. The spec tool turns it into numbered
+requirements. LeanFM gives them a protocol and decides each one over it. Only then is code written.
+This chapter shows the three tools that join the spec tools to LeanFM; later parts explain the
+protocol language and the logic behind each verdict.
+
+\section{Starting a project}
+
+Adding LeanFM to a project is like \texttt{git init}: one step, and safe to repeat. The tool
+\texttt{project\_init} answers a script and never runs it. The script writes the files of a fresh
+project only where nothing is yet. Running it again keeps every file. Each MCP configuration it
+writes starts this checkout's server for the new project, so no \texttt{make serve} is needed.
+
+The project begins consistent. Its starter protocol is a request answered by a reply. Its Kiro spec
+has one criterion over that protocol, and \texttt{kiro\_check} proves it. LeanFM eats the same food:
+its own Kiro steering file is exactly the text the script writes, and a test holds them equal.
+
+\ToolOutput{generated/project-init.tex}
+
+\section{Kiro specs}
+
+Kiro writes acceptance criteria in EARS, a constrained English: WHEN a trigger THE SYSTEM SHALL a
+response, or IF an unwanted event THEN THE SYSTEM SHALL a response. That split is LeanFM's own rule
+from the Preface. A WHEN criterion is a feature, so it becomes strong implication: its trigger must
+be able to happen. An IF criterion is a guarantee, so it becomes weak implication: a trigger that
+never happens is fine. \texttt{kiro\_check} translates each criterion by its pattern and the message
+names it writes in backquotes, and decides it over a protocol.
+
+Nothing in the translation is a model's judgment. A criterion that names no message, or a pattern
+LeanFM does not translate yet, stays sorry, Lean's word for not shown yet, and says why. A name that is no message of the protocol
+is a finding. So is a ticked task whose criteria are not proved, or name nothing. LeanFM's own spec
+for this feature is written this way and checked over its MCP protocol:
+
+\ToolOutput{generated/kiro-check-own.tex}
+
+Its one finding is honest. The third criterion is about how the translation is built, which tests
+show and CTL cannot, so its ticked task has nothing in CTL behind it. Over the checkout example,
+with failures planted in it, the counterexamples say what each wrong requirement missed. The first
+criterion was not planted: every order is not answered with a quote, since the shop may answer that
+the item is sold out.
+
+\ToolOutput{generated/kiro-check-shop.tex}
+
+\section{OpenSpec projects}
+
+Many teams already write requirements as OpenSpec Markdown: \texttt{\#\#\# Requirement:}
+headings with SHALL or MUST, scenarios in GIVEN, WHEN and THEN bullets, and changes whose delta specs
+add, modify and remove requirements. Their checks are mostly a model reviewing the prose, so a
+proposal that contradicts the specs can pass. \texttt{openspec\_check} reads the same files and
+decides what the files alone settle, with no model involved.
+
+It reports a requirement without SHALL, MUST, SHOULD or MAY, one without a scenario, and a name given
+twice. It reports a change that modifies or removes a requirement that does not exist, or adds one
+that does, and two open changes that touch the same requirement. It also reports a ticked task that
+names a requirement whose LeanFM standing is sorry (not shown yet) or failing, or that nothing in LeanFM backs: a
+task marked done with nothing to show for it. Over a small example with six problems planted in it:
+
+\ToolOutput{generated/openspec-check.tex}
+
+Creating and archiving changes stays with OpenSpec's own command line: the MCP server only reads.
+

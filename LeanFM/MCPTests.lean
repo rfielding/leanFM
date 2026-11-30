@@ -414,6 +414,57 @@ def projectViewTests : IO Unit := do
   for bad in ["../x.leanfm", "/etc/passwd", "a//b.leanfm"] do
     let r ← kiroCall ("{\"file\":\"" ++ bad ++ "\"}")
     expect s!"kiro_check refuses file {bad}" (r.contains "a relative path inside the project root")
+  -- project_init (selfhost.project.init): the script, run twice in a fresh root, then the fresh project checked
+  let initCall (args : String) : IO String := do
+    let r ← dispatch ("{\"jsonrpc\":\"2.0\",\"id\":83,\"method\":\"tools/call\",\"params\":{\"name\":\"project_init\",\"arguments\":" ++ args ++ "}}")
+    pure r.body
+  expect "LeanFM's own Kiro steering is exactly what project_init writes"
+    ((← IO.FS.readFile ".kiro/steering/leanfm.md") == LeanFM.ProjectInit.steering)
+  let checkout := (← IO.FS.realPath ".").toString
+  let initScript := match LeanFM.ProjectInit.answer checkout (Json.mkObj [("name", "Fresh")]) with
+    | .ok (_, b) => (b.getObjValAs? String "script").toOption.getD "" | .error e => e
+  let initAns ← initCall "{\"name\":\"Fresh\"}"
+  expect "project_init answers the script and its files, every agent configured"
+    (initAns.contains "wrote .mcp.json" && initAns.contains ".kiro/settings/mcp.json" && initAns.contains "AGENTS.md" && initAns.contains "--project")
+  let tmpInit : System.FilePath := s!"/tmp/leanfm-init-{← IO.monoNanosNow}"
+  let scriptPath := tmpInit.toString ++ ".sh"
+  IO.FS.writeFile scriptPath initScript
+  let first ← IO.Process.output { cmd := "bash", args := #[scriptPath, tmpInit.toString] }
+  let second ← IO.Process.output { cmd := "bash", args := #[scriptPath, tmpInit.toString] }
+  expect "project_init's script writes every file the first time"
+    (first.exitCode == 0 && first.stdout.contains "wrote manifest.json" && first.stdout.contains "wrote .kiro/steering/leanfm.md" && !first.stdout.contains "kept ")
+  expect "project_init's script run again changes nothing: every file kept"
+    (second.exitCode == 0 && !second.stdout.contains "wrote " && second.stdout.contains "kept manifest.json" && second.stdout.contains "kept AGENTS.md")
+  let claudeCfg ← IO.FS.readFile (tmpInit / ".mcp.json")
+  expect "the written MCP configuration starts this checkout's leanfm-mcp over stdio for the project, with no automatic approval"
+    (claudeCfg.contains "leanfm-mcp" && claudeCfg.contains "--stdio" && claudeCfg.contains "\"--project\"" && !claudeCfg.contains "autoApprove")
+  let real ← IO.FS.realPath tmpInit
+  let hasManifest ← (tmpInit / "manifest.json").pathExists
+  let freshName := LeanFM.ProjectRoots.nameOf real (← LeanFM.ProjectRoots.manifestOf real)
+  let facts : LeanFM.ProjectRoots.Facts := { given := real.toString, isDir := true, hasManifest, real := real.toString, name := freshName }
+  expect "a fresh project is a root --project accepts" (LeanFM.ProjectRoots.validate checkout ["LeanFM"] [facts] == none)
+  let fresh ← LeanFM.KiroView.check { name := "Fresh", root := real, real := real, manifest := Json.mkObj [], isLeanFM := false }
+    (Json.mkObj [("file", "spec/Fresh.leanfm")])
+  let freshText := match fresh with | .ok (t, _) => t | .error e => e
+  expect "a fresh project's Kiro spec is proved over its starter protocol by kiro_check"
+    (freshText.contains "1 spec, 1 criteria, 1 proved; 0 findings" && freshText.contains "proved (leadsTo (on Request) (on Reply))")
+  IO.FS.removeDirAll tmpInit
+  IO.FS.removeFile scriptPath
+  IO.FS.writeFile scriptPath initScript
+  let refused ← IO.Process.output { cmd := "bash", args := #[scriptPath, checkout ++ "/.cache/leanfm-init-refused"] }
+  IO.FS.removeFile scriptPath
+  expect "project_init's script refuses to run inside the LeanFM checkout"
+    (refused.exitCode != 0 && refused.stderr.contains "inside the LeanFM checkout")
+  let _ ← (IO.FS.removeDirAll (checkout ++ "/.cache/leanfm-init-refused") |>.toBaseIO)
+  let kiroOnly := match LeanFM.ProjectInit.answer checkout (Json.mkObj [("name", "K"), ("agents", toJson ["kiro"])]) with
+    | .ok (_, b) => (b.getObjValD "files").compress | .error e => e
+  expect "project_init writes only the named agents' files" (kiroOnly.contains ".kiro/settings/mcp.json" && !kiroOnly.contains ".mcp.json\"" && !kiroOnly.contains "AGENTS.md")
+  let badName ← initCall "{\"name\":\"../x\"}"
+  expect "project_init refuses a name other than letters, digits, _ and -" (badName.contains "letters, digits, _ and - only")
+  let badAgent ← initCall "{\"name\":\"X\",\"agents\":[\"cursor\"]}"
+  expect "project_init refuses an agent it does not know, naming the allowed ones" (badAgent.contains "is not one of claude, kiro, codex")
+  let noName ← initCall "{}"
+  expect "project_init needs a name" (noName.contains "project_init needs name")
   expect "a large file's text comes a page at a time with its mappings"
     (lfile.contains "\"next\":" && !lfile.contains "\"next\":null" && lfile.contains "\"selected\"" && lfile.contains "\"tests\":" && lfile.length < LeanFM.ProjectView.maxAnswerChars)
   for bad in ["../../etc/passwd", "/etc/passwd", "projects/GoServer/source/server.go", "LeanFM/../../etc/passwd"] do
@@ -1017,7 +1068,7 @@ def main : IO Unit := do
   expect "MCP every tool LeanFM's checks run in lists the limits argument"
     (!listedTools.isEmpty && listedTools.all fun t =>
       let n := (t.getObjValAs? String "name").toOption.getD ""
-      n == "server_logs" || n == "project_view" || n == "server_info" || n == "introduction" || n == "setup_script" || n == "openspec_check" || n == "kiro_check" || (((t.getObjValD "inputSchema").getObjValD "properties").getObjVal? "limits").isOk)
+      n == "server_logs" || n == "project_view" || n == "server_info" || n == "introduction" || n == "setup_script" || n == "openspec_check" || n == "kiro_check" || n == "project_init" || (((t.getObjValD "inputSchema").getObjValD "properties").getObjVal? "limits").isOk)
   expect "MCP the instructions say how to raise a limit and list the limits" (LeanFM.MCP.instructions.contains "\"limits\": {\"states\": 100000}" && LeanFM.MCP.instructions.contains "datasetEvents 1000000")
   expect "MCP tools/list stays under the client's result limit" (listed.body.length < 100000)
   let imagesLean := (Json.str "protocol Images (Browser, Server) {\n  g: GetImage from Browser to Server;\n  choice {\n    Image from Server to Browser cause g;\n  } or {\n    NotFound from Server to Browser cause g;\n  }\n}").compress

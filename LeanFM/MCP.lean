@@ -15,6 +15,7 @@ import LeanFM.ModelCache
 import LeanFM.Reduce
 import LeanFM.OpenSpecView
 import LeanFM.KiroView
+import LeanFM.ProjectInit
 import LeanFM.Introduction
 import LeanFM.Deps
 
@@ -503,6 +504,17 @@ def openspecTool : Json :=
       ("dir", stringSchema "the openspec directory, relative to the project root (default openspec)")] [])
 
 /-- kiro_check (selfhost.requirements.kiro): served where project files are. -/
+def projectInitTool : Json :=
+  tool "project_init" "The script that makes a directory a LeanFM project, like git init"
+    ("Answer, as text, a bash script that makes a directory a LeanFM project: manifest.json, a book, a starter protocol, " ++
+     "a Kiro spec whose one criterion kiro_check proves over it, .gitignore, and for each agent named (claude, kiro, codex; " ++
+     "all unless given) its MCP configuration starting this checkout's leanfm-mcp with --stdio --project ., plus Kiro " ++
+     "steering or AGENTS.md. The script writes only files that do not exist, so running it again changes nothing, and " ++
+     "refuses to run inside the LeanFM checkout. The server computes it and never runs it.")
+    (schema [("name", stringSchema "the project's name: letters, digits, _ and -"),
+      ("agents", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string"), ("enum", toJson ProjectInit.agentsAllowed)]),
+        ("description", "which assistants to configure (default all three)")])] ["name"])
+
 def kiroTool : Json :=
   tool "kiro_check" "Check a project's Kiro specs (EARS) over a protocol"
     ("Read a project's Kiro specs (.kiro/specs/<feature>/requirements.md and tasks.md) and translate each acceptance " ++
@@ -519,7 +531,7 @@ def kiroTool : Json :=
 
 /-- The tools listed on this host. -/
 def listedTools : IO (Array Json) := do
-  if ← LeanFM.ServerLogs.enabled.get then return ((((((tools.push serverLogsTool).push projectViewTool).push serverInfoTool).push introductionTool).push setupScriptTool).push openspecTool).push kiroTool
+  if ← LeanFM.ServerLogs.enabled.get then return (((((((tools.push serverLogsTool).push projectViewTool).push serverInfoTool).push introductionTool).push setupScriptTool).push openspecTool).push kiroTool).push projectInitTool
   return (tools.push introductionTool).push setupScriptTool
 
 /-- The one-line text of a logic tool result: tool, verdict, and the reading or rejection reason, at most
@@ -845,6 +857,14 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
           let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
           pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
         | .error err => pure (ok id (logicResult "introduction" (.error err)))
+      | .ok "project_init" =>
+        if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) "project_init names this checkout's path, which this server does not serve" else
+        let checkout ← IO.FS.realPath "."
+        match LeanFM.ProjectInit.answer checkout.toString ((field params "arguments").toOption.getD (Json.mkObj [])) with
+        | .ok (text, body) =>
+          let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
+          pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
+        | .error err => pure (ok id (logicResult "project_init" (.error err)))
       | .ok "kiro_check" =>
         if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) "kiro_check reads project files, which this server does not serve" else
         match ← LeanFM.KiroView.answer ((field params "arguments").toOption.getD (Json.mkObj [])) with

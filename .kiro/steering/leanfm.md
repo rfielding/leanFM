@@ -1,7 +1,6 @@
 # Checking specs with LeanFM
 
-This workspace's MCP server `leanfm` (start it with `make serve`) checks requirements deterministically.
-Write specs so that it can.
+This workspace's MCP server `leanfm` checks requirements deterministically. Write specs so that it can.
 
 - Write acceptance criteria in EARS, and name a protocol's messages in backquotes.
 - A feature is event-driven: WHEN `Trigger` THE SYSTEM SHALL `Response`. LeanFM reads it as

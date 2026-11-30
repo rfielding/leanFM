@@ -15,11 +15,8 @@ open Lean LeanFM.ProjectView LeanFM.Ears
 
 def get (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
 
-def answer (args : Json) : IO (Except String (String × Json)) := do
-  let ps ← projects
-  let name := (args.getObjValAs? String "project").toOption.getD "LeanFM"
-  let some p := ps.find? (·.name == name)
-    | return .error s!"project must be one of {", ".intercalate (ps.toList.map (·.name))}"
+/-- kiro_check over one project, already resolved. -/
+def check (p : Project) (args : Json) : IO (Except String (String × Json)) := do
   let dir := (args.getObjValAs? String "dir").toOption.getD ".kiro/specs"
   if !OpenSpecView.safeDir dir then return .error s!"dir {dir}: a directory is a relative path inside the project root"
   if (← inside p dir).isNone then return .error s!"dir {dir}: no such directory inside {p.name}'s root"
@@ -81,5 +78,12 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
        | .str f => s!" {f}" ++ (if get c "verdict" == "proved" || (get c "report").isEmpty then "" else s!"; {get c "report"}")
        | _ => s!", {get c "report"}"))
   return .ok (reading ++ "\n" ++ "\n".intercalate lines ++ (if findings.isEmpty then "" else "\n" ++ "\n".intercalate (findings.toList.map ("- " ++ ·))), body)
+
+def answer (args : Json) : IO (Except String (String × Json)) := do
+  let ps ← projects
+  let name := (args.getObjValAs? String "project").toOption.getD "LeanFM"
+  let some p := ps.find? (·.name == name)
+    | return .error s!"project must be one of {", ".intercalate (ps.toList.map (·.name))}"
+  check p args
 
 end LeanFM.KiroView

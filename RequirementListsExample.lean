@@ -2,6 +2,7 @@ import LeanFM.BookListing
 import LeanFM.ProjectView
 import LeanFM.OpenSpecView
 import LeanFM.KiroView
+import LeanFM.ProjectInit
 
 /-!
 Generates the listings, diagram and tables of the book's chapter on requirement and implementation
@@ -146,6 +147,28 @@ def main : IO Unit := do
     match ← LeanFM.KiroView.answer args with
     | .ok (text, _) => write out (listing ("tools/call kiro_check\n" ++ args.compress ++ "\n\nanswer\n" ++ text))
     | .error e => throw <| IO.userError s!"kiro_check: {e}"
+  -- project_init: the script run in a fresh root, then kiro_check over the fresh project
+  let checkout := (← IO.FS.realPath ".").toString
+  match LeanFM.ProjectInit.answer checkout (Json.mkObj [("name", "Fresh")]) with
+  | .error e => throw <| IO.userError s!"project_init: {e}"
+  | .ok (_, body) =>
+    let tmp : System.FilePath := s!"/tmp/leanfm-book-init-{← IO.monoNanosNow}"
+    IO.FS.writeFile (tmp.toString ++ ".sh") ((body.getObjValAs? String "script").toOption.getD "")
+    let run ← IO.Process.output { cmd := "bash", args := #[tmp.toString ++ ".sh", tmp.toString] }
+    let again ← IO.Process.output { cmd := "bash", args := #[tmp.toString ++ ".sh", tmp.toString] }
+    let real ← IO.FS.realPath tmp
+    let checked ← LeanFM.KiroView.check { name := "Fresh", root := real, real := real, manifest := Json.mkObj [], isLeanFM := false }
+      (Json.mkObj [("file", "spec/Fresh.leanfm")])
+    IO.FS.removeDirAll tmp
+    IO.FS.removeFile (tmp.toString ++ ".sh")
+    if (again.stdout.splitOn "wrote ").length > 1 || run.exitCode != 0 then throw <| IO.userError s!"project_init's script is not idempotent: {again.stdout}"
+    let kept := (again.stdout.splitOn "\n").filter (·.startsWith "kept ") |>.length
+    let clean := fun (t : String) => (t.splitOn "\n").filter (fun l => !l.startsWith "git init" && !l.isEmpty) |> "\n".intercalate
+    match checked with
+    | .ok (text, _) => write "project-init.tex" (listing ("tools/call project_init\n{\"name\":\"Fresh\"}\n\nbash leanfm-init.sh Fresh\n" ++
+        clean run.stdout ++ s!"\n\nbash leanfm-init.sh Fresh   (again: {kept} kept, none written)\n\ntools/call kiro_check\n" ++
+        "{\"project\":\"Fresh\",\"file\":\"spec/Fresh.leanfm\"}\n\nanswer\n" ++ text))
+    | .error e => throw <| IO.userError s!"kiro_check on the fresh project: {e}"
   write "req-provenance.txt" <| "\n".intercalate
     [ "prompt: every requirements file ends in a map from requirement names to pointers; implementations import requirements, add their own CTL and hints; requirements and implementations are things that convert to CTL, and sorry is what does not yet; the book's examples must say what is required"
     , "question: what does each requirement of a small shop require, in CTL and in words, what does an implementation of it add, and which entries are met, sorry or failing?"
