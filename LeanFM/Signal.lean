@@ -16,7 +16,6 @@ open Lean
 namespace LeanFM.Signal
 
 def maxWords : Nat := 256
-def maxSamples : Nat := 100000
 def maxPoints : Nat := 2000
 
 /-- A claim. `possibly` also stands for `inevitably`: over one recorded run they mean the same. -/

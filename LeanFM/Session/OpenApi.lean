@@ -57,9 +57,6 @@ partial def flatten {R : Type} (cs : List (Call R)) : List (Call R) :=
 def ref (label : String) : Json :=
   Json.mkObj [("$ref", Json.str s!"#/components/schemas/{label}")]
 
-def jsonBody (label : String) : Json :=
-  Json.mkObj [("content", Json.mkObj [("application/json", Json.mkObj [("schema", ref label)])])]
-
 end OpenApi
 
 open OpenApi in

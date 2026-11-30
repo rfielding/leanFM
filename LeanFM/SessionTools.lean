@@ -1432,8 +1432,6 @@ def versionProblems (p : Protocol) (evs : List LogEvent) : List String := Id.run
       out := out ++ [s!"session {sid}: its events name versions {", ".intercalate (vs.map toString)}; one session speaks one version"]
   return out
 
-def maxLogEvents : Nat := 2000
-
 def deadlineReports (p : Protocol) (args : Json) (evs : List LogEvent) : Except String Json := do
   let some layer := p.generative | return Json.null
   -- a layer only the chain can run (rec, rates) has no finite paths to monitor: no deadline
@@ -1936,9 +1934,6 @@ def deployment (args : Json) : Except String Json := do
         , ("reducer", "Text.deploymentDecl into the deployment tree; Deployment.pairs over the protocol's global type (includes inlined); Deployment.check with Topology.reachable and Topology.channel")
         , ("unit", "links: distinct sender and receiver pairs of the protocol's messages; conditions by name")
         , ("boundary", s!"deployment {d.name} and protocol {d.protocolName}; at most {Text.maxDeployNodes} groups, roles and interfaces") ]) ]
-
-/-- The most faithful rules an answer lists; the rest are counted. -/
-def maxFaithfulRules : Nat := 64
 
 /-- session_ctl with faithful (selfhost.session.faithful): "rules" answers the protocol's typestates
 and one rule per typestate; a task (an inline draft) or lean (another protocol text) answers

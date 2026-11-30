@@ -1,27 +1,27 @@
-digraph structure { graph [rankdir=BT, newrank=true, bgcolor="#ffffff", fontname="Helvetica", fontcolor="#000000", label="LeanFM's Lean code: 15 sink levels, 0 tangles, families of 300+ lines, implied arrows left out", labelloc=t, fontsize=22, nodesep=0.25, ranksep=0.3];
+digraph structure { graph [rankdir=BT, newrank=true, bgcolor="#ffffff", fontname="Helvetica", fontcolor="#000000", label="", labelloc=t, fontsize=22, nodesep=0.25, ranksep=0.3];
 node [shape=box, style="rounded,filled", color="#000000", penwidth=1.4, fontname="Helvetica", fontcolor="#000000", fontsize=15];
 edge [color="#111827", arrowsize=0.8, penwidth=1.4];
 subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.Artifacts" [label="Artifacts
-1412 lines", fillcolor="#bfdbfe"];
+1363 lines", fillcolor="#bfdbfe"];
   "LeanFM.Protocol" [label="Protocol
-1093 lines", fillcolor="#bfdbfe"];
+1058 lines", fillcolor="#bfdbfe"];
   "LeanFM.Reduce" [label="Reduce
 775 lines", fillcolor="#bbf7d0"];
   "LeanFM.Signal" [label="Signal
-485 lines", fillcolor="#bfdbfe"];
+484 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.ChatUI" [label="ChatUI
 2657 lines", fillcolor="#bfdbfe"];
   "LeanFM.Render" [label="Render
-1330 lines", fillcolor="#bfdbfe"];
+1324 lines", fillcolor="#bfdbfe"];
   "LeanFM.ServerLogs" [label="ServerLogs
 395 lines", fillcolor="#bbf7d0"];
   "LeanFM.Session" [label="Session
-13943 lines", fillcolor="#bfdbfe"];
+13925 lines", fillcolor="#bfdbfe"];
   "LeanFM.StreamStats" [label="StreamStats
-346 lines", fillcolor="#bfdbfe"];
+319 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.Logic" [label="Logic
@@ -35,11 +35,11 @@ subgraph level_4 { rank=same; "level 4" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-3330 lines", fillcolor="#bfdbfe"];
+3325 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.ProjectView" [label="ProjectView
-1257 lines", fillcolor="#bbf7d0"];
+1255 lines", fillcolor="#bbf7d0"];
 }
 subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.KiroDiagram" [label="KiroDiagram

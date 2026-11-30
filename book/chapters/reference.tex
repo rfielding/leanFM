@@ -85,13 +85,11 @@ when one appears, and there are none. Each module also has a layer, shown by its
 later one, so the checker and the renderers take LeanFM's own specification as an argument and never
 read it; \texttt{make shape-check} fails on such an import too.
 
-\begin{landscape}
-\begin{figure}[p]
+\begin{figure}[htbp]
 \centering
-\AccessibleFigure{The families of LeanFM's code of 300 lines or more in rows by sink level: Server and McpServer at the top; then MCP and the project and session tools; then the specification and Logic and Session; and Protocol and Artifacts and Signal and ServerLogs and Reduce on level 1.}{\ThemedDiagram{width=.96\linewidth}{structure-shape}}
-\caption{The whole code by sink level, from \texttt{make structure-book}.}
+\AccessibleFigure{The families of LeanFM's code of 300 lines or more in rows by sink level: Server and McpServer at the top; then MCP and the project and session tools; then the specification and Logic and Session; and Protocol and Artifacts and Signal and ServerLogs and Reduce on level 1.}{\ThemedDiagram{width=\textwidth}{structure-shape}}
+\caption{The whole code by sink level: families of 300 lines or more, implied arrows left out (\texttt{make structure-book}).}
 \end{figure}
-\end{landscape}
 
 Drawn whole, the graph is too wide for a page, so the figures use the simplifying
 arguments of \texttt{make structure}. \texttt{--min-lines 300} hides the small families; an import
@@ -108,13 +106,11 @@ make structure ARGS="--shape --levels 0-4"         # only the bottom five levels
 make shape                                         # tangles and levels as text
 \end{lstlisting}
 
-\begin{landscape}
-\begin{figure}[p]
+\begin{figure}[htbp]
 \centering
-\AccessibleFigure{The Session family opened into its modules of 300 lines or more in rows by sink level: SessionTools at the top; SessionCtl and the specification in the middle; Session.Text and Session.Conform and Logic below them; Session.Global and Session.Types near the bottom.}{\ThemedDiagram{width=.96\linewidth}{structure-shape-session}}
-\caption{The session family opened (\texttt{--focus LeanFM.Session.}).}
+\AccessibleFigure{The Session family opened into its modules of 400 lines or more in rows by sink level: SessionTools at the top; SessionCtl and the specification in the middle; Text and Conform and Logic below them; Global and Types near the bottom.}{\ThemedDiagram{width=\textwidth}{structure-shape-session}}
+\caption{The session family opened (\texttt{--focus LeanFM.Session.}): modules of 400 lines or more, named without their \texttt{Session.} prefix.}
 \end{figure}
-\end{landscape}
 
 The session modules that call the CTL checker sit in their own family, \texttt{SessionCtl}, above
 \texttt{Logic}. The session language below it imports no checker, so the language and its checker

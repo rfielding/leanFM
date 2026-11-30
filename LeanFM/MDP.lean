@@ -27,11 +27,6 @@ def labeledSupport {S A : Type} : Choice S A -> List (A × S)
   | chance a outcomes => outcomes.map fun outcome => (a, outcome.value)
   | chanceEvents outcomes => outcomes.map Weighted.value
 
-def isChance {S A : Type} : Choice S A -> Bool
-  | action _ _ _ => false
-  | chance _ _ => true
-  | chanceEvents _ => true
-
 def totalWeight {S A : Type} : Choice S A -> Nat
   | action _ _ _ => 1
   | chance _ outcomes => outcomes.foldl (fun n outcome => n + outcome.weight) 0
@@ -51,13 +46,6 @@ def isDeterministic {S A : Type} : Choice S A -> Bool
   | action _ _ _ => true
   | chance _ _ => false
   | chanceEvents _ => false
-
-def timedSupport {S A : Type} : Choice S A -> List (Weighted S)
-  | action _ dwell s => [{ weight := 1, dwell := dwell, value := s }]
-  | chance _ outcomes => outcomes
-  | chanceEvents outcomes =>
-      outcomes.map fun outcome =>
-        { weight := outcome.weight, dwell := outcome.dwell, value := outcome.value.2 }
 
 def timedLabeledSupport {S A : Type} : Choice S A -> List (Weighted (A × S))
   | action a dwell s => [{ weight := 1, dwell := dwell, value := (a, s) }]
@@ -95,23 +83,11 @@ structure PathMass (S : Type) where
   state : S
 deriving DecidableEq, Repr
 
-def nextMass {S A : Type} (path : PathMass S) (choice : Choice S A) : List (PathMass S) :=
-  (Choice.timedSupport choice).map fun outcome =>
-    { mass := path.mass * outcome.weight
-    , dwell := outcome.dwell
-    , state := outcome.value
-    }
-
 def addBucket (buckets : List (Nat × Nat)) (key amount : Nat) : List (Nat × Nat) :=
   match buckets with
   | [] => [(key, amount)]
   | (k, v) :: rest =>
       if k = key then (k, v + amount) :: rest else (k, v) :: addBucket rest key amount
-
-def bucketMass (measure : S -> Nat) (paths : List (PathMass S)) : List (Nat × Nat) :=
-  paths.foldl
-    (fun buckets path => addBucket buckets (measure path.state) (path.mass * path.dwell))
-    []
 
 structure PathStats (S A : Type) where
   mass : Nat
@@ -177,9 +153,6 @@ def fixedText (digits num den : Nat) : String :=
 
 def fixed4Text (num den : Nat) : String :=
   fixedText 4 num den
-
-def decimalText (num den : Nat) : String :=
-  fixed4Text num den
 
 structure Metrics where
   successNum : Nat

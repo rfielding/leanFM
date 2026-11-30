@@ -6,18 +6,19 @@ book/lean; what nothing reaches can go. Roots are generous, so what is listed is
 
 ## Only the book package: 162 declarations, about 451 lines
 
-- `LeanFM.StreamStats` (98 lines): `observe` (109), `ReliabilityEstimate` (308), `USLParameters` (216), `latency` (55), `OutageObservation` (294), `ScalabilityObservation` (202), `OfferedLoadState` (270), `USLRegime` (226) ...
-- `LeanFM.Overlay` (90 lines): `measure` (171), `counts` (212), `decimal` (39), `empiricalWithin` (226), `ranked` (130), `mostLikely` (145), `probabilityReaching` (137), `probabilityWithin` (141) ...
-- `LeanFM.MDPDiagram` (65 lines): `renderInteractionTeX` (71), `renderPriorGraphTeX` (48), `renderOutcomeBarsTeX` (88), `renderStateTeX` (38), `escapeUnderscores` (66), `stateNodeTeX` (33), `y` (30), `id` (6) ...
+- `LeanFM.StreamStats` (98 lines): `observe` (100), `ReliabilityEstimate` (281), `USLParameters` (189), `latency` (55), `OutageObservation` (267), `ScalabilityObservation` (175), `OfferedLoadState` (243), `USLRegime` (199) ...
+- `LeanFM.Overlay` (81 lines): `measure` (137), `counts` (178), `empiricalWithin` (192), `ranked` (102), `mostLikely` (117), `probabilityReaching` (109), `probabilityWithin` (113), `expectedDuration` (121) ...
+- `LeanFM.MDPDiagram` (65 lines): `renderInteractionTeX` (66), `renderPriorGraphTeX` (48), `renderOutcomeBarsTeX` (83), `renderStateTeX` (38), `escapeUnderscores` (61), `stateNodeTeX` (33), `y` (30), `id` (6) ...
 - `LeanFM.ReliabilityDiagram` (42 lines): `renderTeX` (28), `Topology` (6), `thresholdLabel` (17), `gateFor?` (13), `node` (25), `memberLabel` (22), `seriesPools` (9), `mk` (7) ...
-- `LeanFM.Protocol` (37 lines): `send` (168), `Channel` (152), `receive` (175), `ReceiveResult` (163), `SendResult` (158), `proto` (974), `summary` (46), `timeAt` (977) ...
-- `LeanFM.Artifacts` (18 lines): `SupplyPlan` (318), `par` (182), `plus` (201), `title` (585), `replicas` (321), `mk` (320)
+- `LeanFM.Protocol` (37 lines): `send` (159), `Channel` (143), `receive` (166), `ReceiveResult` (154), `SendResult` (149), `proto` (939), `summary` (46), `timeAt` (942) ...
+- `LeanFM.Artifacts` (18 lines): `SupplyPlan` (315), `par` (179), `plus` (198), `title` (582), `replicas` (318), `mk` (317)
 - `LeanFM.CTL` (14 lines): `stronglyImplies` (29), `follows` (38), `precedes` (45), `possibly` (49), `always` (51), `someUntil` (56), `inevitably` (50), `allNext` (53) ...
 - `LeanFM.Session.Linked` (14 lines): `Answered` (110), `prev` (97), `response` (114), `request` (115)
-- `LeanFM.Logic` (11 lines): `depth` (562), `atom` (1538), `canonical` (1230), `atom` (482), `kids` (1537), `kids` (481)
+- `LeanFM.Logic` (11 lines): `depth` (561), `atom` (1541), `canonical` (1229), `atom` (481), `kids` (1540), `kids` (480)
 - `LeanFM.Characterization` (10 lines): `ScenarioCharacterization` (12), `scenario` (13), `mk` (12), `unit` (29), `boundary` (31), `scenario` (20), `reducer` (28)
 - `LeanFM.ChatUI.Requirements` (10 lines): `ToolDependency` (5), `required` (8), `mk` (6)
-- `LeanFM.MDP` (6 lines): `mdp` (86), `choices` (84), `dwell` (94), `initial` (81), `mass` (93)
+- `LeanFM.Rational` (9 lines): `decimal` (28), `lt` (26)
+- `LeanFM.MDP` (6 lines): `mdp` (74), `choices` (72), `dwell` (82), `initial` (69), `mass` (81)
 - `LeanFM.Session.Topology` (6 lines): `find` (100), `local` (53), `peering` (51), `sharded` (69), `topic` (36)
 - `LeanFM.Generated.PlaceOrder` (5 lines): `version` (91), `sentAt` (87), `payload` (92), `prev` (85), `receivedAt` (88)
 - `LeanFM.Session.Calls` (4 lines): `typestates` (324)
@@ -27,52 +28,44 @@ book/lean; what nothing reaches can go. Roots are generous, so what is listed is
 - `LeanFM.Session.Versions` (2 lines): `order` (100), `protocolName` (97)
 - `LeanFM.Session.Dataset` (2 lines): `summary` (223)
 - `LeanFM.CallLimits` (1 lines): `unit` (23)
-- `LeanFM.Session.Text` (1 lines): `kids` (441)
+- `LeanFM.Session.Text` (1 lines): `kids` (442)
 - `LeanFM.Session.Spec` (1 lines): `assumptions` (69)
-- `LeanFM.Session.Instances` (1 lines): `accept` (71)
+- `LeanFM.SessionCtl.Instances` (1 lines): `accept` (71)
 - `LeanFM.Session.Sla` (1 lines): `edge` (22)
-- `LeanFM.Signal` (1 lines): `cutShort` (212)
+- `LeanFM.Signal` (1 lines): `cutShort` (211)
 - `LeanFM.Session.Attack` (1 lines): `claimed` (129)
 
-## Nothing: 178 declarations, about 668 lines
+## Nothing: 134 declarations, about 493 lines
 
-- `LeanFM.StreamStats` (179 lines): `estimateReliability` (325), `serverAggregateRate` (184), `capacityPopulation?` (254), `observeTaskEvent` (74), `throughput` (240), `clientExperiencedRate` (173) ...
-- `LeanFM.Artifacts` (91 lines): `supplyPlan?` (329), `requirementProtoFile` (1081), `optimalSupply?` (345), `protoMessageBlock` (1070), `byteHex` (1058), `generatedRequirementValidationReport` (1215) ...
-- `LeanFM.Characterization` (82 lines): `baselineDerivedProperties` (71), `outOfBoxArtifacts` (60), `metricWithinTolerance` (37), `validateDerivedPropertyPlan` (112), `characterizationMatches` (52), `natDistance` (34) ...
+- `LeanFM.StreamStats` (158 lines): `estimateReliability` (298), `serverAggregateRate` (157), `capacityPopulation?` (227), `observeTaskEvent` (74), `throughput` (213), `clientExperiencedRate` (146) ...
+- `LeanFM.Characterization` (72 lines): `baselineDerivedProperties` (60), `metricWithinTolerance` (37), `validateDerivedPropertyPlan` (101), `characterizationMatches` (52), `natDistance` (34), `visual` (30) ...
+- `LeanFM.Artifacts` (51 lines): `supplyPlan?` (326), `optimalSupply?` (342), `mOfN` (182), `id` (579), `nonterminal` (189), `star` (195) ...
 - `LeanFM.LLMGenerated.Implementation` (46 lines): `sharedProjectsProposal` (100), `sharedProjectsProposalErrors` (135), `existingProductImplementation` (12), `selfHostingImplementationStatus` (17)
-- `LeanFM.MDP` (39 lines): `isValid` (40), `timedSupport` (55), `nextMass` (98), `isDeterministic` (50), `isChance` (30), `bucketMass` (111) ...
-- `LeanFM.Protocol` (35 lines): `authComponent` (331), `workerComponent` (735), `tryReceive` (181), `elapsedBetween` (138), `dbSpec` (627), `advanceClock` (144) ...
-- `LeanFM.Philosophy.Existence` (32 lines): `frameTable` (427), `ladderTable` (418), `connected` (234), `convergent` (229), `growing` (239), `holder` (307) ...
-- `LeanFM.Render` (25 lines): `quorumShutdownNetworkSvg` (973), `assumedUptimeText` (966), `authTransitionLine` (104), `dotLine` (107)
 - `LeanFM.ChatUI.Requirements` (24 lines): `toolDependencyInventory` (14), `id` (7), `purpose` (11), `workflow` (9), `versionContract` (10)
+- `LeanFM.Render` (21 lines): `quorumShutdownNetworkSvg` (975), `assumedUptimeText` (968)
+- `LeanFM.MDP` (17 lines): `isValid` (35), `isDeterministic` (45), `isValidOn` (62), `successors` (77)
+- `LeanFM.Philosophy.Existence` (14 lines): `connected` (234), `convergent` (229), `growing` (239), `holder` (307), `setting` (311), `gloss` (95)
 - `LeanFM.CTL` (13 lines): `outcomes` (33), `explorationOk` (122), `leadsTo` (42), `allUntil` (55), `someAlways` (52), `allUnless` (57) ...
 - `LeanFM.LLMGenerated.Requirements` (10 lines): `sharedProjectsRequirement` (769), `sharedProjectsProposal` (774), `selfHostingRequirement` (765)
 - `LeanFM.Session.Linked` (10 lines): `of?` (120)
+- `LeanFM.Protocol` (8 lines): `tryReceive` (172), `initialState` (948), `id` (946), `terminalStates` (949)
 - `LeanFM.Generated.PlaceOrder` (8 lines): `negotiate` (74), `admits` (95), `acceptedVersions` (71), `ts` (80)
-- `LeanFM.Session.Sla` (7 lines): `logChoose` (319), `hitMass` (29), `missMass` (27)
-- `LeanFM.Session.Outline` (6 lines): `lineOf` (87)
-- `LeanFM.SessionTools` (5 lines): `maxFaithfulRules` (1939), `maxLogEvents` (1435), `toolNames` (2760), `maxArgumentBytes` (68)
-- `LeanFM.Overlay` (5 lines): `completionTimes` (149)
 - `LeanFM.Session.Versions` (5 lines): `negotiate` (121), `toVersion` (99), `fromVersion` (98)
 - `LeanFM.Session.Syntax` (4 lines): `QueryParam` (18), `PathParam` (16)
-- `LeanFM.UiModel` (4 lines): `aggregateGraphValidationReport` (109)
-- `LeanFM.MDPDiagram` (4 lines): `actorX` (61)
 - `LeanFM.Session.Grammar` (3 lines): `tokens` (424)
-- `LeanFM.Logic` (3 lines): `op` (1536), `op` (480), `toolNames` (3182)
-- `LeanFM.Session.Global` (3 lines): `involves` (201)
-- `LeanFM.Session.Events` (3 lines): `eventsJson` (261)
-- `LeanFM.LLMGenerated.SelfHosting` (2 lines): `leanfmProtocol` (220)
+- `LeanFM.Logic` (3 lines): `op` (1539), `op` (479), `toolNames` (3185)
+- `LeanFM.Session.Global` (3 lines): `involves` (204)
+- `LeanFM.Session.Events` (3 lines): `eventsJson` (264)
+- `LeanFM.Session.Sla` (2 lines): `hitMass` (29), `missMass` (27)
+- `LeanFM.SessionTools` (2 lines): `toolNames` (2756), `maxArgumentBytes` (68)
+- `LeanFM.LLMGenerated.SelfHosting` (2 lines): `leanfmProtocol` (222)
 - `LeanFM.ServerLogs` (2 lines): `logArgsBytes` (255)
 - `LeanFM.Session.Physics` (2 lines): `partitions` (46), `mayFireEarly` (109)
-- `LeanFM.Session.OpenApi` (2 lines): `jsonBody` (60)
-- `LeanFM.Session.Text` (2 lines): `blocksOf` (680)
 - `LeanFM.SessionView` (2 lines): `sessionHostTools` (36)
 - `LeanFM.Session.Actors` (2 lines): `linked` (129)
 - `LeanFM.LLMGenerated.ApplicationLaunch` (1 lines): `protoSource` (80)
 - `LeanFM.ModelCache` (1 lines): `defaultCapacity` (25)
-- `LeanFM.ProjectView` (1 lines): `projectNames` (1092)
 - `LeanFM.Deps` (1 lines): `provides` (28)
 - `LeanFM.Basic` (1 lines): `hello` (1)
-- `LeanFM.Session.Diagram` (1 lines): `isReply` (294)
+- `LeanFM.Session.Diagram` (1 lines): `isReply` (303)
 - `LeanFM.LLMGenerated.SharedProjects` (1 lines): `revision` (11)
-- `LeanFM.Signal` (1 lines): `maxSamples` (19)

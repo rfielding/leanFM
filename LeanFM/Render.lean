@@ -109,12 +109,6 @@ def compactTurnName (t : Turn) : String :=
 def transitionLine (t : Observation × Turn × Observation) : String :=
   s!"{stateName t.1} -- {turnName t.2.1} --> {stateName t.2.2}"
 
-def authTransitionLine (t : AuthObservation × Turn × AuthObservation) : String :=
-  s!"{authStateName t.1} -- {turnName t.2.1} --> {authStateName t.2.2}"
-
-def dotLine (t : Observation × Turn × Observation) : String :=
-  s!"  \"{stateName t.1}\" -> \"{stateName t.2.2}\" [label=\"{turnName t.2.1}\"];"
-
 def compactDotLine (t : Observation × Turn × Observation) : String :=
   s!"  \"{compactStateName t.1}\" -> \"{compactStateName t.2.2}\" [label=\"{compactTurnName t.2.1}\"];"
 

@@ -135,15 +135,6 @@ def msg (task : TaskKind) (src dst : Actor) (transport : Transport)
   , proto := proto typeName summary bytes, timeAt := timeAt
   }
 
-def elapsedBetween (start finish : Envelope) : Option Duration :=
-  if start.task = finish.task && start.timeAt <= finish.timeAt then
-    some (finish.timeAt - start.timeAt)
-  else
-    none
-
-def advanceClock (now : ClockTimestamp) (dwell : Duration) : ClockTimestamp :=
-  now + dwell
-
 inductive BlockReason where
   | readEmpty
   | writeFull
@@ -282,9 +273,6 @@ def authCap (a : Actor) : Nat :=
   | Actor.db => 1
   | _ => 0
 
-def authWithinCapacity (s : AuthObservation) : Bool :=
-  s.authQ <= authCap Actor.auth && s.dbQ <= authCap Actor.db
-
 def authInitial : AuthObservation :=
   { auth := ActorState.idle, authQ := 0, db := ActorState.idle, dbQ := 0, proof := none }
 
@@ -306,9 +294,6 @@ def authFailed : AuthObservation :=
 def authGrammar : List Envelope :=
   [authQuery, authOk, authFail]
 
-def turnGrammar (messages : List Envelope) : List Turn :=
-  messages.map fun e => emitTurn e.src e
-
 def authChoices : AuthObservation -> List (Choice AuthObservation Turn)
   | s =>
       if s = authInitial then
@@ -327,13 +312,6 @@ def authChoices : AuthObservation -> List (Choice AuthObservation Turn)
 
 def authStates : List AuthObservation :=
   [authInitial, authAfterQuery, authAfterOk, authAfterFail, authSucceeded, authFailed]
-
-def authComponent : Component AuthObservation Turn :=
-  { initial := authInitial
-  , states := authStates
-  , grammar := turnGrammar authGrammar
-  , choices := authChoices
-  }
 
 def authSuccessPolicy : AuthObservation -> Option (Choice AuthObservation Turn)
   | s =>
@@ -621,12 +599,6 @@ def gatewaySpec : ActorSpec :=
 def workerSpec : ActorSpec :=
   { actor := Actor.worker, queueCap := cap Actor.worker, tasks := [TaskKind.purchaseItem, TaskKind.postReview] }
 
-def authSpec : ActorSpec :=
-  { actor := Actor.auth, queueCap := authCap Actor.auth, tasks := [TaskKind.auth] }
-
-def dbSpec : ActorSpec :=
-  { actor := Actor.db, queueCap := authCap Actor.db, tasks := [TaskKind.auth] }
-
 def gatewayPurchaseTask : TaskMachine :=
   { owner := Actor.gateway
   , task := TaskKind.purchaseItem
@@ -731,13 +703,6 @@ def states : List Observation :=
   , reviewAfterSubmit, reviewAfterDispatch, reviewAfterWorkerOk, reviewAfterWorkerFail
   , reviewAfterReply, reviewAfterReject, reviewSucceeded, reviewFailed
   ]
-
-def workerComponent : Component Observation Turn :=
-  { initial := initial
-  , states := states
-  , grammar := turnGrammar workerGrammar
-  , choices := choices
-  }
 
 def transitions : List (Observation × Turn × Observation) :=
   (states.map fun s =>

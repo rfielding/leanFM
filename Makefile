@@ -156,8 +156,8 @@ shape-check:
 # The structure drawings the book shows, by sink level: the code without tests, and Session opened
 .PHONY: structure-book
 structure-book:
-	python3 -I scripts/structure_diagram.py --shape --reduce --min-lines 300 --out book/generated/structure-shape
-	python3 -I scripts/structure_diagram.py --shape --reduce --min-lines 300 --focus LeanFM.Session. --out book/generated/structure-shape-session
+	python3 -I scripts/structure_diagram.py --shape --reduce --no-title --min-lines 300 --out book/generated/structure-shape
+	python3 -I scripts/structure_diagram.py --shape --reduce --no-title --min-lines 400 --focus LeanFM.Session. --out book/generated/structure-shape-session
 
 # A diagram of LeanFM's Lean code by layer (book/generated/structure-*); a portion with
 # make structure ARGS="--focus LeanFM.Session" or ARGS="--layer served" or ARGS="--all"

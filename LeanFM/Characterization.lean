@@ -57,17 +57,6 @@ def characterizationMatches (tolerancePermille : Nat)
     | some actual => metricWithinTolerance tolerancePermille expected actual
     | none => false
 
-/-- Artifacts expected from every sufficiently identified event stream. -/
-def outOfBoxArtifacts : List String :=
-  [ "per-scenario interaction diagrams"
-  , "per-scenario state machines"
-  , "XY line metrics"
-  , "pie-chart histograms"
-  , "uptime and reliability"
-  , "throughput"
-  , "latency"
-  ]
-
 /-- Baseline catalog. A domain may extend it, but must explicitly retain,
     replace, or mark each applicable entry indeterminate. Financial names are
     deliberately separate so that contribution margin is never mislabeled as

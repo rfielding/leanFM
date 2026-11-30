@@ -181,7 +181,7 @@ def simplify(nodes, edges, keep, min_lines=0, levels=None, reduce=False):
     return shown, arrows
 
 
-def shape_dot(nodes, edges, lay, keep, theme, title, min_lines=0, levels=None, reduce=False):
+def shape_dot(nodes, edges, lay, keep, theme, title, min_lines=0, levels=None, reduce=False, lr=False, focus=""):
     """The --shape view: rows by sink level (0 at the bottom, numbered as in the whole drawn graph),
     boxes coloured by layer, each tangle's boxes outlined red and numbered, the arrows inside a
     tangle that point up (they close its cycles) red, and an import through hidden families dashed."""
@@ -197,8 +197,8 @@ def shape_dot(nodes, edges, lay, keep, theme, title, min_lines=0, levels=None, r
         notes.append(f"levels {levels[0]}-{levels[1]}")
     if reduce:
         notes.append("implied arrows left out")
-    out = [f'digraph structure {{ graph [rankdir=BT, newrank=true, bgcolor="{t["bg"]}", fontname="Helvetica", fontcolor="{t["fg"]}", '
-           f'label="{title}: {", ".join(notes)}", labelloc=t, fontsize=22, nodesep=0.25, ranksep=0.3];',
+    out = [f'digraph structure {{ graph [rankdir={"LR" if lr else "BT"}, newrank=true, bgcolor="{t["bg"]}", fontname="Helvetica", fontcolor="{t["fg"]}", '
+           f'label="{(title + ": " + ", ".join(notes)) if title else ""}", labelloc=t, fontsize=22, nodesep=0.25, ranksep=0.3];',
            f'node [shape=box, style="rounded,filled", color="{t["fg"]}", penwidth=1.4, fontname="Helvetica", fontcolor="{t["fg"]}", fontsize=15];',
            f'edge [color="{t["edge"]}", arrowsize=0.8, penwidth=1.4];']
     for r in rows:
@@ -207,7 +207,8 @@ def shape_dot(nodes, edges, lay, keep, theme, title, min_lines=0, levels=None, r
             tg = tangle_no.get(n)
             border = f', color="{t["wrong"]}", penwidth=2.5' if tg else ""
             mark = f"\ntangle {tg}" if tg else ""
-            out.append(f'  "{n}" [label="{n.replace("LeanFM.", "", 1)}\n{nodes[n]["lines"]} lines{mark}", fillcolor="{t["panel"][lay[n]]}"{border}];')
+            name = n[len(focus):] if focus and n.startswith(focus) and len(n) > len(focus) else n.replace("LeanFM.", "", 1)
+            out.append(f'  "{n}" [label="{name}\n{nodes[n]["lines"]} lines{mark}", fillcolor="{t["panel"][lay[n]]}"{border}];')
         out.append("}")
     for a, b in zip(rows, rows[1:]):
         out.append(f'"level {a}" -> "level {b}" [style=invis];')
@@ -231,16 +232,20 @@ def main():
     ap.add_argument("--min-lines", type=int, default=0, help="--shape: hide families of fewer lines (imports through them dashed)")
     ap.add_argument("--levels", default="", help="--shape: LO-HI, only those sink levels")
     ap.add_argument("--reduce", action="store_true", help="--shape: leave out every arrow a longer path implies")
+    ap.add_argument("--no-title", action="store_true", help="no title line (a book figure has its caption)")
+    ap.add_argument("--lr", action="store_true", help="--shape: levels as columns, level 0 at the left")
     ap.add_argument("--out", default=os.path.join(ROOT, "book", "generated", "structure"))
     a = ap.parse_args()
     nodes, edges, wrong, lay, keep = graph(a.focus, a.layer, a.all)
     if not keep:
         sys.exit(f"structure: nothing matches focus {a.focus!r} and layer {a.layer!r}")
     title = "LeanFM's Lean code" + (f": {a.focus}" if a.focus else "") + (f", {a.layer} layer" if a.layer else "")
+    if a.no_title:
+        title = ""
     for theme in THEMES:
         if a.shape:
             lo_hi = tuple(int(x) for x in a.levels.split("-")) if a.levels else None
-            src, shown, arrows = shape_dot(nodes, edges, lay, keep, theme, title, a.min_lines, lo_hi, a.reduce)
+            src, shown, arrows = shape_dot(nodes, edges, lay, keep, theme, title, a.min_lines, lo_hi, a.reduce, a.lr, a.focus if a.focus.endswith(".") else "")
         else:
             src = dot(nodes, edges, wrong, lay, keep, theme, title)
         open(f"{a.out}-{theme}.dot", "w").write(src)

@@ -58,11 +58,6 @@ def renderPriorGraphTeX (events : List PriorEvent) : String :=
     "\\draw[prior] (" ++ event.id ++ ") -- (" ++ prior ++ ");\n") ++
   "\\end{tikzpicture}\n"
 
-def actorX (actors : List String) (actor : String) : Nat :=
-  match actors.findIdx? (fun candidate => candidate == actor) with
-  | some i => i * 6
-  | none => 0
-
 /-- Underscores made safe for TeX text: callers escape braces themselves, but a label such as
 `{na, nb_secr}pk(A)` carries a bare `_`; one already written `\_` is kept. -/
 def escapeUnderscores (s : String) : String :=

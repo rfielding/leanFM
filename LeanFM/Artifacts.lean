@@ -168,9 +168,6 @@ deriving Repr
 
 namespace GrammarExpr
 
-def eps : GrammarExpr :=
-  GrammarExpr.empty
-
 def seqList : List GrammarExpr -> GrammarExpr
   | [] => GrammarExpr.empty
   | [x] => x
@@ -603,9 +600,6 @@ def taskProperties (spec : RequirementSpec) (task : String) : List RequirementPr
 def taskProcesses (spec : RequirementSpec) (task : String) : List RequirementProcess :=
   spec.processes.filter (fun process => process.task == task)
 
-def actorResourceActors (spec : RequirementSpec) : List String :=
-  spec.actorResources.map (fun resource => resource.actor)
-
 def validateActorResourceContract (actors : List String)
     (resource : ActorResourceContract) : List String :=
   (if actors.contains resource.actor then [] else
@@ -674,9 +668,6 @@ partial def validateThresholdJoins : GrammarExpr -> List String
        else []) ++
       branches.flatMap validateThresholdJoins
   | .guard _ body | .repeat body => validateThresholdJoins body
-
-def listIntersects [DecidableEq α] (xs ys : List α) : Bool :=
-  xs.any (fun x => ys.contains x)
 
 def messageSentBy (spec : RequirementSpec) (actor message : String) : Bool :=
   match findMessage? spec message with
@@ -1055,41 +1046,6 @@ def requirementAggregateGraphData (spec : RequirementSpec) : AggregateGraphData 
 def protoMessageName (name : String) : String :=
   replaceChar '.' '_' name
 
-def byteHex (n : Nat) : String :=
-  if n < 16 then
-    "0x0" ++ String.ofList (Nat.toDigits 16 n)
-  else
-    "0x" ++ String.ofList (Nat.toDigits 16 n)
-
-def byteListComment (bytes : List Nat) : String :=
-  joinWithComma (bytes.map byteHex)
-
-def protoFieldLine (field : ProtoFieldSchema) : String :=
-  "  " ++ field.scalar.protoName ++ " " ++ field.name ++ " = " ++ toString field.number ++ ";"
-
-def protoMessageBlock (msg : MessageSchema) : String :=
-  joinWithNewline
-    ( [ "// traffic: " ++ msg.src ++ " -> " ++ msg.dst
-      , "// framing: " ++ msg.framing.kind.describe
-      , "// dispatch field: " ++ match msg.framing.dispatchField with | some field => field | none => "none"
-      , "// framing note: " ++ msg.framing.note
-      , "message " ++ protoMessageName msg.name ++ " {"
-      ] ++
-      msg.fields.map protoFieldLine ++
-      [ "}" ] )
-
-def requirementProtoFile (spec : RequirementSpec) : String :=
-  joinWithNewline
-    ( [ "syntax = \"proto3\";"
-      , ""
-      , "package leanfm.generated;"
-      , ""
-      , "// Generated from LeanFM requirement: " ++ spec.id
-      , "// The comments preserve the src/dst wrapper and framing for each message atom."
-      , ""
-      ] ++
-      spec.messages.map protoMessageBlock) ++ "\n"
-
 def charsStartWith : List Char -> List Char -> Bool
   | _, [] => true
   | [], _ :: _ => false
@@ -1211,11 +1167,6 @@ def implementationValidationReport (requirement : RequirementSpec)
   match validateImplementationSpec requirement implementation with
   | [] => "ok: generated implementation plan covers the requirement\n"
   | errors => "invalid generated implementation plan\n" ++ joinWithNewline errors ++ "\n"
-
-def generatedRequirementValidationReport (requirements : List GeneratedRequirement) : String :=
-  match validateGeneratedRequirements requirements with
-  | [] => "ok: all generated requirements are well-formed typed Lean values\n"
-  | errors => "invalid generated requirements\n" ++ joinWithNewline errors ++ "\n"
 
 /-- HTTP-served authoring reference fetched as a tool result before an LLM
     constructs requirement objects. -/

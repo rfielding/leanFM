@@ -118,12 +118,6 @@ def probabilityWithin (rs : List Run) (target : String → Bool) (deadlineMs : N
 def mostLikely (rs : List Run) (pred : Run → Bool) : Option Run :=
   (ranked rs).find? pred
 
-/-- Completion-time distribution: (duration, probability) pairs, ascending. -/
-def completionTimes (rs : List Run) (target : String → Bool) : List (Nat × Q) :=
-  let hits := rs.filter (fun r => target r.final)
-  let times := (hits.map (·.durationMs)).eraseDups.toArray.qsort (· < ·) |>.toList
-  times.map fun d => (d, total (hits.filter (·.durationMs == d)))
-
 def expectedDuration (rs : List Run) : Q :=
   rs.foldl (fun acc r => Q.add acc (Q.mul r.probability ⟨r.durationMs, 1⟩)) Q.zero
 

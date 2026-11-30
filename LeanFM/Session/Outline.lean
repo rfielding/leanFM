@@ -84,13 +84,6 @@ def defs (text : String) : List Def := Id.run do
       else cur := some (n, first, start, opened)
   return out
 
-/-- The first line in `[first, last]` that contains `needle`, if any. -/
-def lineOf (lines : Array String) (first last : Nat) (needle : String) : Option Nat := Id.run do
-  for i in [first:last + 1] do
-    if let some l := lines[i - 1]? then
-      if (l.splitOn needle).length > 1 then return some i
-  return none
-
 /-- Whether `line` holds `needle` with no identifier character just before it, so `Data from`
 is not found in `Metadata from`. -/
 def holds (line needle : String) : Bool :=

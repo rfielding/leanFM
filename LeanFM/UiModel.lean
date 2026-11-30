@@ -106,9 +106,4 @@ def validateAggregateGraph (g : AggregateGraphData) : List String :=
         none
   duplicateIdErrors ++ nodeErrors ++ edgeErrors
 
-def aggregateGraphValidationReport (g : AggregateGraphData) : String :=
-  match validateAggregateGraph g with
-  | [] => "ok: aggregate graph data is well-formed\n"
-  | errors => "invalid aggregate graph data\n" ++ joinWithNewline errors ++ "\n"
-
 end LeanFM

@@ -316,12 +316,6 @@ def trials (x : Execution) (r : Requirement) (label : String) : List Trial := Id
       out := out.push { entry := t, outcome := if decided then "miss" else "pending" }
   return out.toList
 
-/-- log of n choose k, for the binomial tails. -/
-def logChoose (n k : Nat) : Float := Id.run do
-  let mut s : Float := 0
-  for i in [0:k] do s := s + Float.log ((n - i).toFloat) - Float.log ((i + 1).toFloat)
-  return s
-
 /-- P(X ≥ k) and P(X ≤ k) for X ~ Binomial(n, p), summed in log space. -/
 def binomialTails (n k : Nat) (p : Float) : Float × Float := Id.run do
   if p <= 0 then return (if k == 0 then 1 else 0, 1)

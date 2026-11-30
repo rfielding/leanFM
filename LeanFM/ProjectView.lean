@@ -1089,8 +1089,6 @@ def code (p : Project) (file : Option String) (offset : Nat) (impl : Option Impl
 
 /-! ## The tool -/
 
-def projectNames : IO (List String) := do return (← projects).toList.map (·.name)
-
 def argString (args : Json) (k : String) : Except String (Option String) :=
   match args.getObjVal? k with
   | .error _ => .ok none

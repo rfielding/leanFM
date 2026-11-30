@@ -678,8 +678,6 @@ def accrueStmt (stx : Syntax) : R Stmt := do
   return .accrue out
 
 open Lean (Syntax) in
-/-- The blocks directly under a statement (not those nested in its blocks). -/
-def blocksOf (stx : Syntax) : Array Syntax := ofKind `LeanFM.Session.Grammar.block stx |>.filter (· != stx)
 
 open Lean (Syntax) in
 mutual

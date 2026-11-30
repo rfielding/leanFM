@@ -415,24 +415,4 @@ def Report.text (r : Report) : String :=
 
 def mark (b : Bool) : String := if b then "yes" else "no"
 
-/-- The ladder against one world of each top policy and ℕ. -/
-def ladderTable (size : Nat := 8) : String :=
-  let ws : List World := [Top.undefined, .wrap, .saturate].map fun t => { size, top := t }
-  let header := s!"| sentence | {" | ".intercalate (ws.map (·.top.name))} | ℕ |"
-  let sep := "|---|" ++ String.join (ws.map fun _ => "---|") ++ "---|"
-  let rows := ladder.map fun s =>
-    s!"| {s.gloss} | {" | ".intercalate (ws.map fun w => mark (s.eval w))} | {mark s.inNat} |"
-  "\n".intercalate (header :: sep :: rows)
-
-def frameTable : String :=
-  let header := "| frame | grows | convergent (.2) | connected (.3) | Barcan | every number exceedable | modal logic |"
-  let sep := "|---|---|---|---|---|---|---|"
-  let rows := frames.map fun f =>
-    let logic := if !f.grows then "Triv (no growth: actualist)"
-      else if f.connected then "S4.3 (linear potentialism)"
-      else if f.convergent then "S4.2 (convergent potentialism)" else "S4 (branching potentialism)"
-    let ex := (f.ws.filter f.unbounded).length
-    s!"| {f.name} | {mark f.grows} | {mark f.axiom2} | {mark f.axiom3} | {mark f.barcan} | {ex} of {f.worlds} stages | {logic} |"
-  "\n".intercalate (header :: sep :: rows)
-
 end LeanFM.Philosophy

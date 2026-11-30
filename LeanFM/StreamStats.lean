@@ -97,15 +97,6 @@ structure TaskEstimate where
   totalCompletedLatency : Duration
 deriving DecidableEq, Repr
 
-def emptyTaskEstimate : TaskEstimate :=
-  { started := 0
-  , completed := 0
-  , succeeded := 0
-  , failed := 0
-  , inFlight := 0
-  , totalCompletedLatency := 0
-  }
-
 def TaskEstimate.observe (estimate : TaskEstimate) (attempt : TaskAttempt) : TaskEstimate :=
   match attempt.completed, attempt.outcome with
   | some _, some .succeeded =>
@@ -129,24 +120,6 @@ def TaskEstimate.observe (estimate : TaskEstimate) (attempt : TaskAttempt) : Tas
       { estimate with
         started := estimate.started + 1
         inFlight := estimate.inFlight + 1 }
-
-def estimateTasks (attempts : List TaskAttempt) : TaskEstimate :=
-  attempts.foldl TaskEstimate.observe emptyTaskEstimate
-
-def estimateEventStream (events : List ObservedTaskEvent) : TaskEstimate :=
-  estimateTasks (attemptsFromEventStream events)
-
-def TaskEstimate.completionProbability (estimate : TaskEstimate) : Nat × Nat :=
-  (estimate.completed, estimate.started)
-
-def TaskEstimate.successProbabilityGivenCompletion (estimate : TaskEstimate) : Nat × Nat :=
-  (estimate.succeeded, estimate.completed)
-
-def TaskEstimate.meanCompletedLatency (estimate : TaskEstimate) : Option (Nat × Nat) :=
-  if estimate.completed = 0 then
-    none
-  else
-    some (estimate.totalCompletedLatency, estimate.completed)
 
 /-- A completed unit of measured work, retaining its two boundary messages. -/
 structure WorkObservation where

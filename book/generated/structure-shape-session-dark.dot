@@ -1,86 +1,69 @@
-digraph structure { graph [rankdir=BT, newrank=true, bgcolor="#111111", fontname="Helvetica", fontcolor="#e5e7eb", label="LeanFM's Lean code: LeanFM.Session.: 11 sink levels, 0 tangles, families of 300+ lines, implied arrows left out", labelloc=t, fontsize=22, nodesep=0.25, ranksep=0.3];
+digraph structure { graph [rankdir=BT, newrank=true, bgcolor="#111111", fontname="Helvetica", fontcolor="#e5e7eb", label="", labelloc=t, fontsize=22, nodesep=0.25, ranksep=0.3];
 node [shape=box, style="rounded,filled", color="#e5e7eb", penwidth=1.4, fontname="Helvetica", fontcolor="#e5e7eb", fontsize=15];
 edge [color="#9ca3af", arrowsize=0.8, penwidth=1.4];
 subgraph level_0 { rank=same; "level 0" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.Artifacts" [label="Artifacts
-1412 lines", fillcolor="#172554"];
-  "LeanFM.Session.Grammar" [label="Session.Grammar
+1363 lines", fillcolor="#172554"];
+  "LeanFM.Session.Grammar" [label="Grammar
 478 lines", fillcolor="#172554"];
-  "LeanFM.Session.Layout" [label="Session.Layout
-312 lines", fillcolor="#172554"];
 }
 subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
-  "LeanFM.Session.Attack" [label="Session.Attack
+  "LeanFM.Session.Attack" [label="Attack
 453 lines", fillcolor="#172554"];
-  "LeanFM.Session.Global" [label="Session.Global
+  "LeanFM.Session.Global" [label="Global
 475 lines", fillcolor="#172554"];
-  "LeanFM.Session.Types" [label="Session.Types
+  "LeanFM.Session.Types" [label="Types
 733 lines", fillcolor="#172554"];
   "LeanFM.Signal" [label="Signal
-485 lines", fillcolor="#172554"];
+484 lines", fillcolor="#172554"];
 }
 subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.Logic" [label="Logic
 3208 lines", fillcolor="#172554"];
-  "LeanFM.Session.Calls" [label="Session.Calls
-329 lines", fillcolor="#172554"];
-  "LeanFM.Session.Conform" [label="Session.Conform
+  "LeanFM.Session.Conform" [label="Conform
 430 lines", fillcolor="#172554"];
-  "LeanFM.Session.Diagram" [label="Session.Diagram
+  "LeanFM.Session.Diagram" [label="Diagram
 646 lines", fillcolor="#172554"];
-  "LeanFM.Session.Outline" [label="Session.Outline
-317 lines", fillcolor="#172554"];
 }
 subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
-  "LeanFM.Session.Skeleton" [label="Session.Skeleton
+  "LeanFM.Session.Skeleton" [label="Skeleton
 525 lines", fillcolor="#172554"];
 }
 subgraph level_4 { rank=same; "level 4" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
-  "LeanFM.Session.SkeletonTs" [label="Session.SkeletonTs
+  "LeanFM.Session.SkeletonTs" [label="SkeletonTs
 439 lines", fillcolor="#172554"];
-  "LeanFM.Session.Text" [label="Session.Text
-1832 lines", fillcolor="#172554"];
+  "LeanFM.Session.Text" [label="Text
+1830 lines", fillcolor="#172554"];
 }
 subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
-  "LeanFM.Session.Generative" [label="Session.Generative
+  "LeanFM.Session.Generative" [label="Generative
 433 lines", fillcolor="#172554"];
   "LeanFM.SessionCtl" [label="SessionCtl
 1054 lines", fillcolor="#172554"];
 }
-subgraph level_6 { rank=same; "level 6" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
-  "LeanFM.Session.Syntax" [label="Session.Syntax
-386 lines", fillcolor="#172554"];
-}
 subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.LLMGenerated" [label="LLMGenerated
 2716 lines", fillcolor="#422006"];
-  "LeanFM.Session.Chain" [label="Session.Chain
+  "LeanFM.Session.Chain" [label="Chain
 1147 lines", fillcolor="#172554"];
-}
-subgraph level_8 { rank=same; "level 8" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
-  "LeanFM.Session.Sla" [label="Session.Sla
-387 lines", fillcolor="#172554"];
 }
 subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-3330 lines", fillcolor="#172554"];
+3325 lines", fillcolor="#172554"];
 }
 "level 0" -> "level 1" [style=invis];
 "level 1" -> "level 2" [style=invis];
 "level 2" -> "level 3" [style=invis];
 "level 3" -> "level 4" [style=invis];
 "level 4" -> "level 5" [style=invis];
-"level 5" -> "level 6" [style=invis];
-"level 6" -> "level 7" [style=invis];
-"level 7" -> "level 8" [style=invis];
-"level 8" -> "level 9" [style=invis];
+"level 5" -> "level 7" [style=invis];
+"level 7" -> "level 9" [style=invis];
 "LeanFM.LLMGenerated" -> "LeanFM.Logic";
 "LeanFM.LLMGenerated" -> "LeanFM.Session.Diagram" [style=dashed];
 "LeanFM.LLMGenerated" -> "LeanFM.Session.Generative" [style=dashed];
 "LeanFM.Logic" -> "LeanFM.Artifacts";
 "LeanFM.Logic" -> "LeanFM.Session.Attack";
 "LeanFM.Logic" -> "LeanFM.Signal";
-"LeanFM.Session.Calls" -> "LeanFM.Session.Global";
 "LeanFM.Session.Chain" -> "LeanFM.Session.Diagram" [style=dashed];
 "LeanFM.Session.Chain" -> "LeanFM.Session.Generative" [style=dashed];
 "LeanFM.Session.Conform" -> "LeanFM.Session.Global";
@@ -88,25 +71,17 @@ subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#
 "LeanFM.Session.Generative" -> "LeanFM.Session.Conform";
 "LeanFM.Session.Generative" -> "LeanFM.Session.Text";
 "LeanFM.Session.Global" -> "LeanFM.Artifacts";
-"LeanFM.Session.Outline" -> "LeanFM.Session.Global";
-"LeanFM.Session.Skeleton" -> "LeanFM.Session.Calls";
+"LeanFM.Session.Skeleton" -> "LeanFM.Session.Global" [style=dashed];
 "LeanFM.Session.Skeleton" -> "LeanFM.Session.Types";
 "LeanFM.Session.SkeletonTs" -> "LeanFM.Session.Skeleton";
-"LeanFM.Session.Sla" -> "LeanFM.Session.Chain";
-"LeanFM.Session.Syntax" -> "LeanFM.Session.Calls" [style=dashed];
-"LeanFM.Session.Syntax" -> "LeanFM.Session.Diagram" [style=dashed];
-"LeanFM.Session.Syntax" -> "LeanFM.Session.Text";
 "LeanFM.Session.Text" -> "LeanFM.Session.Global";
 "LeanFM.Session.Text" -> "LeanFM.Session.Grammar";
 "LeanFM.Session.Text" -> "LeanFM.Session.Types";
 "LeanFM.Session.Text" -> "LeanFM.Signal";
 "LeanFM.SessionCtl" -> "LeanFM.Logic";
-"LeanFM.SessionCtl" -> "LeanFM.Session.Calls";
 "LeanFM.SessionCtl" -> "LeanFM.Session.Conform";
 "LeanFM.SessionCtl" -> "LeanFM.Session.Text";
-"LeanFM.SessionTools" -> "LeanFM.Session.Layout";
-"LeanFM.SessionTools" -> "LeanFM.Session.Outline";
+"LeanFM.SessionTools" -> "LeanFM.Session.Chain";
 "LeanFM.SessionTools" -> "LeanFM.Session.SkeletonTs";
-"LeanFM.SessionTools" -> "LeanFM.Session.Sla";
 "LeanFM.SessionTools" -> "LeanFM.SessionCtl";
 }
