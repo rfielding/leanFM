@@ -5,6 +5,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# a newer push to the same branch supersedes a run still going: the latest commit is the one checked
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04
