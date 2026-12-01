@@ -660,24 +660,63 @@ def toolResult (name : String) (arguments : Json := Json.mkObj []) : Except Stri
   | "reduce_run" => .ok (logicResult name (LeanFM.Reduce.check arguments))
   | _ => .error s!"unknown tool: {name}"
 
+def keptSuggestionCount : Nat := 64
+
+/-- Suggesting session_ctl answers by their arguments (model left out), the oldest dropped beyond 64. -/
+initialize keptSuggestions : IO.Ref (Array (String × Json)) ← IO.mkRef #[]
+
 /-- session_ctl with the model token (selfhost.mcp.model-token): a token held for exactly this call's
 text and arguments reuses its state graph (hit); otherwise the graph is built once, kept under a new
 token (miss). The answer is the same either way apart from model and cache. -/
 def ctlCached (args : Json) : IO (Except String Json) := do
   let key := LeanFM.ModelCache.keyOf args
+  -- an answer suggesting properties depends only on the arguments: kept, and answered again
+  -- (selfhost.mcp.model-token)
+  let suggesting := (args.getObjVal? "formula").toOption.isNone && (args.getObjVal? "faithful").toOption.isNone
+  if suggesting then
+    if let some (_, j) := (← keptSuggestions.get).find? (·.1 == key) then
+      return .ok (logicResult "session_ctl" (.ok (j.setObjVal! "cache" (Json.str "kept"))))
+  let keep (r : Except String Json) : IO Unit := do
+    if suggesting then
+      if let .ok j := r then
+        keptSuggestions.modify fun ks =>
+          let ks := ks.push (key, j)
+          if ks.size > keptSuggestionCount then ks.extract (ks.size - keptSuggestionCount) ks.size else ks
   let held ← match (args.getObjValAs? String "model").toOption with
     | some t => LeanFM.ModelCache.lookup t key
     | none => pure none
   let tag (token cache : String) (r : Except String Json) : Except String Json :=
     r.map fun j => (j.setObjVal! "model" (Json.str token)).setObjVal! "cache" (Json.str cache)
   match held with
-  | some e => return .ok (logicResult "session_ctl" (tag e.token "hit" (LeanFM.SessionTools.ctlWith args (some (e.draft, e.states)))))
+  | some e =>
+    let r := tag e.token "hit" (LeanFM.SessionTools.ctlWith args (some (e.draft, e.states)))
+    keep r
+    return .ok (logicResult "session_ctl" r)
   | none =>
     match LeanFM.SessionTools.ctlDraft args with
     | .ok (some (d, n)) =>
       let token ← LeanFM.ModelCache.store key d n
-      return .ok (logicResult "session_ctl" (tag token "miss" (LeanFM.SessionTools.ctlWith args (some (d, n)))))
-    | _ => return toolResult "session_ctl" args
+      let r := tag token "miss" (LeanFM.SessionTools.ctlWith args (some (d, n)))
+      keep r
+      return .ok (logicResult "session_ctl" r)
+    | _ =>
+      match LeanFM.SessionTools.run "session_ctl" args with
+      | some r => keep r; return .ok (logicResult "session_ctl" r)
+      | none => return toolResult "session_ctl" args
+
+/-- Fill the kept suggestions for every project's primary protocol, as the view's Properties tab asks
+for them ({lean}), so it opens at once (selfhost.mcp.model-token). Run in the background warm-up. -/
+def warmSuggestions : IO Unit := do
+  for p in ← LeanFM.ProjectView.projects do
+    try
+      let (listed, _) ← LeanFM.ProjectView.protocolFiles p
+      let some f := LeanFM.ProjectView.primaryProtocol p listed | continue
+      match ← LeanFM.ProjectView.protocolArgs (Json.mkObj [("project", Json.str p.name), ("file", Json.str f)]) with
+      | .ok a =>
+        let some lean := (a.getObjValAs? String "lean").toOption | continue
+        let _ ← ctlCached (Json.mkObj [("lean", Json.str lean)])
+      | .error _ => pure ()
+    catch e => IO.eprintln s!"session_ctl: kept suggestions for {p.name} not filled: {e}"
 
 /-- The workflow for building software from a session type, as a prompt Claude Desktop can offer. -/
 def sessionDesignPrompt : String :=

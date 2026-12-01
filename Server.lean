@@ -314,7 +314,7 @@ def main (args : List String) : IO UInt32 := do
   (← IO.getStdout).flush
   -- the view's first look at a specification as quick as its second (selfhost.requirements.tree):
   -- fill the kept verdicts in the background, never delaying a request
-  let _ ← IO.asTask LeanFM.ProjectView.warmVerdicts Task.Priority.dedicated
+  let _ ← IO.asTask (do LeanFM.ProjectView.warmVerdicts; LeanFM.MCP.warmSuggestions) Task.Priority.dedicated
   serveLoop server
   return 0
 

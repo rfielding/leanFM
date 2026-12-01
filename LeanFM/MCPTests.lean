@@ -146,6 +146,15 @@ def projectFilesTests : IO Unit := do
   let gx ← call "session_explore" (Json.mkObj [("project", "GoServer"), ("file", "spec/GoServer.leanfm")])
   expect "session_explore opens GoServer's protocol by project and file, its attached requirements not counted as sent"
     (!rejected gx && (((gx.getObjValD "structuredContent").getObjValAs? String "verdict").toOption.getD "") == "outlined")
+  -- kept suggestions (selfhost.mcp.model-token): the same suggesting call again is answered kept
+  let ask := "protocol Ask (C, S) {\n  q: Q from C to S;\n  A from S to C cause q;\n}\n"
+  let s1 ← call "session_ctl" (Json.mkObj [("lean", Json.str ask)])
+  let s2 ← call "session_ctl" (Json.mkObj [("lean", Json.str ask)])
+  let s3 ← call "session_ctl" (Json.mkObj [("lean", Json.str (ask.replace "A from" "B from"))])
+  let sc (j : Json) (k : String) := ((j.getObjValD "structuredContent").getObjValD k)
+  expect "a suggesting session_ctl asked again with the same arguments is answered kept, the same"
+    (sc s2 "cache" == Json.str "kept" && sc s1 "cache" != Json.str "kept" && sc s1 "suggestions" == sc s2 "suggestions")
+  expect "a kept suggestion is never answered for other arguments" (sc s3 "cache" != Json.str "kept")
   let big := "-- " ++ "".pushn 'x' 70000 ++ "\nprotocol P (A, B) {\n  M from A to B;\n}\n"
   let forged ← call "session_check" (Json.mkObj [("lean", Json.str big), ("_file", "x.leanfm")])
   expect "a client's own _file does not exempt the protocol it sends" (rejected forged && forged.compress.contains "arguments exceed")

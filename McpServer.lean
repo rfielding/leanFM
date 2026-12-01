@@ -331,7 +331,7 @@ def serveStdio (root : Option String) (projects : List String) : IO UInt32 := do
   stderr.putStrLn s!"leanfm-mcp on standard input and output; resources read from {← IO.currentDir}"
   stderr.flush
   -- the view's first look as quick as its second (selfhost.requirements.tree); never delays a request
-  let _ ← IO.asTask LeanFM.ProjectView.warmVerdicts Task.Priority.dedicated
+  let _ ← IO.asTask (do LeanFM.ProjectView.warmVerdicts; LeanFM.MCP.warmSuggestions) Task.Priority.dedicated
   stdioLoop (← IO.getStdin) (← IO.getStdout) stderr
   return 0
 
