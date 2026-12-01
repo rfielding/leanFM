@@ -267,7 +267,7 @@
 <title>LeanFM.MCP</title>
 <path fill="#052e16" stroke="#e5e7eb" stroke-width="1.4" d="M539,-554C539,-554 468,-554 468,-554 462,-554 456,-548 456,-542 456,-542 456,-524 456,-524 456,-518 462,-512 468,-512 468,-512 539,-512 539,-512 545,-512 551,-518 551,-524 551,-524 551,-542 551,-542 551,-548 545,-554 539,-554"/>
 <text text-anchor="middle" x="503.5" y="-538" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">MCP</text>
-<text text-anchor="middle" x="503.5" y="-521" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">1079 lines</text>
+<text text-anchor="middle" x="503.5" y="-521" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">1118 lines</text>
 </g>
 <!-- LeanFM.MCP&#45;&gt;LeanFM.Reduce -->
 <g id="edge16" class="edge">
@@ -305,7 +305,7 @@
 <title>McpServer</title>
 <path fill="#052e16" stroke="#e5e7eb" stroke-width="1.4" d="M485.5,-682C485.5,-682 413.5,-682 413.5,-682 407.5,-682 401.5,-676 401.5,-670 401.5,-670 401.5,-652 401.5,-652 401.5,-646 407.5,-640 413.5,-640 413.5,-640 485.5,-640 485.5,-640 491.5,-640 497.5,-646 497.5,-652 497.5,-652 497.5,-670 497.5,-670 497.5,-676 491.5,-682 485.5,-682"/>
 <text text-anchor="middle" x="449.5" y="-666" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">McpServer</text>
-<text text-anchor="middle" x="449.5" y="-649" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">397 lines</text>
+<text text-anchor="middle" x="449.5" y="-649" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">399 lines</text>
 </g>
 <!-- McpServer&#45;&gt;LeanFM.MCPHost -->
 <g id="edge29" class="edge">

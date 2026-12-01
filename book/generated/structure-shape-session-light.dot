@@ -57,7 +57,7 @@ subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor=
 }
 subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.MCP" [label="MCP
-1079 lines", fillcolor="#bbf7d0"];
+1118 lines", fillcolor="#bbf7d0"];
 }
 "level 0" -> "level 1" [style=invis];
 "level 1" -> "level 2" [style=invis];

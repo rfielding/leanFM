@@ -49,7 +49,7 @@ subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor=
 }
 subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.MCP" [label="MCP
-1079 lines", fillcolor="#bbf7d0"];
+1118 lines", fillcolor="#bbf7d0"];
 }
 subgraph level_13 { rank=same; "level 13" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.MCPHost" [label="MCPHost
@@ -57,7 +57,7 @@ subgraph level_13 { rank=same; "level 13" [shape=plaintext, style="", fontcolor=
 }
 subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "McpServer" [label="McpServer
-397 lines", fillcolor="#bbf7d0"];
+399 lines", fillcolor="#bbf7d0"];
   "Server" [label="Server
 324 lines", fillcolor="#bbf7d0"];
 }
