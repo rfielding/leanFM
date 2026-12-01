@@ -183,7 +183,6 @@ selfhost-check:
 	lake build LeanFM.LLMGenerated.Requirements LeanFM.LLMGenerated.SelfHostingTests LeanFM.Proofs LeanFM.Logic LeanFM.MCP
 	lake env lean --run ProofCheck.lean --self-test
 	lake env lean --run ProofCheck.lean
-	lake env lean LeanFM/LLMGenerated/SelfHostingTests.lean
 	lake env lean --run LeanFM/RequirementsCheck.lean
 	lake env lean --run ReviewSelfHosting.lean
 	python3 -I scripts/changed_tests.py --files-exist
@@ -245,7 +244,7 @@ kerberos-video:
 .PHONY: spec-check-test
 spec-check-test: sandbox-check build
 	python3 scripts/spec_check_test.py
-	lake env lean LeanFM/HttpRequestTests.lean
+	lake build LeanFM.HttpRequestTests
 
 go-toolchain:
 	@set -e; if [[ -x "$(LOCAL_GO)" ]]; then \
@@ -267,18 +266,10 @@ validate: build
 	@lake exe leanfm | rg 'Per-task FSM CTL checks|CTL from initial observation|AF terminal|AG capacity'
 	@lake exe leanfm-validate | rg '^ok: all generated requirements'
 	@lake exe leanfm-validate | rg '^ok: generated implementation plan'
-	@lake env lean LeanFM/LLMGenerated/Requirements.lean
-	@lake env lean LeanFM/LLMGenerated/Implementation.lean
-	@lake env lean LeanFM/ArtifactsTests.lean
+	@# library tests are checked when built (a failing #guard fails the build), so this names them and costs nothing when unchanged
+	@lake build LeanFM.LLMGenerated.Requirements LeanFM.LLMGenerated.Implementation LeanFM.ArtifactsTests LeanFM.ReferenceExamples.RequestTests LeanFM.ReferenceExamples.RequestImplementationTests LeanFM.ProtocolTests LeanFM.StreamStatsTests LeanFM.PopulationTests LeanFM.CharacterizationTests LeanFM.CTLTests
 	@lake build LeanFM.ReferenceExamples.Request
-	@lake env lean LeanFM/ReferenceExamples/RequestTests.lean
 	@lake build LeanFM.ReferenceExamples.RequestImplementation
-	@lake env lean LeanFM/ReferenceExamples/RequestImplementationTests.lean
-	@lake env lean LeanFM/ProtocolTests.lean
-	@lake env lean LeanFM/StreamStatsTests.lean
-	@lake env lean LeanFM/PopulationTests.lean
-	@lake env lean LeanFM/CharacterizationTests.lean
-	@lake env lean LeanFM/CTLTests.lean
 	@lake build LeanFM.MCPHost
 	@lake build leanfm-mcp-tests leanfm-logic-tests
 	@.lake/build/bin/leanfm-mcp-tests
