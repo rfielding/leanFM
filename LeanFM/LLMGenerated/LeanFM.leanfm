@@ -28,6 +28,17 @@ structure Load where
   file : String
   named : file != ""
 
+/-- An MCP request as the server logs it: its kind is the method, or the tool for tools/call. -/
+structure Call where
+  kind : String
+
+/-- Its answer: the kind of the request it answers (an echo of the Call's), and how many bytes and
+    which HTTP status it answered with, which load measurement reads. -/
+structure Answer where
+  kind : Echo String
+  bytes : Nat
+  status : Nat
+
 /-- How a LeanFM server starts (clauses selfhost.env.launch, selfhost.session.event-log): the shell
     launches it, stamping the time, and the server tells the shell when it reaches main and when it
     listens, as event lines on its standard output. Reaching main must take at most a second: what a

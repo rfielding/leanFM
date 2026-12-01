@@ -19,7 +19,7 @@ subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#
   "LeanFM.ServerLogs" [label="ServerLogs
 395 lines", fillcolor="#052e16"];
   "LeanFM.Session" [label="Session
-14138 lines", fillcolor="#172554"];
+14205 lines", fillcolor="#172554"];
   "LeanFM.StreamStats" [label="StreamStats
 319 lines", fillcolor="#172554"];
 }
@@ -29,13 +29,13 @@ subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_4 { rank=same; "level 4" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.LLMGenerated" [label="LLMGenerated
-2722 lines", fillcolor="#422006"];
+2728 lines", fillcolor="#422006"];
   "LeanFM.SessionCtl" [label="SessionCtl
 1054 lines", fillcolor="#172554"];
 }
 subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-3326 lines", fillcolor="#172554"];
+3332 lines", fillcolor="#172554"];
 }
 subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.ProjectView" [label="ProjectView
@@ -47,7 +47,7 @@ subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor=
 }
 subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.MCP" [label="MCP
-1077 lines", fillcolor="#052e16"];
+1079 lines", fillcolor="#052e16"];
 }
 subgraph level_13 { rank=same; "level 13" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.ChatServer" [label="ChatServer

@@ -330,18 +330,21 @@ def arrow [DecidableEq R] [ToString R] (roles : List R) (i : Interaction R) : M 
   else
     emit (.line cls x1 y x2 y .arrow Shape.arrowWidth dash true)
     emit (text ((x1 + x2) / 2) (y - 6) label)
-  -- a where clause goes under the arrow, so a long one cannot push the label off its arrow
-  if let some g := i.guard then
+  -- a where clause goes under the arrow, so a long one cannot push the label off its arrow; the
+  -- fields the message echoes from its cause go there too (selfhost.session.identity.echo)
+  let conditions := (i.guard.map (·.text)).toList ++
+    (if i.echoes.isEmpty then [] else [s!"echoes {", ".intercalate i.echoes}"])
+  if !conditions.isEmpty then
     let gx := if x1 == x2 then x1 + 46 else (x1 + x2) / 2
     let anchor := if x1 == x2 then "start" else "middle"
-    emit (text gx (y + (if x1 == x2 then 18 else 14)) s!"[{g.text}]" anchor .muted 11 (cls := "guard"))
+    emit (text gx (y + (if x1 == x2 then 18 else 14)) s!"[{"; ".intercalate conditions}]" anchor .muted 11 (cls := "guard"))
     adv 18
   -- probabilities, amounts, delays and expected counts go under the arrow too
   if note != "" then
     let base := (← getY)
     let gx := if x1 == x2 then x1 + 46 else (x1 + x2) / 2
     let anchor := if x1 == x2 then "start" else "middle"
-    emit (text gx (base + (if i.guard.isSome then 4 else (if x1 == x2 then 18 else 14))) note anchor .frame 11 (cls := "note"))
+    emit (text gx (base + (if !conditions.isEmpty then 4 else (if x1 == x2 then 18 else 14))) note anchor .frame 11 (cls := "note"))
     adv 16
   if let some id := i.id then
     modify fun st => { st with sent := (id, i.src, i.dst, i.cause, reply) :: st.sent }

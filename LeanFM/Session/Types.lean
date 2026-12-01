@@ -47,6 +47,8 @@ inductive Ty where
 message that carries it and names a new session; `Link T` names a session minted earlier. -/
 inductive Mark where
   | plain | fresh | link
+  /-- repeats the field of its name in the message this one answers (selfhost.session.identity.echo) -/
+  | echo
   deriving BEq, Repr, Inhabited, DecidableEq
 
 /-- Where a field travels: a header is visible to every process that handles the message without
@@ -56,7 +58,7 @@ inductive Place where
   deriving BEq, Repr, Inhabited, DecidableEq
 
 def Mark.wrapper : Mark → Option String
-  | .plain => none | .fresh => some "Fresh" | .link => some "Link"
+  | .plain => none | .fresh => some "Fresh" | .link => some "Link" | .echo => some "Echo"
 
 def Place.wrapper : Place → Option String
   | .body => none | .header => some "Header" | .path => some "PathParam" | .query => some "QueryParam"
@@ -65,11 +67,11 @@ def Place.name : Place → String
   | .body => "body" | .header => "header" | .path => "path" | .query => "query"
 
 def Mark.name : Mark → String
-  | .plain => "plain" | .fresh => "fresh" | .link => "link"
+  | .plain => "plain" | .fresh => "fresh" | .link => "link" | .echo => "echo"
 
 /-- The wrapper names a field type may carry, and what each means. -/
 def markOf (w : String) : Option Mark :=
-  match w with | "Fresh" => some .fresh | "Link" => some .link | _ => none
+  match w with | "Fresh" => some .fresh | "Link" => some .link | "Echo" => some .echo | _ => none
 def placeOf (w : String) : Option Place :=
   match w with | "Header" => some .header | "PathParam" => some .path | "QueryParam" => some .query | _ => none
 
@@ -228,7 +230,7 @@ def check (env : Env) (givens : List String := []) : Except String Unit := do
       if f.mark != .plain || f.place != .body then
         match f.ty with
         | .nat | .int | .str | .bool => pure ()
-        | _ => throw s!"{m.name}.{f.name}: {f.render} marks a {f.ty.render}; a Fresh, Link, Header, PathParam or QueryParam field holds one plain value (Nat, Int, String or Bool)"
+        | _ => throw s!"{m.name}.{f.name}: {f.render} marks a {f.ty.render}; a Fresh, Link, Echo, Header, PathParam or QueryParam field holds one plain value (Nat, Int, String or Bool)"
   -- a Link names a session some message mints: a Fresh field of its name and type must exist
   for m in env do
     for f in m.fields do

@@ -216,6 +216,33 @@ partial def idLabels : List Stmt → List (String × String)
     | .bounded _ _ b o => idLabels b ++ idLabels o
     | _ => []) ++ idLabels rest
 
+/-- Every message statement's label and cause, as written. -/
+partial def msgCauses : List Stmt → List (String × Option String)
+  | [] => []
+  | s :: rest => (match s with
+    | .msg _ label _ _ cause .. => [(label, cause)]
+    | .timed _ m | .valued _ m => msgCauses [m]
+    | .weighted _ _ _ bs | .choice bs | .par bs | .join _ bs => bs.flatMap msgCauses
+    | .loop _ b | .sessions b | .group _ b => msgCauses b
+    | .bounded _ _ b o => msgCauses b ++ msgCauses o
+    | _ => []) ++ msgCauses rest
+
+/-- Each message with a cause takes the Echo fields of its structure as its echoes
+(selfhost.session.identity.echo). -/
+partial def withEchoes (env : Types.Env) : Global String → Global String
+  | .msg i k =>
+    let es := if i.cause.isSome then ((Types.fieldsOf env i.label).filter (·.mark == .echo)).map (·.name) else []
+    .msg { i with echoes := es } (withEchoes env k)
+  | .act r l k => .act r l (withEchoes env k)
+  | .choice bs => .choice (bs.map (withEchoes env))
+  | .par bs k => .par (bs.map (withEchoes env)) (withEchoes env k)
+  | .join n bs k => .join n (bs.map (withEchoes env)) (withEchoes env k)
+  | .loop n b => .loop n (withEchoes env b)
+  | .var n => .var n
+  | .sessions b k => .sessions (withEchoes env b) (withEchoes env k)
+  | .box n b k => .box n (withEchoes env b) (withEchoes env k)
+  | .done => .done
+
 /-- Every message's label with its media type, if it has one. -/
 partial def mediaOf : List Stmt → List (String × Option String)
   | [] => []
@@ -859,12 +886,12 @@ def structureDecl (doc : Option Syntax) (stx : Syntax) : R Types.Message := do
     let tn ← name ft[0] "a type, such as Nat, String or a structure's name"
     -- marks and placement (selfhost.session.identity.marks): Fresh T, Link T, Header T,
     -- PathParam T, QueryParam T, and a placement over a mark, Header (Link T)
-    let wrappers := ["List", "Array", "Option", "Fresh", "Link", "Header", "PathParam", "QueryParam"]
+    let wrappers := ["List", "Array", "Option", "Fresh", "Link", "Echo", "Header", "PathParam", "QueryParam"]
     let (ty, mark, place) ← if ft[2].isIdent then do
         let mk ← name ft[1] "Fresh or Link"
         let inner ← name ft[2] s!"the type {mk} holds"
         let some pl := Types.placeOf tn | failAt ft s!"{tn} takes one plain type"
-        let some m := Types.markOf mk | failAt ft s!"{tn} ({mk} ...): inside the parentheses comes Fresh or Link, as in {tn} (Link String)"
+        let some m := Types.markOf mk | failAt ft s!"{tn} ({mk} ...): inside the parentheses comes Fresh, Link or Echo, as in {tn} (Link String)"
         if wrappers.contains inner then failAt ft s!"{mk} holds one plain type, such as {mk} String"
         pure (Types.Ty.ofName inner, m, pl)
       else if ft[1].isIdent then do
@@ -1683,6 +1710,16 @@ def parse (text : String) (types : Option Types.Env := none) (mainName : Option 
       match Types.checkCondition env labelsOf text with
       | .ok _ => pure ()
       | .error e => throw s!"in {d.name}, {label}: {e}"
+    -- an echo repeats a field of the message answered: it needs a cause carrying that field
+    -- (selfhost.session.identity.echo)
+    for (label, cause) in msgCauses d.body do
+      let echoes := (Types.fieldsOf env label).filter (·.mark == .echo)
+      for f in echoes do
+        let some c := cause
+          | throw s!"in {d.name}, {label}: {label}.{f.name} is Echo {f.ty.render}, so it repeats the message {label} answers, but this {label} has no cause; give it one, or make {f.name} a plain {f.ty.render}"
+        let causeLabels := everywhere c
+        unless causeLabels.any (fun cl => (Types.fieldsOf env cl).any fun g => g.name == f.name && g.ty == f.ty) do
+          throw s!"in {d.name}, {label}: {label}.{f.name} is Echo {f.ty.render}, but its cause {c} ({", ".intercalate causeLabels}) carries no field {f.name} : {f.ty.render} to repeat"
   -- a session key is a Nat or String field of its message (a secret one too: the _secr mark is a
   -- question protocol tests ask, not a rule)
   let allIds := defs.flatMap fun d => idLabels d.body
@@ -1698,7 +1735,7 @@ def parse (text : String) (types : Option Types.Env := none) (mainName : Option 
     let d := defs[i]!
     let ctx : Ctx := { defs := defs.take i, rename := [], roles := d.roles, path := d.name, inside := [d.name] }
     let (gi, _) <- (build ctx d.body).run 0
-    pure gi
+    pure (withEchoes env gi)
   let names := ((defs.filter fun d => d.version > 0).map fun d => d.name).eraseDups
   let versioned <- names.filterMapM fun nm => do
     let idx := (List.range defs.length).filter fun i => defs[i]!.name == nm
@@ -1707,7 +1744,7 @@ def parse (text : String) (types : Option Types.Env := none) (mainName : Option 
       let gi <- if i + 1 == defs.length then pure g else builtAt i
       pure (defs[i]!.version, defs[i]!.roles, gi)
     return some (nm, vs)
-  return { name := main.name, roles := main.roles, global := g, steps := n, body := main.body,
+  return { name := main.name, roles := main.roles, global := withEchoes env g, steps := n, body := main.body,
            requires := st.requires.toList, types := env, keys := st.keys.toList, linkTargets := targets, parentLinks, identityNotes,
            allLabels := (defs.flatMap fun d => labelsOf d.body).eraseDups, systems := st.systems.toList,
            version := main.version, versioned, buffers := main.buffers,

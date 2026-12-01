@@ -1214,7 +1214,8 @@ def fillConstraints (m : Session.Types.Message) (fs : List (String × Json)) : O
 /-- Example contents for every message of a simulated stream, as the `fields` conformance reads:
 `sessionId` names the person (simSessionId), `requestId` counts requests, other strings and
 numbers are small examples, nested messages are their example, and each message's `where` clause
-is then made true by copying fields from the message it names or setting literals (fillWhere).
+is then made true by copying fields from the message it names or setting literals (fillWhere), and
+each echoed field is copied from the event it answers.
 `none` when the text declares no message types, or when some clause in the stream is not of that
 form, so the stream keeps no contents rather than contents its protocol would reject. -/
 def simFields (p : Protocol) (seed : Nat) (evs : Array (Event String)) :
@@ -1257,6 +1258,11 @@ def simFields (p : Protocol) (seed : Nat) (evs : Array (Event String)) :
       | some i => some i
       | none => inters.find? same
     if let some i := inter then
+      -- an echo copies the field of its name from the event this one answers
+      -- (selfhost.session.identity.echo)
+      if let some cf := (e.cause.bind fun c => out[c]?) then
+        for f in i.echoes do
+          if let some v := cf.lookup f then fs := setField fs f v
       if let some g := i.guard then
         let some me := i.id | return none
         let .ok ex := Session.Where.parse g.text | return none

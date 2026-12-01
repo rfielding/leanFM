@@ -26,7 +26,7 @@ structure EnterRoom where
 structure RoomEntered where
   roomId : String
   gameIds : List String
-  requestId : Nat
+  requestId : Nat -- echo
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
 structure ListGames where
@@ -47,7 +47,7 @@ structure GameListed where
 
 structure GamesListed where
   games : List GameListed
-  requestId : Nat
+  requestId : Nat -- echo
   roomId : String
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
@@ -75,7 +75,7 @@ structure RoomChat where
   sender : String
   body : String
   timeMs : Int
-  requestId : Nat
+  requestId : Nat -- echo
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
 structure SendGameChat where
@@ -96,7 +96,7 @@ structure GameChat where
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
 structure RequestRejected where
-  requestId : Nat
+  requestId : Nat -- echo
   code : String
   task : String
   scopeId : String
@@ -110,7 +110,7 @@ structure CreateRoom where
 
 structure RoomCreated where
   roomId : String
-  requestId : Nat
+  requestId : Nat -- echo
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
 structure SeatPlan where
@@ -141,7 +141,7 @@ structure GameCreated where
   roomId : String
   creator : String
   status : String
-  requestId : Nat
+  requestId : Nat -- echo
   gameName : String
   boardSize : Nat
   seats : Nat
@@ -182,7 +182,7 @@ structure TakeSeat where
 structure SeatTaken where
   gameId : String -- link
   seat : Nat
-  requestId : Nat
+  requestId : Nat -- echo
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
 structure LeaveSeat where
@@ -220,7 +220,7 @@ structure SeatView where
 structure GameStarted where
   gameId : String -- link
   seats : List SeatView
-  requestId : Nat
+  requestId : Nat -- echo
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
 structure SetAutopilot where
@@ -272,7 +272,7 @@ structure MergeProposed where
   proposalId : Nat
   teamA : Nat
   teamB : Nat
-  requestId : Nat
+  requestId : Nat -- echo
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
 structure RespondMerge where
@@ -287,7 +287,7 @@ structure MergeResponded where
   gameId : String -- link
   proposalId : Nat
   status : String
-  requestId : Nat
+  requestId : Nat -- echo
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
 structure GetGameState where
@@ -383,7 +383,7 @@ structure GameState where
   exploreMilli : Nat
   rewardMode : String
   softness : Nat
-  requestId : Nat
+  requestId : Nat -- echo
   byoyomiPeriods : Nat
   review : List ReviewNode
   reviewCount : Nat
@@ -541,6 +541,325 @@ structure ReviewMoveAdded where
   requestId : Nat
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
+/-- A RoomEntered whose bounds from earlier messages hold (a.requestId = e.requestId and a.roomId = e.roomId): only RoomEntered.within builds one. -/
+structure RoomEntered.Within (e : EnterRoom) where
+  private mk ::
+  val : RoomEntered
+  bound : (val.requestId = e.requestId) /\ (val.roomId = e.roomId)
+
+/-- Check a raw RoomEntered: the typed value, or a refusal naming what it needs. -/
+def RoomEntered.within (e : EnterRoom) (raw : RoomEntered) : Except String (RoomEntered.Within e) :=
+  if h : (raw.requestId = e.requestId) /\ (raw.roomId = e.roomId) then .ok ⟨raw, h⟩
+  else .error "RoomEntered refused: it needs a.requestId = e.requestId and a.roomId = e.roomId"
+
+/-- A GamesListed whose bounds from earlier messages hold (a.requestId = q.requestId and a.roomId = q.roomId): only GamesListed.within builds one. -/
+structure GamesListed.Within (q : ListGames) where
+  private mk ::
+  val : GamesListed
+  bound : (val.requestId = q.requestId) /\ (val.roomId = q.roomId)
+
+/-- Check a raw GamesListed: the typed value, or a refusal naming what it needs. -/
+def GamesListed.within (q : ListGames) (raw : GamesListed) : Except String (GamesListed.Within q) :=
+  if h : (raw.requestId = q.requestId) /\ (raw.roomId = q.roomId) then .ok ⟨raw, h⟩
+  else .error "GamesListed refused: it needs a.requestId = q.requestId and a.roomId = q.roomId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = q.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (q : ListGames) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (q : ListGames) (raw : RequestRejected) : Except String (RequestRejected.Within_x q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = q.requestId"
+
+/-- A RoomCreated whose bounds from earlier messages hold (a.requestId = q.requestId): only RoomCreated.within builds one. -/
+structure RoomCreated.Within (q : ListGames) where
+  private mk ::
+  val : RoomCreated
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw RoomCreated: the typed value, or a refusal naming what it needs. -/
+def RoomCreated.within (q : ListGames) (raw : RoomCreated) : Except String (RoomCreated.Within q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "RoomCreated refused: it needs a.requestId = q.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = q.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (q : ListGames) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (q : ListGames) (raw : RequestRejected) : Except String (RequestRejected.Within_x q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = q.requestId"
+
+/-- A RoomChat whose bounds from earlier messages hold (a.requestId = q.requestId): only RoomChat.within builds one. -/
+structure RoomChat.Within (q : ListGames) where
+  private mk ::
+  val : RoomChat
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw RoomChat: the typed value, or a refusal naming what it needs. -/
+def RoomChat.within (q : ListGames) (raw : RoomChat) : Except String (RoomChat.Within q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "RoomChat refused: it needs a.requestId = q.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = q.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (q : ListGames) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (q : ListGames) (raw : RequestRejected) : Except String (RequestRejected.Within_x q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = q.requestId"
+
+/-- A GameCreated whose bounds from earlier messages hold (c.requestId = g.requestId): only GameCreated.within builds one. -/
+structure GameCreated.Within (g : CreateGame) where
+  private mk ::
+  val : GameCreated
+  bound : (val.requestId = g.requestId)
+
+/-- Check a raw GameCreated: the typed value, or a refusal naming what it needs. -/
+def GameCreated.within (g : CreateGame) (raw : GameCreated) : Except String (GameCreated.Within g) :=
+  if h : (raw.requestId = g.requestId) then .ok ⟨raw, h⟩
+  else .error "GameCreated refused: it needs c.requestId = g.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (self.requestId = p.requestId): only RequestRejected.within_self builds one. -/
+structure RequestRejected.Within_self (p : SetSeatPlan) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = p.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_self (p : SetSeatPlan) (raw : RequestRejected) : Except String (RequestRejected.Within_self p) :=
+  if h : (raw.requestId = p.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs self.requestId = p.requestId"
+
+/-- A SeatTaken whose bounds from earlier messages hold (a.requestId = q.requestId): only SeatTaken.within_a builds one. -/
+structure SeatTaken.Within_a (q : ListGames) where
+  private mk ::
+  val : SeatTaken
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw SeatTaken: the typed value, or a refusal naming what it needs. -/
+def SeatTaken.within_a (q : ListGames) (raw : SeatTaken) : Except String (SeatTaken.Within_a q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "SeatTaken refused: it needs a.requestId = q.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = q.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (q : ListGames) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (q : ListGames) (raw : RequestRejected) : Except String (RequestRejected.Within_x q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = q.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (self.requestId = l.requestId): only RequestRejected.within_self builds one. -/
+structure RequestRejected.Within_self (l : LeaveSeat) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = l.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_self (l : LeaveSeat) (raw : RequestRejected) : Except String (RequestRejected.Within_self l) :=
+  if h : (raw.requestId = l.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs self.requestId = l.requestId"
+
+/-- A GameStarted whose bounds from earlier messages hold (a.requestId = s.requestId): only GameStarted.within builds one. -/
+structure GameStarted.Within (s : SessionIssued) where
+  private mk ::
+  val : GameStarted
+  bound : (val.requestId = s.requestId)
+
+/-- Check a raw GameStarted: the typed value, or a refusal naming what it needs. -/
+def GameStarted.within (s : SessionIssued) (raw : GameStarted) : Except String (GameStarted.Within s) :=
+  if h : (raw.requestId = s.requestId) then .ok ⟨raw, h⟩
+  else .error "GameStarted refused: it needs a.requestId = s.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = s.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (s : SessionIssued) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = s.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (s : SessionIssued) (raw : RequestRejected) : Except String (RequestRejected.Within_x s) :=
+  if h : (raw.requestId = s.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = s.requestId"
+
+/-- A BotMoveChosen whose bounds from earlier messages hold (c.turnSeq = t.turnSeq): only BotMoveChosen.within builds one. -/
+structure BotMoveChosen.Within (t : BotTurn) where
+  private mk ::
+  val : BotMoveChosen
+  bound : (val.turnSeq = t.turnSeq)
+
+/-- Check a raw BotMoveChosen: the typed value, or a refusal naming what it needs. -/
+def BotMoveChosen.within (t : BotTurn) (raw : BotMoveChosen) : Except String (BotMoveChosen.Within t) :=
+  if h : (raw.turnSeq = t.turnSeq) then .ok ⟨raw, h⟩
+  else .error "BotMoveChosen refused: it needs c.turnSeq = t.turnSeq"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = g.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (g : CreateGame) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = g.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (g : CreateGame) (raw : RequestRejected) : Except String (RequestRejected.Within_x g) :=
+  if h : (raw.requestId = g.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = g.requestId"
+
+/-- A SeatTaken whose bounds from earlier messages hold (a.requestId = q.requestId): only SeatTaken.within_a builds one. -/
+structure SeatTaken.Within_a (q : ListGames) where
+  private mk ::
+  val : SeatTaken
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw SeatTaken: the typed value, or a refusal naming what it needs. -/
+def SeatTaken.within_a (q : ListGames) (raw : SeatTaken) : Except String (SeatTaken.Within_a q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "SeatTaken refused: it needs a.requestId = q.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = q.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (q : ListGames) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (q : ListGames) (raw : RequestRejected) : Except String (RequestRejected.Within_x q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = q.requestId"
+
+/-- A MovePlayed whose bounds from earlier messages hold (p.requestId = m.requestId and p.moveNo = m.moveNo): only MovePlayed.within builds one. -/
+structure MovePlayed.Within (m : PlayMove) where
+  private mk ::
+  val : MovePlayed
+  bound : (val.requestId = m.requestId) /\ (val.moveNo = m.moveNo)
+
+/-- Check a raw MovePlayed: the typed value, or a refusal naming what it needs. -/
+def MovePlayed.within (m : PlayMove) (raw : MovePlayed) : Except String (MovePlayed.Within m) :=
+  if h : (raw.requestId = m.requestId) /\ (raw.moveNo = m.moveNo) then .ok ⟨raw, h⟩
+  else .error "MovePlayed refused: it needs p.requestId = m.requestId and p.moveNo = m.moveNo"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = m.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (m : PlayMove) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = m.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (m : PlayMove) (raw : RequestRejected) : Except String (RequestRejected.Within_x m) :=
+  if h : (raw.requestId = m.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = m.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (self.requestId = a.requestId): only RequestRejected.within_self builds one. -/
+structure RequestRejected.Within_self (a : RoomEntered) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = a.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_self (a : RoomEntered) (raw : RequestRejected) : Except String (RequestRejected.Within_self a) :=
+  if h : (raw.requestId = a.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs self.requestId = a.requestId"
+
+/-- A MergeProposed whose bounds from earlier messages hold (a.requestId = q.requestId): only MergeProposed.within builds one. -/
+structure MergeProposed.Within (q : ListGames) where
+  private mk ::
+  val : MergeProposed
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw MergeProposed: the typed value, or a refusal naming what it needs. -/
+def MergeProposed.within (q : ListGames) (raw : MergeProposed) : Except String (MergeProposed.Within q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "MergeProposed refused: it needs a.requestId = q.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = q.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (q : ListGames) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (q : ListGames) (raw : RequestRejected) : Except String (RequestRejected.Within_x q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = q.requestId"
+
+/-- A MergeResponded whose bounds from earlier messages hold (a.requestId = q.requestId and a.proposalId = q.proposalId): only MergeResponded.within builds one. -/
+structure MergeResponded.Within (q : ListGames) where
+  private mk ::
+  val : MergeResponded
+  bound : (val.requestId = q.requestId) /\ (val.proposalId = q.proposalId)
+
+/-- Check a raw MergeResponded: the typed value, or a refusal naming what it needs. -/
+def MergeResponded.within (q : ListGames) (raw : MergeResponded) : Except String (MergeResponded.Within q) :=
+  if h : (raw.requestId = q.requestId) /\ (raw.proposalId = q.proposalId) then .ok ⟨raw, h⟩
+  else .error "MergeResponded refused: it needs a.requestId = q.requestId and a.proposalId = q.proposalId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = q.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (q : ListGames) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (q : ListGames) (raw : RequestRejected) : Except String (RequestRejected.Within_x q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = q.requestId"
+
+/-- A GameState whose bounds from earlier messages hold (a.requestId = q.requestId): only GameState.within builds one. -/
+structure GameState.Within (q : ListGames) where
+  private mk ::
+  val : GameState
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw GameState: the typed value, or a refusal naming what it needs. -/
+def GameState.within (q : ListGames) (raw : GameState) : Except String (GameState.Within q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "GameState refused: it needs a.requestId = q.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = q.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (q : ListGames) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = q.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (q : ListGames) (raw : RequestRejected) : Except String (RequestRejected.Within_x q) :=
+  if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = q.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (self.requestId = j.requestId): only RequestRejected.within_self builds one. -/
+structure RequestRejected.Within_self (j : JoinGame) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = j.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_self (j : JoinGame) (raw : RequestRejected) : Except String (RequestRejected.Within_self j) :=
+  if h : (raw.requestId = j.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs self.requestId = j.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = e.requestId): only RequestRejected.within_x builds one. -/
+structure RequestRejected.Within_x (e : EnterRoom) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = e.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x (e : EnterRoom) (raw : RequestRejected) : Except String (RequestRejected.Within_x e) :=
+  if h : (raw.requestId = e.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = e.requestId"
+
 /-- The roles. -/
 inductive Role where
   | person
@@ -652,7 +971,7 @@ def step : State -> Event -> Option State
   | .s4, { src := .bot, dst := .server, payload := .botMoveChosen _, .. } => some .s3
   | _, _ => none
 
-/-- Whether the session may end here. -/
+/-- Whether the session may stop here. -/
 def final : State -> Bool
   | .s1 => true
   | .s2 => true

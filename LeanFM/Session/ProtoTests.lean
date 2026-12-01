@@ -132,6 +132,8 @@ def goEnv := (Proto.ofProto goProto).toOption.getD []
 -- GoServer's panel text, with its sign-in, game sessions, seats and polled game list (rebuilt when it changes)
 def goPanel := include_str "../../projects/GoServer/source/cmd/demo/static/session/goserver.leanfm"
 #guard (Text.parse goPanel) matches .ok _
-#guard has (reason (check (Json.mkObj [("lean", Json.str (goPanel.replace "where a.requestId = q.requestId;" "where a.requestID = q.requestId;"))]))) "has no field requestID"
+#guard has (reason (check (Json.mkObj [("lean", Json.str (goPanel.replace "where a.roomId = q.roomId;" "where a.roomID = q.roomId;"))]))) "has no field roomID"
+-- GoServer's answers echo their request's requestId, declared once on each answer's type
+#guard (goPanel.splitOn "requestId : Echo Nat").length - 1 == 11
 
 end LeanFM.Session.ProtoTests

@@ -33,7 +33,7 @@ structure EnterRoom where
 structure RoomEntered where
   roomId : String
   gameIds : List String
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure ListGames where
@@ -54,7 +54,7 @@ structure GameListed where
 
 structure GamesListed where
   games : List GameListed
-  requestId : Nat
+  requestId : Echo Nat
   roomId : String
   deriving TypeName
 
@@ -82,11 +82,11 @@ structure RoomChat where
   sender : String
   body : String
   timeMs : Int
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure RequestRejected where
-  requestId : Nat
+  requestId : Echo Nat
   code : String
   task : String
   scopeId : String
@@ -100,7 +100,7 @@ structure CreateRoom where
 
 structure RoomCreated where
   roomId : String
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure SeatPlan where
@@ -131,7 +131,7 @@ structure GameCreated where
   roomId : String
   creator : String
   status : String
-  requestId : Nat
+  requestId : Echo Nat
   gameName : String
   boardSize : Nat
   seats : Nat
@@ -172,7 +172,7 @@ structure TakeSeat where
 structure SeatTaken where
   gameId : Link String
   seat : Nat
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure LeaveSeat where
@@ -210,7 +210,7 @@ structure SeatView where
 structure GameStarted where
   gameId : Link String
   seats : List SeatView
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure SetAutopilot where
@@ -262,7 +262,7 @@ structure MergeProposed where
   proposalId : Nat
   teamA : Nat
   teamB : Nat
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure RespondMerge where
@@ -277,7 +277,7 @@ structure MergeResponded where
   gameId : Link String
   proposalId : Nat
   status : String
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure GetGameState where
@@ -373,7 +373,7 @@ structure GameState where
   exploreMilli : Nat
   rewardMode : String
   softness : Nat
-  requestId : Nat
+  requestId : Echo Nat
   byoyomiPeriods : Nat
   review : List ReviewNode
   reviewCount : Nat
@@ -470,38 +470,36 @@ structure Finished where deriving TypeName
 protocol CreateRoomP (Person, Server) given sessionId {
   q: CreateRoom from Person to Server route "POST /api/create_room";
   choice {
-    a: RoomCreated from Server to Person cause q status 200 where a.requestId = q.requestId;
+    a: RoomCreated from Server to Person cause q status 200;
   } or {
-    x: RequestRejected from Server to Person cause q status 200 where x.requestId = q.requestId;
+    x: RequestRejected from Server to Person cause q status 200;
   }
 }
 
 protocol EnterRoomP (Person, Server) {
   q: EnterRoom from Person to Server route "POST /api/enter_room";
   choice {
-    a: RoomEntered from Server to Person cause q status 200
-       where a.requestId = q.requestId ∧ a.roomId = q.roomId;
+    a: RoomEntered from Server to Person cause q status 200 where a.roomId = q.roomId;
   } or {
-    x: RequestRejected from Server to Person cause q status 200 where x.requestId = q.requestId;
+    x: RequestRejected from Server to Person cause q status 200;
   }
 }
 
 protocol ListGamesP (Person, Server) given sessionId {
   q: ListGames from Person to Server route "POST /api/list_games";
   choice {
-    a: GamesListed from Server to Person cause q status 200
-       where a.requestId = q.requestId ∧ a.roomId = q.roomId;
+    a: GamesListed from Server to Person cause q status 200 where a.roomId = q.roomId;
   } or {
-    x: RequestRejected from Server to Person cause q status 200 where x.requestId = q.requestId;
+    x: RequestRejected from Server to Person cause q status 200;
   }
 }
 
 protocol RoomChatP (Person, Server) given sessionId {
   q: SendRoomChat from Person to Server route "POST /api/send_room_chat";
   choice {
-    a: RoomChat from Server to Person cause q status 200 where a.requestId = q.requestId;
+    a: RoomChat from Server to Person cause q status 200;
   } or {
-    x: RequestRejected from Server to Person cause q status 200 where x.requestId = q.requestId;
+    x: RequestRejected from Server to Person cause q status 200;
   }
 }
 --@end Rooms
@@ -512,27 +510,27 @@ protocol RoomChatP (Person, Server) given sessionId {
 protocol CreateGameP (Person, Server) {
   q: CreateGame from Person to Server route "POST /api/create_game";
   choice {
-    a: GameCreated from Server to Person cause q status 200 where a.requestId = q.requestId;
+    a: GameCreated from Server to Person cause q status 200;
   } or {
-    x: RequestRejected from Server to Person cause q status 200 where x.requestId = q.requestId;
+    x: RequestRejected from Server to Person cause q status 200;
   }
 }
 
 protocol TakeSeatP (Person, Server) given sessionId gameId {
   q: TakeSeat from Person to Server route "POST /api/take_seat";
   choice {
-    a: SeatTaken from Server to Person cause q status 200 where a.requestId = q.requestId;
+    a: SeatTaken from Server to Person cause q status 200;
   } or {
-    x: RequestRejected from Server to Person cause q status 200 where x.requestId = q.requestId;
+    x: RequestRejected from Server to Person cause q status 200;
   }
 }
 
 protocol StartGameP (Person, Server) {
   q: StartGame from Person to Server route "POST /api/start_game";
   choice {
-    a: GameStarted from Server to Person cause q status 200 where a.requestId = q.requestId;
+    a: GameStarted from Server to Person cause q status 200;
   } or {
-    x: RequestRejected from Server to Person cause q status 200 where x.requestId = q.requestId;
+    x: RequestRejected from Server to Person cause q status 200;
   }
 }
 
@@ -563,9 +561,9 @@ protocol Challenge (Person, Server) given sessionId gameId {
     } or {
       s: StartGame from Person to Server route "POST /api/start_game";
       choice {
-        a: GameStarted from Server to Person cause s status 200 where a.requestId = s.requestId;
+        a: GameStarted from Server to Person cause s status 200;
       } or {
-        x: RequestRejected from Server to Person cause s status 200 where x.requestId = s.requestId;
+        x: RequestRejected from Server to Person cause s status 200;
         continue Open;
       }
     }
@@ -584,7 +582,7 @@ protocol PlayMoveP (Person, Server) given sessionId gameId {
     p: MovePlayed from Server to Person cause m status 200
        where p.requestId = m.requestId ∧ p.moveNo = m.moveNo;
   } or {
-    x: RequestRejected from Server to Person cause m status 200 where x.requestId = m.requestId;
+    x: RequestRejected from Server to Person cause m status 200;
   }
 }
 
@@ -655,9 +653,9 @@ protocol SetAutopilotP (Person, Server) given sessionId gameId {
 protocol ProposeMergeP (Person, Server) given sessionId gameId {
   q: ProposeMerge from Person to Server route "POST /api/propose_merge";
   choice {
-    a: MergeProposed from Server to Person cause q status 200 where a.requestId = q.requestId;
+    a: MergeProposed from Server to Person cause q status 200;
   } or {
-    x: RequestRejected from Server to Person cause q status 200 where x.requestId = q.requestId;
+    x: RequestRejected from Server to Person cause q status 200;
   }
 }
 
@@ -682,11 +680,9 @@ merged (this was the last acceptance) or withdrawn (a decline, or a team changed
 protocol RespondMergeP (Person, Server) given sessionId gameId {
   q: RespondMerge from Person to Server route "POST /api/respond_merge";
   choice {
-    a: MergeResponded from Server to Person cause q status 200
-       where a.requestId = q.requestId ∧ a.proposalId = q.proposalId ∧
-             (a.status = "pending" ∨ a.status = "merged" ∨ a.status = "withdrawn");
+    a: MergeResponded from Server to Person cause q status 200 where a.proposalId = q.proposalId ∧ (a.status = "pending" ∨ a.status = "merged" ∨ a.status = "withdrawn");
   } or {
-    x: RequestRejected from Server to Person cause q status 200 where x.requestId = q.requestId;
+    x: RequestRejected from Server to Person cause q status 200;
   }
 }
 --@end Teams
@@ -697,9 +693,9 @@ protocol RespondMergeP (Person, Server) given sessionId gameId {
 protocol GameStateP (Person, Server) given sessionId gameId {
   q: GetGameState from Person to Server route "POST /api/game_state";
   choice {
-    a: GameState from Server to Person cause q status 200 where a.requestId = q.requestId;
+    a: GameState from Server to Person cause q status 200;
   } or {
-    x: RequestRejected from Server to Person cause q status 200 where x.requestId = q.requestId;
+    x: RequestRejected from Server to Person cause q status 200;
   }
 }
 --@end Watch
@@ -713,7 +709,7 @@ A rejected CreateGame ends it. -/
 protocol GameP (Person, Server, Bot) given sessionId {
   g: CreateGame from Person to Server route "POST /api/create_game";
   choice {
-    c: GameCreated from Server to Person cause g status 200 where c.requestId = g.requestId;
+    c: GameCreated from Server to Person cause g status 200;
     include Challenge Person Server with sessionId, gameId = c.gameId;
     loop Turns {
       choice {
@@ -724,7 +720,7 @@ protocol GameP (Person, Server, Bot) given sessionId {
       }
     }
   } or {
-    x: RequestRejected from Server to Person cause g status 200 where x.requestId = g.requestId;
+    x: RequestRejected from Server to Person cause g status 200;
   }
 }
 
@@ -768,10 +764,9 @@ protocol GoServer (Person, Server, Bot) {
   loop Enter {
     e: EnterRoom from Person to Server route "POST /api/enter_room";
     choice {
-      a: RoomEntered from Server to Person cause e status 200
-         where a.requestId = e.requestId ∧ a.roomId = e.roomId;
+      a: RoomEntered from Server to Person cause e status 200 where a.roomId = e.roomId;
     } or {
-      x: RequestRejected from Server to Person cause e status 200 where x.requestId = e.requestId;
+      x: RequestRejected from Server to Person cause e status 200;
       continue Enter;
     }
   }

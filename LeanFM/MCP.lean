@@ -1044,7 +1044,9 @@ def dispatchJson (request : Json) : IO Response := do
   let me ← LeanFM.Launch.actor "leanfm"
   let n ← LeanFM.EventLog.counter.get
   let session := s!"{me}:call{n + 1}"
+  -- the Call carries its kind, which the Answer repeats (selfhost.session.identity.echo)
   let call ← LeanFM.EventLog.emit h me session "McpCall" "Call" (.inl ("Client", "Server"))
+    (payload := Json.mkObj [("kind", Json.str kind)])
   -- a request of a named host conversation is also LeanFMMcp's own message, with its answer
   let trace ← traceOf h request
   let req := trace.bind fun _ => requestLabel method kind

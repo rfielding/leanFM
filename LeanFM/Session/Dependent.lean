@@ -63,12 +63,18 @@ def bounds {R : Type} [ToString R] (g : Global R) : List Bound :=
   let ms := messages g
   let labelOf : List (String × String) := ms.filterMap fun i => i.id.map (·, i.label)
   ms.filterMap fun i => do
-    let x ← i.id
-    let gd ← i.guard
-    let e ← (Where.parse gd.text).toOption
-    let cs := (conjuncts e).filter fun c =>
-      let ids := (c.paths.map (·.1)).eraseDups
-      ids.contains x && ids.any fun y => y != x && (labelOf.lookup y).isSome
+    -- a message without an id is read through `self`: only its echoes can name it
+    let x := i.id.getD "self"
+    let written := match i.id, i.guard.bind (fun gd => (Where.parse gd.text).toOption) with
+      | some _, some e => (conjuncts e).filter fun c =>
+          let ids := (c.paths.map (·.1)).eraseDups
+          ids.contains x && ids.any fun y => y != x && (labelOf.lookup y).isSome
+      | _, _ => []
+    -- each echo is the bound self.f = cause.f (selfhost.session.identity.echo)
+    let echoed : List Expr := match i.cause with
+      | some c => i.echoes.map fun f => .bin "=" (.path x [f]) (.path c [f])
+      | none => []
+    let cs := (written ++ echoed).foldl (fun acc c => if acc.any (·.render == c.render) then acc else acc ++ [c]) []
     if cs.isEmpty then none else
     let earlier := ((cs.flatMap fun c => c.paths.map (·.1)).eraseDups.filter (· != x)).filterMap fun y =>
       (labelOf.lookup y).map (y, ·)

@@ -67,6 +67,9 @@ structure Interaction (R : Type) where
   /-- The innermost `group` the message is written in, a backpointer from the message to its bracket
   (selfhost.session.group); none outside every group. It changes no verdict. -/
   group : Option String := none
+  /-- The fields it echoes from its cause (selfhost.session.identity.echo): each equals the field of
+  its name in the message this one answers. A condition, like a where conjunct; set from the types. -/
+  echoes : List String := []
   deriving Repr
 
 inductive Global (R : Type) where

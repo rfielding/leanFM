@@ -148,6 +148,16 @@ matters for checking: with prev, a typestate never has to be inferred from what 
 happen later; it is read off the chain. That one property turns the cost of checking
 from quadratic to linear.
 
+When every answer repeats its request's id the same way, the clause is said once, on
+the answer's type: \texttt{requestId : Echo Nat} means the field repeats the field of
+that name in the message the answer is caused by. Conformance checks it like a where
+clause, the generated Lean type carries it as a bound, and the diagram draws it under
+the arrow as \texttt{[echoes requestId]}. GoServer's eleven kinds of answer declare
+their echo this way instead of 27 equations, which also covers the rejections that had
+no id to write one with. LeanFM's own log does the same: each \texttt{Answer} echoes
+its \texttt{Call}'s \texttt{kind}. An echo is a condition, not an identity; it names no
+session.
+
 \section{The division of labour}
 
 Part~\ref{part:ctl} reduces the protocol's \emph{control}, the order and branching of

@@ -379,11 +379,11 @@ def fieldTypeFn : ParserFn := fun c s =>
   if s.hasError then s else
   let n := s.stxStack.back.getId.toString
   let noParen (s : ParserState) : ParserState :=
-    if n == "Fresh" || n == "Link" then
+    if n == "Fresh" || n == "Link" || n == "Echo" then
       s.mkUnexpectedError s!"'('; {n} holds one plain type, such as {n} String (a placement wraps a mark: Header ({n} String))"
     else s.mkUnexpectedError s!"'('; {n} holds one plain type, such as {n} Nat (protobuf has no {n} of a List or Option)"
   match n with
-  | "List" | "Array" | "Option" | "Fresh" | "Link" =>
+  | "List" | "Array" | "Option" | "Fresh" | "Link" | "Echo" =>
     let s := whitespace c s
     if String.Pos.Raw.get c.inputString s.pos == '(' then noParen s
     else

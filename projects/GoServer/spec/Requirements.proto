@@ -18,7 +18,7 @@ message EnterRoom {
 message RoomEntered {
   string room_id = 1;
   repeated string game_ids = 2;
-  uint64 request_id = 3;
+  uint64 request_id = 3; // echo
 }
 message ListGames {
   string room_id = 1;
@@ -27,7 +27,7 @@ message ListGames {
 }
 message GamesListed {
   repeated GameListed games = 1;
-  uint64 request_id = 2;
+  uint64 request_id = 2; // echo
   string room_id = 3;
 }
 message JoinGame {
@@ -51,7 +51,7 @@ message RoomChat {
   string sender = 2;
   string body = 3;
   int64 time_ms = 4;
-  uint64 request_id = 5;
+  uint64 request_id = 5; // echo
 }
 message SendGameChat {
   string session_id = 1; // link
@@ -69,7 +69,7 @@ message GameChat {
   string node = 6;
 }
 message RequestRejected {
-  uint64 request_id = 1;
+  uint64 request_id = 1; // echo
   string code = 2;
   string task = 3;
   string scope_id = 4;
@@ -79,7 +79,10 @@ message CreateRoom {
   string room_name = 2;
   uint64 request_id = 3;
 }
-message RoomCreated { string room_id = 1; uint64 request_id = 2; }
+message RoomCreated {
+  string room_id = 1;
+  uint64 request_id = 2; // echo
+}
 message GameListed { string game_id = 1; string creator = 2; string status = 3; string game_name = 4; uint32 board_size = 5; uint32 seats = 6; uint32 seats_filled = 7; }
 message CreateGame {
   string session_id = 1; // link
@@ -102,7 +105,7 @@ message GameCreated {
   string room_id = 2;
   string creator = 3;
   string status = 4;
-  uint64 request_id = 5;
+  uint64 request_id = 5; // echo
   string game_name = 6;
   uint32 board_size = 7;
   uint32 seats = 8;
@@ -139,7 +142,7 @@ message TakeSeat {
 message SeatTaken {
   string game_id = 1; // link
   uint32 seat = 2;
-  uint64 request_id = 3;
+  uint64 request_id = 3; // echo
 }
 message LeaveSeat {
   string session_id = 1; // link
@@ -159,7 +162,7 @@ message StartGame {
 message GameStarted {
   string game_id = 1; // link
   repeated SeatView seats = 2;
-  uint64 request_id = 3;
+  uint64 request_id = 3; // echo
 }
 message SetAutopilot {
   string session_id = 1; // link
@@ -205,7 +208,7 @@ message MergeProposed {
   uint32 proposal_id = 2;
   uint32 team_a = 3;
   uint32 team_b = 4;
-  uint64 request_id = 5;
+  uint64 request_id = 5; // echo
 }
 message RespondMerge {
   string session_id = 1; // link
@@ -218,7 +221,7 @@ message MergeResponded {
   string game_id = 1; // link
   uint32 proposal_id = 2;
   string status = 3;
-  uint64 request_id = 4;
+  uint64 request_id = 4; // echo
 }
 message GetGameState {
   string session_id = 1; // link
@@ -250,7 +253,7 @@ message GameState {
   uint32 explore_milli = 20;
   string reward_mode = 21;
   uint32 softness = 22;
-  uint64 request_id = 23;
+  uint64 request_id = 23; // echo
   uint32 byoyomi_periods = 24;
   repeated ReviewNode review = 25;
   uint32 review_count = 26;

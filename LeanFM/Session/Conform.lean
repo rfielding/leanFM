@@ -179,16 +179,28 @@ partial def step (e : LogEvent) (fuel : Nat) (ignoreCause : Bool) (s : State)
   | .msg i k =>
     if !e.isAct && i.label == e.label && i.src == e.src && i.dst == e.dst && causeOk i.cause then
       let moved : State := { s with g := k, bind := bindId i.id }
-      match i.guard, ignoreGuard with
-      | some gd, false =>
+      if ignoreGuard then [moved] else
+      -- each echo: the event's field against the same field of the event it answers
+      -- (selfhost.session.identity.echo); a mismatch turns it away, a value not logged is unchecked
+      let cause := i.cause.getD ""
+      let causeFields := (s.bind.lookup cause).bind look
+      let echoed : List (Sum String String) := i.echoes.filterMap fun f =>
+        match e.fields.lookup f, causeFields.bind (·.lookup f) with
+        | some a, some b => if a == b then none else some (.inl s!"{f} {a.render} does not echo {cause}.{f} {b.render}")
+        | _, _ => some (.inr s!"echo {f}: {cause}.{f} or this {f} is not logged")
+      if echoed.any (·.isLeft) then [] else
+      let moved := { moved with unchecked := moved.unchecked ++ echoed.filterMap fun x => match x with
+        | .inr w => some (e.id, w) | .inl _ => none }
+      match i.guard with
+      | some gd =>
         -- the message itself and the session's earlier named messages, with their logged fields
         let scope : String → Option (List (String × Where.Value)) := fun x =>
           if i.id == some x then some e.fields else (s.bind.lookup x).bind look
         match Where.run gd.text scope with
         | .yes => [moved]
         | .no => []
-        | .unknown why => [{ moved with unchecked := s.unchecked ++ [(e.id, s!"where {gd.text}: {why}")] }]
-      | _, _ => [moved]
+        | .unknown why => [{ moved with unchecked := moved.unchecked ++ [(e.id, s!"where {gd.text}: {why}")] }]
+      | none => [moved]
     else []
   | .act r l k => if e.isAct && l == e.label && r == e.src then [{ s with g := k }] else []
   | .choice bs => bs.flatMap fun b => go { s with g := b }
@@ -214,7 +226,8 @@ partial def guardsAt (e : LogEvent) (fuel : Nat) (s : State) : List (String × O
   match s.g with
   | .msg i _ =>
     if !e.isAct && i.label == e.label && i.src == e.src && i.dst == e.dst then
-      match i.guard with | some gd => [(gd.text, i.id)] | none => []
+      (match i.guard with | some gd => [(gd.text, i.id)] | none => []) ++
+        i.echoes.map fun f => (s!"{i.id.getD i.label}.{f} = {i.cause.getD ""}.{f} (echo)", i.id)
     else []
   | .choice bs => bs.flatMap go
   | .par bs k => bs.flatMap go ++ (if bs.all nullable then go k else [])

@@ -64,7 +64,7 @@ def placedLog : List Json :=
 #guard has (reason (check (a (orders.replace "item : String\nstructure Created" "item : Fresh CreateOrder\nstructure Created")))) "holds one plain value"
 #guard has (reason (check (a (orders.replace "verbose : QueryParam Bool" "verbose : Fresh (Link Bool)")))) "Fresh holds one plain type"
 #guard has (reason (check (a (orders.replace "verbose : QueryParam Bool" "verbose : Link Fresh")))) "Link holds one plain type"
-#guard has (reason (check (a (orders.replace "verbose : QueryParam Bool" "verbose : Header (Option Bool)")))) "inside the parentheses comes Fresh or Link"
+#guard has (reason (check (a (orders.replace "verbose : QueryParam Bool" "verbose : Header (Option Bool)")))) "inside the parentheses comes Fresh, Link or Echo"
 
 /-! Sessions from the marks, checked per value (selfhost.session.identity.checks) -/
 

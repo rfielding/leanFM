@@ -39,6 +39,18 @@ def Load.within (raw : Load) : Except String (Load.Within) :=
   if h : Not (raw.file = "") then .ok ⟨raw, h⟩
   else .error "Load refused: it needs named: file != \"\""
 
+/-- An MCP request as the server logs it: its kind is the method, or the tool for tools/call. -/
+structure Call where
+  kind : String
+  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
+
+/-- Its answer: the kind of the request it answers (an echo of the Call's), and how many bytes and which HTTP status it answered with, which load measurement reads. -/
+structure Answer where
+  kind : String -- echo
+  bytes : Nat
+  status : Nat
+  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
+
 structure Initialize
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
