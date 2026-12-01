@@ -14,8 +14,8 @@ call. Nothing in those chapters is drawn or typed by hand: a typestate graph is 
 bisimulation classes laid out by depth, a rule is Faithful.rules written by Formula.symbols, and a
 transcript is the request a client sends and an excerpt of the answer LeanFM gives.
 
-Run from the LeanFM root:
-  lake env lean --run CtlBookExample.lean
+Run from the LeanFM root (compiled: interpreted, the checker runs for a minute):
+  lake -d book/lean build ctl-book-example && book/lean/.lake/build/bin/ctl-book-example
   python3 scripts/svg_to_pdf.py book/generated/ctl-*.svg
   for f in book/generated/ctl-*-ts-*.dot; do dot -Tpdf "$f" -o "${f%.dot}.pdf"; done
 -/

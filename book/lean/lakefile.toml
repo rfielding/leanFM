@@ -14,3 +14,14 @@ path = "../.."
 [[lean_lib]]
 name = "LeanFMBook"
 globs = ["LeanFMBook.*"]
+
+# Generators that run the model checker at length are compiled, not interpreted (lake env lean --run
+# interprets every function they call): CtlBookExample took 64 s interpreted. Run from the root as
+#   lake -d book/lean build ctl-book-example && book/lean/.lake/build/bin/ctl-book-example
+[[lean_exe]]
+name = "ctl-book-example"
+root = "CtlBookExample"
+
+[[lean_exe]]
+name = "requirement-lists-example"
+root = "RequirementListsExample"

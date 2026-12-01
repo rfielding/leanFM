@@ -113,7 +113,7 @@ stop:
 	  echo "no leanfm-server listening on :$(PORT)"; \
 	fi
 
-check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check ci-fingerprint-check
+check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check ci-fingerprint-check include-str-check
 
 # the ratio test (selfhost.session.ctl-ratio): make ctl-ratio times the checker natively and writes
 # book/generated/ctl-ratio*; make check only reads the committed result, since timings vary by machine
@@ -331,10 +331,12 @@ book: needs-book lean book-lean structure-book
 	python3 scripts/svg_to_pdf.py book/generated/oauth-signin-*.svg
 	lake -d book/lean env lean --run book/lean/SessionFiles.lean examples/oauth
 	lake -d book/lean env lean --run book/lean/VersionsChapterExample.lean
-	lake -d book/lean env lean --run book/lean/CtlBookExample.lean
+	lake -d book/lean build ctl-book-example
+	book/lean/.lake/build/bin/ctl-book-example
 	python3 scripts/svg_to_pdf.py book/generated/ctl-*.svg
 	for f in book/generated/ctl-*-ts-*.dot; do dot -Tpdf "$$f" -o "$${f%.dot}.pdf"; done
-	lake -d book/lean env lean --run book/lean/RequirementListsExample.lean
+	lake -d book/lean build requirement-lists-example
+	book/lean/.lake/build/bin/requirement-lists-example
 	python3 scripts/svg_to_pdf.py book/generated/req-*.svg
 	lake -d book/lean env lean --run book/lean/SignalChapterExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/sig-*.svg
@@ -408,6 +410,11 @@ book-structure-check:
 
 # Every listing of LeanFM text in the book passes the checker as printed (selfhost.book.listings).
 # the ci-clean skip rule's fingerprint and staged-outputs check (selfhost.build.ci-clean)
+# include_str inputs rebuild a module only when their content changed (selfhost.build.changed-tests)
+.PHONY: include-str-check
+include-str-check:
+	python3 -I scripts/invalidate_include_str.py --self-test
+
 .PHONY: ci-fingerprint-check
 ci-fingerprint-check:
 	python3 -I scripts/ci_fingerprint.py --self-test

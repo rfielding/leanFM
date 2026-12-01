@@ -14,7 +14,8 @@ implementation (ShopImpl, evidence, its own CTL and hints, and where ShopImpl ru
 end. Every entry is converted to CTL and decided by ProjectView.checkRow, and every formula is
 shown with the notation and plain reading session_ctl gives. Nothing in that chapter is typed by hand.
 
-Run from the LeanFM root: lake env lean --run RequirementListsExample.lean
+Run from the LeanFM root (compiled):
+  lake -d book/lean build requirement-lists-example && book/lean/.lake/build/bin/requirement-lists-example
 then: python3 scripts/svg_to_pdf.py book/generated/req-*.svg
 -/
 
