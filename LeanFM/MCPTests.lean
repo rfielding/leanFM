@@ -238,6 +238,23 @@ def projectViewTests : IO Unit := do
       let r ← pvCall ("{\"project\":\"" ++ proj ++ "\"," ++ args ++ "}")
       expect s!"project_view {proj} \{{args}} answers under {LeanFM.ProjectView.maxAnswerChars} characters"
         (r.length < LeanFM.ProjectView.maxAnswerChars + 200 && !r.contains "\"error\"")
+  -- kept verdicts (selfhost.requirements.tree): the second look at GoServer's rows checks nothing again
+  LeanFM.RequirementCtl.verdicts.set #[]
+  let t0 ← IO.monoMsNow
+  let g1 ← pvCall "{\"project\":\"GoServer\",\"stage\":\"requirements\"}"
+  let t1 ← IO.monoMsNow
+  let g2 ← pvCall "{\"project\":\"GoServer\",\"stage\":\"requirements\"}"
+  let t2 ← IO.monoMsNow
+  expect s!"a second project_view of GoServer's requirements answers the same from kept verdicts, at least five times faster ({t1 - t0} ms, then {t2 - t1} ms)"
+    (g1 == g2 && (t2 - t1) * 5 ≤ t1 - t0)
+  let ping := "protocol P (A, B) {\n  M from A to B;\n}\n"
+  let pong := "protocol P (A, B) {\n  M from A to B;\n  N from B to A;\n}\n"
+  let φ : LeanFM.Session.Text.Pointer := .formula "P" "(possibly (on N))"
+  let _ ← LeanFM.RequirementCtl.checkPointerKept ping φ
+  let changed ← LeanFM.RequirementCtl.checkPointerKept pong φ
+  expect "a kept verdict is never given for another text"
+    (changed.verdict == (LeanFM.RequirementCtl.checkPointer pong φ).verdict &&
+     changed.verdict != (LeanFM.RequirementCtl.checkPointer ping φ).verdict)
   let big := Json.mkObj [("text", Json.str ("".pushn 'x' 80000))]
   expect "an answer built over the bound is refused, naming it"
     (match LeanFM.ProjectView.bounded "t" "" big with | .error e => e.text.contains "70000-character bound" && e.kind == .overBound | .ok _ => false)

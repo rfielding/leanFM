@@ -107,6 +107,38 @@ def checkPointer (text : String) : Text.Pointer → Checked
         let v := get a "verdict"
         { verdict := v, met := v == "proved", failing := v != "proved", reading := get a "reading", ctl := some compiled }
 
+/-! ### Kept verdicts (clause selfhost.requirements.tree)
+
+`checkPointer` is a function of the protocol text and the entry alone, so its answer is kept: the
+view asks for the same specification's rows again and again as a person moves around it, and each
+protocol or formula row rebuilds the protocol's model (GoServer's overview took 4.5 s on every call).
+The key is the whole text and the entry, compared in full, so a verdict is never given for another
+text; at most `keptVerdicts` are held, the oldest dropped. Evidence (logs, proofs, samples) is never
+kept here: those files change under the same text. -/
+
+def keptVerdicts : Nat := 256
+
+/-- The key of a check: the whole text, a NUL, then the entry's fields. -/
+def verdictKey (text : String) : Text.Pointer → String
+  | .protocol n => text ++ "\x00protocol\x00" ++ n
+  | .formula n φ => text ++ "\x00formula\x00" ++ n ++ "\x00" ++ φ
+  | .sorry_ note => text ++ "\x00sorry\x00" ++ note
+  | .signal c s => text ++ "\x00signal\x00" ++ c ++ "\x00" ++ s
+
+initialize verdicts : IO.Ref (Array (UInt64 × String × Checked)) ← IO.mkRef #[]
+
+/-- `checkPointer text p`, answered from the kept verdicts when this exact text and entry were checked. -/
+def checkPointerKept (text : String) (p : Text.Pointer) : IO Checked := do
+  let key := verdictKey text p
+  let h := hash key
+  if let some (_, _, c) := (← verdicts.get).find? fun (h', k, _) => h' == h && k == key then
+    return c
+  let c := checkPointer text p
+  verdicts.modify fun vs =>
+    let vs := vs.push (h, key, c)
+    if vs.size > keptVerdicts then vs.extract (vs.size - keptVerdicts) vs.size else vs
+  return c
+
 /-- The runs of a session_conform answer: a session nested in another (one of its events links, by
 prior or cause, to an event of an earlier session) is part of that session's run, so a run is a root
 session with its descendants, in log order; complete when its root is. Answers each run's root

@@ -676,7 +676,7 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
   if g "list" == "requirements" then
     match ptr, fileOf (g "file") with
     | some (.sorry_ t), _ => return put (sorryChecked (if (row.getObjValD "clause") == Json.bool true then "" else t))
-    | some x, some mf => return put (checkPointer mf.text x)
+    | some x, some mf => return put (← checkPointerKept mf.text x)
     | _, _ => return put (failed "the entry's file is not read")
   -- an implementation row
   let some own := fileOf (g "file") | return put (failed "the implementation's file is not read")
@@ -696,7 +696,7 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
       unless imp.defs.contains P do return put (failed s!"refines {P}: {imp.path} defines no protocol {P}")
       let some qt := textFor Q | return put (failed s!"refines by {Q}: no protocol {Q} here or in {imp.path}")
       let overP := imp.reqMap.filterMap fun (n, x) => match x with | .formula q φ => if q == P then some (n, φ) else none | _ => none
-      let results := overP.map fun (n, φ) => (n, φ, checkPointer qt (.formula Q φ))
+      let results ← overP.mapM fun (n, φ) => do pure (n, φ, ← checkPointerKept qt (.formula Q φ))
       let bad := results.filter (·.2.2.failing)
       let compiled : Compiled := { name := Q, ruleCount := overP.length, formulas := (overP.take shownRules) }
       if bad.isEmpty then
@@ -709,7 +709,7 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
       match req with
       | some rp =>
         -- evidence for an imported requirement, with the computed status
-        let rc := checkPointer imp.text rp
+        let rc ← checkPointerKept imp.text rp
         let ev ← match kind with
           | "conform" => do pure (checkConform imp.text rp (← readLog p (g "log")))
           | "proof" => do pure (proofChecked (g "theorem") (← readProofs p (g "file")))
@@ -731,7 +731,7 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
           | none => return put (sorryChecked (g "text"))
           | some n =>
             let some t := textFor n | return put (failed s!"no protocol {n} in {own.path} or {imp.path}")
-            return put (checkPointer t x)
+            return put (← checkPointerKept t x)
         | _, _ => return put (failed s!"unknown entry kind {kind}")
 
 def countWhere (rows : Array Json) (k : String) : Nat :=
