@@ -86,6 +86,14 @@ structure BadCode
 structure SignInFailed
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
+/-- The identity provider refuses an authorization request it cannot accept (an unknown client, a missing code challenge), sending the browser back to the app with an error, which the app takes as an error callback (RFC 6749 4.1.2.1). A redirect_uri the client never registered is shown an error page and never redirected; the app then hears nothing, which this model leaves out. -/
+structure BadAuthorize
+  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
+
+/-- The app refuses a callback whose state is not this sign-in's: a forged callback ends nobody's sign-in (selfhost.session.dependent). -/
+structure StateMismatch
+  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
+
 /-- The roles. -/
 inductive Role where
   | browser
@@ -109,6 +117,8 @@ inductive Payload where
   | signInFailed (m : SignInFailed)
   | deniedBack (m : DeniedBack)
   | errorCallback (m : ErrorCallback)
+  | stateMismatch (m : StateMismatch)
+  | badAuthorize (m : BadAuthorize)
   deriving Repr, BEq
 
 /-- The protocol and version this module speaks (selfhost.session.versions). -/
@@ -156,6 +166,8 @@ inductive State where
   | s8
   | s9
   | s10
+  | s11
+  | s12
   | done
   deriving Repr, BEq, DecidableEq
 
@@ -167,6 +179,7 @@ def step : State -> Event -> Option State
   | .s2, { src := .app, dst := .browser, payload := .redirectToIdp _, .. } => some .s3
   | .s3, { src := .browser, dst := .idp, payload := .authorize _, .. } => some .s4
   | .s4, { src := .idp, dst := .browser, payload := .loginPage _, .. } => some .s5
+  | .s4, { src := .idp, dst := .browser, payload := .badAuthorize _, .. } => some .s11
   | .s5, { src := .browser, dst := .idp, payload := .credentials _, .. } => some .s6
   | .s6, { src := .idp, dst := .browser, payload := .redirectBack _, .. } => some .s7
   | .s6, { src := .idp, dst := .browser, payload := .deniedBack _, .. } => some .s9
@@ -175,6 +188,10 @@ def step : State -> Event -> Option State
   | .s8, { src := .app, dst := .browser, payload := .signInFailed _, .. } => some .done
   | .s9, { src := .browser, dst := .app, payload := .errorCallback _, .. } => some .s10
   | .s10, { src := .app, dst := .browser, payload := .signInFailed _, .. } => some .done
+  | .s10, { src := .app, dst := .browser, payload := .stateMismatch _, .. } => some .done
+  | .s11, { src := .browser, dst := .app, payload := .errorCallback _, .. } => some .s12
+  | .s12, { src := .app, dst := .browser, payload := .signInFailed _, .. } => some .done
+  | .s12, { src := .app, dst := .browser, payload := .stateMismatch _, .. } => some .done
   | _, _ => none
 
 /-- Whether the session may stop here. -/
@@ -222,6 +239,7 @@ def step : State -> Event -> Option State
   | .s6, { src := .app, dst := .browser, payload := .signedIn _, .. } => some .done
   | .s7, { src := .app, dst := .browser, payload := .signInFailed _, .. } => some .done
   | .s8, { src := .app, dst := .browser, payload := .signInFailed _, .. } => some .done
+  | .s8, { src := .app, dst := .browser, payload := .stateMismatch _, .. } => some .done
   | _, _ => none
 
 /-- Whether the session may stop here. -/
@@ -259,6 +277,7 @@ def start : State := .s1
 def step : State -> Event -> Option State
   | .s1, { src := .browser, dst := .idp, payload := .authorize _, .. } => some .s2
   | .s2, { src := .idp, dst := .browser, payload := .loginPage _, .. } => some .s3
+  | .s2, { src := .idp, dst := .browser, payload := .badAuthorize _, .. } => some .done
   | .s3, { src := .browser, dst := .idp, payload := .credentials _, .. } => some .s4
   | .s4, { src := .idp, dst := .browser, payload := .redirectBack _, .. } => some .s5
   | .s4, { src := .idp, dst := .browser, payload := .deniedBack _, .. } => some .done

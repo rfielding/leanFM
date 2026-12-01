@@ -34,9 +34,9 @@ paths:
               schema:
                 "$ref": "#/components/schemas/SignInFailed"
           description: "SignInFailed"
-      summary: "Callback or ErrorCallback from Browser"
-  "/login":
-    get:
-      operationId: "Start"
-      parameters:
+        "403":
+          content:
+            "application/json":
+              schema:
+                "$ref": "#/components/schemas/StateMismatch"
 \end{lstlisting}

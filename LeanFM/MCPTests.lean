@@ -285,7 +285,7 @@ def projectViewTests : IO Unit := do
   let overview := (((← IO.ofExcept (Json.parse lreq)).getObjValD "result").getObjValD "structuredContent").getObjValD "sections"
   let sec (n : String) := ((overview.getArr?).toOption.getD #[]).find? fun x => (x.getObjValAs? String "name").toOption == some n
   -- a clause an entry of LeanFM's map formalizes (its short name is the clause id) is not a sorry row
-  let formalized := 9
+  let formalized := 10
   let nClauses := LeanFM.LLMGenerated.SelfHosting.clauses.length - formalized
   let num (j : Option Json) (k : String) : Nat := ((j.map (·.getObjValAs? Nat k |>.toOption)).join).getD 999999
   let rq := sec "requirements"
@@ -298,8 +298,8 @@ def projectViewTests : IO Unit := do
   let leanImpl := (((im.map (·.getObjValD "implementations")).map (·.getArr?.toOption.getD #[])).getD #[]).find? fun x =>
     (x.getObjValAs? String "impl").toOption == some "Lean"
   let st := leanImpl.map (·.getObjValD "status")
-  expect "the overview lists implementation Lean: all 20 proved, nine by real runs and eleven by Lean (theorems and walks of the built code), none sorry, none failing, 3 hints"
-    (num st "proved" == 20 && num st "tested" == 0 && num st "sorry" == 0 && num st "failing" == 0 && num leanImpl "hints" == 3)
+  expect "the overview lists implementation Lean: all 21 proved, nine by real runs and twelve by Lean (theorems and walks of the built code), none sorry, none failing, 3 hints"
+    (num st "proved" == 21 && num st "tested" == 0 && num st "sorry" == 0 && num st "failing" == 0 && num leanImpl "hints" == 3)
   let itemsOf (r : String) : IO (Array Json) := do
     pure ((((((← IO.ofExcept (Json.parse r)).getObjValD "result").getObjValD "structuredContent").getObjValD "page").getObjValD "items").getArr?.toOption.getD #[])
   let ritems ← itemsOf (← pvCall "{\"stage\":\"requirements\",\"section\":\"requirements\"}")

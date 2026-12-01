@@ -32,6 +32,48 @@ of $e_i$ and of the earlier events its clause names, as the causes and bound ids
 identify them.
 \end{definition}
 
+\section{A bound from an earlier message}\label{sec:dependent}
+
+A where clause can bound one message by another. LeanFM's own view pages through a
+section the server has just shown it. The page it asks for may not start past the end
+of what it was shown. The stage's answer carries the count, and the page request its
+offset:
+
+\input{generated/dependent-protocol.tex}
+
+The protocol binds the stage's answer as \texttt{s} and writes the bound on the
+request:
+
+\input{generated/dependent-request.tex}
+
+The condition reads the page's own \texttt{offset} and the earlier \texttt{s.count}. Such a
+condition is a \emph{dependent bound}: whether a page is acceptable depends on a value
+another message carried. \texttt{session\_types} turns it into a Lean type indexed by
+that earlier message. Its constructor is private, so the only way to obtain one is
+the checking constructor beside it:
+
+\ToolOutput{generated/dependent-types.tex}
+
+A value of \texttt{Page.Within s} carries the proof \texttt{bound}. It cannot exceed
+\texttt{s.count}, for every count, not only the counts a model explores. LeanFM compiles
+this module with its library, so Lean checks the type itself.
+
+The wire carries raw pages, not proofs, so the server must be able to refuse a page
+that breaks its bound. LeanFM's server answers an offset past the end with
+\texttt{OverBound}, never with an empty page. \texttt{session\_check} holds every
+protocol to the same rule. A request with a dependent bound that its receiver could
+check needs a choice, after it, of at least two answers it caused. Without one, the
+check names the gap:
+
+\input{generated/dependent-unhandled.tex}
+\ToolOutput{generated/dependent-issues.tex}
+
+The rule applies only to bounds the receiver can check, that is, when it took part in
+the earlier messages the bound reads. A bound on values the receiver never saw is the
+sender's promise. Conformance checks it on the log, as in the previous section. Run
+over the book's examples, the rule found that the OAuth sign-in let a forged callback
+through: the app now refuses a callback whose state is not the one it sent.
+
 \section{Identity: telling sessions apart}
 
 A real log interleaves many sessions, and most logs do not say which session an event

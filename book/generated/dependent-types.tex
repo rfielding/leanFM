@@ -1,0 +1,12 @@
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true]
+/-- A Page whose bound from earlier messages holds (p.offset <= s.count): only Page.within builds one. -/
+structure Page.Within (s : Shown) where
+  private mk ::
+  val : Page
+  bound : (val.offset <= s.count)
+
+/-- Check a raw Page against the earlier messages: the typed value, or a refusal naming the bound. -/
+def Page.within (s : Shown) (raw : Page) : Except String (Page.Within s) :=
+  if h : (raw.offset <= s.count) then .ok ⟨raw, h⟩
+  else .error "Page refused: it needs p.offset <= s.count"
+\end{lstlisting}

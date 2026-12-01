@@ -2,6 +2,7 @@ import LeanFM.EventLine
 import LeanFM.LogScan
 import Lean.Data.Json
 import LeanFM.Session.Global
+import LeanFM.Session.Dependent
 import LeanFM.Session.Http
 import LeanFM.Session.Diagram
 import LeanFM.Session.Calls
@@ -745,7 +746,7 @@ def fit (body : Json) : Json := Id.run do
 def check (args : Json) : Except String Json := do
   let p ← parseProtocol args
   let g := p.global
-  let issues := g.issues p.roles ++ g.httpIssues
+  let issues := g.issues p.roles ++ g.httpIssues ++ Session.Dependent.issues g
   let calls ← mayCallPairs args
   let plain ← notHttpPairs args
   -- every channel is HTTP except those between the roles of a notHttp pair (either direction)
@@ -2158,7 +2159,7 @@ def types (args : Json) : Except String Json := do
   let labels := (p.global.messages.map (·.label)).eraseDups
   let pkg := Skeleton.snake p.name
   let proto <- Session.Types.proto p.types labels pkg p.labelHistory (mediaLabels p)
-  let lean ← Session.Types.lean p.types labels (Skeleton.ident p.name ++ "Types")
+  let lean ← Session.Types.lean p.types labels (Skeleton.ident p.name ++ "Types") (Session.Dependent.lean p.types (Session.Dependent.bounds p.global))
   -- the whole session as one Lean module: payloads, envelope, and each role's states (selfhost.session.lean)
   let (leanModule, moduleNote) := match p.global.leanModule p.name p.roles p.types (p.version, p.versions.map (fun v => v.1)) with
     | .ok (m, []) => (Json.str m, Json.null)

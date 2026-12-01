@@ -84,6 +84,14 @@ message BadCode {
 message SignInFailed {
 }
 
+// The identity provider refuses an authorization request it cannot accept (an unknown client, a missing code challenge), sending the browser back to the app with an error, which the app takes as an error callback (RFC 6749 4.1.2.1). A redirect_uri the client never registered is shown an error page and never redirected; the app then hears nothing, which this model leaves out.
+message BadAuthorize {
+}
+
+// The app refuses a callback whose state is not this sign-in's: a forged callback ends nobody's sign-in (selfhost.session.dependent).
+message StateMismatch {
+}
+
 // The event envelope: every event of the protocol, as it is carried and logged. Integers travel
 // as decimal strings in JSON (the protobuf JSON mapping), so nanosecond timestamps stay exact.
 message Event {
@@ -114,6 +122,8 @@ message Event {
     SignInFailed sign_in_failed = 27;
     DeniedBack denied_back = 28;
     ErrorCallback error_callback = 29;
+    StateMismatch state_mismatch = 30;
+    BadAuthorize bad_authorize = 31;
   }
 }
 \end{lstlisting}

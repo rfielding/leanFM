@@ -10,10 +10,17 @@ structure Open where
   project : String
   stage : String
 
+/-- A page the view asks for: `sectionName` is the request's section argument (section is a Lean
+    keyword, so no field may be named that). -/
 structure Page where
   project : String
-  section : String
+  sectionName : String
   offset : Nat
+
+/-- The answer to a stage: `count` is how many items the section the view browses holds, the end its
+    pages run to (the overview gives one count per section; this model carries the one browsed). -/
+structure Shown where
+  count : Nat
 
 structure Load where
   project : String
@@ -57,12 +64,12 @@ protocol LeanFMMcp (Agent, Host, View, Server, Disk) {
       v: ProjectView from Host to Server cause o route "POST /mcp";
       sessions { r: ReadRoot from Server to Disk; Listing from Disk to Server cause r; }
       choice {
-        Shown from Server to Host cause v status 200;
+        s: Shown from Server to Host cause v status 200;
         Render from Host to View cause o;
         sessions {
           loop Browse {
             choice {
-              p: Page from View to Host;
+              p: Page from View to Host where p.offset <= s.count;
               pv: ProjectView from Host to Server cause p route "POST /mcp";
               sessions { rp: ReadPage from Server to Disk; Items from Disk to Server cause rp; }
               choice {
@@ -116,6 +123,7 @@ requirements {
   selfhost.session.real_events "The MCP conversation follows LeanFMMcp" => LeanFMMcp;
   InitializedFirst "No project view or tool before the server is initialized" => LeanFMMcp ⊨ (precedes (on Initialized) (or (on ProjectView) (on SessionTool)));
   selfhost.mcp.session.navigator "Every page the view asks for is shown or refused" => LeanFMMcp ⊨ (leadsTo (on Page) (or (on Paged) (on Refused)));
+  selfhost.session.dependent "A page past the end the view was shown can be asked for, and is refused" => LeanFMMcp ⊨ (possibly (on OverBound));
   LoadsAnswered "Every protocol the view loads is drawn or refused" => LeanFMMcp ⊨ (leadsTo (on Load) (or (on Drawn) (on Refused)));
   selfhost.mcp.session.project_files "A file the project does not list is refused" => LeanFMMcp ⊨ (stronglyImplies (on NotListed) (allNext (on Refused)));
   selfhost.mcp.session.standalone "The session ends only with Bye" => LeanFMMcp ⊨ (always (implies stop (on ByeDone)));

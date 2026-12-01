@@ -304,6 +304,22 @@ def main : IO Unit := do
   let wf ← tool "session_conform" (conform (withLean order [("events", wrongAmount), ("allowIncomplete", Json.bool true)]))
   write "ctl-where-log.tex" (listing ("\n".intercalate ((match wrongAmount with | .arr a => a.toList | _ => []).map Json.compress)))
   write "ctl-where.tex" (listing (str wf "reading"))
+  -- a bound from an earlier message (selfhost.session.dependent): LeanFM's own page offset
+  let leanfm ← IO.FS.readFile "LeanFM/LLMGenerated/LeanFM.leanfm"
+  let ls := leanfm.splitOn "\n"
+  -- excerpts, verbatim: the two structures, and the request that one bounds by the other
+  let structs := (ls.dropWhile fun l => !l.startsWith "/-- A page the view asks for").takeWhile (· != "structure Load where")
+  write "dependent-protocol.tex" (listing ("\n".intercalate (["-- from LeanFM/LLMGenerated/LeanFM.leanfm"] ++ (structs.reverse.dropWhile (·.trimAscii.isEmpty)).reverse)))
+  let pageLine := (ls.find? fun l => (l.splitOn "p: Page from View").length > 1).getD ""
+  write "dependent-request.tex" (listing ("-- from LeanFM/LLMGenerated/LeanFM.leanfm\n" ++ pageLine.trimAscii.toString))
+  let mcpTypes ← tool "session_types" (types (withLean leanfm [("protocolName", "LeanFMMcp")]))
+  let generated := (str mcpTypes "leanTypes").splitOn "\n"
+  let dep := (generated.dropWhile fun l => (l.splitOn "A Page whose bound").length == 1).takeWhile (· != "end LeanFMMcpTypes")
+  write "dependent-types.tex" (listing ("\n".intercalate dep))
+  let unhandled := "structure Shown where\n  count : Nat\n\nstructure Page where\n  offset : Nat\n\nprotocol P (A, B) {\n  q: Ask from A to B;\n  s: Shown from B to A cause q;\n  p: Page from A to B where p.offset <= s.count;\n  Paged from B to A cause p;\n}"
+  let ur ← tool "session_check" (check (withLean unhandled))
+  write "dependent-unhandled.tex" (listing unhandled)
+  write "dependent-issues.tex" (listing ("\n".intercalate (strs ur "issues")))
   -- two sessions in one log without session ids: told apart by their causes
   let interleaved := json% [
     {id: "a1", «from»: "Browser", to: "Server", label: "GetImage", fields: {id: "cat"}},

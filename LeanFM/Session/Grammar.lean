@@ -132,6 +132,13 @@ def leanDeclFn : ParserFn := fun c s => Id.run do
   let rest := (String.Pos.Raw.extract input start input.rawEndPos)
   if !(leanDeclWords.any fun w => rest.startsWith (w ++ " ") || rest.startsWith (w ++ "\n") || (w == "@[" && rest.startsWith w)) then
     return s.mkErrorAt "a Lean declaration" start
+  -- a declaration starts in column 0: an indented one is a structure's field named with a keyword
+  -- (`section : String`), which would otherwise end the structure there and swallow its other fields
+  if start.byteIdx > 0 then
+    let before := String.Pos.Raw.get input ⟨start.byteIdx - 1⟩
+    if before == ' ' || before == '\t' then
+      let w := (rest.takeWhile fun ch => ch.isAlphanum || ch == '_').toString
+      return s.mkErrorAt s!"a field name that is not a Lean keyword ({w} is one; rename the field)" start
   let mut i := start
   while !String.Pos.Raw.atEnd input i do
     let ch := String.Pos.Raw.get input i

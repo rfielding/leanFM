@@ -19,7 +19,7 @@ subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#
   "LeanFM.ServerLogs" [label="ServerLogs
 395 lines", fillcolor="#bbf7d0"];
   "LeanFM.Session" [label="Session
-13925 lines", fillcolor="#bfdbfe"];
+14106 lines", fillcolor="#bfdbfe"];
   "LeanFM.StreamStats" [label="StreamStats
 319 lines", fillcolor="#bfdbfe"];
 }
@@ -29,17 +29,17 @@ subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_4 { rank=same; "level 4" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.LLMGenerated" [label="LLMGenerated
-2716 lines", fillcolor="#fde68a"];
+2722 lines", fillcolor="#fde68a"];
   "LeanFM.SessionCtl" [label="SessionCtl
 1054 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-3325 lines", fillcolor="#bfdbfe"];
+3326 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.ProjectView" [label="ProjectView
-1255 lines", fillcolor="#bbf7d0"];
+1265 lines", fillcolor="#bbf7d0"];
 }
 subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.KiroDiagram" [label="KiroDiagram

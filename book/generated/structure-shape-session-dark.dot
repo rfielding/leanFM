@@ -5,7 +5,7 @@ subgraph level_0 { rank=same; "level 0" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Artifacts" [label="Artifacts
 1363 lines", fillcolor="#172554"];
   "LeanFM.Session.Grammar" [label="Grammar
-478 lines", fillcolor="#172554"];
+485 lines", fillcolor="#172554"];
 }
 subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.Session.Attack" [label="Attack
@@ -33,7 +33,7 @@ subgraph level_4 { rank=same; "level 4" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Session.SkeletonTs" [label="SkeletonTs
 439 lines", fillcolor="#172554"];
   "LeanFM.Session.Text" [label="Text
-1830 lines", fillcolor="#172554"];
+1848 lines", fillcolor="#172554"];
 }
 subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.Session.Generative" [label="Generative
@@ -43,13 +43,17 @@ subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.LLMGenerated" [label="LLMGenerated
-2716 lines", fillcolor="#422006"];
+2722 lines", fillcolor="#422006"];
   "LeanFM.Session.Chain" [label="Chain
 1147 lines", fillcolor="#172554"];
 }
 subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-3325 lines", fillcolor="#172554"];
+3326 lines", fillcolor="#172554"];
+}
+subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
+  "LeanFM.ProjectView" [label="ProjectView
+1265 lines", fillcolor="#052e16"];
 }
 "level 0" -> "level 1" [style=invis];
 "level 1" -> "level 2" [style=invis];
@@ -58,12 +62,15 @@ subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#
 "level 4" -> "level 5" [style=invis];
 "level 5" -> "level 7" [style=invis];
 "level 7" -> "level 9" [style=invis];
+"level 9" -> "level 11" [style=invis];
 "LeanFM.LLMGenerated" -> "LeanFM.Logic";
 "LeanFM.LLMGenerated" -> "LeanFM.Session.Diagram" [style=dashed];
 "LeanFM.LLMGenerated" -> "LeanFM.Session.Generative" [style=dashed];
 "LeanFM.Logic" -> "LeanFM.Artifacts";
 "LeanFM.Logic" -> "LeanFM.Session.Attack";
 "LeanFM.Logic" -> "LeanFM.Signal";
+"LeanFM.ProjectView" -> "LeanFM.LLMGenerated";
+"LeanFM.ProjectView" -> "LeanFM.SessionTools" [style=dashed];
 "LeanFM.Session.Chain" -> "LeanFM.Session.Diagram" [style=dashed];
 "LeanFM.Session.Chain" -> "LeanFM.Session.Generative" [style=dashed];
 "LeanFM.Session.Conform" -> "LeanFM.Session.Global";

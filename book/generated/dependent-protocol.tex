@@ -1,0 +1,14 @@
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true]
+-- from LeanFM/LLMGenerated/LeanFM.leanfm
+/-- A page the view asks for: `sectionName` is the request's section argument (section is a Lean
+    keyword, so no field may be named that). -/
+structure Page where
+  project : String
+  sectionName : String
+  offset : Nat
+
+/-- The answer to a stage: `count` is how many items the section the view browses holds, the end its
+    pages run to (the overview gives one count per section; this model carries the one browsed). -/
+structure Shown where
+  count : Nat
+\end{lstlisting}

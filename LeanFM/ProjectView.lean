@@ -1107,6 +1107,15 @@ def bounded (what text : String) (body : Json) : Except String (String × Json) 
     .error s!"project_view {what} would answer {size} characters, over its {maxAnswerChars}-character bound; ask for a section, a task or an offset"
   else .ok (text, body)
 
+/-- An offset past the end of what it pages (selfhost.session.dependent: a Page's offset is bounded by
+the count the view was shown): the refusal, naming the bound, for an answer whose page or selected
+text starts past its total; an offset equal to the total is the end and still answers. -/
+def pastEnd (b : Json) : Option String :=
+  [("page", b.getObjValD "page"), ("selected text", b.getObjValD "selected")].findSome? fun (what, pg) =>
+    match (pg.getObjValAs? Nat "offset").toOption, (pg.getObjValAs? Nat "total").toOption with
+    | some o, some t => if o > t then some s!"offset {o} is past the end of the {what}: its bound is {t}" else none
+    | _, _ => none
+
 /-- {project?, stage?, page?, theme?, file?, section?, task?, offset?}: without stage, only the projects and the stages.
 `query` is the served tool; this is its answer, for tests that run with the switch off. -/
 def answer (args : Json) : IO (Except String (String × Json)) := do
@@ -1168,6 +1177,7 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   match body with
   | .error e => return .error e
   | .ok b =>
+    if let some e := pastEnd b then return .error e
     let merged := match b with
       | .obj kvs => kvs.foldl (fun acc k v => acc.setObjVal! k v) head
       | _ => head

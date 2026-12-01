@@ -1,0 +1,14 @@
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true]
+structure Shown where
+  count : Nat
+
+structure Page where
+  offset : Nat
+
+protocol P (A, B) {
+  q: Ask from A to B;
+  s: Shown from B to A cause q;
+  p: Page from A to B where p.offset <= s.count;
+  Paged from B to A cause p;
+}
+\end{lstlisting}

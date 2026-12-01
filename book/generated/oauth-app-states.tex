@@ -27,6 +27,7 @@ def step : State -> Event -> Option State
   | .s6, { src := .app, dst := .browser, payload := .signedIn _, .. } => some .done
   | .s7, { src := .app, dst := .browser, payload := .signInFailed _, .. } => some .done
   | .s8, { src := .app, dst := .browser, payload := .signInFailed _, .. } => some .done
+  | .s8, { src := .app, dst := .browser, payload := .stateMismatch _, .. } => some .done
   | _, _ => none
 
 /-- Whether the session may stop here. -/
@@ -64,6 +65,7 @@ def start : State := .s1
 def step : State -> Event -> Option State
   | .s1, { src := .browser, dst := .idp, payload := .authorize _, .. } => some .s2
   | .s2, { src := .idp, dst := .browser, payload := .loginPage _, .. } => some .s3
+  | .s2, { src := .idp, dst := .browser, payload := .badAuthorize _, .. } => some .done
   | .s3, { src := .browser, dst := .idp, payload := .credentials _, .. } => some .s4
   | .s4, { src := .idp, dst := .browser, payload := .redirectBack _, .. } => some .s5
   | .s4, { src := .idp, dst := .browser, payload := .deniedBack _, .. } => some .done

@@ -1597,10 +1597,28 @@ def linkTargetsOf (env : Types.Env) (defs : List Def) (fuel : Nat) (ren : List (
     List ((String × String) × String) :=
   (linkTargetsOfDepth env defs fuel (ren.map fun (g, x) => (g, x, 0)) d).map fun (k, t, _) => (k, t)
 
+/-- A structure's field named with a Lean keyword (`section : String`): the line and the keyword. The
+parser would stop the structure there, so it is found first and named (selfhost.session.types). -/
+def keywordField (text : String) : Option (Nat × String) := Id.run do
+  let mut inStructure := false
+  let mut n := 0
+  for line in text.splitOn "\n" do
+    n := n + 1
+    if line.startsWith "structure " then inStructure := true; continue
+    if !line.startsWith " " then inStructure := false; continue
+    if inStructure then
+      let t := line.toList.dropWhile (fun c => c == ' ' || c == '\t')
+      let wc := t.takeWhile fun c => c.isAlphanum || c == '_'
+      let after := (t.drop wc.length).dropWhile (· == ' ')
+      if leanWords.contains (String.ofList wc) && after.head? == some ':' then return some (n, String.ofList wc)
+  return none
+
 /-- Read protocol text. `types`, when given, are the message types from the protocol's .proto
 (selfhost.session.proto); the text may then not declare structures of its own. -/
 def parse (text : String) (types : Option Types.Env := none) (mainName : Option String := none)
     (maxBytes : Nat := limits.maxBytes) : Except String Parsed := do
+  if let some (n, w) := keywordField text then
+    throw s!"line {n}: a field may not be named {w}: {w} is one of Lean's keywords, and would end the structure there; rename the field"
   let (defs, st) ← readText text maxBytes
   -- the protocol checked: the last one, or the one named, with only those before it in reach
   -- (selfhost.session.log-paging: protocolName)

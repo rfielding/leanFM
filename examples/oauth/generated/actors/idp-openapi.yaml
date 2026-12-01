@@ -20,6 +20,13 @@ components:
         - "code_challenge"
       title: "Authorize"
       type: "object"
+    BadAuthorize:
+      additionalProperties: false
+      description: "The identity provider refuses an authorization request it cannot accept (an unknown client, a missing code challenge), sending the browser back to the app with an error, which the app takes as an error callback (RFC 6749 4.1.2.1). A redirect_uri the client never registered is shown an error page and never redirected; the app then hears nothing, which this model leaves out."
+      properties: {}
+      required: []
+      title: "BadAuthorize"
+      type: "object"
     BadCode:
       additionalProperties: false
       properties: {}
@@ -144,6 +151,14 @@ paths:
               schema:
                 "$ref": "#/components/schemas/LoginPage"
           description: "LoginPage"
+        "302":
+          description: "BadAuthorize"
+          headers:
+            Location:
+              required: true
+              schema:
+                format: "uri"
+                type: "string"
       summary: "Authorize from Browser"
   "/login":
     post:
