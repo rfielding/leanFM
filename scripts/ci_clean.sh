@@ -30,7 +30,7 @@ cd "$DEST"
 git init -q && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm clean
 echo "ci-clean: a clean copy at $DEST; running CI's steps"
 # the steps of .github/workflows, in order
-lake build
+lake build leanfm-server leanfm-mcp LeanFM
 cp book/main-dark.pdf book/main.pdf
 make spec-check-test
 make validate

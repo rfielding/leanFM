@@ -31,8 +31,8 @@ step() {
   if "$@"; then echo "--- ok: $name"; else echo "--- FAILED: $name"; failed+=("$name"); fi
 }
 
-# leanprover/lean-action: lake build of the default targets
-step "lake build (lean-action)" lake build
+# leanprover/lean-action: lake build of what make build builds (its build-args)
+step "lake build (lean-action)" lake build leanfm-server leanfm-mcp LeanFM
 step "copy the dark PDF over the light one (as CI does)" cp book/main-dark.pdf book/main.pdf
 if [ $all -eq 1 ]; then
   step "make go-toolchain" make go-toolchain
