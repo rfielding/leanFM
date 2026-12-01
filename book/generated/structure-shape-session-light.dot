@@ -13,7 +13,7 @@ subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Session.Global" [label="Global
 475 lines", fillcolor="#bfdbfe"];
   "LeanFM.Session.Types" [label="Types
-733 lines", fillcolor="#bfdbfe"];
+761 lines", fillcolor="#bfdbfe"];
   "LeanFM.Signal" [label="Signal
 484 lines", fillcolor="#bfdbfe"];
 }

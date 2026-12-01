@@ -600,30 +600,58 @@ partial def simpleBounds : Where.Expr -> List (String × String × Int)
     if q.den == 1 then [(x, flip, q.num)] else []
   | _ => []
 
-/-- For a structure with constraint fields: a checked form whose constructor is private, and the
-smart constructor that checks before it builds. The wire form (with JSON) stays the plain structure;
-only a checked value can be handed on. Constraints only Lean proves are named in a comment. -/
-def checkedLean (name : String) (m : Message) : List String :=
-  let cs := m.fieldChecks.map fun (n, _, ex) => (n, ex)
-  let onSize := m.checks.filter fun (_, _, ex) => m.onSize ex
-  let leanOnly := m.constraints.filter (!·.checkable)
-  if cs.isEmpty && leanOnly.isEmpty then
-    onSize.map fun (n, t, _) => s!"-- {name}.{n} : {t} reads the body's length in bytes; check it on the bytes" else
-  let props := cs.map fun (n, ex) => s!"  {n} : {leanProp "val" ex}"
-  let conj := if cs.isEmpty then "True" else " /\\ ".intercalate (cs.map fun (_, ex) => leanProp "v" ex)
-  let proofs := match cs.length with
+/-- One indexed form of a message (selfhost.session.dependent): the earlier messages it is indexed by
+(none for the message's own constraints), the message's own named constraints, read through the
+value, and the conjuncts that read earlier messages, rendered over a value named by the argument. -/
+structure Form where
+  name : String
+  ctor : String
+  params : List (String × String) := []
+  own : List (String × Where.Expr) := []
+  dep : String → List String := fun _ => []
+  depText : String := ""
+
+/-- A form as Lean: a structure whose private constructor holds the value and a proof of every bound
+(one field per own constraint, by its name; `bound` for the conjuncts that read earlier messages), and
+the checking constructor, which answers the typed value or a refusal naming every condition. -/
+def withinLean (label : String) (f : Form) : List String :=
+  let props (v : String) : List String :=
+    f.own.map (fun (_, ex) => leanProp v ex) ++ (match f.dep v with | [] => [] | ds => [" /\\ ".intercalate ds])
+  let fieldNames := f.own.map (·.1) ++ (if (f.dep "val").isEmpty then [] else ["bound"])
+  let n := fieldNames.length
+  let proofs := match n with
     | 0 => ""
     | 1 => ", h"
     | n => ", " ++ ", ".intercalate ((List.range n).map fun i =>
         if i == n - 1 then "h" ++ String.join (List.replicate (n - 1) ".2") else "h" ++ String.join (List.replicate i ".2") ++ ".1")
-  [""] ++ (leanOnly.map fun c => s!"-- {name}.{c.name} : {c.text} is proved in the spec itself, by Lean") ++
-  (onSize.map fun (n, t, _) => s!"-- {name}.{n} : {t} reads the body's length in bytes; check it on the bytes") ++
-  [s!"/-- A {name} its constructor checked: every constraint holds. -/",
-   s!"structure {name}.Checked where", "  private mk ::", s!"  val : {name}"] ++ props ++
-  ["", s!"/-- The smart constructor: check, then build; a {name} that breaks a constraint is refused. -/",
-   s!"def {name}.check (v : {name}) : Except String {name}.Checked :=",
-   s!"  if {if cs.isEmpty then "_h" else "h"} : {conj} then .ok ⟨v{proofs}⟩",
-   s!"  else .error \"{name}: " ++ "; ".intercalate (cs.map fun (n, ex) => s!"{n} needs {ex.render}") ++ "\""]
+  let conj (v : String) := if n == 0 then "True" else " /\\ ".intercalate (props v)
+  let params := " ".intercalate (f.params.map fun (y, l) => s!"({y} : {l})")
+  let args := " ".intercalate (f.params.map (·.1))
+  let sp (t : String) := if t.isEmpty then "" else " " ++ t
+  let needs := f.own.map (fun (c, ex) => s!"{c}: {ex.render}") ++ (if f.depText.isEmpty then [] else [f.depText])
+  let quote (t : String) := (t.replace "\\" "\\\\").replace "\"" "\\\""
+  let what := if f.params.isEmpty then "every constraint holds"
+    else if f.own.isEmpty then s!"bounds from earlier messages hold ({f.depText})"
+    else s!"constraints and bounds from earlier messages hold ({f.depText})"
+  ["", s!"/-- A {label} whose {what}: only {f.ctor} builds one. -/",
+   s!"structure {f.name}{sp params} where", "  private mk ::", s!"  val : {label}"] ++
+  (fieldNames.zip (props "val")).map (fun (fn, pr) => s!"  {fn} : {pr}") ++
+  ["", s!"/-- Check a raw {label}: the typed value, or a refusal naming what it needs. -/",
+   s!"def {f.ctor}{sp params} (raw : {label}) : Except String ({f.name}{sp args}) :=",
+   s!"  if {if n == 0 then "_h" else "h"} : {conj "raw"} then .ok ⟨raw{proofs}⟩",
+   s!"  else .error \"{label} refused: it needs {quote ("; ".intercalate needs)}\""]
+
+/-- A message's own constraints as its form `Label.Within` (no parameters), with comments for the
+constraints only Lean proves and those that read a raw body's size. The wire form (with JSON) stays
+the plain structure; only a checked value can be handed on. -/
+def ownLean (name : String) (m : Message) : List String :=
+  let cs := m.fieldChecks.map fun (n, _, ex) => (n, ex)
+  let onSize := m.checks.filter fun (_, _, ex) => m.onSize ex
+  let leanOnly := m.constraints.filter (!·.checkable)
+  let notes := (leanOnly.map fun c => s!"-- {name}.{c.name} : {c.text} is proved in the spec itself, by Lean") ++
+    (onSize.map fun (n, t, _) => s!"-- {name}.{n} : {t} reads the body's length in bytes; check it on the bytes")
+  if cs.isEmpty then (if notes.isEmpty then [] else [""] ++ notes) else
+  [""] ++ notes ++ (withinLean name { name := s!"{name}.Within", ctor := s!"{name}.within", own := cs }).drop 1
 
 def leanField (f : Field) : String := s!"  {f.name} : {f.ty.render}{f.note}"
 
@@ -634,7 +662,7 @@ def lean (env : Env) (labels : List String) (ns : String) (extra : List String :
     let name := if isAsciiIdent m.name then m.name else "«" ++ m.name ++ "»"
     let doc := if m.doc.isEmpty then [] else [s!"/-- {m.doc} -/"]
     let derive := "  deriving Repr, BEq, Lean.ToJson, Lean.FromJson"
-    "\n".intercalate (doc ++ (if m.fields.isEmpty then [s!"structure {name}"] else [s!"structure {name} where"] ++ m.fields.map leanField) ++ [derive] ++ checkedLean name m)
+    "\n".intercalate (doc ++ (if m.fields.isEmpty then [s!"structure {name}"] else [s!"structure {name} where"] ++ m.fields.map leanField) ++ [derive] ++ ownLean name m)
   return "\n".intercalate ([ "import Lean.Data.Json", "",
     "/-! Generated by LeanFM from the message types of the protocol; regenerate it rather than editing. -/", "", s!"namespace {ns}", "", "\n\n".intercalate body] ++ extra ++ ["", s!"end {ns}", ""])
 

@@ -126,31 +126,31 @@ partial def leanProp (own v : String) : Expr → String
     let o := match op with | "and" => "/\\" | "or" => "\\/" | o => o
     if op == "!=" then s!"Not ({leanProp own v a} = {leanProp own v b})" else s!"({leanProp own v a} {o} {leanProp own v b})"
 
-/-- Text inside a Lean string literal: backslashes and quotes escaped. -/
-def quote (t : String) : String := (t.replace "\\" "\\\\").replace "\"" "\\\""
-
 /-- The names an indexed type uses itself, so no earlier message's id may be one of them. -/
 def reserved : List String := ["raw", "val", "h"]
 
-/-- The indexed types and checking constructors, as Lean lines to put beside the structures. -/
-def lean (env : Types.Env) (bs : List Bound) : List String :=
+/-- The indexed forms of the bounds from earlier messages, as Lean lines to put after the structures
+(Types.withinLean writes them, as it writes each message's own form). A form carries the message's own
+constraints too, so one typed value proves every bound on it. It is `Label.Within` when the message has
+no own constraints and this one bound, else `Label.Within_id` beside the own `Label.Within`. `nameOf`
+gives a label's Lean name, as the module writing the structures spells it. -/
+def lean (env : Types.Env) (bs : List Bound) (nameOf : String → String := id) : List String :=
   let typed (l : String) := (Types.find env l).isSome
   bs.flatMap fun b =>
-    let several := (bs.filter (·.label == b.label)).length > 1
-    let name := if several then s!"{b.label}.Within_{b.id}" else s!"{b.label}.Within"
-    let ctor := if several then s!"{b.label}.within_{b.id}" else s!"{b.label}.within"
+    let own := match Types.find env b.label with
+      | some m => m.fieldChecks.map fun (n, _, ex) => (n, ex)
+      | none => []
+    let label := nameOf b.label
+    let several := !own.isEmpty || (bs.filter (·.label == b.label)).length > 1
+    let name := if several then s!"{label}.Within_{b.id}" else s!"{label}.Within"
+    let ctor := if several then s!"{label}.within_{b.id}" else s!"{label}.within"
     if !(typed b.label && b.earlier.all (typed ·.2)) then
       ["", s!"-- {b.label} where {b.text}: a message here carries no fields, so no indexed type is written"] else
     if b.earlier.any (reserved.contains ·.1) then
       ["", s!"-- {b.label} where {b.text}: an earlier message is named {", ".intercalate reserved}, which the indexed type uses itself; rename it to get {name}"] else
-    let params := " ".intercalate (b.earlier.map fun (y, l) => s!"({y} : {l})")
-    let args := " ".intercalate (b.earlier.map (·.1))
-    let prop (v : String) := " /\\ ".intercalate (b.conjuncts.map (leanProp b.id v))
-    ["", s!"/-- A {b.label} whose bound from earlier messages holds ({b.text}): only {ctor} builds one. -/",
-     s!"structure {name} {params} where", "  private mk ::", s!"  val : {b.label}", s!"  bound : {prop "val"}",
-     "", s!"/-- Check a raw {b.label} against the earlier messages: the typed value, or a refusal naming the bound. -/",
-     s!"def {ctor} {params} (raw : {b.label}) : Except String ({name} {args}) :=",
-     s!"  if h : {prop "raw"} then .ok ⟨raw, h⟩",
-     s!"  else .error \"{b.label} refused: it needs {quote b.text}\""]
+    let params : List (String × String) := b.earlier.map fun p => (p.1, nameOf p.2)
+    let dep : String → List String := fun v => b.conjuncts.map (leanProp b.id v)
+    let f : Types.Form := { name := name, ctor := ctor, params := params, own := own, dep := dep, depText := b.text }
+    Types.withinLean label f
 
 end LeanFM.Session.Dependent

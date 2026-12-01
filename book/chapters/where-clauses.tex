@@ -56,7 +56,12 @@ the checking constructor beside it:
 
 A value of \texttt{Page.Within s} carries the proof \texttt{bound}. It cannot exceed
 \texttt{s.count}, for every count, not only the counts a model explores. LeanFM compiles
-this module with its library, so Lean checks the type itself.
+this module with its library, so Lean checks the type itself. A message's own constraint fields become
+the same kind of type with no index: LeanFM's \texttt{Load}, declared with
+\texttt{named : file != ""}, gets \texttt{Load.Within}, built only by
+\texttt{Load.within}. One generator writes both, and a form indexed by earlier
+messages carries the message's own constraints too, so one typed value proves every
+bound on it.
 
 The wire carries raw pages, not proofs, so the server must be able to refuse a page
 that breaks its bound. LeanFM's server answers an offset past the end with

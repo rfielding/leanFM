@@ -94,6 +94,94 @@ structure BadAuthorize
 structure StateMismatch
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
+/-- A Authorize whose bounds from earlier messages hold (a.state = r.state and a.redirect_uri = r.redirect_uri and a.code_challenge = r.code_challenge): only Authorize.within builds one. -/
+structure Authorize.Within (r : RedirectToIdp) where
+  private mk ::
+  val : Authorize
+  bound : (val.state = r.state) /\ (val.redirect_uri = r.redirect_uri) /\ (val.code_challenge = r.code_challenge)
+
+/-- Check a raw Authorize: the typed value, or a refusal naming what it needs. -/
+def Authorize.within (r : RedirectToIdp) (raw : Authorize) : Except String (Authorize.Within r) :=
+  if h : (raw.state = r.state) /\ (raw.redirect_uri = r.redirect_uri) /\ (raw.code_challenge = r.code_challenge) then .ok ⟨raw, h⟩
+  else .error "Authorize refused: it needs a.state = r.state and a.redirect_uri = r.redirect_uri and a.code_challenge = r.code_challenge"
+
+/-- A Credentials whose bounds from earlier messages hold (c.state = a.state): only Credentials.within builds one. -/
+structure Credentials.Within (a : Authorize) where
+  private mk ::
+  val : Credentials
+  bound : (val.state = a.state)
+
+/-- Check a raw Credentials: the typed value, or a refusal naming what it needs. -/
+def Credentials.within (a : Authorize) (raw : Credentials) : Except String (Credentials.Within a) :=
+  if h : (raw.state = a.state) then .ok ⟨raw, h⟩
+  else .error "Credentials refused: it needs c.state = a.state"
+
+/-- A RedirectBack whose bounds from earlier messages hold (b.state = a.state): only RedirectBack.within builds one. -/
+structure RedirectBack.Within (a : Authorize) where
+  private mk ::
+  val : RedirectBack
+  bound : (val.state = a.state)
+
+/-- Check a raw RedirectBack: the typed value, or a refusal naming what it needs. -/
+def RedirectBack.within (a : Authorize) (raw : RedirectBack) : Except String (RedirectBack.Within a) :=
+  if h : (raw.state = a.state) then .ok ⟨raw, h⟩
+  else .error "RedirectBack refused: it needs b.state = a.state"
+
+/-- A Callback whose bounds from earlier messages hold (cb.state = r.state and cb.code = b.code): only Callback.within builds one. -/
+structure Callback.Within (r : RedirectToIdp) (b : RedirectBack) where
+  private mk ::
+  val : Callback
+  bound : (val.state = r.state) /\ (val.code = b.code)
+
+/-- Check a raw Callback: the typed value, or a refusal naming what it needs. -/
+def Callback.within (r : RedirectToIdp) (b : RedirectBack) (raw : Callback) : Except String (Callback.Within r b) :=
+  if h : (raw.state = r.state) /\ (raw.code = b.code) then .ok ⟨raw, h⟩
+  else .error "Callback refused: it needs cb.state = r.state and cb.code = b.code"
+
+/-- A ExchangeCode whose bounds from earlier messages hold (t.code = cb.code and t.redirect_uri = r.redirect_uri and t.client_id = r.client_id): only ExchangeCode.within builds one. -/
+structure ExchangeCode.Within (cb : Callback) (r : RedirectToIdp) where
+  private mk ::
+  val : ExchangeCode
+  bound : (val.code = cb.code) /\ (val.redirect_uri = r.redirect_uri) /\ (val.client_id = r.client_id)
+
+/-- Check a raw ExchangeCode: the typed value, or a refusal naming what it needs. -/
+def ExchangeCode.within (cb : Callback) (r : RedirectToIdp) (raw : ExchangeCode) : Except String (ExchangeCode.Within cb r) :=
+  if h : (raw.code = cb.code) /\ (raw.redirect_uri = r.redirect_uri) /\ (raw.client_id = r.client_id) then .ok ⟨raw, h⟩
+  else .error "ExchangeCode refused: it needs t.code = cb.code and t.redirect_uri = r.redirect_uri and t.client_id = r.client_id"
+
+/-- A DeniedBack whose bounds from earlier messages hold (d.state = a.state): only DeniedBack.within builds one. -/
+structure DeniedBack.Within (a : Authorize) where
+  private mk ::
+  val : DeniedBack
+  bound : (val.state = a.state)
+
+/-- Check a raw DeniedBack: the typed value, or a refusal naming what it needs. -/
+def DeniedBack.within (a : Authorize) (raw : DeniedBack) : Except String (DeniedBack.Within a) :=
+  if h : (raw.state = a.state) then .ok ⟨raw, h⟩
+  else .error "DeniedBack refused: it needs d.state = a.state"
+
+/-- A ErrorCallback whose bounds from earlier messages hold (e.state = r.state): only ErrorCallback.within_e builds one. -/
+structure ErrorCallback.Within_e (r : RedirectToIdp) where
+  private mk ::
+  val : ErrorCallback
+  bound : (val.state = r.state)
+
+/-- Check a raw ErrorCallback: the typed value, or a refusal naming what it needs. -/
+def ErrorCallback.within_e (r : RedirectToIdp) (raw : ErrorCallback) : Except String (ErrorCallback.Within_e r) :=
+  if h : (raw.state = r.state) then .ok ⟨raw, h⟩
+  else .error "ErrorCallback refused: it needs e.state = r.state"
+
+/-- A ErrorCallback whose bounds from earlier messages hold (e2.state = r.state): only ErrorCallback.within_e2 builds one. -/
+structure ErrorCallback.Within_e2 (r : RedirectToIdp) where
+  private mk ::
+  val : ErrorCallback
+  bound : (val.state = r.state)
+
+/-- Check a raw ErrorCallback: the typed value, or a refusal naming what it needs. -/
+def ErrorCallback.within_e2 (r : RedirectToIdp) (raw : ErrorCallback) : Except String (ErrorCallback.Within_e2 r) :=
+  if h : (raw.state = r.state) then .ok ⟨raw, h⟩
+  else .error "ErrorCallback refused: it needs e2.state = r.state"
+
 /-- The roles. -/
 inductive Role where
   | browser

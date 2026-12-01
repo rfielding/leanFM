@@ -22,9 +22,11 @@ structure Page where
 structure Shown where
   count : Nat
 
+/-- A protocol the view loads: it only loads a file it was shown, so a Load always names one. -/
 structure Load where
   project : String
   file : String
+  named : file != ""
 
 /-- How a LeanFM server starts (clauses selfhost.env.launch, selfhost.session.event-log): the shell
     launches it, stamping the time, and the server tells the shell when it reaches main and when it

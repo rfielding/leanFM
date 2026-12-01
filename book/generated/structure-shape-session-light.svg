@@ -64,7 +64,7 @@
 <title>LeanFM.Session.Types</title>
 <path fill="#bfdbfe" stroke="#000000" stroke-width="1.4" d="M410.5,-106C410.5,-106 348.5,-106 348.5,-106 342.5,-106 336.5,-100 336.5,-94 336.5,-94 336.5,-76 336.5,-76 336.5,-70 342.5,-64 348.5,-64 348.5,-64 410.5,-64 410.5,-64 416.5,-64 422.5,-70 422.5,-76 422.5,-76 422.5,-94 422.5,-94 422.5,-100 416.5,-106 410.5,-106"/>
 <text text-anchor="middle" x="379.5" y="-90" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">Types</text>
-<text text-anchor="middle" x="379.5" y="-73" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">733 lines</text>
+<text text-anchor="middle" x="379.5" y="-73" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">761 lines</text>
 </g>
 <!-- LeanFM.Signal -->
 <g id="node8" class="node">

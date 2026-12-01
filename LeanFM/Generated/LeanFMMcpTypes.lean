@@ -22,10 +22,22 @@ structure Shown where
   count : Nat
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
+/-- A protocol the view loads: it only loads a file it was shown, so a Load always names one. -/
 structure Load where
   project : String
   file : String
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
+
+/-- A Load whose every constraint holds: only Load.within builds one. -/
+structure Load.Within where
+  private mk ::
+  val : Load
+  named : Not (val.file = "")
+
+/-- Check a raw Load: the typed value, or a refusal naming what it needs. -/
+def Load.within (raw : Load) : Except String (Load.Within) :=
+  if h : Not (raw.file = "") then .ok ⟨raw, h⟩
+  else .error "Load refused: it needs named: file != \"\""
 
 structure Initialize
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
@@ -114,13 +126,13 @@ structure Bye
 structure ByeDone
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
-/-- A Page whose bound from earlier messages holds (p.offset <= s.count): only Page.within builds one. -/
+/-- A Page whose bounds from earlier messages hold (p.offset <= s.count): only Page.within builds one. -/
 structure Page.Within (s : Shown) where
   private mk ::
   val : Page
   bound : (val.offset <= s.count)
 
-/-- Check a raw Page against the earlier messages: the typed value, or a refusal naming the bound. -/
+/-- Check a raw Page: the typed value, or a refusal naming what it needs. -/
 def Page.within (s : Shown) (raw : Page) : Except String (Page.Within s) :=
   if h : (raw.offset <= s.count) then .ok ⟨raw, h⟩
   else .error "Page refused: it needs p.offset <= s.count"

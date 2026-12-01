@@ -19,7 +19,7 @@ subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#
   "LeanFM.ServerLogs" [label="ServerLogs
 395 lines", fillcolor="#bbf7d0"];
   "LeanFM.Session" [label="Session
-14108 lines", fillcolor="#bfdbfe"];
+14138 lines", fillcolor="#bfdbfe"];
   "LeanFM.StreamStats" [label="StreamStats
 319 lines", fillcolor="#bfdbfe"];
 }

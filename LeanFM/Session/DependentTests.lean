@@ -2,6 +2,7 @@ import LeanFM.SessionTools
 import LeanFM.ProjectView
 import LeanFM.MCP
 import LeanFM.Generated.LeanFMMcpTypes
+import LeanFM.Generated.PlaceOrder
 
 /-! Tests for dependent bounds (selfhost.session.dependent, decision session-dependent): a message's
 bound taken from an earlier message, the indexed Lean type it becomes, and the refusal a request with
@@ -39,6 +40,21 @@ def page (o : Nat) : Page := { project := "LeanFM", sectionName := "tasks", offs
   | .error e => has e "p.offset <= s.count" | .ok _ => false
 -- and every value of the type keeps it, by construction
 example (w : LeanFMMcpTypes.Page.Within shown) : w.val.offset ≤ shown.count := w.bound
+
+/-! One generator: a message's own constraints are its form with no parameters -/
+
+-- LeanFM's own Load names a file: the own form refuses an empty one, naming the constraint
+open LeanFMMcpTypes in
+def load (f : String) : Load := { project := "LeanFM", file := f }
+#guard (LeanFMMcpTypes.Load.within (load "spec/x.leanfm")).toOption.isSome
+#guard match LeanFMMcpTypes.Load.within (load "") with | .error e => has e "named: file != \"\"" | .ok _ => false
+example (w : LeanFMMcpTypes.Load.Within) : w.val.file ≠ "" := w.named
+
+-- the protocol module carries the dependent forms too: PlaceOrder's Pay is indexed by its Quote
+def quote : PlaceOrder.Quote := { price := 10 }
+#guard (PlaceOrder.Pay.within quote { amount := 10, card_secr := "4111" }).toOption.isSome
+#guard match PlaceOrder.Pay.within quote { amount := 12, card_secr := "4111" } with | .error e => has e "p.amount = q.price" | .ok _ => false
+example (w : PlaceOrder.Pay.Within quote) : w.val.amount = quote.price := w.bound
 
 /-! An unhandled request -/
 

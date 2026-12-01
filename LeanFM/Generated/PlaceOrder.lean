@@ -44,6 +44,17 @@ structure PaymentDeclined
 structure SoldOut
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
+/-- A Pay whose bounds from earlier messages hold (p.amount = q.price): only Pay.within builds one. -/
+structure Pay.Within (q : Quote) where
+  private mk ::
+  val : Pay
+  bound : (val.amount = q.price)
+
+/-- Check a raw Pay: the typed value, or a refusal naming what it needs. -/
+def Pay.within (q : Quote) (raw : Pay) : Except String (Pay.Within q) :=
+  if h : (raw.amount = q.price) then .ok ⟨raw, h⟩
+  else .error "Pay refused: it needs p.amount = q.price"
+
 /-- The roles. -/
 inductive Role where
   | client
