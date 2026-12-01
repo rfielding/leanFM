@@ -197,7 +197,7 @@ def shape_dot(nodes, edges, lay, keep, theme, title, min_lines=0, levels=None, r
         notes.append(f"levels {levels[0]}-{levels[1]}")
     if reduce:
         notes.append("implied arrows left out")
-    out = [f'digraph structure {{ graph [rankdir={"LR" if lr else "BT"}, newrank=true, bgcolor="{t["bg"]}", fontname="Helvetica", fontcolor="{t["fg"]}", '
+    out = [f'digraph structure {{ graph [rankdir={"LR" if lr else "BT"}, newrank=true, bgcolor="transparent", pad=0, margin=0, fontname="Helvetica", fontcolor="{t["fg"]}", '
            f'label="{(title + ": " + ", ".join(notes)) if title else ""}", labelloc=t, fontsize=22, nodesep=0.25, ranksep=0.3];',
            f'node [shape=box, style="rounded,filled", color="{t["fg"]}", penwidth=1.4, fontname="Helvetica", fontcolor="{t["fg"]}", fontsize=15];',
            f'edge [color="{t["edge"]}", arrowsize=0.8, penwidth=1.4];']

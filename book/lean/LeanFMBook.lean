@@ -1,1 +1,3 @@
 import LeanFMBook.BookListing
+import LeanFMBook.MDPDiagram
+import LeanFMBook.ReliabilityDiagram

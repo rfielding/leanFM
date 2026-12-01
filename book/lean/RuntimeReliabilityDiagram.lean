@@ -1,4 +1,4 @@
-import LeanFM.ReliabilityDiagram
+import LeanFMBook.ReliabilityDiagram
 
 /- Book example, not an accepted deployment specification. The renderer derives
    actor IDs and gate labels from these typed populations and dependency gates. -/

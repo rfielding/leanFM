@@ -5,7 +5,7 @@ Builds on scripts/reach/Reach.lean, which loads the compiled library and walks t
 uses. The roots, generously (a name a script mentions keeps every declaration it could mean):
   product  the programs (Server, McpServer, Validate, LeanFM.CtlRatioMain), the tests, the library
            files run as scripts (RequirementsCheck, ChatUI/Validate), the check scripts at the root,
-           the theorems the proofs cite and the names LeanFM's specification cites;
+           every name a test file mentions (its #guard lines and examples declare nothing to walk), the theorems the proofs cite and the names LeanFM's specification cites;
   book     the scripts and modules of the book package (book/lean).
 Writes REACH.md: by module, what only the book reaches (to move into book/lean) and what nothing
 reaches (to delete). Needs `make build` first; takes a few minutes. Read-only apart from REACH.md and
@@ -31,6 +31,8 @@ def tokens(files, extra=()):
     out = set(extra)
     for f in files:
         out |= set(IDENT.findall(open(os.path.join(ROOT, f), errors="replace").read()))
+    # x.name is also name: field notation (attempt.latency) names TaskAttempt.latency by its last part
+    out |= {part for t in list(out) for part in t.split(".")}
     return sorted(t.strip(".") for t in out if len(t) > 2)
 
 
@@ -61,7 +63,11 @@ def main():
         keep |= set(k.split())
     for f in glob.glob(os.path.join(ROOT, "LeanFM/LLMGenerated/*.lean")):
         keep |= set(re.findall(r"LeanFM\.[A-Za-z0-9_.]+", open(f, errors="replace").read()))
-    keep_toks = tokens(CHECKS, keep)
+    # a test is mostly #guard lines and examples, which declare nothing the walk could follow, so every
+    # name a test file mentions is a root too
+    tests = [os.path.relpath(f, ROOT) for f in glob.glob(os.path.join(ROOT, "LeanFM/**/*.lean"), recursive=True)
+             if f.endswith(("Tests.lean", "Test.lean"))]
+    keep_toks = tokens(CHECKS + tests, keep)
     book_files = [os.path.relpath(f, ROOT) for f in glob.glob(os.path.join(ROOT, "book/lean/**/*.lean"), recursive=True)]
     for r in PRODUCT:
         run(os.path.join(WORK, f"product-{r}.json"), r, keep_toks)

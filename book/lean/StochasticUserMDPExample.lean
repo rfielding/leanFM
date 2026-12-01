@@ -1,3 +1,4 @@
+import LeanFMBook.MDPDiagram
 import LeanFM.Artifacts
 import LeanFM.MDP
 import LeanFM.MDPDiagram

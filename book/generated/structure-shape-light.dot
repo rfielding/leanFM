@@ -1,4 +1,4 @@
-digraph structure { graph [rankdir=BT, newrank=true, bgcolor="#ffffff", fontname="Helvetica", fontcolor="#000000", label="", labelloc=t, fontsize=22, nodesep=0.25, ranksep=0.3];
+digraph structure { graph [rankdir=BT, newrank=true, bgcolor="transparent", pad=0, margin=0, fontname="Helvetica", fontcolor="#000000", label="", labelloc=t, fontsize=22, nodesep=0.25, ranksep=0.3];
 node [shape=box, style="rounded,filled", color="#000000", penwidth=1.4, fontname="Helvetica", fontcolor="#000000", fontsize=15];
 edge [color="#111827", arrowsize=0.8, penwidth=1.4];
 subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
