@@ -154,7 +154,7 @@
 <title>LeanFM.LLMGenerated</title>
 <path fill="#fde68a" stroke="#000000" stroke-width="1.4" d="M424,-234C424,-234 323,-234 323,-234 317,-234 311,-228 311,-222 311,-222 311,-204 311,-204 311,-198 317,-192 323,-192 323,-192 424,-192 424,-192 430,-192 436,-198 436,-204 436,-204 436,-222 436,-222 436,-228 430,-234 424,-234"/>
 <text text-anchor="middle" x="373.5" y="-218" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">LLMGenerated</text>
-<text text-anchor="middle" x="373.5" y="-201" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">2728 lines</text>
+<text text-anchor="middle" x="373.5" y="-201" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">2734 lines</text>
 </g>
 <!-- LeanFM.LLMGenerated&#45;&gt;LeanFM.ChatUI -->
 <g id="edge13" class="edge">

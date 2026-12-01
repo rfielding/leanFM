@@ -266,7 +266,7 @@
 <title>LeanFM.LLMGenerated</title>
 <path fill="#422006" stroke="#e5e7eb" stroke-width="1.4" d="M435,-426C435,-426 334,-426 334,-426 328,-426 322,-420 322,-414 322,-414 322,-396 322,-396 322,-390 328,-384 334,-384 334,-384 435,-384 435,-384 441,-384 447,-390 447,-396 447,-396 447,-414 447,-414 447,-420 441,-426 435,-426"/>
 <text text-anchor="middle" x="384.5" y="-410" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">LLMGenerated</text>
-<text text-anchor="middle" x="384.5" y="-393" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">2728 lines</text>
+<text text-anchor="middle" x="384.5" y="-393" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">2734 lines</text>
 </g>
 <!-- LeanFM.LLMGenerated&#45;&gt;LeanFM.Logic -->
 <g id="edge10" class="edge">

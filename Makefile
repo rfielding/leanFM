@@ -121,7 +121,7 @@ stop:
 	  echo "no leanfm-server listening on :$(PORT)"; \
 	fi
 
-check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check chatui-check constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check
+check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check chatui-check constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check ci-fingerprint-check
 
 # the ratio test (selfhost.session.ctl-ratio): make ctl-ratio times the checker natively and writes
 # book/generated/ctl-ratio*; make check only reads the committed result, since timings vary by machine
@@ -450,6 +450,16 @@ book-structure-check:
 	python3 -I scripts/book_structure_check.py --strict
 
 # Every listing of LeanFM text in the book passes the checker as printed (selfhost.book.listings).
+# the ci-clean skip rule's fingerprint and staged-outputs check (selfhost.build.ci-clean)
+.PHONY: ci-fingerprint-check
+ci-fingerprint-check:
+	python3 -I scripts/ci_fingerprint.py --self-test
+
+# where the long tier's time goes: each step of check, and the book, timed (selfhost.build.check-times)
+.PHONY: check-times
+check-times:
+	python3 -I scripts/check_times.py
+
 .PHONY: ci-clean
 # CI's steps in a clean copy of the working tree: nothing built locally can hide a CI failure
 ci-clean:
