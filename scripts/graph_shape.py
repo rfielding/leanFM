@@ -104,6 +104,9 @@ def self_test():
     comps, why = family_tangles(imp, layer)
     assert [sorted(c) for c in comps] == [["LeanFM.B", "LeanFM.C"]], comps
     assert why[("LeanFM.B", "LeanFM.C")] == ["LeanFM.B.X imports LeanFM.C.Y"]
+    # the book's drawings round a box's lines, so a small edit leaves them alone (selfhost.build.reproducible)
+    import structure_diagram
+    assert [structure_diagram.about(n) for n in (1234, 1271, 40, 830)] == ["≈1200", "≈1300", "≈100", "≈800"]
     print("ok: shape self-test")
 
 

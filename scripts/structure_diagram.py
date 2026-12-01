@@ -32,6 +32,12 @@ THEMES = {
 }
 
 
+
+def about(n):
+    """A box's lines to the nearest hundred, so an edit that leaves the shape alone leaves the drawing
+    (and the book that includes it) alone (clause selfhost.build.reproducible)."""
+    return f"≈{max(100, round(n, -2))}"
+
 def family(m, lay=None):
     """A module's family: LeanFM.X.Y... groups as LeanFM.X when X has submodules, else the module. A
     support module inside a family (its tests) is the family's own `X tests` box, so a test importing
@@ -208,7 +214,7 @@ def shape_dot(nodes, edges, lay, keep, theme, title, min_lines=0, levels=None, r
             border = f', color="{t["wrong"]}", penwidth=2.5' if tg else ""
             mark = f"\ntangle {tg}" if tg else ""
             name = n[len(focus):] if focus and n.startswith(focus) and len(n) > len(focus) else n.replace("LeanFM.", "", 1)
-            out.append(f'  "{n}" [label="{name}\n{nodes[n]["lines"]} lines{mark}", fillcolor="{t["panel"][lay[n]]}"{border}];')
+            out.append(f'  "{n}" [label="{name}\n{about(nodes[n]["lines"])} lines{mark}", fillcolor="{t["panel"][lay[n]]}"{border}];')
         out.append("}")
     for a, b in zip(rows, rows[1:]):
         out.append(f'"level {a}" -> "level {b}" [style=invis];')
