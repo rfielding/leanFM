@@ -65,7 +65,12 @@ const document = {
 const errors = [];
 const viewListeners = [];
 const hostSent = [];
-const parent = { postMessage: (msg) => { hostSent.push(msg); setTimeout(() => host(msg), 0); } };
+// what the view still has coming: its timers, and host answers not yet delivered. wait() ends when
+// nothing is pending, so a step waits on the view's own events, never on the clock (the delay given is
+// only an upper bound, for an animation that keeps scheduling frames)
+let pending = 0;
+const live = new Set();
+const parent = { postMessage: (msg) => { hostSent.push(msg); pending++; setTimeout(() => { pending--; host(msg); }, 0); } };
 const timers = [];
 const window = {
   parent, devicePixelRatio: 1,
@@ -75,8 +80,12 @@ const window = {
 let frames = 0;
 const sandbox = {
   window, document, console: { log() {}, warn() {}, error: (...a) => errors.push("console.error: " + a.join(" ")) },
-  setTimeout: (f, ms) => { const t = setTimeout(() => { try { f(); } catch (e) { errors.push(String(e && e.stack || e)); } }, Math.min(ms || 0, 50)); timers.push(t); return t; },
-  clearTimeout, Blob, performance, Date, Math, JSON, Map, Set, Promise, Number, String, Array, Object, Error, RegExp, Symbol, Boolean,
+  setTimeout: (f, ms) => {
+    pending++;
+    const t = setTimeout(() => { live.delete(t); pending--; try { f(); } catch (e) { errors.push(String(e && e.stack || e)); } }, Math.min(ms || 0, 50));
+    live.add(t); timers.push(t); return t;
+  },
+  clearTimeout: (t) => { if (live.delete(t)) pending--; clearTimeout(t); }, Blob, performance, Date, Math, JSON, Map, Set, Promise, Number, String, Array, Object, Error, RegExp, Symbol, Boolean,
   getComputedStyle: () => ({ getPropertyValue: () => "#888888" }),
   matchMedia: window.matchMedia,
   requestAnimationFrame: (f) => { if (frames++ > 400) return 0; return sandbox.setTimeout(() => f(performance.now()), 16); },
@@ -96,7 +105,7 @@ function host(msg) {
   else if (msg.method === "tools/call") {
     const name = msg.params && msg.params.name;
     toolCalls.push(name);
-    if (name === "session_conform" && conformHost) { conformHost(msg.params.arguments || {}, (ans) => deliver({ jsonrpc: "2.0", id: msg.id, result: ans })); return; }
+    if (name === "session_conform" && conformHost) { pending++; conformHost(msg.params.arguments || {}, (ans) => { pending--; deliver({ jsonrpc: "2.0", id: msg.id, result: ans }); }); return; }
     const answer = name === "session_next" ? R.next[Math.min(nextCalls++, R.next.length - 1)]
       : name === "session_check" ? R.check : name === "session_simulate" ? R.simulate : name === "session_mdp" ? R.mdp
       : name === "session_ctl" ? R.ctl : name === "session_actor" ? R.actor : name === "session_dataset" ? R.dataset : name === "session_types" ? R.types
@@ -126,7 +135,11 @@ function projectViewAnswer(a) {
 const fail = (e) => { console.error("the view threw: " + String(e && e.message || e) + (process.env.SMOKE_STACK ? "\n" + (e && e.stack) : "")); process.exit(1); };
 process.on("uncaughtException", fail);
 process.on("unhandledRejection", fail);
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const wait = async (ms) => {
+  const until = Date.now() + ms;
+  do { await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setImmediate(r)); }
+  while (pending > 0 && Date.now() < until);
+};
 const buttons = (under) => under.all().filter((n) => n.tag === "button");
 const button = (under, text) => {
   const b = buttons(under).find((n) => n.textContent === text);

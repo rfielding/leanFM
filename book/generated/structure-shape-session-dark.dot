@@ -11,7 +11,7 @@ subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Session.Attack" [label="Attack
 453 lines", fillcolor="#172554"];
   "LeanFM.Session.Global" [label="Global
-478 lines", fillcolor="#172554"];
+474 lines", fillcolor="#172554"];
   "LeanFM.Session.Types" [label="Types
 763 lines", fillcolor="#172554"];
   "LeanFM.Signal" [label="Signal
@@ -19,11 +19,11 @@ subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.Logic" [label="Logic
-3208 lines", fillcolor="#172554"];
+3206 lines", fillcolor="#172554"];
   "LeanFM.Session.Conform" [label="Conform
 443 lines", fillcolor="#172554"];
   "LeanFM.Session.Diagram" [label="Diagram
-649 lines", fillcolor="#172554"];
+647 lines", fillcolor="#172554"];
 }
 subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.Session.Skeleton" [label="Skeleton
@@ -43,13 +43,13 @@ subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.LLMGenerated" [label="LLMGenerated
-2262 lines", fillcolor="#422006"];
+2253 lines", fillcolor="#422006"];
   "LeanFM.Session.Chain" [label="Chain
 1147 lines", fillcolor="#172554"];
 }
 subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-3332 lines", fillcolor="#172554"];
+3330 lines", fillcolor="#172554"];
 }
 subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.ProjectView" [label="ProjectView
