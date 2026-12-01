@@ -1,5 +1,5 @@
 import LeanFM.LLMGenerated.SelfHosting
-import LeanFM.ChatUI.Implementation
+import LeanFM.ImplementationDecision
 
 /-! Implementation mapping for the `selfhost.session.*` requirements: the session-type library in
 LeanFM/Session/. These clauses were written on 2026-11-07 from the code and tests that already
@@ -8,7 +8,6 @@ existed, so the mapping records what the library does rather than a plan. Tests 
 them. -/
 
 namespace LeanFM.LLMGenerated.SessionImplementation
-open LeanFM.ChatUI.Implementation
 open LeanFM.LLMGenerated.SelfHosting
 
 def decisions : List ImplementationDecision :=

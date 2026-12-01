@@ -121,13 +121,13 @@ one list, `LeanFM/Deps.lean`, and the MCP tool `setup_script` answers the same s
 | flock | one make at a time in a checkout | build |
 | curl | downloads (elan, Go) | build |
 | Python 3 with pip | the scripts and checks | build |
-| Node.js 18 or later and npm | the viewer's bundle (ui/) | build |
+| Node.js 18 or later | the session view's checks (scripts/session_view_smoke.js) | check |
 | elan (Lean and Lake) | builds LeanFM; installs the Lean in lean-toolchain by itself | build |
 | TeX Live | the book's PDFs | book |
 | Graphviz | the book's graphs | book |
 | Poppler utilities | the book's pages in the viewer and the PDF checks | book |
 | Playwright with Chromium | SVG to PDF for the book, and the viewer checks | book |
-| Pillow and CairoSVG | the chat UI's image checks | check |
+| Python protobuf | the generated scenario's protobuf round trip (make validate) | check |
 | bubblewrap | the sandbox the checks run generated code in | check |
 | ripgrep | the checks' searches | check |
 | ss | finding a running server's port | check |
@@ -343,7 +343,7 @@ The project runs its own checks from its own root against this checkout, writing
 root:
 
 ```sh
-python3 /path/to/leanFM/scripts/chatui_specification.py . \
+python3 /path/to/leanFM/scripts/spec_check.py . \
   Project.Requirements.requirements Project.Implementation.implementation
 ```
 
@@ -361,8 +361,9 @@ the next. Review and acceptance happen in git. See [`AGENTS.md`](AGENTS.md) and
   under `.cache/claude/`; [`.mcp.json`](.mcp.json) connects it to `make serve`'s endpoint.
 - **Cursor**: [`.cursor/mcp.json`](.cursor/mcp.json) points Cursor Agent at the same endpoint
   ([`CURSOR.md`](CURSOR.md)).
-- **The chat UI sandbox**: `make check` includes `make chatui-check`, which needs Linux `bwrap`
-  (the `bubblewrap` package) with working user, PID and network namespaces. A missing or denied
-  sandbox is an environment failure, never a reason to skip isolation tests.
+- **The sandbox**: `make check` includes `make spec-check-test`, whose project specification check
+  compiles in Linux `bwrap` (the `bubblewrap` package) with working user, PID and network
+  namespaces. A missing or denied sandbox is an environment failure, never a reason to skip
+  isolation tests.
 
 What LeanFM does not yet do is listed in [`CRITIQUE.md`](CRITIQUE.md).

@@ -7,9 +7,11 @@ open LeanFM.LLMGenerated.SelfHosting
 
 -- Structural regression tests; these do not prove the proposed clause predicates.
 example : errors = [] := by native_decide
-example : spec.tasks.length = LeanFM.ChatUI.Requirements.spec.tasks.length + 2 := by native_decide
-example : spec.messages.length = LeanFM.ChatUI.Requirements.spec.messages.length + 14 := by native_decide
-example : clauses.length = 178 := by native_decide
+example : spec.tasks.length = 2 := by native_decide
+example : spec.messages.length = 14 := by native_decide
+example : clauses.length = 177 := by native_decide
+example : (clauses.map (·.id)).contains "selfhost.server.mcp-only" = true := by native_decide
+example : (clauses.map (·.id)).contains "selfhost.chatui.switch" = false := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.session.navigator" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.hosting" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.server-info" = true := by native_decide

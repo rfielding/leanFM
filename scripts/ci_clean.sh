@@ -2,7 +2,7 @@
 # Run CI's checks in a clean copy of the index (clause selfhost.build.ci-clean): the staged content
 # only, so no build output, cache or olean from earlier local
 # builds can make a check pass here that fails on a fresh CI runner. Installed dependencies
-# (ui/node_modules, .toolchains) are copied, never built state (.lake, ui/dist, .cache).
+# (.toolchains) are copied, never built state (.lake, .cache).
 # The copy lives in .cache/ci-clean under the project root and is replaced on every run.
 set -eo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,7 +23,7 @@ mkdir -p "$DEST"
 cd "$ROOT"
 # exactly what a commit of the index would hold: staged content, as GitHub's runner checks out
 git checkout-index -a --prefix="$DEST/"
-for dep in ui/node_modules .toolchains; do
+for dep in .toolchains; do
   if [[ -d "$ROOT/$dep" ]]; then mkdir -p "$(dirname "$DEST/$dep")"; cp -a "$ROOT/$dep" "$DEST/$dep"; fi
 done
 cd "$DEST"
@@ -32,7 +32,7 @@ echo "ci-clean: a clean copy at $DEST; running CI's steps"
 # the steps of .github/workflows, in order
 lake build
 cp book/main-dark.pdf book/main.pdf
-make chatui-check
+make spec-check-test
 make validate
 make selfhost-check
 (cd book/lean && lake build)

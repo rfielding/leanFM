@@ -352,7 +352,7 @@ trees from two islands combine into one without remapping anyone.
 \section{Reproducing everything}
 From the LeanFM root, with the server running (\texttt{make serve}):
 \begin{Verbatim}
-python3 scripts/chatui_specification.py $PWD/projects/IslandUploads \
+python3 scripts/spec_check.py $PWD/projects/IslandUploads \
   Project.Requirements.requirements Project.Implementation.implementation
 lake build LeanFM.Session
 lake env lean projects/IslandUploads/spec/Session.lean        # session checks

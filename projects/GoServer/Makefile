@@ -15,7 +15,7 @@ DEP_go_run := make -C $(LEANFM) go-toolchain
 # spec/Implementation.lean in the sandbox, validates both and the proto,
 # and derives spec/tasks.json.
 spec-check:
-	cd $(LEANFM) && python3 scripts/chatui_specification.py $(CURDIR) \
+	cd $(LEANFM) && python3 scripts/spec_check.py $(CURDIR) \
 	  Project.Requirements.requirements Project.Implementation.implementation
 
 # State-machine figures for every task, derived from spec/tasks.json into renders/.

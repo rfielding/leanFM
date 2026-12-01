@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Read-only checks of the current server, with no legacy password or user key.
 
-Requirement refs: selfhost.mcp.readonly, examples_are_disposable,
-web_ui_replaces_external_coding_session, stored_provider_keys_are_encrypted.
+Requirement refs: selfhost.mcp.readonly, selfhost.server.mcp-only.
 """
 import json
 import base64
@@ -25,8 +24,7 @@ def request(path, payload=None):
 
 
 assert request("/health") == (200, "ok\n")
-status, page = request("/")
-assert status == 200 and '/assets/chatui-react1.js' in page
+assert request("/")[0] == 404, "the server answered a path it does not serve"
 for path, expected in [
     ("requirements-reference", "# LeanFM requirement language reference"),
     ("implementation-reference", "# LeanFM implementation language reference"),
@@ -49,5 +47,4 @@ assert status == 200
 book = base64.b64decode(json.loads(body)["result"]["contents"][0]["blob"], validate=True)
 assert book.startswith(b"%PDF") and b"%%EOF" in book[-1024:]
 assert request("/health") == (200, "ok\n"), "MCP book read stopped the service"
-assert request("/api/me")[0] == 401, "smoke check unexpectedly inherited an account session"
-print("ok: live health, production ChatUI, live language references and read-only MCP validation; no account credentials used")
+print("ok: live health, live language references and read-only MCP validation; / is not served")

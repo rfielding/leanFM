@@ -19,8 +19,7 @@ import sys
 import tempfile
 
 SETUP = ["lakefile.toml", "lake-manifest.json", "lean-toolchain", "book/lean/lakefile.toml",
-         "book/lean/lake-manifest.json", "scripts/ci_clean.sh", "Makefile", "ui/package.json",
-         "ui/package-lock.json"]
+         "book/lean/lake-manifest.json", "scripts/ci_clean.sh", "Makefile"]
 SETUP_DIRS = [".github/workflows", "mk"]
 OUTPUTS = ["SELF_HOSTING_REVIEW.md", "LeanFM/LLMGenerated/proofs.json", "book/generated", ":(exclude)*.pdf"]
 

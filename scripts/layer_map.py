@@ -3,7 +3,7 @@
 
 foundational  pure Lean every program builds on: the checker, session types, translators. No IO.
 served        what the programs run that touches the world: the MCP server and its tools, the HTTP
-              host, the views, the chat UI. Reached from a program's root and does IO.
+              host, the views. Reached from a program's root and does IO.
 support       what exists to explain or check the other two: tests, proofs, book generators and the
               checks the Makefile runs, and every module only they reach.
 

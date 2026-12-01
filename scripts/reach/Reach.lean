@@ -39,7 +39,7 @@ unsafe def main (args : List String) : IO Unit := do
     if !ours m then continue
     let ms := m.toString
     let inRoot := (rootMod != "-" && m == rootMod.toName) ||
-      (rootMod == "keep" && (ms.endsWith "Tests" || ms.endsWith "Test" || ms == "LeanFM.RequirementsCheck" || ms == "LeanFM.ChatUI.Validate" || ms == "LeanFM.MCPTests" || ms == "LeanFM.LogicTests"))
+      (rootMod == "keep" && (ms.endsWith "Tests" || ms.endsWith "Test" || ms == "LeanFM.RequirementsCheck" || ms == "LeanFM.MCPTests" || ms == "LeanFM.LogicTests"))
     let proof := (m.toString.endsWith "Proofs") && (match ci with | .thmInfo _ => true | _ => false)
     let named := (suffixes c).any tokens.contains
     if inRoot || proof || named || viaParser ci then roots := roots.push c

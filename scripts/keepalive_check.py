@@ -213,30 +213,41 @@ def secret_check(limits):
     print("ok: LEANFM_MCP_TOKEN is recorded as set and secret, and its value appears nowhere in the output")
 
 
-def chatui_off_check(limits):
-    """selfhost.chatui.switch: by default leanfm-server serves MCP and the views, never the chat UI."""
+def mcp_only_check(limits):
+    """selfhost.server.mcp-only: leanfm-server serves MCP and the views, and nothing else; it admits
+    only its own host, and LEANFM_PUBLIC_ORIGIN is checked at startup."""
     port = spare_port()
     proc = start("leanfm-server", {**limits, "LEANFM_PORT": str(port)})
     try:
         until_listening(proc)
-        try:
-            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=30)
-            raise SystemExit("the chat UI answered GET / while LEANFM_CHATUI is off")
-        except urllib.error.HTTPError as e:
-            body = e.read().decode()
-            assert e.code == 404 and "LEANFM_CHATUI" in body, (e.code, body)
+        for path in ["/", "/login", "/api/projects", "/api/llm"]:
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=30)
+                raise SystemExit(f"leanfm-server answered {path}, which it does not serve")
+            except urllib.error.HTTPError as e:
+                body = e.read().decode()
+                assert e.code == 404 and "serves MCP at /mcp" in body, (path, e.code, body)
         assert urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=30).status == 200
         req = urllib.request.Request(f"http://127.0.0.1:{port}/mcp", json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode(),
                                      {"Content-Type": "application/json"})
         assert "result" in json.loads(urllib.request.urlopen(req, timeout=60).read())
-        print("ok: by default leanfm-server answers / with 404 naming LEANFM_CHATUI, and still serves /health and /mcp")
+        # another host name (DNS rebinding) and a cross-site post are refused
+        for headers in [{"Host": "evil.example"}, {"Origin": "https://evil.example"}]:
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/mcp", json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).encode(),
+                                         {"Content-Type": "application/json", **headers})
+            try:
+                urllib.request.urlopen(req, timeout=30)
+                raise SystemExit(f"leanfm-server admitted a request with {headers}")
+            except urllib.error.HTTPError as e:
+                assert e.code == 403, (headers, e.code)
+        print("ok: leanfm-server answers /, /login and /api/* with 404, serves /health and /mcp, and refuses a foreign Host or Origin")
     finally:
         proc.kill(); proc.wait()
-    bad = start("leanfm-server", {**limits, "LEANFM_PORT": str(spare_port()), "LEANFM_CHATUI": "maybe"})
+    bad = start("leanfm-server", {**limits, "LEANFM_PORT": str(spare_port()), "LEANFM_PUBLIC_ORIGIN": "fm.example/path"})
     bad.wait(timeout=30)
     err = bad.stderr.read().decode()
-    assert bad.returncode != 0 and "LEANFM_CHATUI" in err, (bad.returncode, err)
-    print("ok: LEANFM_CHATUI=maybe stops leanfm-server at startup, naming the variable")
+    assert bad.returncode != 0 and "LEANFM_PUBLIC_ORIGIN" in err, (bad.returncode, err)
+    print("ok: a malformed LEANFM_PUBLIC_ORIGIN stops leanfm-server at startup, naming the variable")
 
 
 def main():
@@ -256,7 +267,7 @@ def main():
         assert bad.returncode != 0 and "LEANFM_KEEPALIVE_SECONDS" in err, (exe, "bad setting", bad.returncode, err)
         print(f"ok: {exe} stops at startup naming a bad keep-alive setting")
         launch_check(exe, port_var, limits)
-    chatui_off_check(limits)
+    mcp_only_check(limits)
     secret_check(limits)
 
 

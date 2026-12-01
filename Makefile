@@ -33,16 +33,12 @@ HOST ?= 127.0.0.1
 PORT ?= 8080
 VIDEO_PYTHON ?= video/.conda/bin/python
 BASE_URL := http://$(HOST):$(PORT)
-PASSWORD ?= leanfm
-COOKIES ?= /tmp/leanfm.cookies
-ROOT_HTML ?= /tmp/leanfm-root.html
-EXAMPLES_HTML ?= /tmp/leanfm-examples.html
 
 .DEFAULT_GOAL := all
 
-.PHONY: all lean build ui-build run serve claude stop check test chatui-check go-toolchain paxos-check http-check validate proto diagrams mdp-example-check scripts bakery-data bakery-stats book book-clean video-check video video-narrated clean
+.PHONY: all lean build run serve claude stop check test go-toolchain paxos-check http-check validate diagrams mdp-example-check scripts bakery-data bakery-stats book book-clean video-check video video-narrated clean
 
-# `make` rebuilds everything: the browser bundle, every Lean target, and the book. The book is an
+# `make` rebuilds everything: every Lean target, and the book. The book is an
 # artifact make all may skip: when its programs are missing it is named with them, not failed
 # (STRICT=1 fails instead), so a machine without TeX still builds LeanFM (selfhost.project.interface).
 all: build lean
@@ -88,17 +84,13 @@ needs-%:
 setup-help:
 	@bash scripts/setup_help.sh "$(or $(TARGET),build)" "$(AGENT)"
 
-build: needs-build ui-build
+build: needs-build
 	@python3 scripts/invalidate_include_str.py
 	lake build leanfm-server leanfm-mcp LeanFM
 
 # Every Lean library module and executable, not just the server's imports.
 lean: build
 	lake build LeanFM leanfm leanfm-server leanfm-diagrams leanfm-validate
-
-ui-build:
-	@test -d ui/node_modules || (cd ui && npm ci)
-	cd ui && npm run check && npm run build && npm run check:bundle
 
 run:
 	lake exe leanfm
@@ -121,7 +113,7 @@ stop:
 	  echo "no leanfm-server listening on :$(PORT)"; \
 	fi
 
-check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check chatui-check constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check ci-fingerprint-check
+check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check ci-fingerprint-check
 
 # the ratio test (selfhost.session.ctl-ratio): make ctl-ratio times the checker natively and writes
 # book/generated/ctl-ratio*; make check only reads the committed result, since timings vary by machine
@@ -188,15 +180,12 @@ requirements-check:
 	lake env lean --run LeanFM/RequirementsCheck.lean --files examples/orders/Requirements.leanfm examples/orders/Implementation.leanfm
 
 selfhost-check:
-	lake build LeanFM.LLMGenerated.Requirements LeanFM.LLMGenerated.SelfHostingTests LeanFM.Proofs LeanFM.Logic LeanFM.MCP LeanFM.ChatUI.Store
+	lake build LeanFM.LLMGenerated.Requirements LeanFM.LLMGenerated.SelfHostingTests LeanFM.Proofs LeanFM.Logic LeanFM.MCP
 	lake env lean --run ProofCheck.lean --self-test
 	lake env lean --run ProofCheck.lean
 	lake env lean LeanFM/LLMGenerated/SelfHostingTests.lean
 	lake env lean --run LeanFM/RequirementsCheck.lean
 	lake env lean --run ReviewSelfHosting.lean
-	lake env lean --run ReviewResumableWork.lean
-	python3 scripts/chatui_work_state_test.py
-	python3 scripts/chatui_workspace_test.py
 
 video-check:
 	python3 scripts/validate_video_overview.py
@@ -250,25 +239,12 @@ kerberos-video:
 	$(VIDEO_PYTHON) -m manim -qm --media_dir video/kerberos/media --output_file kerberos.mp4 video/kerberos/scenes.py KerberosVideo
 	ffmpeg -hide_banner -loglevel error -y -i video/kerberos/media/videos/scenes/720p30/kerberos.mp4 -i video/kerberos/narration.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 160k -shortest video/kerberos/kerberos-narrated.mp4
 
-chatui-check: sandbox-check build
-	python3 scripts/chatui_crypto_test.py
-	python3 scripts/chatui_patch_test.py
-	python3 scripts/chatui_media_test.py
-	python3 scripts/chatui_specification_test.py
-	python3 scripts/chatui_project_state_test.py
-	python3 scripts/chatui_work_state_test.py
-	python3 scripts/chatui_workspace_reset_test.py
-	python3 scripts/chatui_workspace_test.py
-	python3 scripts/chatui_command_test.py
-	python3 scripts/chatui_runtime_test.py
-	python3 scripts/chatui_application_unit_test.py
-	python3 scripts/check_ui_tour.py
-	lake env lean --run LeanFM/LLMGenerated/ApplicationLaunchTests.lean
-	lake env lean LeanFM/ChatUI/ProviderTests.lean
-	lake env lean LeanFM/ChatUI/HttpRequestTests.lean
-	bash scripts/chatui_http_check.sh
-	lake build LeanFM.ChatUI.Implementation
-	@lake env lean LeanFM/ChatUI/Validate.lean | rg '^ok: ChatUI implementation decisions are traceable$$'
+# The project specification check (scripts/spec_check.py, clause selfhost.project.implementations)
+# and LeanFM's HTTP request framing and admission (clause selfhost.server.mcp-only).
+.PHONY: spec-check-test
+spec-check-test: sandbox-check build
+	python3 scripts/spec_check_test.py
+	lake env lean LeanFM/HttpRequestTests.lean
 
 go-toolchain:
 	@set -e; if [[ -x "$(LOCAL_GO)" ]]; then \
@@ -285,10 +261,6 @@ go-toolchain:
 # The reference example project: spec check plus go vet/test.
 paxos-check: build
 	$(MAKE) -C projects/PaxosKV check
-
-.PHONY: chatui-browser-check
-chatui-browser-check: build
-	LEANFM_TEST_BROWSER=1 bash scripts/chatui_http_check.sh
 
 validate: build
 	@lake exe leanfm | rg 'Per-task FSM CTL checks|CTL from initial observation|AF terminal|AG capacity'
@@ -323,10 +295,6 @@ bakery-stats:
 
 http-check:
 	python3 scripts/http_smoke.py "$(BASE_URL)"
-	bash scripts/chatui_http_check.sh
-
-proto:
-	@curl -fsS -b "$(COOKIES)" "$(BASE_URL)/llm-generated/requirements.proto"
 
 diagrams: book-lean
 	lake exe leanfm-diagrams
@@ -338,7 +306,6 @@ diagrams: book-lean
 	lake -d book/lean env lean --run book/lean/TopologyExample.lean
 	lake -d book/lean env lean --run book/lean/MCPInteractionExample.lean
 	lake -d book/lean env lean --run book/lean/LogicInteractionExample.lean
-	lake -d book/lean env lean --run book/lean/WebServerProtocolChapter.lean
 
 scripts:
 	node scripts/format_assets.js
@@ -353,7 +320,6 @@ book: needs-book lean book-lean structure-book
 	lake -d book/lean env lean --run book/lean/TopologyExample.lean
 	lake -d book/lean env lean --run book/lean/MCPInteractionExample.lean
 	lake -d book/lean env lean --run book/lean/LogicInteractionExample.lean
-	lake -d book/lean env lean --run book/lean/WebServerProtocolChapter.lean
 	lake -d book/lean env lean --run book/lean/NeedhamSchroeder.lean
 	lake -d book/lean env lean --run book/lean/SpansChapterExample.lean
 	lake -d book/lean env lean --run book/lean/InstancesChapterExample.lean
@@ -399,18 +365,9 @@ book-clean:
 clean:
 	lake clean
 
-# Persistent lifecycle, browser isolation and observed protobuf trace checks.
-.PHONY: application-check ui-snapshots
-application-check: build
-	python3 scripts/chatui_application_test.py
-ui-snapshots:
-	bash scripts/chatui_ui_snapshots.sh
-
-# These suites share build products; do not clean them under concurrent checks.
-.NOTPARALLEL: check chatui-check
 .PHONY: sandbox-check
 sandbox-check:
-	python3 scripts/chatui_sandbox_check.py
+	python3 scripts/sandbox_check.py
 
 # CTL in a page of Lean, printed in the book's Chapter 4: it compiles, and its guards hold.
 .PHONY: ctl-tiny-check

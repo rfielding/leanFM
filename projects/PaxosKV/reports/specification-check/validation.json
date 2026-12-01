@@ -14,7 +14,7 @@
       "errors": []
     }
   },
-  "prompt": "Make the selected project's current specification usable in ChatUI",
+  "prompt": "Check the selected project's specification and derive its task views",
   "question": "Does the canonical typed specification validate and yield its own task views?",
   "event_source": "spec/Requirements.lean and spec/Requirements.proto",
   "reducer": "validateRequirementSpec; optional validateImplementationSpec; tasksJson using the same RequirementSpec",

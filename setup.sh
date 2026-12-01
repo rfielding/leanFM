@@ -40,8 +40,8 @@ fi
 if [ "$mode" = list ] && needed 'build'; then
   printf '%s\n' '- Python 3 with pip: the scripts and checks' '  test: command -v python3 && python3 -m pip --version' '  apt: sudo apt-get install -y python3 python3-pip' '  brew: brew install python'
 fi
-if [ "$mode" = list ] && needed 'build'; then
-  printf '%s\n' '- Node.js 18 or later and npm: the viewer'\''s bundle (ui/)' '  test: node -e '\''process.exit(+process.versions.node.split(".")[0] >= 18 ? 0 : 1)'\'' && command -v npm' '  apt: sudo apt-get install -y nodejs npm' '  brew: brew install node'
+if [ "$mode" = list ] && needed 'check'; then
+  printf '%s\n' '- Node.js 18 or later: the session view'\''s checks (scripts/session_view_smoke.js)' '  test: node -e '\''process.exit(+process.versions.node.split(".")[0] >= 18 ? 0 : 1)'\''' '  apt: sudo apt-get install -y nodejs' '  brew: brew install node'
 fi
 if [ "$mode" = list ] && needed 'build'; then
   printf '%s\n' '- elan (Lean and Lake): builds LeanFM; installs the Lean in lean-toolchain by itself' '  test: command -v lake || test -x "$HOME/.elan/bin/lake"' '  run: curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none'
@@ -59,7 +59,7 @@ if [ "$mode" = list ] && needed 'book'; then
   printf '%s\n' '- Playwright with Chromium: SVG to PDF for the book, and the viewer checks' '  test: python3 -c '\''import playwright'\'' && test -n "$(ls -d "$HOME"/.cache/ms-playwright/chromium-* "$HOME"/Library/Caches/ms-playwright/chromium-* 2>/dev/null)"' '  run: python3 -m pip install --user playwright 2>/dev/null || python3 -m pip install --user --break-system-packages playwright; python3 -m playwright install --with-deps chromium'
 fi
 if [ "$mode" = list ] && needed 'check'; then
-  printf '%s\n' '- Pillow and CairoSVG: the chat UI'\''s image checks' '  test: python3 -c '\''import PIL, cairosvg'\''' '  apt: sudo apt-get install -y python3-pil python3-cairosvg' '  run: python3 -c '\''import PIL, cairosvg'\'' 2>/dev/null || python3 -m pip install --user pillow cairosvg 2>/dev/null || python3 -m pip install --user --break-system-packages pillow cairosvg'
+  printf '%s\n' '- Python protobuf: the generated scenario'\''s protobuf round trip (make validate)' '  test: python3 -c '\''import google.protobuf'\''' '  apt: sudo apt-get install -y python3-protobuf' '  run: python3 -c '\''import google.protobuf'\'' 2>/dev/null || python3 -m pip install --user -r scripts/requirements.txt 2>/dev/null || python3 -m pip install --user --break-system-packages -r scripts/requirements.txt'
 fi
 if [ "$mode" = list ] && needed 'check'; then
   printf '%s\n' '- bubblewrap: the sandbox the checks run generated code in' '  test: command -v bwrap' '  apt: sudo apt-get install -y bubblewrap'
@@ -104,8 +104,8 @@ fi
 if needed 'build' && ! present 'command -v python3 && python3 -m pip --version'; then
   missing+=('Python 3 with pip'); apt+=(python3 python3-pip); brew+=(python); cask+=()
 fi
-if needed 'build' && ! present 'node -e '\''process.exit(+process.versions.node.split(".")[0] >= 18 ? 0 : 1)'\'' && command -v npm'; then
-  missing+=('Node.js 18 or later and npm'); apt+=(nodejs npm); brew+=(node); cask+=()
+if needed 'check' && ! present 'node -e '\''process.exit(+process.versions.node.split(".")[0] >= 18 ? 0 : 1)'\'''; then
+  missing+=('Node.js 18 or later'); apt+=(nodejs); brew+=(node); cask+=()
 fi
 if needed 'build' && ! present 'command -v lake || test -x "$HOME/.elan/bin/lake"'; then
   missing+=('elan (Lean and Lake)'); apt+=(); brew+=(); cask+=()
@@ -124,9 +124,9 @@ if needed 'book' && ! present 'python3 -c '\''import playwright'\'' && test -n "
   missing+=('Playwright with Chromium'); apt+=(); brew+=(); cask+=()
   runs+=(playwright)
 fi
-if needed 'check' && ! present 'python3 -c '\''import PIL, cairosvg'\'''; then
-  missing+=('Pillow and CairoSVG'); apt+=(python3-pil python3-cairosvg); brew+=(); cask+=()
-  runs+=(pyimage)
+if needed 'check' && ! present 'python3 -c '\''import google.protobuf'\'''; then
+  missing+=('Python protobuf'); apt+=(python3-protobuf); brew+=(); cask+=()
+  runs+=(pyprotobuf)
 fi
 if needed 'check' && ! present 'command -v bwrap'; then
   missing+=('bubblewrap'); apt+=(bubblewrap); brew+=(); cask+=()
@@ -166,8 +166,8 @@ run_playwright() {
   python3 -m pip install --user playwright 2>/dev/null || python3 -m pip install --user --break-system-packages playwright
   python3 -m playwright install --with-deps chromium
 }
-run_pyimage() {
-  python3 -c 'import PIL, cairosvg' 2>/dev/null || python3 -m pip install --user pillow cairosvg 2>/dev/null || python3 -m pip install --user --break-system-packages pillow cairosvg
+run_pyprotobuf() {
+  python3 -c 'import google.protobuf' 2>/dev/null || python3 -m pip install --user -r scripts/requirements.txt 2>/dev/null || python3 -m pip install --user --break-system-packages -r scripts/requirements.txt
 }
 run_chrome() {
   if command -v apt-get >/dev/null; then curl -fsSLo /tmp/leanfm-chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && sudo apt-get install -y /tmp/leanfm-chrome.deb && rm -f /tmp/leanfm-chrome.deb; else echo 'install Google Chrome at /usr/bin/google-chrome'; fi

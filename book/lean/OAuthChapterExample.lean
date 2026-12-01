@@ -33,7 +33,9 @@ def main : IO Unit := do
   let args (more : List (String × Json) := []) := Json.mkObj ([("lean", Json.str text)] ++ more)
   -- the protocol, without the structures above it
   let lines := text.splitOn "\n"
-  write "oauth-signin.tex" (listing ("\n".intercalate (lines.dropWhile (!·.startsWith "protocol SignIn"))))
+  -- an excerpt, named by its file, so the book's listing check finds it verbatim there
+  write "oauth-signin.tex" (listing ("-- from examples/oauth/SessionType.leanfm\n" ++
+    "\n".intercalate (lines.dropWhile (!·.startsWith "protocol SignIn"))))
   for theme in ["light", "dark"] do
     let d ← tool "session_diagram" (diagram (args [("theme", Json.str theme)]))
     write s!"oauth-signin-{theme}.svg" (str d "svg")

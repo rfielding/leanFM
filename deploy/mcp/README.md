@@ -1,7 +1,7 @@
 # Hosting LeanFM's MCP endpoint
 
 `leanfm-mcp` serves LeanFM's MCP tools, resources, prompts and logic view, and nothing
-else: no chat UI, no `/api/llm`, no sessions, no project files. It is the executable to expose
+else: none of the views, renders or tools pages of `leanfm-server`. It is the executable to expose
 to remote clients. The full `leanfm-server` on port 8080 stays on loopback.
 
 ## Run it locally

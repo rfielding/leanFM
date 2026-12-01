@@ -50,9 +50,9 @@ def deps : List Dep :=
   , { id := "python", name := "Python 3 with pip", purpose := "the scripts and checks", targets := ["build"],
       test := "command -v python3 && python3 -m pip --version", apt := ["python3", "python3-pip"], brew := ["python"],
       provides := ["python3"] }
-  , { id := "node", name := "Node.js 18 or later and npm", purpose := "the viewer's bundle (ui/)", targets := ["build"],
-      test := "node -e 'process.exit(+process.versions.node.split(\".\")[0] >= 18 ? 0 : 1)' && command -v npm",
-      apt := ["nodejs", "npm"], brew := ["node"], provides := ["node", "npm", "npx"] }
+  , { id := "node", name := "Node.js 18 or later", purpose := "the session view's checks (scripts/session_view_smoke.js)", targets := ["check"],
+      test := "node -e 'process.exit(+process.versions.node.split(\".\")[0] >= 18 ? 0 : 1)'",
+      apt := ["nodejs"], brew := ["node"], provides := ["node"] }
   , { id := "elan", name := "elan (Lean and Lake)", purpose := "builds LeanFM; installs the Lean in lean-toolchain by itself",
       targets := ["build"], test := "command -v lake || test -x \"$HOME/.elan/bin/lake\"",
       run := "curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none",
@@ -69,9 +69,9 @@ def deps : List Dep :=
   , { id := "playwright", name := "Playwright with Chromium", purpose := "SVG to PDF for the book, and the viewer checks",
       targets := ["book"], test := "python3 -c 'import playwright' && test -n \"$(ls -d \"$HOME\"/.cache/ms-playwright/chromium-* \"$HOME\"/Library/Caches/ms-playwright/chromium-* 2>/dev/null)\"",
       run := "python3 -m pip install --user playwright 2>/dev/null || python3 -m pip install --user --break-system-packages playwright\npython3 -m playwright install --with-deps chromium" }
-  , { id := "pyimage", name := "Pillow and CairoSVG", purpose := "the chat UI's image checks", targets := ["check"],
-      test := "python3 -c 'import PIL, cairosvg'", apt := ["python3-pil", "python3-cairosvg"],
-      run := "python3 -c 'import PIL, cairosvg' 2>/dev/null || python3 -m pip install --user pillow cairosvg 2>/dev/null || python3 -m pip install --user --break-system-packages pillow cairosvg" }
+  , { id := "pyprotobuf", name := "Python protobuf", purpose := "the generated scenario's protobuf round trip (make validate)", targets := ["check"],
+      test := "python3 -c 'import google.protobuf'", apt := ["python3-protobuf"],
+      run := "python3 -c 'import google.protobuf' 2>/dev/null || python3 -m pip install --user -r scripts/requirements.txt 2>/dev/null || python3 -m pip install --user --break-system-packages -r scripts/requirements.txt" }
   , { id := "bwrap", name := "bubblewrap", purpose := "the sandbox the checks run generated code in", targets := ["check"],
       test := "command -v bwrap", apt := ["bubblewrap"], provides := ["bwrap"] }
   , { id := "ripgrep", name := "ripgrep", purpose := "the checks' searches", targets := ["check"], test := "command -v rg",

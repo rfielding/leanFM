@@ -20,7 +20,7 @@ DEP_zig_brew := zig
 # same requirements and the proto, and derives spec/tasks.json. Only the
 # default implementation (zig) can fail it; the others are reported.
 spec-check:
-	cd $(LEANFM) && python3 scripts/chatui_specification.py $(CURDIR) \
+	cd $(LEANFM) && python3 scripts/spec_check.py $(CURDIR) \
 	  Project.Requirements.requirements Project.Implementation.implementation
 
 # cargo build and test of the reverse-engineered snapshot (offline: the

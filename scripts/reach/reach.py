@@ -4,7 +4,7 @@
 Builds on scripts/reach/Reach.lean, which loads the compiled library and walks the constants each root
 uses. The roots, generously (a name a script mentions keeps every declaration it could mean):
   product  the programs (Server, McpServer, Validate, LeanFM.CtlRatioMain), the tests, the library
-           files run as scripts (RequirementsCheck, ChatUI/Validate), the check scripts at the root,
+           files run as scripts (RequirementsCheck), the check scripts at the root,
            every name a test file mentions (its #guard lines and examples declare nothing to walk), the theorems the proofs cite and the names LeanFM's specification cites;
   book     the scripts and modules of the book package (book/lean).
 Writes REACH.md: by module, what only the book reaches (to move into book/lean) and what nothing
@@ -22,8 +22,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORK = os.path.join(ROOT, ".cache", "reach")
 PRODUCT = ["Server", "McpServer", "Validate", "LeanFM.CtlRatioMain", "keep"]
-CHECKS = ["ProofCheck.lean", "ReviewResumableWork.lean", "ReviewSelfHosting.lean", "SetupScript.lean",
-          "ConstructorsExample.lean", "Validate.lean", "LeanFM/RequirementsCheck.lean", "LeanFM/ChatUI/Validate.lean"]
+CHECKS = ["ProofCheck.lean", "ReviewSelfHosting.lean", "SetupScript.lean",
+          "ConstructorsExample.lean", "Validate.lean", "LeanFM/RequirementsCheck.lean"]
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.'!?]*")
 
 

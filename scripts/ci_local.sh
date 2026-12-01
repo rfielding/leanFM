@@ -8,7 +8,7 @@
 # at the first failure.
 #
 #   bash scripts/ci_local.sh          # the Lean checks: build, validate, self-hosting, generated outputs
-#   bash scripts/ci_local.sh --all    # also the ChatUI checks (needs bubblewrap, npm and the Go toolchain)
+#   bash scripts/ci_local.sh --all    # also the specification check (needs bubblewrap and the Go toolchain)
 #
 # A fresh build of the whole library takes a while; that is the point.
 set -uo pipefail
@@ -36,7 +36,7 @@ step "lake build (lean-action)" lake build
 step "copy the dark PDF over the light one (as CI does)" cp book/main-dark.pdf book/main.pdf
 if [ $all -eq 1 ]; then
   step "make go-toolchain" make go-toolchain
-  step "make chatui-check" make chatui-check
+  step "make spec-check-test" make spec-check-test
 fi
 step "make validate" make validate
 step "make selfhost-check" make selfhost-check

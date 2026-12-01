@@ -157,7 +157,7 @@ def main():
             os.makedirs(os.path.join(copy, "impl", impl))
             shutil.copy(os.path.join(maqam, "impl", impl, "Implementation.lean"), os.path.join(copy, "impl", impl))
         status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
-        p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "chatui_specification.py"), copy,
+        p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "spec_check.py"), copy,
                             "Project.Requirements.requirements", "Project.Implementation.implementation"],
                            cwd=copy, capture_output=True, text=True, timeout=900)
         assert p.returncode == 0 and "validated" in p.stdout, p.stdout[-600:] + p.stderr[-600:]

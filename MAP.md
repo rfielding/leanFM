@@ -16,23 +16,20 @@ leanFM/
 ├── LeanFM/              the Lean library: language, checkers, server, canonical specs
 │   ├── Session/         session types, physics, knowledge, attacks, reassembly
 │   ├── LLMGenerated/    LeanFM's own canonical requirements and implementation specs
-│   ├── ChatUI/          the web workbench: server, store, provider, its own specs
 │   └── ReferenceExamples/   the small request/response example the references embed
 ├── book/                the book: main.tex, chapters/, generated/, assets/, PDFs
-├── scripts/ (56)        Python/shell/JS: ChatUI sandbox helpers, tests, data, video
-├── ui/ + assets/        React bundle source; plain JS/CSS served by the server
+├── scripts/ (56)        Python/shell/JS: checks, the spec check, data, video
+├── assets/              plain JS served by the server
 ├── projects/            three example LeanFM projects (GoServer, IslandUploads, PaxosKV)
 ├── reports/             review records and logs from earlier work
 ├── examples/            the bakery event corpus and its reduced statistics
-├── evidence/            security notes for chat image attachments
 ├── video/               overview and Kerberos explainer videos (Manim sources, MP4s)
-├── make/                a stale copy of the Makefile (see "Findings")
 └── .github/ .codex/ .cursor/ .mcp.json   CI and agent configuration
 ```
 
 Not tracked, created locally: `.lake/` (Lean build), `.cache/` (Go and project
 caches), `.toolchains/` (Go, TLA+), `diagrams/` (output of `leanfm-diagrams`),
-`logs/`, `ui/node_modules`, `ui/dist`.
+`logs/`.
 
 ## Root Lean files
 
@@ -46,7 +43,7 @@ root unless the lakefile changes.
 | File | Executable | What it does | Run by |
 |---|---|---|---|
 | `Main.lean` | `leanfm` | Prints `LeanFM.textReport` (per-task FSM and CTL checks) | `make run`, `make validate` |
-| `Server.lean` (589) | `leanfm-server` | TCP listener and HTTP loop on 127.0.0.1:8080; hands requests to `LeanFM/ChatServer.lean` | `make serve`, `make build` |
+| `Server.lean` (589) | `leanfm-server` | TCP listener and HTTP loop on 127.0.0.1:8080; serves MCP at `/mcp` and the views, nothing else (LeanFM has no chat UI) | `make serve`, `make build` |
 | `Diagrams.lean` | `leanfm-diagrams` | Writes Graphviz `.dot` files and an SVG gallery into `diagrams/` | `make diagrams` |
 | `Validate.lean` | `leanfm-validate` | Prints the validation reports for the canonical requirements and implementation | `make validate` |
 
@@ -156,30 +153,12 @@ AGENTS.md calls these the self-hosting specs, kept here at a stable path.
 
 | Module | Lines | Role |
 |---|---|---|
-| `Requirements.lean` | 786 | Canonical requirements entry point; composes ChatUI with the self-hosting workflow |
+| `Requirements.lean` | 786 | Canonical requirements entry point; the self-hosting clauses and workflow |
 | `SelfHosting.lean` | 232 | The self-hosting clauses (25), including all `selfhost.mcp.logic.*` |
 | `Implementation.lean` | 152 | Canonical implementation mapping |
 | `McpLogicImplementation.lean` | 91 | Implementation decisions for the logic tools (`logic-protocol`, `logic-reassembly`, …) |
-| `SharedProjects.lean` | 142 | Shared-project workspace component |
-| `ResumableWork.lean` + `…Implementation` | 88 + 35 | Bounded provider batches with checkpoints |
-| `ApplicationLaunch.lean` + `…Implementation` | 81 + 60 | Persistent app start, status and stop |
-| `*.proto` | — | `Requirements.proto`, `SelfHosting.proto`, `ApplicationLaunch.proto` |
-| Tests | — | `SelfHostingTests` (`make selfhost-check`); `ApplicationLaunchTests` (`make chatui-check`) |
-
-### `LeanFM/ChatUI/`: the web workbench
-
-| Module | Lines | What it is |
-|---|---|---|
-| `Server.lean` | 2396 | Every HTTP route, chat turns, tools, book builds, application launch |
-| `Store.lean` | 605 | Projects on disk, accounts, encrypted credential envelopes |
-| `Provider.lean` | 629 | OpenAI and Anthropic calls, tool loops, usage accounting |
-| `HttpRequest.lean` | 59 | Strict HTTP framing (one Content-Length, size and time limits) |
-| `Web.lean` | 39 | Embeds `assets/chatui.css`, `chatui.js` and the vendored Mermaid |
-| `Requirements.lean` + `.proto` | 930 | ChatUI's own requirements, including the tool-dependency inventory |
-| `Implementation.lean` | 389 | ChatUI's implementation mapping |
-| `Traceability.json` | — | Decision-to-file traceability |
-| `Validate.lean` | 37 | Traceability check (`make chatui-check`) |
-| Tests | — | `ProviderTests`, `HttpRequestTests` (`chatui-check`); `CredentialTests` (`scripts/chatui_http_check.sh`) |
+| `*.proto` | — | `Requirements.proto`, `SelfHosting.proto` |
+| Tests | — | `SelfHostingTests` (`make selfhost-check`) |
 
 ### `LeanFM/ReferenceExamples/`
 
@@ -194,7 +173,6 @@ Its tests run under `make validate`.
 | `main.tex` | Preamble, title page, preface, chapter order |
 | `chapters/` (20) | One file per chapter. Parts: Session types (16 chapters), Security exercises (`csp-exercises`), Machine reference (`web-protocol`, `bootstrap-contract`), plus `referenced-books` |
 | `generated/` (87) | Everything the generators write; never edited by hand. Each generator also leaves a `*-provenance.txt` |
-| `assets/ui-tour/` | Chat UI screenshots, accessibility and keyboard traces, `manifest.json`; checked by `scripts/check_ui_tour.py` |
 | `examples/` | Files the book includes: `oauth.proto`, `oauth-granted.bytes`, `bakery-generated.go`, `tla/` (the TLA+ comparison) |
 | `logic.lean` | Unchecked side experiment ($1+2+3+\cdots$); needs Mathlib; not built |
 | `references.bib` | Bibliography |
@@ -206,27 +184,20 @@ Its tests run under `make validate`.
 
 | Group | Files |
 |---|---|
-| ChatUI sandbox and runtime helpers, called by the server | `chatui_command.sh` (dispatcher), `chatui_command_runner.py`, `chatui_specification.py`, `chatui_runtime.py`, `chatui_application.py`, `chatui_workspace.py`, `chatui_work_state.py`, `chatui_project_state.py`, `chatui_media.py`, `chatui_gif.py`, `chatui_mp4.py`, `chatui_patch.py`, `chatui_crypto.py` |
-| ChatUI tests (`make chatui-check`) | 11 `chatui_*_test.py` files, `check_ui_tour.py`, `chatui_http_check.sh`, `chatui_sandbox_check.py` |
-| Other tests | `chatui_application_test.py` (`make application-check`); `chatui_pdf_test.py`, `chatui_session_test.py`, `chatui_shared_projects_test.py`, `chatui_reset_test.py`, `chatui_multi_provider_test.py`, `chatui_provider_outcome_test.py` (run from `chatui_http_check.sh`) |
-| Test fixtures | `chatui_provider_stub.py` (fake model provider), `chatui_prepare_test_project.py` |
-| UI snapshots | `chatui_ui_snapshots.sh` (`make ui-snapshots`) |
+| Project specification check | `spec_check.py` (projects' `make spec-check`), `spec_check_test.py` and `spec_check_fixture.py` (`make spec-check-test`), `sandbox_check.py` (`make sandbox-check`) |
 | Bakery data | `generate_bakery_events.py` (`make bakery-data`), `reduce_bakery_events.py` (`make bakery-stats`, `make validate`) |
 | Build helpers | `embed_static_assets.js`, `format_assets.js` (`make scripts`), `invalidate_include_str.py` (`make build`) |
 | Checks | `roundtrip_generated_scenario.py`, `http_smoke.py`, `check_tla_example.py`, `validate_video_overview.py` |
 | Video | `prepare_video_narration.py`, `render_video_narration.py` |
 | Session launcher | `claude.sh` (`make claude`) |
-| Python packages | `chatui_requirements.txt` |
-| **Referenced by nothing** | `chatui_browser_reset.py`, `chatui_specification_fixture.py`, `chatui_ui_tour.py`, `check_listing_unicode.py`, `reset_leanfm_workspace.py` |
+| Python packages | `requirements.txt` |
+| **Referenced by nothing** | `check_listing_unicode.py` |
 
-## `ui/` and `assets/`
+## `assets/`
 
-- `ui/src/` holds `main.tsx` (718), `api.ts`, `types.ts`. Vite builds it into
-  `ui/dist/react-app.js`. This is the React workbench, built by `make ui-build`.
-- `assets/` holds plain JavaScript and CSS that the server embeds with
-  `include_str`: `chatui.js` and `chatui.css` for the chat, and
+- `assets/` holds plain JavaScript that the server embeds with `include_str`:
   `subjectGraph.js`, `aggregateGraph.js` and `assistant.js` for the older graph
-  views. It also holds `vendor/` (Mermaid, with its version, license and digest).
+  views, and `vendor/` (Mermaid, with its version, license and digest).
 
 ## `projects/`: example LeanFM projects
 
@@ -235,19 +206,15 @@ Each project is a self-contained root with `manifest.json`, `AGENTS.md`,
 
 | Project | Files | What |
 |---|---|---|
-| `GoServer/` | 104 | Multiplayer Go game server: `spec/` with `Session.lean`; `source/` with Go and a React app; a screenshot book tour |
+| `GoServer/` | 104 | Multiplayer Go game server: `spec/` with `Session.lean`; `source/` with Go and a React app |
 | `PaxosKV/` | 65 | Paxos key-value store over UDP: `spec/PaxosUdp.lean` and `Views.lean`; Go source; `make paxos-check` runs its checks |
 | `IslandUploads/` | 77 | File uploads replicated across partitionable islands: spec plus MCP-checked models in `reports/mcp/`; no source yet |
 
-## `reports/`, `examples/`, `evidence/`, `video/`
+## `reports/`, `examples/`, `video/`
 
 - **`reports/`**: review records from finished work, not inputs to any build.
-  - `application-launch-review/` holds its own `Review.lean` files and logs.
-  - `shared-projects/` was written by `ReviewSharedProjects.lean`, now removed.
-  - `resumable-work/` is written by `ReviewResumableWork.lean`.
-  - `chatui/`, `chatui-ci/`, `named-projects/`, `runnable-delivery/` and `ui-tour/` are logs and reviews.
+  - `named-projects/` and `runnable-delivery/` are logs and reviews.
 - **`examples/`**: `bakery-events.jsonl` (the corpus) and `bakery-stats.json`. `make validate` checks that the statistics still match the corpus.
-- **`evidence/chat-images/`**: the negative-test mapping for image attachments.
 - **`video/`**:
   - `manim_overview.py`, with narration and timing JSON and the rendered overview MP4s (`make video`, `make video-narrated`);
   - `kerberos/`, the Kerberos explainer (`make kerberos-video`).
@@ -270,7 +237,6 @@ Each project is a self-contained root with `manifest.json`, `AGENTS.md`,
 | `MULTIPARTY_GRAMMAR_EXAMPLE.md` | 1569 | Early multiparty grammar example | dated 2026-10-20; superseded by the Grammar chapter |
 | `MULTIMODAL_LOGIC.md` | 703 | Knowledge, policy and obligation as modelling techniques | dated 2026-10-20; says knowledge checking is deferred, which is no longer true |
 | `LARGE_FILE_POLICY_SERVER.md` | 1912 | Worked example: uploads with JWT and OPA policy | dated 2026-10-20; standalone note |
-| `PROJECT_CHAT_EXAMPLE.md` | 895 | Example project-creation conversation | dated 2026-10-20 |
 
 ## Agent and CI configuration
 
@@ -281,7 +247,7 @@ Each project is a self-contained root with `manifest.json`, `AGENTS.md`,
   1. the sandbox check;
   2. `lake build`;
   3. `make go-toolchain`;
-  4. `make chatui-check`;
+  4. `make spec-check-test`;
   5. `make validate`;
   6. `make selfhost-check`;
   7. a check that the Needham–Schroeder outputs and the self-hosting review are current.
@@ -291,13 +257,13 @@ Each project is a self-contained root with `manifest.json`, `AGENTS.md`,
 | Target | Runs |
 |---|---|
 | `make` | `build`, `lean`, `book` |
-| `make build` | UI bundle, then `lake build leanfm-server` |
+| `make build` | `lake build leanfm-server leanfm-mcp LeanFM` |
 | `make serve` / `make stop` | Start or stop the server on port 8080 |
 | `make validate` | The four executables' reports, every core test, `LogicTests`, `MCPTests`, protobuf round trip, bakery statistics |
-| `make selfhost-check` | `SelfHostingTests`, `ReviewSelfHosting`, `ReviewResumableWork`, two work-state tests |
-| `make chatui-check` | All ChatUI Python tests, the Lean ChatUI tests, the HTTP check, the traceability check |
+| `make selfhost-check` | `SelfHostingTests`, `ProofCheck`, `RequirementsCheck`, `ReviewSelfHosting` |
+| `make spec-check-test` | The project specification check's tests, `HttpRequestTests` |
 | `make book` | Ten generators, then `book/Makefile` (both PDFs) |
-| `make check` | Sandbox check, `build`, `validate`, `diagrams`, the MDP example, `paxos-check`, `video-check`, `selfhost-check`, `chatui-check` |
+| `make check` | Sandbox check, `build`, `validate`, `diagrams`, the MDP example, `paxos-check`, `video-check`, `selfhost-check`, `spec-check-test`, and more |
 
 ## Findings
 
@@ -309,11 +275,10 @@ These are things that look wrong or stale. None of them has been changed.
    `LeanFM.Session`, `Overlay` or `Logic` can leave those chapters showing old
    output while the book still builds. Neither `make book` nor CI notices.
 2. **`OverlayTests.lean` is run by nothing.**
-3. **Five scripts are referenced by nothing**; they are listed above.
-4. **`make/leanfm.mk`** is a near-copy of the `Makefile` (it adds a `paxos-run`
-   target). Nothing includes it.
+3. **One script is referenced by nothing**; it is listed above.
+4. **`make/leanfm.mk`**, a stale near-copy of the `Makefile`, was removed.
 5. **Generated book files nothing reads:** `book/generated/cover-preview.png`,
-   `night-handoff.md`, `ui-guide-page.png` and `ui-tour-book-build.log`. The
+   `night-handoff.md` and `ui-guide-page.png`. The
    `*-provenance.txt` files are not read either, but they are meant to be.
 6. **`book/main.pdf` is listed in `.gitignore` but tracked.** Git still tracks it
    because it was added before the rule, so the rule only confuses.
@@ -325,7 +290,7 @@ These are things that look wrong or stale. None of them has been changed.
    ```text
    Main.lean Server.lean Diagrams.lean Validate.lean LeanFM.lean   (stay)
    examples/book/   SessionExample, TopologyExample, … NeedhamSchroeder   (13 generators)
-   reviews/         ReviewSelfHosting, ReviewResumableWork
+   reviews/         ReviewSelfHosting
    notes/           BROWSER_SERVER_OAUTH.md, MULTIPARTY_GRAMMAR_EXAMPLE.md, … (old notes)
    ```
 

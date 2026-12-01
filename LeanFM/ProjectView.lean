@@ -7,8 +7,8 @@ import LeanFM.LLMGenerated.SelfHosting
 import LeanFM.LLMGenerated.McpLogicImplementation
 import LeanFM.LLMGenerated.SessionImplementation
 
-/-! The distillation chain of a project, as the session view's navigator shows it: chat, book,
-requirements, code (clause selfhost.mcp.session.navigator, decision session-navigator).
+/-! The distillation chain of a project, as the session view's navigator shows it: book,
+requirements, impl, code (clause selfhost.mcp.session.navigator, decision session-navigator).
 
 Requirements this module is held to:
 * positive (AG): every answer names the project, the stage and the file it read, and shows that
@@ -19,8 +19,7 @@ Requirements this module is held to:
 * negative (never): a project named by anything but a listed name; a read whose real path is outside
   the project's root; a `file` that is not in that project's listing.
 * negative (never): a message argument (the conversation happens in the agent, not in the view).
-* negative (never): an unredacted bearer token, sk- key or token= value from a conversation log.
-* negative (never): an answer over its bounds (`maxMessages`, `maxFiles`, `maxFileBytes`,
+* negative (never): an answer over its bounds (`maxFiles`, `maxFileBytes`,
   `maxImageBytes`, `maxReadBytes`), or longer than `maxAnswerChars`, well under the host's
   100000-character result limit: requirements, code and file text come a page at a time.
 * negative (never): served where `enabled` is off (the hosted HTTP endpoint, unless LEANFM_MCP_LOGS=1).
@@ -37,8 +36,6 @@ def disabledMessage : String :=
   "project_view is off on this host: it is served by leanfm-mcp --stdio and by leanfm-server on 127.0.0.1, " ++
   "and by the hosted HTTP endpoint only when LEANFM_MCP_LOGS=1"
 
-def maxMessages : Nat := 200
-def maxMessageChars : Nat := 8000
 def maxFiles : Nat := 2000
 def maxFileBytes : Nat := 256 * 1024
 def maxImageBytes : Nat := 48000
@@ -90,11 +87,7 @@ def pageOfChars (chars : List Char) (w : Window) (budget : Nat := textPageJsonCh
 def renderTimeoutMs : Nat := 10000
 def cacheSize : Nat := 64
 
-def stages : List String := ["chat", "book", "requirements", "impl", "code"]
-
-def chatWhere : String :=
-  "The conversation happens in the agent connected to this MCP server (Claude Desktop, Claude Code, Codex), " ++
-  "not in this view. This project has no saved conversation log (conversations/main.log)."
+def stages : List String := ["book", "requirements", "impl", "code"]
 
 structure Project where
   name : String
@@ -233,30 +226,6 @@ def base64Encode (bytes : ByteArray) : String := Id.run do
     i := i + 3
   return out
 
-def b64value (c : Char) : Option Nat :=
-  if 'A' ≤ c && c ≤ 'Z' then some (c.toNat - 'A'.toNat)
-  else if 'a' ≤ c && c ≤ 'z' then some (c.toNat - 'a'.toNat + 26)
-  else if '0' ≤ c && c ≤ '9' then some (c.toNat - '0'.toNat + 52)
-  else if c == '+' || c == '-' then some 62
-  else if c == '/' || c == '_' then some 63
-  else none
-
-/-- Standard or URL-safe base64; characters that are not base64 (padding, newlines) are skipped. -/
-def base64Decode (s : String) : ByteArray := Id.run do
-  let mut out := ByteArray.empty
-  let mut acc := 0
-  let mut bits := 0
-  for c in s.toList do
-    match b64value c with
-    | none => pure ()
-    | some v =>
-      acc := ((acc <<< 6) ||| v) &&& 0xFFFFFF
-      bits := bits + 6
-      if bits ≥ 8 then
-        bits := bits - 8
-        out := out.push ((acc >>> bits) &&& 0xFF).toUInt8
-  return out
-
 def cut (s : String) (n : Nat) : String :=
   if s.length ≤ n then s else (s.take n).toString ++ " …"
 
@@ -296,47 +265,6 @@ partial def walk (p : Project) (start : String) (exts : List String) (extraSkip 
         found.modify (·.push childRel)
   go start 0
   return (← found.get, ← full.get)
-
-/-! ## chat -/
-
-/-- The messages of saved conversation log lines (id|role|base64 text|...): the text decoded, any key
-redacted and cut to maxMessageChars; a line without its three fields is dropped. -/
-def chatMessages (lines : Array String) : Array Json :=
-  lines.filterMap fun line =>
-    match line.splitOn "|" with
-    | id :: role :: text :: rest =>
-      let decoded := decodeLossy (base64Decode text)
-      let redacted := "\n".intercalate ((decoded.splitOn "\n").map LeanFM.ServerLogs.redactLine)
-      let timeMs := (rest.drop 5).head?.getD ""
-      let model := (rest.drop 6).head?.getD ""
-      some (Json.mkObj [("id", id), ("role", role), ("text", cut redacted maxMessageChars),
-        ("timeMs", timeMs), ("model", model)])
-    | _ => none
-
-def chat (p : Project) (offset : Nat := 0) : IO Json := do
-  let rel := "conversations/main.log"
-  let some path ← inside p rel
-    | return Json.mkObj [("stage", "chat"), ("file", rel), ("found", false), ("where", chatWhere), ("messages", Json.arr #[])]
-  let (bytes, partialRead) ← LeanFM.ServerLogs.tailBytes path maxReadBytes
-  let lines := (decodeLossy bytes).splitOn "\n" |>.filter (!·.isEmpty) |>.toArray
-  let lines := if partialRead && lines.size > 1 then lines.extract 1 lines.size else lines
-  let picked := lines.extract (lines.size - min lines.size maxMessages) lines.size
-  let messages := chatMessages picked
-  -- a page counted back from the newest: skip offset, then as many as fit, shown oldest first
-  let mut page : Array Json := #[]
-  let mut size := 0
-  let mut i := messages.size - min messages.size offset
-  while i > 0 && page.size < pageItems do
-    let m := messages[i - 1]!
-    let n := m.compress.length
-    if !page.isEmpty && size + n > pageChars then break
-    page := page.push m
-    size := size + n
-    i := i - 1
-  return Json.mkObj [("stage", "chat"), ("file", rel), ("found", true), ("total", lines.size),
-    ("shown", messages.size), ("offset", offset), ("older", if i > 0 then toJson (messages.size - i) else Json.null),
-    ("partialRead", partialRead), ("messages", Json.arr page.reverse),
-    ("where", "The conversation continues in the agent connected to this MCP server (Claude Desktop, Claude Code, Codex); this is the saved log, read-only.")]
 
 /-! ## book -/
 
@@ -481,11 +409,10 @@ def formula (mode : PropertyMode) (expression : String) : String :=
   | .never => s!"AG ¬({expression})"
   | .preparedFor => s!"EF ({expression})"
 
-/-- LeanFM's own tasks: SelfHosting.spec, as the old chat UI's tasks route showed them. -/
+/-- LeanFM's own tasks: SelfHosting.spec, its properties and required proofs as CTL. Its tasks carry no
+where_ constraints, so each task's list of them is empty. -/
 def leanfmTasks : Json :=
   let spec := LeanFM.LLMGenerated.SelfHosting.spec
-  let constraints := (LeanFM.ChatUI.Requirements.taskConstraints.filter fun c =>
-      !LeanFM.LLMGenerated.SharedProjects.replacedConstraints.contains c.id) ++ LeanFM.LLMGenerated.SharedProjects.constraints
   Json.arr <| spec.tasks.toArray.map fun task =>
     let transitions := task.transitions.toArray.map fun t =>
       let m := spec.messages.find? (·.name == t.message)
@@ -498,12 +425,9 @@ def leanfmTasks : Json :=
       let (mode, f) := proofFormula pr.mode pr.predicate
       Json.mkObj [("name", pr.name), ("mode", mode), ("expression", pr.predicate),
         ("formula", f), ("origin", "SelfHosting.spec required proof")]
-    let cs := (constraints.filter (·.task == task.id)).toArray.map fun c =>
-      Json.mkObj [("id", c.id), ("predicate", c.predicate), ("formula", formula .always c.predicate),
-        ("origin", "where_")]
     Json.mkObj [("id", task.id), ("title", task.title), ("actors", toJson task.actors),
       ("states", task.states.length), ("transitions", Json.arr transitions),
-      ("properties", Json.arr (properties ++ proofs)), ("constraints", Json.arr cs)]
+      ("properties", Json.arr (properties ++ proofs)), ("constraints", Json.arr #[])]
 
 def leanfmClauses : Json :=
   Json.arr <| LeanFM.LLMGenerated.SelfHosting.clauses.toArray.map fun c =>
@@ -1166,7 +1090,6 @@ def answer (args : Json) : IO (Except Refusal (String × Json)) := do
     ("defaultImplementation", match defaultImplementation p with | some i => Json.str i.name | none => Json.null)]
   let body : Except Refusal Json ← match stage with
     | none => pure (.ok (Json.mkObj [("stage", Json.null)]))
-    | some "chat" => pure (.ok (← chat p offset))
     | some "book" => Refusal.lift <$> book p page (themeArg != some "light")
     | some "requirements" =>
       match fileArg with
@@ -1204,8 +1127,6 @@ def answer (args : Json) : IO (Except Refusal (String × Json)) := do
       | _, _ => ""
     let text := s!"project_view {p.name} {st}" ++ implNote ++ (if file.isEmpty then "" else s!" ({file})") ++
       (match st with
-       | "chat" => if (b.getObjValAs? Bool "found").toOption.getD false then
-           s!": {(((b.getObjValD "messages").getArr?).toOption.getD #[]).size} saved messages" else s!": {chatWhere}"
        | "book" => s!": page {(b.getObjValAs? Nat "page").toOption.getD 0} of {(b.getObjValAs? Nat "pages").toOption.getD 0}; the view shows it"
        | "requirements" =>
          let pg := b.getObjValD "page"

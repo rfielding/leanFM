@@ -27,7 +27,7 @@ def projectViewResults : IO Json := do
     codePages := codePages.push pg
     offset := (((pg.getObjValD "structuredContent").getObjValD "page").getObjValAs? Nat "next").toOption
   return Json.mkObj [
-    ("list", ← pv []), ("chat", ← pv [("stage", "chat")]), ("book", ← pv [("stage", "book"), ("page", (2 : Nat))]),
+    ("list", ← pv []), ("book", ← pv [("stage", "book"), ("page", (2 : Nat))]),
     ("requirements", ← pv [("stage", "requirements")]),
     ("sections", Json.mkObj [("tasks", ← pv [("stage", "requirements"), ("section", "tasks")]), ("protocols", protocols),
       ("clauses", ← pv [("stage", "requirements"), ("section", "clauses")]),
@@ -48,7 +48,7 @@ def projectViewOffTests (offList : String) : IO Unit := do
   let expect (label : String) (ok : Bool) : IO Unit :=
     if ok then IO.println s!"ok: {label}" else throw <| IO.userError s!"failed: {label}"
   expect "MCP does not list project_view on a host that has not enabled it" (!offList.contains "\"project_view\"")
-  let pvOff ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":77,\"method\":\"tools/call\",\"params\":{\"name\":\"project_view\",\"arguments\":{\"stage\":\"chat\"}}}"
+  let pvOff ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":77,\"method\":\"tools/call\",\"params\":{\"name\":\"project_view\",\"arguments\":{\"stage\":\"book\"}}}"
   expect "MCP refuses project_view where it is off" (pvOff.body.contains "project_view is off on this host")
 
 /-- server_info (clause selfhost.mcp.server-info, LeanFM/ServerInfo.lean): off, unlisted and refused, and
@@ -215,26 +215,13 @@ def projectViewTests : IO Unit := do
   expect "project_view lists LeanFM first and the projects with a manifest"
     (names.contains "\"projects\":[\"LeanFM\",\"GoServer\"" && names.contains "PaxosKV")
   for bad in ["projects/GoServer", "../GoServer", "/etc", "GoServer/.."] do
-    let r ← pvCall ("{\"project\":\"" ++ bad ++ "\",\"stage\":\"chat\"}")
+    let r ← pvCall ("{\"project\":\"" ++ bad ++ "\",\"stage\":\"book\"}")
     expect s!"project_view refuses the project {bad}" (r.contains "project must be one of LeanFM")
-  let extra ← pvCall "{\"stage\":\"chat\",\"message\":\"hello\"}"
+  let extra ← pvCall "{\"stage\":\"book\",\"message\":\"hello\"}"
   expect "project_view takes no message argument" (extra.contains "message is not one of them")
+  -- no chat stage: the conversation happens in the agent (selfhost.mcp.session.navigator)
   let lchat ← pvCall "{\"stage\":\"chat\"}"
-  expect "project_view chat for LeanFM says where the conversation happens" (lchat.contains "happens in the agent" && lchat.contains "\"found\":false")
-  -- decoding a saved log needs no conversation on disk: a fixture line, its key redacted, a bad line dropped
-  let fixture := LeanFM.ProjectView.chatMessages #["m1|user|bGV0J3MgYnVpbGQgYSBnbyBzZXJ2ZXIuIG15IGtleSBpcyBzay1hYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3g=|0|0|0|0|0|1700000000000|model-x", "not a log line"]
-  expect "project_view decodes a saved conversation line and redacts its key"
-    (fixture.size == 1 && (fixture[0]!.getObjValAs? String "role").toOption == some "user" &&
-     ((fixture[0]!.getObjValAs? String "text").toOption.getD "").startsWith "let's build a go server" &&
-     !((fixture[0]!.getObjValAs? String "text").toOption.getD "").contains "sk-abcdefghijklmnopqrstuvwx")
-  -- conversations are never committed: GoServer's chat decodes its log when this checkout has one,
-  -- and otherwise says where the conversation lives (a fresh checkout, such as CI's, has none)
-  let gchat ← pvCall "{\"project\":\"GoServer\",\"stage\":\"chat\"}"
-  let saved ← System.FilePath.pathExists "projects/GoServer/conversations/main.log"
-  expect "project_view chat for GoServer decodes its saved log, or says where it lives without one"
-    (if saved then gchat.contains "\"role\":\"user\"" && gchat.contains "\"found\":true"
-     else gchat.contains "\"found\":false" && gchat.contains "conversations/main.log")
-  expect "project_view decodes base64 both ways" (String.fromUTF8! (LeanFM.ProjectView.base64Decode (LeanFM.ProjectView.base64Encode "key=sk-ABC é".toUTF8)) == "key=sk-ABC é")
+  expect "project_view has no chat stage" (lchat.contains "stage must be one of book, requirements, impl, code")
   let lbook ← pvCall "{\"stage\":\"book\",\"page\":3}"
   expect "project_view book returns a page image of at most 48000 bytes and the page count"
     ((lbook.contains "\"mimeType\":\"image/png\"" || lbook.contains "\"mimeType\":\"image/jpeg\"") && lbook.contains "\"data\":\"" &&
@@ -245,7 +232,7 @@ def projectViewTests : IO Unit := do
   expect "a render that outlives its limit is killed and refused" (match slow with | .error e => e.contains "ran longer" | .ok _ => false)
   -- every stage and section answers under the bound, for LeanFM and for GoServer
   for proj in ["LeanFM", "GoServer"] do
-    for args in ["\"stage\":\"chat\"", "\"stage\":\"requirements\"", "\"stage\":\"code\"", "\"stage\":\"book\"",
+    for args in ["\"stage\":\"requirements\"", "\"stage\":\"code\"", "\"stage\":\"book\"",
         "\"stage\":\"requirements\",\"section\":\"tasks\"", "\"stage\":\"requirements\",\"section\":\"clauses\"",
         "\"stage\":\"requirements\",\"section\":\"protocols\""] do
       let r ← pvCall ("{\"project\":\"" ++ proj ++ "\"," ++ args ++ "}")
@@ -263,14 +250,10 @@ def projectViewTests : IO Unit := do
   expect "project_view's tasks page carries the workflow task" (ltasks.contains "selfhost_workflow" && ltasks.contains "\"transitions\":")
   let lprops ← pvCall "{\"stage\":\"requirements\",\"section\":\"properties\",\"task\":\"selfhost_workflow\"}"
   expect "the workflow's properties page has its CTL formulas and a never proof" (lprops.contains "AF (" && lprops.contains "AG ¬(" && lprops.contains "\"mode\":\"never\"")
-  -- a task with where_ constraints, found from the tasks page
-  let tasksJson := ((((← IO.ofExcept (Json.parse ltasks)).getObjValD "result").getObjValD "structuredContent").getObjValD "page").getObjValD "items"
-  let withWhere := ((tasksJson.getArr?).toOption.getD #[]).find? fun t => ((t.getObjValAs? Nat "constraints").toOption.getD 0) > 0
-  match withWhere.bind (fun t => (t.getObjValAs? String "id").toOption) with
-  | some id =>
-    let lwhere ← pvCall ("{\"stage\":\"requirements\",\"section\":\"constraints\",\"task\":\"" ++ id ++ "\"}")
-    expect s!"the constraints page of {id} has where_ constraints" (lwhere.contains "\"origin\":\"where_\"")
-  | none => throw <| IO.userError "no LeanFM task has where_ constraints"
+  -- LeanFM's tasks carry no where_ constraints: the constraints page answers, empty
+  let lwhere ← pvCall "{\"stage\":\"requirements\",\"section\":\"constraints\",\"task\":\"selfhost_workflow\"}"
+  expect "the constraints page of selfhost_workflow answers, with no where_ constraints"
+    (lwhere.contains "\"total\":0" && !lwhere.contains "\"error\"")
   -- the clauses, page by page through next, reach the navigator clause
   let mut found := false
   let mut off : Option Nat := some 0

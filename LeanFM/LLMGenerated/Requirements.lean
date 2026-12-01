@@ -1,16 +1,12 @@
-import LeanFM.LLMGenerated.ApplicationLaunch
-import LeanFM.LLMGenerated.ResumableWork
 import LeanFM.Artifacts
 import LeanFM.LLMGenerated.SelfHosting
-import LeanFM.LLMGenerated.SharedProjects
 
 /-! # The requirements registry
 
 LeanFM's own requirements are `selfHostingRequirement`, the clauses of
 `LeanFM/LLMGenerated/SelfHosting.lean`: MCP, hosting, the logic tools and their view, the
 session-type library, and the proposed workflow. Their implementation mappings are
-`McpLogicImplementation.lean` and `SessionImplementation.lean`; the chat UI's are in
-`LeanFM/ChatUI/`. The Worker types below, `workerRequirement` and `Requirements.proto` are a
+`McpLogicImplementation.lean` and `SessionImplementation.lean`. The Worker types below, `workerRequirement` and `Requirements.proto` are a
 preserved example of the requirements language, not a description of LeanFM. -/
 
 namespace LeanFM.LLMGenerated.Requirements
@@ -766,15 +762,6 @@ def all : List LeanFM.GeneratedRequirement :=
 def selfHostingRequirement : LeanFM.RequirementSpec :=
   LeanFM.LLMGenerated.SelfHosting.spec
 
-/-- Accepted shared-workspace component; exact stakeholder revisions are recorded
-    in reports/shared-projects/acceptance.json. -/
-def sharedProjectsRequirement : LeanFM.RequirementSpec :=
-  LeanFM.LLMGenerated.SharedProjects.spec
-
-/-- Compatibility name retained for existing review tooling. -/
-def sharedProjectsProposal : LeanFM.RequirementSpec :=
-  sharedProjectsRequirement
-
 def validationReport : String :=
   let errors :=
     LeanFM.validateGeneratedRequirements all ++
@@ -785,11 +772,3 @@ def validationReport : String :=
   | errors => "invalid generated requirements\n" ++ LeanFM.joinWithNewline errors ++ "\n"
 
 end LeanFM.LLMGenerated.Requirements
-
-/-- Accepted client-driven work component; see reports/resumable-work/acceptance.json. -/
-def LeanFM.LLMGenerated.Requirements.resumableWorkRequirement : LeanFM.RequirementSpec :=
-  LeanFM.LLMGenerated.ResumableWork.spec
-
-/-- Proposed persistent application launcher; explicit gates remain pending. -/
-def LeanFM.LLMGenerated.Requirements.applicationLaunchProposal : LeanFM.RequirementSpec :=
-  LeanFM.LLMGenerated.ApplicationLaunch.requirements

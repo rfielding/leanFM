@@ -36,22 +36,7 @@ def registry : List Variable :=
   , { name := "HOME", readers := [server, mcp], accepts := "the user's home directory, where Claude Desktop's logs are found", default := "Claude Desktop's logs are not read" }
     -- leanfm-server
   , { name := "LEANFM_PORT", readers := [server], accepts := "a TCP port, 1 to 65535", default := "8080" }
-  , { name := "LEANFM_CHATUI", readers := [server], accepts := "0, 1, true or false", default := "off: MCP and the views only" }
-  , { name := "LEANFM_PASSWORD", readers := [server], accepts := "the chat UI's login password", default := "leanfm", secret := true }
-  , { name := "OPENAI_API_KEY", readers := [server], accepts := "an OpenAI API key for the chat UI", default := "no OpenAI provider", secret := true }
-  , { name := "LEANFM_WORKSPACE_ROOT", readers := [server], accepts := "the chat UI's workspace directory", default := "the checkout's own" }
-  , { name := "LEANFM_DATA_ROOT", readers := [server], accepts := "the chat UI's data directory", default := "the checkout's own" }
-  , { name := "LEANFM_SESSION_TOKEN_BUDGET", readers := [server], accepts := "tokens a chat session may spend, a whole number", default := "the built-in budget" }
-  , { name := "LEANFM_OPENAI_BASE_URL", readers := [server], accepts := "the OpenAI-compatible API's base URL", default := "OpenAI's" }
-  , { name := "LEANFM_ANTHROPIC_BASE_URL", readers := [server], accepts := "the Anthropic API's base URL", default := "Anthropic's" }
-  , { name := "LEANFM_PROVIDER_TIMEOUT_SECONDS", readers := [server], accepts := "seconds to wait for a model provider, a whole number", default := "the built-in timeout" }
-  , { name := "LEANFM_LLM_MODEL", readers := [server], accepts := "the chat UI's default OpenAI model", default := "the built-in model" }
-  , { name := "LEANFM_LLM_MODELS", readers := [server], accepts := "the OpenAI models the chat UI offers, comma separated", default := "the built-in list" }
-  , { name := "LEANFM_ANTHROPIC_MODEL", readers := [server], accepts := "the chat UI's default Anthropic model", default := "the built-in model" }
-  , { name := "LEANFM_ANTHROPIC_MODELS", readers := [server], accepts := "the Anthropic models the chat UI offers, comma separated", default := "the built-in list" }
-  , { name := "LEANFM_BOOK_REPAIR_TIMEOUT_SECONDS", readers := [server], accepts := "seconds a book repair may run, a whole number", default := "the built-in timeout" }
-  , { name := "LEANFM_CONTEXT_WINDOW_TOKENS", readers := [server], accepts := "the model's context window in tokens, a whole number", default := "the built-in size" }
-  , { name := "LEANFM_PUBLIC_ORIGIN", readers := [server], accepts := "the chat UI's public origin (scheme, host, port)", default := "the request's own" }
+  , { name := "LEANFM_PUBLIC_ORIGIN", readers := [server], accepts := "the public origin the server is reached at (scheme and host, no path), admitted beside the loopback", default := "the loopback only" }
     -- leanfm-mcp
   , { name := "LEANFM_MCP_BIND", readers := [mcp], accepts := "an IPv4 address to listen on", default := "127.0.0.1" }
   , { name := "LEANFM_MCP_PORT", readers := [mcp], accepts := "a TCP port, 1 to 65535", default := "8090" }

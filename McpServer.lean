@@ -1,7 +1,7 @@
 import LeanFM.MCPHost
 import LeanFM.CallLimitsHost
 import LeanFM.KeepAlive
-import LeanFM.ChatUI.HttpRequest
+import LeanFM.HttpRequest
 import Std.Async.TCP
 import Std.Async.Timer
 
@@ -34,7 +34,7 @@ def readRequest (client : TcpClient) (pending : ByteArray) (idleMs : Nat) :
   let mut deadline := if pending.isEmpty then start + idleMs else start + 15000
   let factor ← LeanFM.CallLimits.ceilingFactor.get
   repeat
-    match LeanFM.ChatUI.HttpRequest.frameLength? bytes (fun h => LeanFM.CallLimits.requestCap h maxBodyBytes factor) with
+    match LeanFM.HttpRequest.frameLength? bytes (fun h => LeanFM.CallLimits.requestCap h maxBodyBytes factor) with
     | .error failure => return .error failure
     | .ok (some expected) =>
         if bytes.size ≥ expected then
@@ -182,7 +182,7 @@ def readAnswer (client : TcpClient) : IO (Except String (Nat × String)) := do
   let mut headEnd := none
   repeat
     if headEnd.isNone then
-      headEnd := LeanFM.ChatUI.HttpRequest.headerEnd? raw
+      headEnd := LeanFM.HttpRequest.headerEnd? raw
     if let some e := headEnd then
       let head := (String.fromUTF8? (raw.extract 0 e)).getD ""
       let lines := head.splitOn "\r\n"

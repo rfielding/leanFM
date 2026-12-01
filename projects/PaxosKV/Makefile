@@ -23,7 +23,7 @@ LEAN := lake -d $(LEANFM) env sh -c 'LEAN_PATH="$$LEAN_PATH:$(CURDIR)/$(LEAN_OUT
 # spec/Implementation.lean in the sandbox, validates both and the proto,
 # and derives spec/tasks.json.
 spec-check:
-	cd $(LEANFM) && python3 scripts/chatui_specification.py $(CURDIR) \
+	cd $(LEANFM) && python3 scripts/spec_check.py $(CURDIR) \
 	  Project.Requirements.requirements Project.Implementation.implementation
 
 # Diagrams and SVGs derived from the requirements, written to renders/.

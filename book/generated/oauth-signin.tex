@@ -1,4 +1,5 @@
 \begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\scriptsize,breaklines=true]
+-- from examples/oauth/SessionType.leanfm
 protocol SignIn (Browser, App, Idp) {
   sessions by r.state {
     s: Start from Browser to App route "GET /login";

@@ -6,8 +6,8 @@ canonical files in `LeanFM/LLMGenerated/`: `Requirements.lean`,
 `Requirements.proto`, `Implementation.lean`, `SelfHosting.lean`, and
 `SelfHosting.proto`. Inspect the existing source before changing it.
 
-`Requirements.selfHostingRequirement` is the product composition. It imports
-the existing ChatUI requirements and adds a proposed development workflow.
+`Requirements.selfHostingRequirement` is the product composition. It holds
+the self-hosting clauses, the MCP logic consultation and a proposed development workflow.
 `SelfHosting.components` registers component specifications and bindings.
 The Worker protocol is an example, not a complete specification of LeanFM.
 Component source files remain in their existing paths to avoid breaking imports;
@@ -48,8 +48,7 @@ later failures must be refined before implementation acceptance. PR output means
 an actual reviewable patch/bundle; remote creation or publication still requires
 authorization. Do not fill these gaps by guessing from missing chat history.
 
-Existing account/project/chat/markerboard/research/inspection behavior is in
-`LeanFM/ChatUI/Requirements.lean`, with mappings in its `Implementation.lean`.
-Do not confuse preservation of those specifications with a full conformance audit.
+LeanFM has no chat UI of its own: it is driven from an MCP client, and leanfm-server serves
+only MCP and the views (clause `selfhost.server.mcp-only`).
 After requirements acceptance, write and obtain acceptance of the separate
 implementation specification, then implement against the exact accepted snapshot.

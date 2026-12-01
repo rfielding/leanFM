@@ -150,7 +150,7 @@ def exes():
 
 def drivers(decs):
     """A test another test runs (its source names the path) is driven by that test, which gives it
-    the files and arguments it needs: chatui_http_check.sh runs chatui_reset_test.py with a fixture."""
+    the files and arguments it needs: MCPTests runs scripts/session_view_smoke.js."""
     tests = sorted({p for _, _, ts in decs for e in ts for p in test_paths(e)})
     for driver in tests:
         if os.path.basename(driver) == os.path.basename(__file__):

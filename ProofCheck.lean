@@ -131,12 +131,12 @@ def selfTest (env : Environment) : IO UInt32 := do
   if bad.isEmpty then IO.eprintln "self-test: configureFromEnv's IO was not found"; return 1
   if !good.isEmpty || n < 50 then IO.eprintln s!"self-test: Reduce.eval: {n} reached, problems {good}"; return 1
   if !addProblems.isEmpty || addEx.isEmpty then IO.eprintln s!"self-test: Dag.ofFormula: {addProblems} {addEx}"; return 1
-  let (_, storeProblems, _) := purityWalk env [`LeanFM.ChatUI.Store.writeAtomic] (readonly := true)
-  if storeProblems.isEmpty then IO.eprintln "self-test: the chat UI store's writes were not found"; return 1
+  let (_, gitProblems, _) := purityWalk env [`LeanFM.ServerInfo.capture] (readonly := true)
+  if gitProblems.isEmpty then IO.eprintln "self-test: ServerInfo.capture's git process was not found"; return 1
   let (gn, gHits) := grammarEnvReads env
   if !gHits.isEmpty || gn < 100 then IO.eprintln s!"self-test: the grammar walk: {gn} definitions, {gHits.take 3}"; return 1
   if !envReader ``Lean.Parser.categoryParser then IO.eprintln "self-test: categoryParser is not an environment reader"; return 1
-  IO.println s!"ok: ProofCheck self-test: IO found in configureFromEnv; Reduce.eval's {n} definitions clean; Dag.add's exception declared; the chat UI store's writes found"
+  IO.println s!"ok: ProofCheck self-test: IO found in configureFromEnv; Reduce.eval's {n} definitions clean; Dag.add's exception declared; ServerInfo.capture's git process found"
   return 0
 
 def main (args : List String) : IO UInt32 := do
@@ -145,7 +145,7 @@ def main (args : List String) : IO UInt32 := do
   let (protocols, _) ← LeanFM.ProjectView.protocolFiles p
   let (files, _) ← LeanFM.ProjectView.readMapFiles p (LeanFM.ProjectView.specProtocols p protocols)
   initSearchPath (← findSysroot)
-  let env ← importModules #[{ module := `LeanFM.Proofs }, { module := `LeanFM.Logic }, { module := `LeanFM.MCP }, { module := `LeanFM.ChatUI.Store }] {} 0
+  let env ← importModules #[{ module := `LeanFM.Proofs }, { module := `LeanFM.Logic }, { module := `LeanFM.MCP }] {} 0
   if args.contains "--self-test" then return ← selfTest env
   let mut failed := false
   for mf in files do

@@ -342,7 +342,7 @@ LEANFM := $(abspath ../..)
 .PHONY: all check spec-check session models mcp book clean
 all: check book
 spec-check:
-> cd $(LEANFM) && python3 scripts/chatui_specification.py $(CURDIR) \
+> cd $(LEANFM) && python3 scripts/spec_check.py $(CURDIR) \
     Project.Requirements.requirements Project.Implementation.implementation
 session:
 > cd $(LEANFM) && lake build LeanFM.Session && \

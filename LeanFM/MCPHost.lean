@@ -7,7 +7,7 @@ import LeanFM.MCP
 
 Everything here is a function of a parsed request, so it is tested without a socket
 (LeanFM/MCPTests.lean). `McpServer.lean` is the executable that reads requests from TCP. The host
-links LeanFM.MCP and nothing from the chat UI server, so no chat, LLM, session or file route can be
+links LeanFM.MCP and not the full service (Server.lean), so no view, render or tools page can be
 reached through it. -/
 
 namespace LeanFM.MCPHost
