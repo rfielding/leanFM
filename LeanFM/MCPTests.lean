@@ -889,7 +889,9 @@ def main : IO Unit := do
   let expect (label : String) (ok : Bool) : IO Unit :=
     if ok then IO.println s!"ok: {label}" else throw <| IO.userError s!"failed: {label}"
   let host := LeanFM.MCP.sessionHostHtml
-  expect "the standalone page frames the view with scripts only" (host.contains "sandbox=\"allow-scripts\" src=\"/view/app\"")
+  expect "the standalone page frames the view with scripts only, as the frame's own document" (host.contains "sandbox=\"allow-scripts\"></iframe>" && host.contains "fetch(\"/view/app\"" && host.contains "frame.srcdoc")
+  expect "the view keeps its own policy inside the standalone page's frame" (host.contains ("const APP_POLICY = \"" ++ LeanFM.MCP.sessionAppPolicy ++ "\""))
+  expect "the standalone page offers no chat stage" (!host.contains "\"chat\"")
   expect "the standalone page forwards tool calls to this server's /mcp" (host.contains "fetch(\"/mcp\"")
   expect "the standalone page offers only full screen" (host.contains "availableDisplayModes: [\"fullscreen\"]")
   let hostListed := ((host.splitOn "const VIEW_TOOLS = [").getD 1 "").splitOn "];" |>.headD ""

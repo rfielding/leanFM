@@ -23,8 +23,9 @@
 <!-- clause selfhost.mcp.session.standalone: the session view in a whole browser window. This page is
      the MCP Apps host: it answers the view's handshake, forwards the view's tools/call to this
      server's /mcp (only the tools the view uses), and opens on project_view for the project, stage
-     and implementation in the address. The view runs in a sandboxed frame with scripts only. -->
-<iframe id="view" title="LeanFM session view" sandbox="allow-scripts" src="/view/app"></iframe>
+     and implementation in the address. The view runs in a sandboxed frame with scripts only, given as
+     the frame's own document (srcdoc), so the frame never navigates. -->
+<iframe id="view" title="LeanFM session view" sandbox="allow-scripts"></iframe>
 <div id="switch" role="group" aria-label="Which events to show">
   <span class="cap">EVENTS</span>
   <button id="actual" type="button" aria-pressed="false">Actual log</button>
@@ -36,7 +37,9 @@
 const VIEW_TOOLS = ["session_check", "session_diagram", "session_mdp", "session_simulate", "session_conform", "session_ctl",
   "session_compat", "session_actor", "session_dataset", "session_openapi", "session_types", "session_explore", "session_review",
   "session_sla", "session_instances", "session_skeleton", "session_next", "project_view", "kiro_diagram", "openspec_diagram"];
-const STAGES = ["chat", "book", "requirements", "impl", "code"];
+const STAGES = ["book", "requirements", "impl", "code"];
+// the view's own policy (sessionAppPolicy), carried into the frame's document with it
+const APP_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'";
 const frame = document.getElementById("view");
 const note = document.getElementById("note");
 const query = new URLSearchParams(window.location.search);
@@ -256,6 +259,16 @@ window.addEventListener("message", async (event) => {
       if (msg.id !== undefined) refuse(-32601, "not offered by this page");
   }
 });
+// The view, fetched from /view/app and given to the frame as its own document with its policy at
+// the start of its head: the frame never navigates, so a browser that refuses a navigating frame
+// (the Claude desktop app's browser pane) still shows it (selfhost.mcp.session.standalone).
+fetch("/view/app", { cache: "no-store" }).then((r) => {
+  if (!r.ok) throw new Error("GET /view/app answered " + r.status);
+  return r.text();
+}).then((html) => {
+  const meta = '<meta http-equiv="Content-Security-Policy" content="' + APP_POLICY + '">';
+  frame.srcdoc = html.replace(/<head>/i, "<head>" + meta);
+}).catch((e) => say("The view could not be loaded: " + e.message));
 </script>
 </body>
 </html>

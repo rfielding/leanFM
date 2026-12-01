@@ -25,7 +25,7 @@ and opens on project_view for the project, stage and impl in the address. -/
 def sessionHostHtml : String := include_str "SessionHost.html"
 
 def sessionHostPolicy : String :=
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
 
 def sessionAppPolicy : String :=
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
