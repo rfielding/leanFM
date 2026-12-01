@@ -169,7 +169,7 @@ must remain sufficient to resume.
 ## Requirements and implementations are lists that convert to CTL
 
 Every requirements file ends in a map, `requirements { "name" => pointer; }`,
-where a pointer is a protocol (it converts to its faithful rules), `P ⊨ (φ)` (it
+where a pointer is a protocol (it converts to its faithful rules), `P satisfies (φ)` (it
 converts to φ) or `sorry` (it does not convert yet). An implementation is a
 block `implementation Name of Module.Name { ... }` against those requirements:
 evidence for each (`conform "log"`, `test "name"`, `sorry`), CTL of its own for

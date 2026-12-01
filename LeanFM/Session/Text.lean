@@ -112,7 +112,7 @@ def builtinKinds : List IfaceKind :=
   [IfaceKind.call, .queue, .stream, .http, .api, .ingressHttp, .ingressHttps, .datagram]
 
 /-- What a requirement points at (selfhost.requirements.map): a protocol of the file, a formula
-over one (`P ⊨ φ`, φ an s-expression), or `sorry` with an optional note. -/
+over one (`P satisfies φ`, φ an s-expression), or `sorry` with an optional note. -/
 inductive Pointer where
   | protocol (name : String)
   | formula (name : String) (sexpr : String)
@@ -1052,7 +1052,7 @@ def reqName (stx : Lean.Syntax) : R String := do
   if n.length > maxReqName then failAt stx s!"a requirement name is at most {maxReqName} characters"
   return n
 
-/-- `sorry ["note"]`, `signal (claim) [from "t"]`, `P` or `P ⊨ φ`. -/
+/-- `sorry ["note"]`, `signal (claim) [from "t"]`, `P` or `P satisfies φ`. -/
 def pointerOf (stx : Lean.Syntax) : R Pointer := do
   let a := stx[0]
   if a.isAtom && a.getAtomVal == "signal" then
@@ -1067,6 +1067,7 @@ def pointerOf (stx : Lean.Syntax) : R Pointer := do
     let n := a.getId.toString
     let rest := stx[1]
     if rest.getNumArgs ≥ 2 then
+      if rest[0].getAtomVal.trimAscii.toString == "⊨" then failAt rest[0] "write satisfies, not ⊨"
       let φ := rest[1].getAtomVal
       if φ.length > limits.maxBytes then failAt rest "the formula is too long"
       return .formula n φ

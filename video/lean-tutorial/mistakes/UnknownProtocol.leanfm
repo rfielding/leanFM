@@ -7,5 +7,5 @@ protocol Checkout (Client, Shop) {
 
 requirements {
   "Checkout as written" => Checkout;
-  "Refunds are answered" => Refund ⊨ (AG (implies (after Ask) (AF (after Refunded))));
+  "Refunds are answered" => Refund satisfies (AG (implies (after Ask) (AF (after Refunded))));
 }

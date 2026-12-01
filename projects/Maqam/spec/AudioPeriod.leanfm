@@ -31,12 +31,12 @@ protocol AudioPeriod (Device, Audio) {
    protocol only says a block may be skipped. -/
 requirements {
   "One audio period follows AudioPeriod" => AudioPeriod;
-  "A block is rendered only after its release" => AudioPeriod ⊨ (precedes (on Pull) (on Block));
-  "Every released block is handed over" => AudioPeriod ⊨ (stronglyImplies (on Pull) (inevitably (on Block)));
-  "The device judges a block only after it is handed over" => AudioPeriod ⊨ (precedes (on Block) (or (on Played) (on Skipped)));
-  "Every handed-over block is played or skipped" => AudioPeriod ⊨ (stronglyImplies (on Block) (inevitably (or (on Played) (on Skipped))));
-  "A played block is never also skipped" => AudioPeriod ⊨ (stronglyImplies (on Played) (never (on Skipped)));
-  "Possibly a block is skipped: the device does not wait" => AudioPeriod ⊨ (possibly (on Skipped));
+  "A block is rendered only after its release" => AudioPeriod satisfies (precedes (on Pull) (on Block));
+  "Every released block is handed over" => AudioPeriod satisfies (stronglyImplies (on Pull) (inevitably (on Block)));
+  "The device judges a block only after it is handed over" => AudioPeriod satisfies (precedes (on Block) (or (on Played) (on Skipped)));
+  "Every handed-over block is played or skipped" => AudioPeriod satisfies (stronglyImplies (on Block) (inevitably (or (on Played) (on Skipped))));
+  "A played block is never also skipped" => AudioPeriod satisfies (stronglyImplies (on Played) (never (on Skipped)));
+  "Possibly a block is skipped: the device does not wait" => AudioPeriod satisfies (possibly (on Skipped));
   -- a deadline: every Pull reaches Played, Block within one period P of its Pull
   "Every block is on time" => sorry;
   -- a deadline: never Skipped while NAM, the sympathetic strings and the reverb all run

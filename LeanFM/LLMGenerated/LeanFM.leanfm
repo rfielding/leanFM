@@ -118,16 +118,16 @@ protocol LeanFMMcp (Agent, Host, View, Server, Disk) {
 /- LeanFM's own requirements (clause selfhost.requirements.map): each converts to CTL, or uses sorry.
    The clauses of SelfHosting.lean join this list as sorry entries until one of these replaces them. -/
 requirements {
-  selfhost.session.event_log "Every MCP request a server takes is answered" => McpCall ⊨ (stronglyImplies (on Call) (inevitably (on Answer)));
-  selfhost.env.launch "A server listens only after reaching main" => ServerStart ⊨ (precedes (on MainEntered) (on Listening));
+  selfhost.session.event_log "Every MCP request a server takes is answered" => McpCall satisfies (stronglyImplies (on Call) (inevitably (on Answer)));
+  selfhost.env.launch "A server listens only after reaching main" => ServerStart satisfies (precedes (on MainEntered) (on Listening));
   selfhost.session.real_events "The MCP conversation follows LeanFMMcp" => LeanFMMcp;
-  InitializedFirst "No project view or tool before the server is initialized" => LeanFMMcp ⊨ (precedes (on Initialized) (or (on ProjectView) (on SessionTool)));
-  selfhost.mcp.session.navigator "Every page the view asks for is shown or refused" => LeanFMMcp ⊨ (leadsTo (on Page) (or (on Paged) (on Refused)));
-  selfhost.session.dependent "A page past the end the view was shown can be asked for, and is refused" => LeanFMMcp ⊨ (possibly (on OverBound));
-  LoadsAnswered "Every protocol the view loads is drawn or refused" => LeanFMMcp ⊨ (leadsTo (on Load) (or (on Drawn) (on Refused)));
-  selfhost.mcp.session.project_files "A file the project does not list is refused" => LeanFMMcp ⊨ (stronglyImplies (on NotListed) (allNext (on Refused)));
-  selfhost.mcp.session.standalone "The session ends only with Bye" => LeanFMMcp ⊨ (always (implies stop (on ByeDone)));
-  CanAlwaysEnd "The session can always end" => LeanFMMcp ⊨ (always (possibly stop));
+  InitializedFirst "No project view or tool before the server is initialized" => LeanFMMcp satisfies (precedes (on Initialized) (or (on ProjectView) (on SessionTool)));
+  selfhost.mcp.session.navigator "Every page the view asks for is shown or refused" => LeanFMMcp satisfies (leadsTo (on Page) (or (on Paged) (on Refused)));
+  selfhost.session.dependent "A page past the end the view was shown can be asked for, and is refused" => LeanFMMcp satisfies (possibly (on OverBound));
+  LoadsAnswered "Every protocol the view loads is drawn or refused" => LeanFMMcp satisfies (leadsTo (on Load) (or (on Drawn) (on Refused)));
+  selfhost.mcp.session.project_files "A file the project does not list is refused" => LeanFMMcp satisfies (stronglyImplies (on NotListed) (allNext (on Refused)));
+  selfhost.mcp.session.standalone "The session ends only with Bye" => LeanFMMcp satisfies (always (implies stop (on ByeDone)));
+  CanAlwaysEnd "The session can always end" => LeanFMMcp satisfies (always (possibly stop));
   selfhost.mcp.logic.implication "When a trigger can never happen, a feature written with strong implication fails and a guarantee written with weak implication holds, in every model" => sorry "a property of CTL's semantics, proved for every model";
   selfhost.mcp.limits "A call that raises a limit gets at most the limit's default times the operator's factor, whatever it asks for" => sorry "a property of CallLimits.validate, proved for every argument";
   PathsInside "A protocol file a requirement or a tool names stays inside the project: never absolute, never with a .. or empty part or a backslash, and a project's name never holds / or ." => sorry "a property of LeanFM's path checks, not of a protocol";

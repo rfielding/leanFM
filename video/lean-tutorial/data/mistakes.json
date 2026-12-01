@@ -50,7 +50,7 @@
   ]
  },
  "UnknownProtocol.leanfm": {
-  "source": "import LeanFM.Session.Syntax\n\nprotocol Checkout (Client, Shop) {\n  q: Quote from Shop to Client;\n  Pay from Client to Shop cause q;\n}\n\nrequirements {\n  \"Checkout as written\" => Checkout;\n  \"Refunds are answered\" => Refund ⊨ (AG (implies (after Ask) (AF (after Refunded))));\n}\n",
+  "source": "import LeanFM.Session.Syntax\n\nprotocol Checkout (Client, Shop) {\n  q: Quote from Shop to Client;\n  Pay from Client to Shop cause q;\n}\n\nrequirements {\n  \"Checkout as written\" => Checkout;\n  \"Refunds are answered\" => Refund satisfies (AG (implies (after Ask) (AF (after Refunded))));\n}\n",
   "errors": [
    {
     "line": 10,

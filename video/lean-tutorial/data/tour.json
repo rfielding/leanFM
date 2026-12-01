@@ -157,7 +157,7 @@
  {
   "line": 148,
   "severity": "information",
-  "text": "51 lines; the requirements:\n\"Orders are placed as PlaceOrder says\" => PlaceOrder;\n\"Every order is answered\" => PlaceOrder ⊨ (AG (implies (after CreateOrder) (AF (or (after Receipt) (after PaymentDeclined) (after SoldOut)))));\n\"Every payment is charged to the bank\" => PlaceOrder ⊨ (AG (implies (after Pay) (AF (after Charge))));\n\"No receipt without a charge\" => PlaceOrder ⊨ (not (EU (not (after Charged)) (after Receipt)));\n\"A sold-out order is never charged\" => PlaceOrder ⊨ (AG (implies (after SoldOut) (AG (not (after Charge)))));\n\"Refunds within 30 days\" => sorry \"PlaceOrder has no Refund message yet\";\n"
+  "text": "51 lines; the requirements:\n\"Orders are placed as PlaceOrder says\" => PlaceOrder;\n\"Every order is answered\" => PlaceOrder satisfies (AG (implies (after CreateOrder) (AF (or (after Receipt) (after PaymentDeclined) (after SoldOut)))));\n\"Every payment is charged to the bank\" => PlaceOrder satisfies (AG (implies (after Pay) (AF (after Charge))));\n\"No receipt without a charge\" => PlaceOrder satisfies (not (EU (not (after Charged)) (after Receipt)));\n\"A sold-out order is never charged\" => PlaceOrder satisfies (AG (implies (after SoldOut) (AG (not (after Charge)))));\n\"Refunds within 30 days\" => sorry \"PlaceOrder has no Refund message yet\";\n"
  },
  {
   "line": 155,

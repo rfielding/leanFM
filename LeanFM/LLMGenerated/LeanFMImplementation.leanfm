@@ -13,7 +13,7 @@ implementation Lean of LeanFM.LLMGenerated.LeanFM {
   "A file the project does not list is refused" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
   "The session ends only with Bye" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
   "The session can always end" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
-  "Every read of the project root is answered" => LeanFMMcp ⊨ (stronglyImplies (on ReadPage) (allNext (on Items)));
+  "Every read of the project root is answered" => LeanFMMcp satisfies (stronglyImplies (on ReadPage) (allNext (on Items)));
   "selfhost.requirements.standing" => proof "LeanFM.RunCheck.Proofs.standing_laws";
   "PathsInside" => proof "LeanFM.PathProofs.paths_stay_inside";
   "selfhost.mcp.logic.implication" => proof "LeanFM.CTLProofs.implication_rule";

@@ -703,31 +703,31 @@ protocol GoServer (Person, Server, Bot) {
 
 requirements {
   "A person's part of GoServer follows GoServer" => GoServer;
-  "A person enters a room only after signing in" => GoServer ⊨ (precedes (on SessionIssued) (on EnterRoom));
-  "Nothing is asked of a room before it is entered" => GoServer ⊨ (precedes (on RoomEntered) (or (on ListGames) (or (on CreateRoom) (or (on SendRoomChat) (or (on CreateGame) (on JoinGame))))));
-  "Every sign-in attempt is answered" => GoServer ⊨ (stronglyImplies (on IssueSession) (allUnless (not stop) (or (on SessionIssued) (on SignInRefused))));
-  "A refused sign-in may be retried" => GoServer ⊨ (possibly (and (on SignInRefused) (someNext (on IssueSession))));
-  "A signed-in person does not sign in again in that session" => GoServer ⊨ (stronglyImplies (on SessionIssued) (allNext (never (on IssueSession))));
-  "Every request in the room is answered or refused" => GoServer ⊨ (and (stronglyImplies (on EnterRoom) (allUnless (not stop) (or (on RoomEntered) (on RequestRejected)))) (and (stronglyImplies (on CreateRoom) (allUnless (not stop) (or (on RoomCreated) (on RequestRejected)))) (and (stronglyImplies (on SendRoomChat) (allUnless (not stop) (or (on RoomChat) (on RequestRejected)))) (and (stronglyImplies (on ListGames) (allUnless (not stop) (or (on GamesListed) (on RequestRejected)))) (and (stronglyImplies (on JoinGame) (allUnless (not stop) (or (on GameJoined) (on RequestRejected)))) (stronglyImplies (on CreateGame) (allUnless (not stop) (or (on GameCreated) (on RequestRejected)))))))));
-  "A person moves only in a game they joined" => GoServer ⊨ (precedes (on GameJoined) (on PlayMove));
-  "After signing out a person asks nothing more of a room or a game" => GoServer ⊨ (stronglyImplies (on SignedOut) (never (or (on CreateRoom) (or (on SendRoomChat) (or (on CreateGame) (or (on JoinGame) (on PlayMove)))))));
+  "A person enters a room only after signing in" => GoServer satisfies (precedes (on SessionIssued) (on EnterRoom));
+  "Nothing is asked of a room before it is entered" => GoServer satisfies (precedes (on RoomEntered) (or (on ListGames) (or (on CreateRoom) (or (on SendRoomChat) (or (on CreateGame) (on JoinGame))))));
+  "Every sign-in attempt is answered" => GoServer satisfies (stronglyImplies (on IssueSession) (allUnless (not stop) (or (on SessionIssued) (on SignInRefused))));
+  "A refused sign-in may be retried" => GoServer satisfies (possibly (and (on SignInRefused) (someNext (on IssueSession))));
+  "A signed-in person does not sign in again in that session" => GoServer satisfies (stronglyImplies (on SessionIssued) (allNext (never (on IssueSession))));
+  "Every request in the room is answered or refused" => GoServer satisfies (and (stronglyImplies (on EnterRoom) (allUnless (not stop) (or (on RoomEntered) (on RequestRejected)))) (and (stronglyImplies (on CreateRoom) (allUnless (not stop) (or (on RoomCreated) (on RequestRejected)))) (and (stronglyImplies (on SendRoomChat) (allUnless (not stop) (or (on RoomChat) (on RequestRejected)))) (and (stronglyImplies (on ListGames) (allUnless (not stop) (or (on GamesListed) (on RequestRejected)))) (and (stronglyImplies (on JoinGame) (allUnless (not stop) (or (on GameJoined) (on RequestRejected)))) (stronglyImplies (on CreateGame) (allUnless (not stop) (or (on GameCreated) (on RequestRejected)))))))));
+  "A person moves only in a game they joined" => GoServer satisfies (precedes (on GameJoined) (on PlayMove));
+  "After signing out a person asks nothing more of a room or a game" => GoServer satisfies (stronglyImplies (on SignedOut) (never (or (on CreateRoom) (or (on SendRoomChat) (or (on CreateGame) (or (on JoinGame) (on PlayMove)))))));
   "A game follows GameP" => GameP;
-  "A game starts only after it is created" => GameP ⊨ (precedes (on GameCreated) (on GameStarted));
-  "A created game starts before its session can end" => GameP ⊨ (stronglyImplies (on GameCreated) (allUnless (not stop) (on GameStarted)));
-  "No turn is played before the start" => GameP ⊨ (precedes (on GameStarted) (or (on BotTurn) (or (on ClockRanOut) (on Passed))));
-  "Seats and the seat plan change only before the start" => GameP ⊨ (stronglyImplies (on GameStarted) (never (or (on TakeSeat) (or (on LeaveSeat) (on SetSeatPlan)))));
-  "Games always finish" => GameP ⊨ (stronglyImplies (on GameStarted) (allUnless (not stop) (on Finished)));
-  "A finished game has no more turns" => GameP ⊨ (stronglyImplies (on Finished) (allNext (never (or (on BotTurn) (or (on ClockRanOut) (on Passed))))));
-  "The challenge can end only with the game started" => Challenge ⊨ (always (implies stop (on GameStarted)));
-  "A refused request leaves the challenge open" => Challenge ⊨ (possibly (and (on RequestRejected) (possibly (on GameStarted))));
-  "Turns always end" => Turn ⊨ (inevitably (or (on Applied) (or (on Stale) (or (on ClockRanOut) (on Passed)))));
-  "Every bot search is answered" => BotTurnP ⊨ (stronglyImplies (on BotTurn) (inevitably (on BotMoveChosen)));
-  "A bot result is applied or dropped as stale" => BotTurnP ⊨ (inevitably (or (on Applied) (on Stale)));
-  "A late bot result may be dropped" => BotTurnP ⊨ (possibly (on Stale));
-  "A seat is asked for before any play" => SeatP ⊨ (precedes (on TakeSeat) (or (on PlayMove) (or (on SetAutopilot) (or (on ProposeMerge) (on RespondMerge)))));
-  "Every request about a game is answered or refused" => SeatP ⊨ (and (stronglyImplies (on PlayMove) (allUnless (not stop) (or (on MovePlayed) (on RequestRejected)))) (and (stronglyImplies (on SetAutopilot) (allUnless (not stop) (or (on AutopilotSet) (on RequestRejected)))) (and (stronglyImplies (on ProposeMerge) (allUnless (not stop) (or (on MergeProposed) (on RequestRejected)))) (and (stronglyImplies (on RespondMerge) (allUnless (not stop) (or (on MergeResponded) (on RequestRejected)))) (stronglyImplies (on GetGameState) (allUnless (not stop) (or (on GameState) (on RequestRejected))))))));
-  "A move is played or refused" => PlayMoveP ⊨ (stronglyImplies (on PlayMove) (inevitably (or (on MovePlayed) (on RequestRejected))));
-  -- intended: Turn ⊨ (always (implies <turn ends> (allNext (never <turn ends>)))); the checker repeats the last
+  "A game starts only after it is created" => GameP satisfies (precedes (on GameCreated) (on GameStarted));
+  "A created game starts before its session can end" => GameP satisfies (stronglyImplies (on GameCreated) (allUnless (not stop) (on GameStarted)));
+  "No turn is played before the start" => GameP satisfies (precedes (on GameStarted) (or (on BotTurn) (or (on ClockRanOut) (on Passed))));
+  "Seats and the seat plan change only before the start" => GameP satisfies (stronglyImplies (on GameStarted) (never (or (on TakeSeat) (or (on LeaveSeat) (on SetSeatPlan)))));
+  "Games always finish" => GameP satisfies (stronglyImplies (on GameStarted) (allUnless (not stop) (on Finished)));
+  "A finished game has no more turns" => GameP satisfies (stronglyImplies (on Finished) (allNext (never (or (on BotTurn) (or (on ClockRanOut) (on Passed))))));
+  "The challenge can end only with the game started" => Challenge satisfies (always (implies stop (on GameStarted)));
+  "A refused request leaves the challenge open" => Challenge satisfies (possibly (and (on RequestRejected) (possibly (on GameStarted))));
+  "Turns always end" => Turn satisfies (inevitably (or (on Applied) (or (on Stale) (or (on ClockRanOut) (on Passed)))));
+  "Every bot search is answered" => BotTurnP satisfies (stronglyImplies (on BotTurn) (inevitably (on BotMoveChosen)));
+  "A bot result is applied or dropped as stale" => BotTurnP satisfies (inevitably (or (on Applied) (on Stale)));
+  "A late bot result may be dropped" => BotTurnP satisfies (possibly (on Stale));
+  "A seat is asked for before any play" => SeatP satisfies (precedes (on TakeSeat) (or (on PlayMove) (or (on SetAutopilot) (or (on ProposeMerge) (on RespondMerge)))));
+  "Every request about a game is answered or refused" => SeatP satisfies (and (stronglyImplies (on PlayMove) (allUnless (not stop) (or (on MovePlayed) (on RequestRejected)))) (and (stronglyImplies (on SetAutopilot) (allUnless (not stop) (or (on AutopilotSet) (on RequestRejected)))) (and (stronglyImplies (on ProposeMerge) (allUnless (not stop) (or (on MergeProposed) (on RequestRejected)))) (and (stronglyImplies (on RespondMerge) (allUnless (not stop) (or (on MergeResponded) (on RequestRejected)))) (stronglyImplies (on GetGameState) (allUnless (not stop) (or (on GameState) (on RequestRejected))))))));
+  "A move is played or refused" => PlayMoveP satisfies (stronglyImplies (on PlayMove) (inevitably (or (on MovePlayed) (on RequestRejected))));
+  -- intended: Turn satisfies (always (implies <turn ends> (allNext (never <turn ends>)))); the checker repeats the last
   -- event of a finished conversation (counterexample ClockRanOut -> ClockRanOut), so this waits for a stop-aware next
   "A turn never ends twice" => sorry;
   -- data: seat, turn and move number

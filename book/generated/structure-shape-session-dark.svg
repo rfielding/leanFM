@@ -31,7 +31,7 @@
 <title>LeanFM.Session.Grammar</title>
 <path fill="#172554" stroke="#e5e7eb" stroke-width="1.4" d="M690.5,-42C690.5,-42 628.5,-42 628.5,-42 622.5,-42 616.5,-36 616.5,-30 616.5,-30 616.5,-12 616.5,-12 616.5,-6 622.5,0 628.5,0 628.5,0 690.5,0 690.5,0 696.5,0 702.5,-6 702.5,-12 702.5,-12 702.5,-30 702.5,-30 702.5,-36 696.5,-42 690.5,-42"/>
 <text text-anchor="middle" x="659.5" y="-26" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">Grammar</text>
-<text text-anchor="middle" x="659.5" y="-9" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">485 lines</text>
+<text text-anchor="middle" x="659.5" y="-9" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">486 lines</text>
 </g>
 <!-- level 2 -->
 <g id="node9" class="node">
@@ -179,7 +179,7 @@
 <title>LeanFM.Session.Text</title>
 <path fill="#172554" stroke="#e5e7eb" stroke-width="1.4" d="M335,-298C335,-298 264,-298 264,-298 258,-298 252,-292 252,-286 252,-286 252,-268 252,-268 252,-262 258,-256 264,-256 264,-256 335,-256 335,-256 341,-256 347,-262 347,-268 347,-268 347,-286 347,-286 347,-292 341,-298 335,-298"/>
 <text text-anchor="middle" x="299.5" y="-282" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">Text</text>
-<text text-anchor="middle" x="299.5" y="-265" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">1848 lines</text>
+<text text-anchor="middle" x="299.5" y="-265" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">1849 lines</text>
 </g>
 <!-- LeanFM.Session.Text&#45;&gt;LeanFM.Session.Grammar -->
 <g id="edge28" class="edge">

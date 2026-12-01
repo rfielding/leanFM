@@ -132,23 +132,23 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
    blocking or failures (spec/Requirements.lean), which are not message order. -/
 requirements {
   "The live app follows MaqamLive" => MaqamLive;
-  "Timeline first, audio second" => MaqamLive ⊨ (precedes (on Command) (on Phrase));
-  "After a command is shown, the audio gets no phrase until the next command" => MaqamLive ⊨ (stronglyImplies (on Shown) (allUnless (not (on Phrase)) (on Command)));
-  "A rejected command changes nothing" => MaqamLive ⊨ (stronglyImplies (on Rejected) (allUnless (not (on Phrase)) (on Command)));
-  "Every command is answered" => MaqamLive ⊨ (stronglyImplies (on Command) (allUnless (not stop) (or (on Shown) (on Rejected))));
-  "Every save or load is answered" => MaqamLive ⊨ (stronglyImplies (on Session) (allUnless (not stop) (or (on Loaded) (on LoadFailed))));
-  "The audio resyncs only after the disk succeeds" => MaqamLive ⊨ (precedes (on Done) (on Resync));
-  "A failed load leaves the audio alone" => MaqamLive ⊨ (stronglyImplies (on LoadFailed) (allUnless (not (on Resync)) (on Session)));
-  "Every recording is answered" => MaqamLive ⊨ (stronglyImplies (on Record) (allUnless (not stop) (or (on RecordDone) (on RecordFailed))));
-  "A recording is reported done only after its mp4 is written" => MaqamLive ⊨ (precedes (on Written) (on RecordDone));
-  "Every prompt is answered" => MaqamLive ⊨ (stronglyImplies (on Prompt) (allUnless (not stop) (or (on Applied) (on RolledBack) (on Explained) (on AskFailed))));
-  "LLM commands are checked before any is applied" => MaqamLive ⊨ (precedes (on Commands) (on Apply));
-  "Returned LLM commands are applied or rolled back" => MaqamLive ⊨ (stronglyImplies (on Commands) (allUnless (not stop) (or (on Applied) (on RolledBack))));
-  "A rolled-back LLM edit applies nothing" => MaqamLive ⊨ (stronglyImplies (on RolledBack) (allUnless (not (on Apply)) (on Prompt)));
-  "Every NAM fetch is answered" => MaqamLive ⊨ (stronglyImplies (on Fetch) (allUnless (not stop) (or (on NamLoaded) (on NamFailed))));
-  "A download is cached before it is loaded" => MaqamLive ⊨ (precedes (on Cached) (on NamModel));
-  "Quit stops the audio" => MaqamLive ⊨ (stronglyImplies (on Quit) (inevitably (on Stop)));
-  "The app stops only after Quit" => MaqamLive ⊨ (precedes (on Quit) stop);
+  "Timeline first, audio second" => MaqamLive satisfies (precedes (on Command) (on Phrase));
+  "After a command is shown, the audio gets no phrase until the next command" => MaqamLive satisfies (stronglyImplies (on Shown) (allUnless (not (on Phrase)) (on Command)));
+  "A rejected command changes nothing" => MaqamLive satisfies (stronglyImplies (on Rejected) (allUnless (not (on Phrase)) (on Command)));
+  "Every command is answered" => MaqamLive satisfies (stronglyImplies (on Command) (allUnless (not stop) (or (on Shown) (on Rejected))));
+  "Every save or load is answered" => MaqamLive satisfies (stronglyImplies (on Session) (allUnless (not stop) (or (on Loaded) (on LoadFailed))));
+  "The audio resyncs only after the disk succeeds" => MaqamLive satisfies (precedes (on Done) (on Resync));
+  "A failed load leaves the audio alone" => MaqamLive satisfies (stronglyImplies (on LoadFailed) (allUnless (not (on Resync)) (on Session)));
+  "Every recording is answered" => MaqamLive satisfies (stronglyImplies (on Record) (allUnless (not stop) (or (on RecordDone) (on RecordFailed))));
+  "A recording is reported done only after its mp4 is written" => MaqamLive satisfies (precedes (on Written) (on RecordDone));
+  "Every prompt is answered" => MaqamLive satisfies (stronglyImplies (on Prompt) (allUnless (not stop) (or (on Applied) (on RolledBack) (on Explained) (on AskFailed))));
+  "LLM commands are checked before any is applied" => MaqamLive satisfies (precedes (on Commands) (on Apply));
+  "Returned LLM commands are applied or rolled back" => MaqamLive satisfies (stronglyImplies (on Commands) (allUnless (not stop) (or (on Applied) (on RolledBack))));
+  "A rolled-back LLM edit applies nothing" => MaqamLive satisfies (stronglyImplies (on RolledBack) (allUnless (not (on Apply)) (on Prompt)));
+  "Every NAM fetch is answered" => MaqamLive satisfies (stronglyImplies (on Fetch) (allUnless (not stop) (or (on NamLoaded) (on NamFailed))));
+  "A download is cached before it is loaded" => MaqamLive satisfies (precedes (on Cached) (on NamModel));
+  "Quit stops the audio" => MaqamLive satisfies (stronglyImplies (on Quit) (inevitably (on Stop)));
+  "The app stops only after Quit" => MaqamLive satisfies (precedes (on Quit) stop);
   -- values of the timeline, the tuning and the session text, not message order
   "Entry ids are stable" => sorry;
   "Jump passes" => sorry;

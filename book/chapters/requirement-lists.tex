@@ -30,8 +30,9 @@ LeanFM writes for it and as LeanFM reads that formula back, with the verdict:
 
 \ToolOutput{generated/req-orders-explained.tex}
 
-A pointer is one of four kinds. The double turnstile $\models$ is read \emph{satisfies}:
-\texttt{PlaceOrder} $\models$ \texttt{($\varphi$)} says that PlaceOrder satisfies $\varphi$.
+A pointer is one of four kinds. \texttt{PlaceOrder satisfies ($\varphi$)} says what it reads:
+PlaceOrder satisfies $\varphi$. The keyword is the word, not the logician's $\models$; LeanFM
+refuses the symbol and names the word.
 
 \begin{center}
 \begin{tabular}{@{}lp{.62\textwidth}@{}}
@@ -39,7 +40,7 @@ A pointer is one of four kinds. The double turnstile $\models$ is read \emph{sat
 pointer & converts to \\
 \midrule
 \texttt{P} & the faithful rules of protocol $P$ (Chapter~\ref{ch:faithful}): exactly $P$'s conversation \\
-\texttt{P} $\models$ \texttt{($\varphi$)} & $P$ satisfies $\varphi$: the formula, decided over the state graph of $P$ \\
+\texttt{P satisfies ($\varphi$)} & $P$ satisfies $\varphi$: the formula, decided over the state graph of $P$ \\
 \texttt{signal ($\psi$)} & a claim $\psi$ about measured values, decided over samples (Section~\ref{sec:service-levels}) \\
 \texttt{sorry} & nothing yet \\
 \bottomrule

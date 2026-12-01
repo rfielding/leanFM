@@ -6,7 +6,7 @@ import LeanFM.RunCheck
 decision requirement-maps)
 
 The rule: an entry is an object of a kind that has a transform into CTL. A protocol converts to its
-faithful rules, `P ⊨ φ` (read: P satisfies φ) to φ over P, a hint to true (it claims no behaviour), and `sorry` is the entry
+faithful rules, `P satisfies φ` to φ over P, a hint to true (it claims no behaviour), and `sorry` is the entry
 that does not convert yet. Evidence for a requirement is checked the same way: `conform` runs
 session_conform on a log and judges a formula requirement on its runs (RunCheck), and a bare `test`
 name is sorry, since it gives no run to judge. Every requirement has a standing, strongest first:

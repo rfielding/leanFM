@@ -488,7 +488,7 @@ def _(p):
        "C T L yet: refunds cannot be stated until the protocol has a refund message. A pointer to a protocol that does not exist is a "
        "Lean error, not a sorry.")
 def _(p):
-    img, d = base("24 · THE REQUIREMENTS LIST", '"name" => pointer;  a protocol, P ⊨ (formula), or sorry', f"the end of {OT['file']}")
+    img, d = base("24 · THE REQUIREMENTS LIST", '"name" => pointer;  a protocol, P satisfies (formula), or sorry', f"the end of {OT['file']}")
     rl = [l for l in req_map.splitlines() if l.strip()]
     code(d, 80, 230, 1760, 64 + len(rl) * 30 + 16, "the map", rl, size=19)
     y = 230 + 64 + len(rl) * 30 + 40

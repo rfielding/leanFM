@@ -13,7 +13,7 @@ def refused (t part : String) : Bool := match Text.readText t with
   | .error e => (e.splitOn part).length > 1 | .ok _ => false
 
 -- a map with each pointer kind
-#guard (mapOf (withMap "  \"placed\" => PlaceOrder;\n  \"pay\" => PlaceOrder ⊨ (AG (implies (on Pay) (AX (on Charge))));\n  \"refunds\" => sorry \"later\";\n  \"bare\" => sorry;\n")).toOption ==
+#guard (mapOf (withMap "  \"placed\" => PlaceOrder;\n  \"pay\" => PlaceOrder satisfies (AG (implies (on Pay) (AX (on Charge))));\n  \"refunds\" => sorry \"later\";\n  \"bare\" => sorry;\n")).toOption ==
   some [("placed", .protocol "PlaceOrder"), ("pay", .formula "PlaceOrder" "(AG (implies (on Pay) (AX (on Charge))))"),
        ("refunds", .sorry_ "later"), ("bare", .sorry_ "")]
 -- refused: an unknown protocol (an error, not a sorry), a duplicate, an empty or long name, an
@@ -22,12 +22,14 @@ def refused (t part : String) : Bool := match Text.readText t with
 #guard refused (withMap "  \"x\" => sorry;\n  \"x\" => sorry;\n") "is in the map twice"
 #guard refused (withMap "  \"\" => sorry;\n") "must not be empty"
 #guard refused (withMap ("  \"" ++ "".pushn 'n' 201 ++ "\" => sorry;\n")) "at most 200 characters"
-#guard refused (withMap "  \"x\" => PlaceOrder ⊨ (AG (on Pay);\n") "parentheses close"
+#guard refused (withMap "  \"x\" => PlaceOrder satisfies (AG (on Pay);\n") "parentheses close"
+-- the double turnstile is retired: refused where it stands, naming satisfies (selfhost.session.keywords)
+#guard refused (withMap "  \"x\" => PlaceOrder ⊨ (AG (on Pay));\n") "write satisfies, not ⊨"
 #guard refused (withMap "  \"x\" => sorry;\n" ++ "requirements {\n}\n") "the requirements map is the file's last item"
 #guard refused (withMap "  \"x\" => sorry;\n" ++ "protocol Q (A, B) { M from A to B; }\n") "the requirements map is the file's last item"
 
 -- an implementation block: refinements, evidence, own CTL and hints
-def impl := "import LeanFM.Session.Syntax\nimplementation Go of Orders.Requirements {\n  refines PlaceOrder by ShopImpl;\n  \"placed\" => conform \"logs/o.jsonl\";\n  \"pay\" => test \"PayTests.ok\";\n  \"refunds\" => sorry;\n  \"own\" => ShopImpl ⊨ (AG (EF stop));\n  hint \"Implement as Go\";\n}\n"
+def impl := "import LeanFM.Session.Syntax\nimplementation Go of Orders.Requirements {\n  refines PlaceOrder by ShopImpl;\n  \"placed\" => conform \"logs/o.jsonl\";\n  \"pay\" => test \"PayTests.ok\";\n  \"refunds\" => sorry;\n  \"own\" => ShopImpl satisfies (AG (EF stop));\n  hint \"Implement as Go\";\n}\n"
 #guard match Text.readMaps impl with
   | .ok (_, a) => match a.impls.toList with
     | [d] => d.name == "Go" && d.of == "Orders.Requirements" && d.refines == [("PlaceOrder", "ShopImpl")] &&
@@ -117,7 +119,7 @@ def ro : Lean.Json := Lean.Json.mkObj
   | .error _ => false
 
 -- short names: an identifier before the sentence, unique in the map
-#guard match Text.readText (withMap "  Placed \"placed\" => PlaceOrder;\n  \"pay\" => PlaceOrder ⊨ (AG (EF stop));\n") with
+#guard match Text.readText (withMap "  Placed \"placed\" => PlaceOrder;\n  \"pay\" => PlaceOrder satisfies (AG (EF stop));\n") with
   | .ok (_, a) => a.reqShort.toList == [("Placed", "placed")] && (a.reqMap.getD #[]).size == 2
   | .error _ => false
 #guard refused (withMap "  A \"x\" => sorry;\n  A \"y\" => sorry;\n") "the short name A is in the map twice"

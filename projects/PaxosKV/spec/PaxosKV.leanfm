@@ -84,16 +84,16 @@ protocol Recovery (Web, Kv, Peer) {
 
 requirements {
   "A write follows QuorumWrite" => QuorumWrite;
-  "No success before a durable acceptance" => QuorumWrite ⊨ (precedes (or (on DurableAccepted) (on Fsync)) (on PutResult));
-  "Every write is answered" => QuorumWrite ⊨ (stronglyImplies (on PutRequest) (inevitably (on PutResponse)));
-  "A write never ends before its answer" => QuorumWrite ⊨ (always (implies (on PutRequest) (allUnless (not stop) (on PutResponse))));
-  "A late acceptance may arrive after the answer" => QuorumWrite ⊨ (possibly (and (on PutResponse) (someNext (on DurableAccepted))));
+  "No success before a durable acceptance" => QuorumWrite satisfies (precedes (or (on DurableAccepted) (on Fsync)) (on PutResult));
+  "Every write is answered" => QuorumWrite satisfies (stronglyImplies (on PutRequest) (inevitably (on PutResponse)));
+  "A write never ends before its answer" => QuorumWrite satisfies (always (implies (on PutRequest) (allUnless (not stop) (on PutResponse))));
+  "A late acceptance may arrive after the answer" => QuorumWrite satisfies (possibly (and (on PutResponse) (someNext (on DurableAccepted))));
   "A takeover follows Takeover" => Takeover;
-  "A takeover accepts only after a promise" => Takeover ⊨ (precedes (on Promise) (on Accept));
-  "A takeover always finishes" => Takeover ⊨ (inevitably (on DurableAccepted));
-  "Recovery precedes availability" => Recovery ⊨ (precedes (on RecoverAcceptedLog) (on Available));
-  "A restarted replica becomes available" => Recovery ⊨ (stronglyImplies (on Restarted) (inevitably (on Available)));
-  "Possibly one replica unavailable" => Recovery ⊨ (possibly (on Unavailable));
+  "A takeover accepts only after a promise" => Takeover satisfies (precedes (on Promise) (on Accept));
+  "A takeover always finishes" => Takeover satisfies (inevitably (on DurableAccepted));
+  "Recovery precedes availability" => Recovery satisfies (precedes (on RecoverAcceptedLog) (on Available));
+  "A restarted replica becomes available" => Recovery satisfies (stronglyImplies (on Restarted) (inevitably (on Available)));
+  "Possibly one replica unavailable" => Recovery satisfies (possibly (on Unavailable));
   "Last committed slot wins" => sorry;
   "A write acknowledged before a total shutdown survives it" => sorry;
   "A write is answered when replica messages may be lost or reordered" => sorry;

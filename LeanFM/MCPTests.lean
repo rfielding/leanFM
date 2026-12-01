@@ -291,7 +291,7 @@ def projectViewTests : IO Unit := do
   let rq := sec "requirements"
   let kinds := (rq.map (·.getObjValD "kinds"))
   -- the formulas are counted from LeanFM.leanfm's requirements block, so adding one needs no new number here
-  let nFormulas := (((← IO.FS.readFile "LeanFM/LLMGenerated/LeanFM.leanfm").splitOn "requirements {").getLast!.splitOn "⊨").length - 1
+  let nFormulas := (((← IO.FS.readFile "LeanFM/LLMGenerated/LeanFM.leanfm").splitOn "requirements {").getLast!.splitOn " satisfies (").length - 1
   expect s!"the overview counts LeanFM's requirements: 1 protocol, {nFormulas} formulas (its requirements block), the clauses and ten entries Lean answers as sorry, all {nFormulas + 1} met, none failing"
     (num kinds "protocol" == 1 && num kinds "formula" == nFormulas && num kinds "sorry" == nClauses + 11 && num rq "met" == nFormulas + 1 && num rq "failing" == 0)
   let im := sec "implementations"
