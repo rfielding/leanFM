@@ -848,6 +848,22 @@ def jsonlLog := "{\"level\":\"info\",\"msg\":\"up\"}\n{\"protocol\":\"PingPong\"
 def twoProtocolLog := pingLog ++ "{\"type\":\"leanFM\",\"protocol\":\"Other\",\"id\":\"z1\",\"session\":\"t\",\"label\":\"Hello\",\"from\":\"A\",\"to\":\"B\"}\n"
 def namedPingLog := (pingLog.replace "{\"type\":\"leanFM\"," "{\"type\":\"leanFM\",\"protocol\":\"PingPong\",") ++ "{\"type\":\"leanFM\",\"protocol\":\"Other\",\"id\":\"z1\",\"session\":\"t\",\"label\":\"Hello\",\"from\":\"A\",\"to\":\"B\"}\n"
 #guard verdict (logConform namedPingLog) == "conforms" && field (logConform namedPingLog) "logOtherProtocolEvents" == toJson (1 : Nat)
+-- none of the events is the main protocol's: never conforms over nothing (selfhost.session.event-log)
+-- the last protocol of a text is its main one: Main here
+def twoText := "protocol Side (C, D) {\n  Note from C to D;\n}\n\nprotocol Main (A, B) {\n  r: Req from A to B;\n  Ans from B to A cause r;\n}\n"
+def sideLine (id s : String) := "{\"type\":\"leanFM\",\"protocol\":\"Side\",\"id\":\"" ++ id ++ "\",\"session\":\"" ++ s ++ "\",\"label\":\"Note\",\"from\":\"C\",\"to\":\"D\"}\n"
+def twoConform (log : String) : Except String Json := conform (Json.mkObj [("lean", Json.str twoText), ("log", Json.str log)])
+-- all of one protocol the text defines: that one is checked, and the answer says it was chosen
+#guard verdict (twoConform (sideLine "n1" "s1" ++ sideLine "n2" "s2")) == "conforms" &&
+  field (twoConform (sideLine "n1" "s1" ++ sideLine "n2" "s2")) "logProtocolChosen" == Json.str "Side" &&
+  field (twoConform (sideLine "n1" "s1" ++ sideLine "n2" "s2")) "logEventLines" == toJson (2 : Nat)
+-- several protocols, none the main one: refused, naming each and its count
+def mixedLog := sideLine "n1" "s1" ++ (sideLine "n2" "s2").replace "\"Side\"" "\"Third\""
+#guard ((reason (twoConform mixedLog)).splitOn "none of the log's 2 events is Main's; they are Side (1), Third (1); pass protocolName").length > 1
+-- one protocol the text does not define: refused, naming it
+#guard ((reason (twoConform ((sideLine "n1" "s1").replace "\"Side\"" "\"Elsewhere\""))).splitOn "their protocol Elsewhere is not defined in this text").length > 1
+-- protocolName given: checked as asked, nothing chosen
+#guard field (conform (Json.mkObj [("lean", Json.str twoText), ("protocolName", "Side"), ("log", Json.str (sideLine "n1" "s1"))])) "logProtocolChosen" == Json.null
 
 -- logs are read by lines: a window, nextLine to poll from, and sessions cut by the window's start left out
 def twoSessionLog := "{\"type\":\"leanFM\",\"id\":\"a1\",\"session\":\"s1\",\"label\":\"Ping\",\"from\":\"A\",\"to\":\"B\"}\n{\"type\":\"leanFM\",\"id\":\"b1\",\"session\":\"s2\",\"label\":\"Ping\",\"from\":\"A\",\"to\":\"B\"}\n{\"type\":\"leanFM\",\"id\":\"a2\",\"session\":\"s1\",\"label\":\"Pong\",\"from\":\"B\",\"to\":\"A\",\"cause\":\"a1\"}\n{\"type\":\"leanFM\",\"id\":\"b2\",\"session\":\"s2\",\"label\":\"Pong\",\"from\":\"B\",\"to\":\"A\",\"cause\":\"b1\"}\n"

@@ -1533,6 +1533,23 @@ def conformLog (args : Json) (log : String) (conformEvents : Json → Except Str
   let p ← parseProtocol args
   let named := events.any fun e => (e.getObjVal? "protocol").isOk
   let mine := if named then events.filter fun e => e.getObjValD "protocol" == Json.str p.name else events
+  -- given no protocolName and none of the events is the main protocol's: the log's own protocol when it
+  -- names exactly one the text defines, else a refusal naming them, never conforms over nothing
+  -- (selfhost.session.event-log)
+  let nameGiven := (args.getObjVal? "protocolName").isOk
+  let theirs : List (String × Nat) :=
+    let names := events.toList.filterMap fun e => (e.getObjValAs? String "protocol").toOption
+    names.eraseDups.map fun n => (n, names.count n)
+  let (args, p, mine, chosen) ← if named && mine.isEmpty && !events.isEmpty && !nameGiven then
+      match theirs with
+      | [(n, _)] =>
+        match parseProtocol (args.setObjVal! "protocolName" (Json.str n)) with
+        | .ok q => pure (args.setObjVal! "protocolName" (Json.str n), q,
+            events.filter fun e => e.getObjValD "protocol" == Json.str n, some n)
+        | .error _ => throw s!"none of the log's {events.size} events is {p.name}'s, and their protocol {n} is not defined in this text; give the text that defines {n}"
+      | _ => throw (s!"none of the log's {events.size} events is {p.name}'s; they are " ++
+          ", ".intercalate (theirs.map fun (n, c) => s!"{n} ({c})") ++ "; pass protocolName to say which to check")
+    else pure (args, p, mine, none)
   -- a window that starts after line 1 cuts sessions: one with an event naming an event before the
   -- window began before it, and is left out; the rest may still be running at the window's end
   let ids := mine.filterMap fun e => (e.getObjValAs? String "id").toOption
@@ -1553,6 +1570,7 @@ def conformLog (args : Json) (log : String) (conformEvents : Json → Except Str
   let answer ← conformEvents (args.setObjVal! "events" (Json.arr kept))
   return answer.setObjVal! "logEventLines" (toJson kept.size) |>.setObjVal! "logOtherLines" (toJson other)
     |>.setObjVal! "logOtherProtocolEvents" (toJson (events.size - mine.size))
+    |>.setObjVal! "logProtocolChosen" (match chosen with | some n => Json.str n | none => Json.null)
     |>.setObjVal! "logLines" (toJson logLines) |>.setObjVal! "fromLine" (toJson fromLine)
     |>.setObjVal! "nextLine" (toJson nextLine) |>.setObjVal! "sessionsBeganBeforeWindow" (toJson cut.length)
     |>.setObjVal! "logFingerprint" fingerprint
