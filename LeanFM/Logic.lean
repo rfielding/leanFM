@@ -3182,8 +3182,6 @@ def reference : String := String.intercalate "\n"
 
 /-! ## Dispatch -/
 
-def toolNames : List String := ["explain_formula", "check_ctl", "check_trace", "classify_requirement", "knows", "check_protocol", "check_reassembly", "check_signal"]
-
 def run (cat : Catalog) (name : String) (args : Json) : Option ToolOutcome :=
   -- a log the server read itself (serverLog: logWindow beside it) is bounded by its window, not by
   -- the bound on what a client sends

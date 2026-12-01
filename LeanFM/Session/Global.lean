@@ -204,10 +204,6 @@ partial def runs : Global R → List (List (Step R))
   | .box _ b k => runs (andThen b k)
   | .var _ | .done => [[]]
 
-def _root_.LeanFM.Session.Step.involves [DecidableEq R] (r : R) : Step R → Bool
-  | .msg i => i.src == r || i.dst == r
-  | .act a _ => a == r
-
 def _root_.LeanFM.Session.Step.label : Step R → String
   | .msg i => i.label
   | .act _ l => l

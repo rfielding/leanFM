@@ -22,9 +22,6 @@ def jsonEscape (s : String) : String :=
 def jsonString (s : String) : String :=
   "\"" ++ jsonEscape s ++ "\""
 
-def jsonList (items : List String) : String :=
-  "[" ++ joinWithComma items ++ "]"
-
 structure AggregateNode where
   id : String
   group : String
@@ -46,34 +43,6 @@ structure AggregateGraphData where
   nodes : List AggregateNode
   edges : List AggregateEdge
 deriving Repr
-
-def boolJson (b : Bool) : String :=
-  if b then "true" else "false"
-
-def aggregateNodeJson (n : AggregateNode) : String :=
-  "{" ++
-  "\"id\":" ++ jsonString n.id ++ "," ++
-  "\"group\":" ++ jsonString n.group ++ "," ++
-  "\"sub\":" ++ jsonString n.sub ++ "," ++
-  "\"task\":" ++ jsonString n.task ++ "," ++
-  "\"auth\":" ++ jsonString n.auth ++ "," ++
-  "\"terminal\":" ++ boolJson n.terminal ++ "," ++
-  "\"q\":" ++ toString n.q ++ "," ++
-  "\"label\":" ++ jsonString n.label ++
-  "}"
-
-def aggregateEdgeJson (e : AggregateEdge) : String :=
-  "{" ++
-  "\"src\":" ++ jsonString e.src ++ "," ++
-  "\"dst\":" ++ jsonString e.dst ++ "," ++
-  "\"label\":" ++ jsonString e.label ++
-  "}"
-
-def aggregateGraphJson (g : AggregateGraphData) : String :=
-  "{" ++
-  "\"nodes\":" ++ jsonList (g.nodes.map aggregateNodeJson) ++ "," ++
-  "\"edges\":" ++ jsonList (g.edges.map aggregateEdgeJson) ++
-  "}"
 
 def aggregateNodeIds (g : AggregateGraphData) : List String :=
   g.nodes.map (fun n => n.id)

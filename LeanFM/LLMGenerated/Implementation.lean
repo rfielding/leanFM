@@ -6,9 +6,6 @@ namespace LeanFM.LLMGenerated.Implementation
 
 open LeanFM.LLMGenerated.Requirements
 
-def selfHostingImplementationStatus : String :=
-  "LeanFM's own requirements are the clauses of LeanFM/LLMGenerated/SelfHosting.lean (selfHostingRequirement); workerRequirement in Requirements.lean is a preserved example. Implemented and mapped: the MCP context, read-only, transport and hosting clauses (LeanFM/MCP.lean, LeanFM/MCPHost.lean, McpServer.lean, Server.lean; tests LeanFM/MCPTests.lean); the MCP logic tools and their view (selfhost.mcp.logic.*, mapping McpLogicImplementation.lean; tests LeanFM/LogicTests.lean and LeanFM/MCPTests.lean); the session-type library (selfhost.session.*, mapping SessionImplementation.lean; tests LeanFM/Session/SessionTests.lean and ProjectionTests.lean, built with the library). Still without accepted mappings: the selfhost workflow, typed modal and probability formulas beyond the logic tools, revision acceptance and demand-driven indexes; and LeanFM/Protocol.lean, CTL.lean, Overlay.lean, MDP.lean and StreamStats.lean have no requirement clauses yet."
-
 def actorBinding : WorkerActor -> LeanFM.ActorCodegen
   | .Client => { actor := LeanFM.requirementName WorkerActor.Client
                , typeName := "ClientActor", sourceFile := "internal/actors/client.go"

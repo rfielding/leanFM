@@ -3,9 +3,11 @@
 
 Builds on scripts/reach/Reach.lean, which loads the compiled library and walks the constants each root
 uses. The roots, generously (a name a script mentions keeps every declaration it could mean):
-  product  the programs (Server, McpServer, Validate, LeanFM.CtlRatioMain), the tests, the library
+  product  the programs (every lean_exe root: Server, McpServer, Validate, Diagrams, Main,
+           LeanFM.CtlRatioMain), the tests, the library
            files run as scripts (RequirementsCheck), the check scripts at the root,
-           every name a test file mentions (its #guard lines and examples declare nothing to walk), the theorems the proofs cite and the names LeanFM's specification cites;
+           every name a test file mentions (its #guard lines and examples declare nothing to walk), the theorems the proofs cite, the names LeanFM's specification cites and the Lean names a script
+           writes into a driver it compiles (scripts/spec_check.py);
   book     the scripts and modules of the book package (book/lean).
 Writes REACH.md: by module, what only the book reaches (to move into book/lean) and what nothing
 reaches (to delete). Needs `make build` first; takes a few minutes. Read-only apart from REACH.md and
@@ -21,7 +23,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORK = os.path.join(ROOT, ".cache", "reach")
-PRODUCT = ["Server", "McpServer", "Validate", "LeanFM.CtlRatioMain", "keep"]
+PRODUCT = ["Server", "McpServer", "Validate", "Diagrams", "Main", "LeanFM.CtlRatioMain", "keep"]
 CHECKS = ["ProofCheck.lean", "ReviewSelfHosting.lean", "SetupScript.lean",
           "ConstructorsExample.lean", "Validate.lean", "LeanFM/RequirementsCheck.lean"]
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.'!?]*")
@@ -62,6 +64,10 @@ def main():
     for k in json.load(open(os.path.join(ROOT, "LeanFM/LLMGenerated/proofs.json"))):
         keep |= set(k.split())
     for f in glob.glob(os.path.join(ROOT, "LeanFM/LLMGenerated/*.lean")):
+        keep |= set(re.findall(r"LeanFM\.[A-Za-z0-9_.]+", open(f, errors="replace").read()))
+    # a script that writes a Lean driver (scripts/spec_check.py calls LeanFM.TasksJson.tasksJson in one)
+    # reaches the names it writes into it
+    for f in glob.glob(os.path.join(ROOT, "scripts/*.py")) + glob.glob(os.path.join(ROOT, "scripts/*.sh")):
         keep |= set(re.findall(r"LeanFM\.[A-Za-z0-9_.]+", open(f, errors="replace").read()))
     # a test is mostly #guard lines and examples, which declare nothing the walk could follow, so every
     # name a test file mentions is a root too

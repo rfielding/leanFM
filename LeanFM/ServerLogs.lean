@@ -252,9 +252,6 @@ def indexText (j : Json) : String :=
       s!" — {f "description"}"
   "Logs this server can show (pass one as log):\n" ++ "\n".intercalate (rows.toList.map line)
 
-/-- The most of a log session_conform reads by name. -/
-def logArgsBytes : Nat := 64 * 1024 * 1024
-
 /-- session_conform's `serverLog` (selfhost.session.event-log): the arguments with it replaced by `log`,
 the text of that log as server_logs names it, the whole file up to `logArgsBytes` (beyond that its
 end, with a first line the window cut dropped, so no event line is read half). Only where server_logs is served; other arguments pass. -/

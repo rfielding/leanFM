@@ -749,9 +749,6 @@ def workerRequirement : LeanFM.RequirementSpec :=
 def aggregateGraphData : LeanFM.AggregateGraphData :=
   LeanFM.requirementAggregateGraphData workerRequirement
 
-def workerProtoFile : String :=
-  generatedRequirementsProto
-
 def workerGeneratedRequirement : LeanFM.GeneratedRequirement :=
   LeanFM.GeneratedRequirement.requirement workerRequirement
 

@@ -300,8 +300,6 @@ where
           if !wasReply && s == i.dst && d == i.src then some c else go cause fuel
       | none => none
 
-def isReply [DecidableEq R] (st : St R) (i : Interaction R) : Bool := (answers st i).isSome
-
 /-- The next annotation in drawing order. -/
 def nextNote : M R String := do
   let st ← get

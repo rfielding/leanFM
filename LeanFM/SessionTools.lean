@@ -2760,8 +2760,6 @@ def explore (args : Json) : Except String Json := do
           , ("unit", "nodes: protocols, frames, branches, messages and events; lines of the text")
           , ("boundary", s!"the main protocol {p.name} with every protocol it includes, the protocols defined, and the roles; at most {Outline.maxNodes} nodes") ]) ]
 
-def toolNames : List String := ["session_check", "session_diagram", "session_mdp", "session_sla", "session_simulate", "session_conform", "session_spans", "session_skeleton", "session_next", "session_compat", "session_ctl", "session_instances", "session_openapi", "session_types", "session_review", "session_actor", "session_dataset", "session_explore", "session_deployment", "session_realizable"]
-
 def run (name : String) (args : Json) : Option (Except String Json) :=
   match name with
   | "session_check" => some (check args)

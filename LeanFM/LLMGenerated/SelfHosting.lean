@@ -218,9 +218,6 @@ A project's requirements are the `requirements { ... }` maps of its protocol fil
 implementations the `implementation` blocks (selfhost.requirements.map, selfhost.implementations.map);
 LeanFM's clauses join the list as sorry entries. -/
 
-/-- LeanFM's own protocol and requirements map. -/
-def leanfmProtocol : String := "LeanFM/LLMGenerated/LeanFM.leanfm"
-
 /-- A protocol file an entry may name: relative, without .. or empty parts, a .leanfm or .protocol
 file. Whether the project lists it is checked where the files are listed (ProjectView). -/
 def protocolPathOk (f : String) : Bool :=
