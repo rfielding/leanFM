@@ -37,11 +37,22 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Verify required sandbox support
         run: python3 scripts/sandbox_check.py
-      # build what make build builds, so lean-action's cache holds the whole library and the servers:
-      # with only the default target cached, the first make step compiled the library for 256 s every run
+      # The build cache is saved at the end of the job, after every make step, so it holds the whole
+      # library, the book package and .lake/build/include-str.json, the record of each module's
+      # include_str inputs by content. lean-action's own cache was saved before the make steps ran:
+      # without that record, scripts/invalidate_include_str.py fell back to modification times, which
+      # a fresh checkout makes newer than every cached module, and the library was rebuilt every run.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .lake
+            book/lean/.lake
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml', 'book/lean/lakefile.toml') }}-${{ github.sha }}
+          restore-keys: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml', 'book/lean/lakefile.toml') }}-
       - uses: leanprover/lean-action@v1
         with:
           build-args: "leanfm-server leanfm-mcp LeanFM"
+          use-github-cache: "false"
       - name: Install the project-local Go toolchain (checksum verified)
         run: make go-toolchain
       - run: cp book/main-dark.pdf book/main.pdf
