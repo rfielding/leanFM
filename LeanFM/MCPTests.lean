@@ -238,6 +238,15 @@ def projectViewTests : IO Unit := do
   expect "project_view book answers a page again from its cache, without a render" (lbook2.contains "\"cached\":true")
   let slow ← LeanFM.ProjectView.runBounded "sleep" #["5"] 300
   expect "a render that outlives its limit is killed and refused" (match slow with | .error e => e.contains "ran longer" | .ok _ => false)
+  -- kept verdicts (selfhost.requirements.tree): the second look at GoServer's rows checks nothing again
+  -- (first here: nothing in this process has looked at GoServer's requirements yet)
+  let t0 ← IO.monoMsNow
+  let g1 ← pvCall "{\"project\":\"GoServer\",\"stage\":\"requirements\"}"
+  let t1 ← IO.monoMsNow
+  let g2 ← pvCall "{\"project\":\"GoServer\",\"stage\":\"requirements\"}"
+  let t2 ← IO.monoMsNow
+  expect s!"a second project_view of GoServer's requirements answers the same from kept verdicts, at least five times faster ({t1 - t0} ms, then {t2 - t1} ms)"
+    (g1 == g2 && (t2 - t1) * 5 ≤ t1 - t0)
   -- every stage and section answers under the bound, for LeanFM and for GoServer
   for proj in ["LeanFM", "GoServer"] do
     for args in ["\"stage\":\"requirements\"", "\"stage\":\"code\"", "\"stage\":\"book\"",
@@ -246,15 +255,6 @@ def projectViewTests : IO Unit := do
       let r ← pvCall ("{\"project\":\"" ++ proj ++ "\"," ++ args ++ "}")
       expect s!"project_view {proj} \{{args}} answers under {LeanFM.ProjectView.maxAnswerChars} characters"
         (r.length < LeanFM.ProjectView.maxAnswerChars + 200 && !r.contains "\"error\"")
-  -- kept verdicts (selfhost.requirements.tree): the second look at GoServer's rows checks nothing again
-  LeanFM.RequirementCtl.verdicts.set #[]
-  let t0 ← IO.monoMsNow
-  let g1 ← pvCall "{\"project\":\"GoServer\",\"stage\":\"requirements\"}"
-  let t1 ← IO.monoMsNow
-  let g2 ← pvCall "{\"project\":\"GoServer\",\"stage\":\"requirements\"}"
-  let t2 ← IO.monoMsNow
-  expect s!"a second project_view of GoServer's requirements answers the same from kept verdicts, at least five times faster ({t1 - t0} ms, then {t2 - t1} ms)"
-    (g1 == g2 && (t2 - t1) * 5 ≤ t1 - t0)
   let ping := "protocol P (A, B) {\n  M from A to B;\n}\n"
   let pong := "protocol P (A, B) {\n  M from A to B;\n  N from B to A;\n}\n"
   let φ : LeanFM.Session.Text.Pointer := .formula "P" "(possibly (on N))"
