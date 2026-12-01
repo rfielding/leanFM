@@ -1,5 +1,6 @@
 import LeanFM.SessionTools
 import LeanFM.ProjectView
+import LeanFM.MCP
 import LeanFM.Generated.LeanFMMcpTypes
 
 /-! Tests for dependent bounds (selfhost.session.dependent, decision session-dependent): a message's
@@ -145,13 +146,27 @@ protocol P (A, B) { Page from A to B; }
 #guard match check (argsOf keywordField) with
   | .error e => has e "section is one" | .ok _ => false
 
-/-! The server refuses an offset past the end it pages -/
+/-! The server refuses an offset past the end it pages, by construction -/
 
-#guard match ProjectView.pastEnd (Json.mkObj [("page", Json.mkObj [("offset", 12), ("total", 5)])]) with
-  | some e => has e "past the end" && has e "bound" | none => false
-#guard match ProjectView.pastEnd (Json.mkObj [("selected", Json.mkObj [("offset", 900), ("total", 10)])]) with
-  | some e => has e "selected text" && has e "bound" | none => false
-#guard ProjectView.pastEnd (Json.mkObj [("page", Json.mkObj [("offset", 5), ("total", 5)])]) == none
-#guard ProjectView.pastEnd (Json.mkObj [("stage", "requirements")]) == none
+-- a window past its total is refused, kind overBound, naming the bound; the total itself is the end
+#guard match ProjectView.Window.of "page" 12 5 with
+  | .error r => r.kind == .overBound && has r.text "past the end" && has r.text "bound" | .ok _ => false
+#guard match ProjectView.Window.of "page" 5 5 with | .ok w => w.offset == 5 && w.total == 5 | .error _ => false
+-- and every window keeps its proof
+example (w : ProjectView.Window) : w.offset ≤ w.total := w.within
+
+/-! The label of a refusal is chosen from its kind, never from its wording -/
+
+def rpcBody (result : Json) : MCP.Response :=
+  { status := 200, body := (Json.mkObj [("jsonrpc", "2.0"), ("id", 1), ("result", result)]).compress }
+#guard MCP.answerLabel "ProjectView" true (MCP.rpcRefusal 1 (.overBound "x")) == "OverBound"
+#guard MCP.answerLabel "ProjectView" false (MCP.rpcRefusal 1 (.overBound "x")) == "TooLarge"
+#guard MCP.answerLabel "ProjectView" true (MCP.rpcRefusal 1 (.notListed "x")) == "NotListed"
+#guard MCP.answerLabel "SessionTool" false (rpcBody (MCP.refusedResult "session_check" (.notListed "x"))) == "NotListed"
+-- negative: an error that mentions a list and a bound, with kind other, is neither
+#guard MCP.answerLabel "ProjectView" true
+  (MCP.rpcError 1 (-32602) "file must be one of the files listed; it is over its bound and too large") == "ViewError"
+#guard MCP.answerLabel "SessionTool" false
+  (rpcBody (MCP.logicResult "session_check" (.error "file must be one of the files listed; over its bound"))) == "ToolError"
 
 end LeanFM.Session.DependentTests

@@ -217,7 +217,7 @@
 <title>LeanFM.ProjectView</title>
 <path fill="#bbf7d0" stroke="#000000" stroke-width="1.4" d="M490.5,-362C490.5,-362 410.5,-362 410.5,-362 404.5,-362 398.5,-356 398.5,-350 398.5,-350 398.5,-332 398.5,-332 398.5,-326 404.5,-320 410.5,-320 410.5,-320 490.5,-320 490.5,-320 496.5,-320 502.5,-326 502.5,-332 502.5,-332 502.5,-350 502.5,-350 502.5,-356 496.5,-362 490.5,-362"/>
 <text text-anchor="middle" x="450.5" y="-346" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">ProjectView</text>
-<text text-anchor="middle" x="450.5" y="-329" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">1265 lines</text>
+<text text-anchor="middle" x="450.5" y="-329" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">1280 lines</text>
 </g>
 <!-- LeanFM.ProjectView&#45;&gt;LeanFM.ServerLogs -->
 <g id="edge21" class="edge">
@@ -267,7 +267,7 @@
 <title>LeanFM.MCP</title>
 <path fill="#bbf7d0" stroke="#000000" stroke-width="1.4" d="M668,-490C668,-490 597,-490 597,-490 591,-490 585,-484 585,-478 585,-478 585,-460 585,-460 585,-454 591,-448 597,-448 597,-448 668,-448 668,-448 674,-448 680,-454 680,-460 680,-460 680,-478 680,-478 680,-484 674,-490 668,-490"/>
 <text text-anchor="middle" x="632.5" y="-474" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">MCP</text>
-<text text-anchor="middle" x="632.5" y="-457" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">1065 lines</text>
+<text text-anchor="middle" x="632.5" y="-457" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">1077 lines</text>
 </g>
 <!-- LeanFM.MCP&#45;&gt;LeanFM.Reduce -->
 <g id="edge18" class="edge">

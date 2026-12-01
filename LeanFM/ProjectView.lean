@@ -1,5 +1,6 @@
 import Lean
 import LeanFM.Artifacts
+import LeanFM.Refusal
 import LeanFM.ServerLogs
 import LeanFM.RequirementCtl
 import LeanFM.LLMGenerated.SelfHosting
@@ -56,9 +57,26 @@ def textPageChars : Nat := 40000
 backslashes cannot push an answer past maxAnswerChars. -/
 def textPageJsonChars : Nat := 40000
 
-/-- The page of `chars` from `offset`: at most textPageChars characters and at most textPageJsonChars
-once escaped as JSON (cut shorter when escaping grows it), with the offset of the next page. -/
-def pageOfChars (chars : List Char) (offset : Nat) (budget : Nat := textPageJsonChars) : String × Nat := Id.run do
+/-- Where a page starts in what it pages (selfhost.session.dependent): an offset with a proof that it
+is within the total, its constructor private, so a page past the end cannot be built and no paging
+path can leave the check out. The offset equal to the total is the end, an empty last page. -/
+structure Window where
+  private mk ::
+  offset : Nat
+  total : Nat
+  within : offset ≤ total
+
+/-- The window at `offset` into `total` items or characters of `what`, or the refusal: an offset past
+the end, naming the bound (Refusal overBound, which the server logs as OverBound). -/
+def Window.of (what : String) (offset total : Nat) : Except Refusal Window :=
+  if h : offset ≤ total then .ok ⟨offset, total, h⟩
+  else .error (.overBound s!"offset {offset} is past the end of the {what}: its bound is {total}")
+
+/-- The page of `chars` from the window's offset: at most textPageChars characters and at most
+textPageJsonChars once escaped as JSON (cut shorter when escaping grows it), with the offset of the
+next page. -/
+def pageOfChars (chars : List Char) (w : Window) (budget : Nat := textPageJsonChars) : String × Nat := Id.run do
+  let offset := w.offset
   let rest := chars.drop offset
   let mut n := min (min textPageChars budget) rest.length
   let mut text := String.ofList (rest.take n)
@@ -432,7 +450,8 @@ def fitItem (j : Json) : Json :=
 
 /-- One page of `items` from `offset`: at most `pageItems` items and `pageChars` characters of
 JSON, at least one item; with the offset of the next page (null on the last). -/
-def pageOf (items : Array Json) (offset : Nat) : Json := Id.run do
+def pageOf (items : Array Json) (w : Window) : Json := Id.run do
+  let offset := w.offset
   let mut out : Array Json := #[]
   let mut size := 0
   let mut i := offset
@@ -537,11 +556,12 @@ def specFiles (p : Project) : IO (List String) := do
   return out
 
 /-- A page of one file's text from a character offset: text, offset, total, next and cut. -/
-def textPage (p : Project) (f : String) (offset : Nat) : IO (Except String Json) := do
+def textPage (p : Project) (f : String) (offset : Nat) : IO (Except Refusal Json) := do
   let some path ← inside p f | return .error "file must stay inside the project root"
   let (bytes, over) ← headBytes path maxFileBytes
   let chars := (decodeLossy bytes).toList
-  let (text, next) := pageOfChars chars offset
+  let w ← match Window.of "text" offset chars.length with | .ok w => pure w | .error r => return .error r
+  let (text, next) := pageOfChars chars w
   return .ok <| Json.mkObj [("path", f), ("text", text), ("offset", offset), ("total", chars.length),
     ("next", if next < chars.length then toJson next else Json.null), ("cut", over)]
 
@@ -883,13 +903,14 @@ def listSummaries (p : Project) (listed : Array String) : IO (Json × Json) :=
   listSummariesOf p (specProtocols p listed)
 
 /-- A page of one list, its rows checked. -/
-def listPage (p : Project) (listed : Array String) (which : String) (offset : Nat) : IO Json := do
+def listPage (p : Project) (listed : Array String) (which : String) (offset : Nat) : IO (Except Refusal Json) := do
   let protocols := specProtocols p listed
   let (files, errs) ← readMapFiles p protocols
   let rows := if which == "requirements" then requirementRows p files errs else implementationRows files
-  let pg := pageOf rows offset
+  let w ← match Window.of s!"{which} list" offset rows.size with | .ok w => pure w | .error r => return .error r
+  let pg := pageOf rows w
   let checked ← (arrOf pg "items").mapM (checkRow p protocols files)
-  return pg.setObjVal! "items" (Json.arr checked)
+  return .ok (pg.setObjVal! "items" (Json.arr checked))
 
 /-- One row of the requirements table (selfhost.requirements.table): a checked requirement row and the
 checked evidence rows that answer it (by its sentence or its short name), as marks per kind of evidence
@@ -910,16 +931,18 @@ def tableRow (r : Json) (evidence : Array Json) : Json :=
 
 /-- A page of the requirements table: the requirement entries (no prose clauses) from `offset`, each
 checked with the evidence rows that answer it. Only this page's entries and their evidence are checked. -/
-def tablePage (p : Project) (listed : Array String) (offset : Nat) : IO Json := do
+def tablePage (p : Project) (listed : Array String) (offset : Nat) : IO (Except Refusal Json) := do
   let protocols := specProtocols p listed
   let (files, errs) ← readMapFiles p protocols
-  let pg := pageOf (requirementRows p files errs (withClauses := false)) offset
+  let rows := requirementRows p files errs (withClauses := false)
+  let w ← match Window.of "requirements table" offset rows.size with | .ok w => pure w | .error r => return .error r
+  let pg := pageOf rows w
   let items := arrOf pg "items"
   let checked ← items.mapM (checkRow p protocols files)
   let g (j : Json) (k : String) := (j.getObjValAs? String k).toOption.getD ""
   let keys := items.toList.flatMap fun r => [g r "id", g r "short"] |>.filter (· != "")
   let ev ← ((implementationRows files).filter fun e => keys.contains (g e "id")).mapM (checkRow p protocols files)
-  return pg.setObjVal! "items" (Json.arr (checked.map fun r => tableRow r ev))
+  return .ok (pg.setObjVal! "items" (Json.arr (checked.map fun r => tableRow r ev)))
 
 def listsGoal : String :=
   "every entry converts to CTL: a protocol to its faithful rules, a formula to itself, a hint to true; sorry does not convert yet, and a requirements conversation moves each sorry to a protocol or a formula"
@@ -927,17 +950,17 @@ def listsGoal : String :=
 /-- Without a section, the sections with their counts; with one, a page of its items from
 `offset`. transitions, properties and constraints are one task's, named by `task`. -/
 def requirements (p : Project) (sectionArg : Option String) (task : Option String) (offset : Nat) :
-    IO (Except String Json) := do
+    IO (Except Refusal Json) := do
   let (protocols, more) ← protocolFiles p
   let rel := if p.isLeanFM then "LeanFM/LLMGenerated/SelfHosting.lean" else manifestPath p "tasks" "spec/tasks.json"
   let tasks ← if p.isLeanFM then pure (.ok leanfmTasks) else readTasks p rel
-  let .ok ts := tasks | return tasks
+  let ts ← match tasks with | .ok ts => pure ts | .error e => return .error e
   let tasks := (ts.getArr?).toOption.getD #[]
   let clauses := ((if p.isLeanFM then leanfmClauses else Json.arr #[]).getArr?).toOption.getD #[]
   let head := Json.mkObj [("stage", "requirements"), ("file", rel)]
-  let paged (name : String) (items : Array Json) (extra : List (String × Json) := []) : Json :=
-    let pg := pageOf items offset
-    extra.foldl (fun acc (k, v) => acc.setObjVal! k v)
+  let paged (name : String) (items : Array Json) (extra : List (String × Json) := []) : Except Refusal Json := do
+    let pg := pageOf items (← Window.of s!"{name} section" offset items.size)
+    return extra.foldl (fun acc (k, v) => acc.setObjVal! k v)
       (head.setObjVal! "section" name |>.setObjVal! "page" pg)
   match sectionArg with
   | none =>
@@ -953,24 +976,24 @@ def requirements (p : Project) (sectionArg : Option String) (task : Option Strin
       |>.setObjVal! "files" (toJson files)
       |>.setObjVal! "protocolFiles" (toJson (protocols.toList.take 20))
       |>.setObjVal! "primary" (match primaryProtocol p protocols with | some f => Json.str f | none => Json.null)
-  | some "tasks" => return .ok (paged "tasks" (tasks.map taskSummary))
-  | some "clauses" => return .ok (paged "clauses" clauses)
+  | some "tasks" => return paged "tasks" (tasks.map taskSummary)
+  | some "clauses" => return paged "clauses" clauses
   | some "requirements" | some "implementations" =>
     -- page first, then check only the entries on this page
     let which := sectionArg.getD "requirements"
-    let pg ← listPage p protocols which offset
+    let pg ← match ← listPage p protocols which offset with | .ok pg => pure pg | .error r => return .error r
     return .ok (head.setObjVal! "section" (Json.str which) |>.setObjVal! "page" pg |>.setObjVal! "goal" (Json.str listsGoal))
   | some "table" =>
-    let pg ← tablePage p protocols offset
+    let pg ← match ← tablePage p protocols offset with | .ok pg => pure pg | .error r => return .error r
     return .ok (head.setObjVal! "section" "table" |>.setObjVal! "page" pg)
-  | some "protocols" => return .ok (paged "protocols" (protocols.map Json.str) [("protocolsCut", toJson more)])
+  | some "protocols" => return paged "protocols" (protocols.map Json.str) [("protocolsCut", toJson more)]
   | some sec =>
     unless ["transitions", "properties", "constraints"].contains sec do
       return .error s!"section must be one of {", ".intercalate sections}, not {sec}"
     let some id := task | return .error s!"section {sec} needs task, the id of one of the {tasks.size} tasks"
     let some t := tasks.find? (fun t => (t.getObjValAs? String "id").toOption == some id)
       | return .error s!"task must be the id of one of the {p.name} tasks listed by section tasks"
-    return .ok (paged sec (arrOf t sec) [("task", Json.str id)])
+    return paged sec (arrOf t sec) [("task", Json.str id)]
 
 /-! ## code -/
 
@@ -1044,7 +1067,7 @@ def implementationCheck (p : Project) (impl : Impl) : IO Json := implementationC
 
 /-- The implementation mapping (impl stage): the picked implementation's Implementation.lean a page
 at a time, with its check against the specification and every error the check listed. -/
-def implStage (p : Project) (impl : Option Impl) (offset : Nat) : IO (Except String Json) := do
+def implStage (p : Project) (impl : Option Impl) (offset : Nat) : IO (Except Refusal Json) := do
   let (rel, name) := match impl with
     | some i => (i.mapping, i.name)
     | none => (if p.isLeanFM then "LeanFM/LLMGenerated/Implementation.lean" else manifestPath p "implementation" "spec/Implementation.lean", "default")
@@ -1056,7 +1079,7 @@ def implStage (p : Project) (impl : Option Impl) (offset : Nat) : IO (Except Str
     let check ← if p.isLeanFM then pure Json.null else implementationCheckNamed p name true
     return .ok <| Json.mkObj [("stage", "impl"), ("file", rel), ("found", true), ("selected", pg), ("check", check)]
 
-def code (p : Project) (file : Option String) (offset : Nat) (impl : Option Impl := none) : IO (Except String Json) := do
+def code (p : Project) (file : Option String) (offset : Nat) (impl : Option Impl := none) : IO (Except Refusal Json) := do
   let (files, more) ← walk p (sourceRoot p impl) sourceExtensions (if p.isLeanFM then ["projects", "book", "exports", "reports", "logs"] else [])
   let (traceFile, ms) ← mappings p impl
   let msArr := ms.toArray
@@ -1068,11 +1091,12 @@ def code (p : Project) (file : Option String) (offset : Nat) (impl : Option Impl
   match file with
   | none =>
     let rows := files.map fun (f : String) => Json.mkObj [("path", Json.str f), ("links", toJson (linksOf f))]
-    let pg := pageOf rows offset
+    let w ← match Window.of "source file list" offset rows.size with | .ok w => pure w | .error r => return .error r
+    let pg := pageOf rows w
     return .ok <| head.setObjVal! "page" pg |>.setObjVal! "filesCut" (toJson more)
       |>.setObjVal! "mappings" (Json.arr (msArr.map fun m => fitItem (Json.mkObj [("name", m.name), ("requirements", toJson m.requirements)])))
   | some f =>
-    unless files.contains f do return .error s!"file must be one of the {p.name} source files listed by project_view stage code"
+    unless files.contains f do return .error (.notListed s!"file must be one of the {p.name} source files listed by project_view stage code")
     let some path ← inside p f | return .error "file must stay inside the project root"
     let (bytes, over) ← headBytes path maxFileBytes
     let chars := (decodeLossy bytes).toList
@@ -1082,7 +1106,8 @@ def code (p : Project) (file : Option String) (offset : Nat) (impl : Option Impl
     -- the answer, so a file many mappings name is paged, never refused
     let rest := head.compress.length + maps.compress.length + 4000
     let budget := min textPageJsonChars (max 2000 (maxAnswerChars - min maxAnswerChars rest))
-    let (text, next) := pageOfChars chars offset budget
+    let w ← match Window.of "text" offset chars.length with | .ok w => pure w | .error r => return .error r
+    let (text, next) := pageOfChars chars w budget
     return .ok <| head.setObjVal! "selected" (Json.mkObj [("path", f), ("text", text), ("offset", offset),
       ("total", chars.length), ("next", if next < chars.length then toJson next else Json.null),
       ("cut", over), ("links", toJson links), ("mappings", maps)])
@@ -1101,24 +1126,15 @@ def allowedArgs : List String := ["project", "stage", "page", "theme", "file", "
 
 /-- The host refuses a reply over its limit, so no answer longer than `maxAnswerChars` (text and
 structured content together) is sent: it is refused, naming the bound and how to narrow it. -/
-def bounded (what text : String) (body : Json) : Except String (String × Json) :=
+def bounded (what text : String) (body : Json) : Except Refusal (String × Json) :=
   let size := text.length + body.compress.length
   if size > maxAnswerChars then
-    .error s!"project_view {what} would answer {size} characters, over its {maxAnswerChars}-character bound; ask for a section, a task or an offset"
+    .error <| .overBound s!"project_view {what} would answer {size} characters, over its {maxAnswerChars}-character bound; ask for a section, a task or an offset"
   else .ok (text, body)
-
-/-- An offset past the end of what it pages (selfhost.session.dependent: a Page's offset is bounded by
-the count the view was shown): the refusal, naming the bound, for an answer whose page or selected
-text starts past its total; an offset equal to the total is the end and still answers. -/
-def pastEnd (b : Json) : Option String :=
-  [("page", b.getObjValD "page"), ("selected text", b.getObjValD "selected")].findSome? fun (what, pg) =>
-    match (pg.getObjValAs? Nat "offset").toOption, (pg.getObjValAs? Nat "total").toOption with
-    | some o, some t => if o > t then some s!"offset {o} is past the end of the {what}: its bound is {t}" else none
-    | _, _ => none
 
 /-- {project?, stage?, page?, theme?, file?, section?, task?, offset?}: without stage, only the projects and the stages.
 `query` is the served tool; this is its answer, for tests that run with the switch off. -/
-def answer (args : Json) : IO (Except String (String × Json)) := do
+def answer (args : Json) : IO (Except Refusal (String × Json)) := do
   if let .obj kvs := args then
     for (k, _) in kvs.toArray do
       unless allowedArgs.contains k do return .error s!"project_view takes only {", ".intercalate allowedArgs}; {k} is not one of them"
@@ -1148,10 +1164,10 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
     ("implementations", toJson ((implementationsOf p).map (·.name))),
     ("implementation", match impl with | some i => Json.str i.name | none => Json.null),
     ("defaultImplementation", match defaultImplementation p with | some i => Json.str i.name | none => Json.null)]
-  let body ← match stage with
+  let body : Except Refusal Json ← match stage with
     | none => pure (.ok (Json.mkObj [("stage", Json.null)]))
     | some "chat" => pure (.ok (← chat p offset))
-    | some "book" => book p page (themeArg != some "light")
+    | some "book" => Refusal.lift <$> book p page (themeArg != some "light")
     | some "requirements" =>
       match fileArg with
       | none => requirements p sectionArg taskArg offset
@@ -1162,14 +1178,14 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
           | .ok pg => pure (.ok (Json.mkObj [("stage", "requirements"), ("file", f), ("selected", pg)]))
         else
         let (protocols, _) ← protocolFiles p
-        if !protocols.contains f then pure (.error s!"file must be one of the {p.name} protocol files listed by project_view stage requirements")
+        if !protocols.contains f then pure (.error (.notListed s!"file must be one of the {p.name} protocol files listed by project_view stage requirements"))
         else match ← inside p f with
           | none => pure (.error "file must stay inside the project root")
           | some path =>
             let (bytes, over) ← headBytes path maxFileBytes
             let lean := decodeLossy bytes
             if over || lean.length > textPageChars then
-              pure (.error s!"{f} is larger than {textPageChars} characters, too large to open whole in the view")
+              pure (.error (.overBound s!"{f} is larger than {textPageChars} characters, too large to open whole in the view"))
             else pure (.ok (Json.mkObj [("stage", "requirements"), ("file", f), ("lean", lean)]))
     | some "impl" => implStage p impl offset
     | some "code" => code p fileArg offset impl
@@ -1177,7 +1193,6 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   match body with
   | .error e => return .error e
   | .ok b =>
-    if let some e := pastEnd b then return .error e
     let merged := match b with
       | .obj kvs => kvs.foldl (fun acc k v => acc.setObjVal! k v) head
       | _ => head
@@ -1229,7 +1244,7 @@ file at a time instead of carrying its text. The file must be one project_view l
 project's protocol files, its real path inside the project root, and at most `textPageChars`
 characters; the project must be one listed. Read only where project_view is served. Arguments
 without `file` (and without `project`) are returned as they are. -/
-def protocolArgs (args : Json) (wantsRequirements : Bool := false) : IO (Except String Json) := do
+def protocolArgs (args : Json) (wantsRequirements : Bool := false) : IO (Except Refusal Json) := do
   let .obj kvs := args | return .ok args
   -- a standing is never taken from a caller (selfhost.requirements.tree)
   let kvs := kvs.erase "_requirements"
@@ -1246,19 +1261,19 @@ def protocolArgs (args : Json) (wantsRequirements : Bool := false) : IO (Except 
     | return .error s!"project must be one of {", ".intercalate (ps.toList.map (·.name))}"
   let (protocols, _) ← protocolFiles p
   if !protocols.contains f then
-    return .error s!"file must be one of the {p.name} protocol files listed by project_view stage requirements section protocols"
+    return .error (.notListed s!"file must be one of the {p.name} protocol files listed by project_view stage requirements section protocols")
   let some path ← inside p f | return .error "file must stay inside the project root"
   let (bytes, over) ← headBytes path maxFileBytes
   let lean := decodeLossy bytes
   if over || lean.length > textPageChars then
-    return .error s!"{f} is larger than {textPageChars} characters, too large to load whole"
+    return .error (.overBound s!"{f} is larger than {textPageChars} characters, too large to load whole")
   let base := Json.obj (((kvs.erase "project").erase "file").erase "_requirements") |>.setObjVal! "lean" (Json.str lean)
   -- session_explore's tree shows the file's requirements, checked here (selfhost.requirements.tree)
   if wantsRequirements then
     return .ok (base.setObjVal! "_requirements" (Json.arr (← fileRequirements p protocols f)))
   return .ok base
 
-def query (args : Json) : IO (Except String (String × Json)) := do
+def query (args : Json) : IO (Except Refusal (String × Json)) := do
   unless ← enabled.get do return .error disabledMessage
   answer args
 

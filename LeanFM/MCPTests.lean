@@ -16,7 +16,7 @@ def projectViewResults : IO Json := do
   let pv (args : List (String × Json)) : IO Json := do
     match ← LeanFM.ProjectView.answer (Json.mkObj args) with
     | .ok (text, body) => pure (Json.mkObj [("content", Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]), ("structuredContent", body)])
-    | .error e => throw <| IO.userError s!"project_view {Json.mkObj args |>.compress}: {e}"
+    | .error e => throw <| IO.userError s!"project_view {Json.mkObj args |>.compress}: {e.text}"
   let protocols ← pv [("stage", "requirements"), ("section", "protocols")]
   let firstProtocol := (((((protocols.getObjValD "structuredContent").getObjValD "page").getObjValD "items").getArr?).toOption.getD #[])[0]?.getD (Json.str "")
   -- every page of the code listing, as the view asks for them in turn
@@ -253,7 +253,7 @@ def projectViewTests : IO Unit := do
         (r.length < LeanFM.ProjectView.maxAnswerChars + 200 && !r.contains "\"error\"")
   let big := Json.mkObj [("text", Json.str ("".pushn 'x' 80000))]
   expect "an answer built over the bound is refused, naming it"
-    (match LeanFM.ProjectView.bounded "t" "" big with | .error e => e.contains "70000-character bound" | .ok _ => false)
+    (match LeanFM.ProjectView.bounded "t" "" big with | .error e => e.text.contains "70000-character bound" && e.kind == .overBound | .ok _ => false)
   expect "an item over 8000 characters is cut and marked"
     (let c := LeanFM.ProjectView.fitItem big; c.compress.length < 8100 && c.getObjValD "cut" == Json.bool true)
   let lreq ← pvCall "{\"stage\":\"requirements\"}"

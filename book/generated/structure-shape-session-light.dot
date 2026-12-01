@@ -53,7 +53,11 @@ subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.ProjectView" [label="ProjectView
-1265 lines", fillcolor="#bbf7d0"];
+1280 lines", fillcolor="#bbf7d0"];
+}
+subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
+  "LeanFM.MCP" [label="MCP
+1077 lines", fillcolor="#bbf7d0"];
 }
 "level 0" -> "level 1" [style=invis];
 "level 1" -> "level 2" [style=invis];
@@ -63,12 +67,14 @@ subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor=
 "level 5" -> "level 7" [style=invis];
 "level 7" -> "level 9" [style=invis];
 "level 9" -> "level 11" [style=invis];
+"level 11" -> "level 12" [style=invis];
 "LeanFM.LLMGenerated" -> "LeanFM.Logic";
 "LeanFM.LLMGenerated" -> "LeanFM.Session.Diagram" [style=dashed];
 "LeanFM.LLMGenerated" -> "LeanFM.Session.Generative" [style=dashed];
 "LeanFM.Logic" -> "LeanFM.Artifacts";
 "LeanFM.Logic" -> "LeanFM.Session.Attack";
 "LeanFM.Logic" -> "LeanFM.Signal";
+"LeanFM.MCP" -> "LeanFM.ProjectView";
 "LeanFM.ProjectView" -> "LeanFM.LLMGenerated";
 "LeanFM.ProjectView" -> "LeanFM.SessionTools" [style=dashed];
 "LeanFM.Session.Chain" -> "LeanFM.Session.Diagram" [style=dashed];

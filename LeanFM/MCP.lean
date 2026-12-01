@@ -76,6 +76,14 @@ def rpcError (id : Json) (code : Int) (message : String) (status := 200) : Respo
       [("jsonrpc", "2.0"), ("id", id),
        ("error", Json.mkObj [("code", code), ("message", message)])]).compress }
 
+/-- A refusal as a JSON-RPC error: its text as the message, its kind as the error's data, which
+answerLabel reads (selfhost.session.real-events). -/
+def rpcRefusal (id : Json) (r : LeanFM.Refusal) : Response :=
+  { status := 200
+  , body := (Json.mkObj
+      [("jsonrpc", "2.0"), ("id", id),
+       ("error", Json.mkObj [("code", toJson (-32602 : Int)), ("message", r.text), ("data", r.json)])]).compress }
+
 def textContent (value : String) : Json :=
   Json.mkObj [("content", Json.arr #[Json.mkObj [("type", "text"), ("text", value)]])]
 
@@ -630,6 +638,12 @@ def logicResult (name : String) (outcome : LeanFM.Logic.ToolOutcome) : Json :=
   Json.mkObj [("content", Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]),
     ("structuredContent", body), ("isError", isError)]
 
+/-- A session tool's refusal as a tool result: the rejected answer, with the refusal's kind in its
+structuredContent, which answerLabel reads (selfhost.session.real-events). -/
+def refusedResult (name : String) (r : LeanFM.Refusal) : Json :=
+  let res := logicResult name (.error r.text)
+  res.setObjVal! "structuredContent" ((res.getObjValD "structuredContent").setObjVal! "refusal" (Json.str r.kind.code))
+
 def toolResult (name : String) (arguments : Json := Json.mkObj []) : Except String Json :=
   match LeanFM.SessionTools.run name arguments with
   | some outcome => .ok (logicResult name outcome)
@@ -764,7 +778,6 @@ initialize diskCounter : IO.Ref Nat ← IO.mkRef 0
 def isCauseId (s : String) : Bool :=
   1 ≤ s.length && s.length ≤ 96 && s.toList.all fun (c : Char) => c.isAlphanum || "@._:-".toList.contains c
 
-def hasText (s sub : String) : Bool := (s.splitOn sub).length > 1
 
 /-- The host's conversation a request names, when this process logs events. -/
 def traceOf (h : IO.FS.Stream) (request : Json) : IO (Option Trace) := do
@@ -812,12 +825,11 @@ def answerLabel (req : String) (page : Bool) (reply : Response) : String :=
   let err := (j.getObjVal? "error").isOk
   let res := j.getObjValD "result"
   let isErr := err || (res.getObjValAs? Bool "isError").toOption.getD false
-  let text := if err then ((j.getObjValD "error").getObjValAs? String "message").toOption.getD ""
-    else match res.getObjValD "content" with
-      | .arr xs => ((xs[0]?.getD Json.null).getObjValAs? String "text").toOption.getD ""
-      | _ => ""
-  let notListed := hasText text "must be one of" && hasText text "listed"
-  let overBound := hasText text "bound" || hasText text "too large"
+  -- the kind the tool returned with its refusal, never the refusal's wording
+  let kind := (if err then ((j.getObjValD "error").getObjValD "data").getObjValAs? String "refusal"
+    else (res.getObjValD "structuredContent").getObjValAs? String "refusal").toOption.bind LeanFM.Refusal.Kind.ofCode?
+  let notListed := kind == some .notListed
+  let overBound := kind == some .overBound
   match req with
   | "Initialize" => if isErr then "InitializeError" else "Initialized"
   | "ListTools" => if isErr then "ListToolsError" else "Tools"
@@ -962,7 +974,7 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
         | .ok (text, body) =>
           let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
           pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
-        | .error err => pure <| rpcError id (-32602) err
+        | .error r => pure <| rpcRefusal id r
       | .ok name =>
         let t0 ← IO.monoNanosNow
         let args := (field params "arguments").toOption.getD (Json.mkObj [])
@@ -986,7 +998,7 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
                     else pure (.ok args)) with
                   | .ok args => if name == "session_ctl" then ctlCached args else pure (toolResult name args)
                   | .error e => pure (.ok (logicResult name (.error e)))
-                | .error e => pure (.ok (logicResult name (.error e)))
+                | .error r => pure (.ok (refusedResult name r))
               -- check_signal may also name a server log (selfhost.mcp.logic.signal)
               else if name == "check_signal" then do
                 match ← LeanFM.ServerLogs.logArgs args with

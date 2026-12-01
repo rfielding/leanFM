@@ -39,7 +39,7 @@ subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.ProjectView" [label="ProjectView
-1265 lines", fillcolor="#bbf7d0"];
+1280 lines", fillcolor="#bbf7d0"];
 }
 subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.KiroDiagram" [label="KiroDiagram
@@ -47,7 +47,7 @@ subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor=
 }
 subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.MCP" [label="MCP
-1065 lines", fillcolor="#bbf7d0"];
+1077 lines", fillcolor="#bbf7d0"];
 }
 subgraph level_13 { rank=same; "level 13" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.ChatServer" [label="ChatServer
