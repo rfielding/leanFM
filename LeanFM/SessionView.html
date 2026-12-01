@@ -26,7 +26,8 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--fg);
     font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { padding: 14px 16px 16px; display: grid; gap: 12px; }
+  main { padding: 14px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  main > * { min-width: 0; }
   /* where the events came from (selfhost.session.event-source): never missed, never guessed */
   .source { font-size: 1.25em; font-weight: 700; line-height: 1.35; padding: 10px 14px; border-radius: 8px;
     background: var(--panel); color: var(--fg); border: 3px solid var(--edge); border-left-width: 14px; }
@@ -171,7 +172,9 @@
   canvas.machine { height: 480px; cursor: grab; }
   .ftree { max-height: 70vh; overflow: auto; background: var(--panel); border-radius: 8px; padding: 4px 0;
     font: 16px/1.6 system-ui, sans-serif; outline: none; }
-  .frow { display: flex; align-items: center; gap: 6px; padding: 1px 10px; white-space: nowrap; cursor: default; }
+  .frow { display: flex; align-items: flex-start; gap: 6px; padding: 1px 10px; cursor: default; }
+  .frow .fname { min-width: 0; overflow-wrap: anywhere; }
+  .frow > :not(.fname) { flex: none; white-space: nowrap; }
   .frow:hover { background: var(--edge); }
   .frow.sel { background: var(--edge); box-shadow: inset 3px 0 0 var(--amber); }
   .ftree:focus .frow.sel { box-shadow: inset 3px 0 0 var(--cyan); }

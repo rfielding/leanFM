@@ -889,6 +889,9 @@ def main : IO Unit := do
   let expect (label : String) (ok : Bool) : IO Unit :=
     if ok then IO.println s!"ok: {label}" else throw <| IO.userError s!"failed: {label}"
   let host := LeanFM.MCP.sessionHostHtml
+  -- never wider than its window (clause selfhost.mcp.session.view)
+  expect "the view's outer grid has one column of minmax(0, 1fr), so it is never wider than its window" (LeanFM.MCP.sessionViewHtml.contains "main { padding: 14px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr);")
+  expect "a long tree row wraps in its panel" (LeanFM.MCP.sessionViewHtml.contains ".frow .fname { min-width: 0; overflow-wrap: anywhere; }" && !LeanFM.MCP.sessionViewHtml.contains "padding: 1px 10px; white-space: nowrap;")
   expect "the standalone page frames the view with scripts only, as the frame's own document" (host.contains "sandbox=\"allow-scripts\"></iframe>" && host.contains "fetch(\"/view/app\"" && host.contains "frame.srcdoc")
   expect "the view keeps its own policy inside the standalone page's frame" (host.contains ("const APP_POLICY = \"" ++ LeanFM.MCP.sessionAppPolicy ++ "\""))
   expect "the standalone page offers no chat stage" (!host.contains "\"chat\"")
