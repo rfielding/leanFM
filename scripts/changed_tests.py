@@ -19,7 +19,8 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUDGET_S = 120
 ALWAYS_MODULES = [("the self-hosting specification's checks", "LeanFM.LLMGenerated.SelfHostingTests")]
-ALWAYS = [("the environment variable list", ["python3", "-I", "scripts/env_registry_check.py"])]
+ALWAYS = [("the environment variable list", ["python3", "-I", "scripts/env_registry_check.py"]),
+          ("every implementation entry names files that exist", ["python3", "-I", "scripts/changed_tests.py", "--files-exist"])]
 EXECUTABLES = ["LeanFM", "leanfm", "leanfm-server", "leanfm-mcp", "leanfm-diagrams", "leanfm-validate"]
 PATH = re.compile(r"[\w./-]+\.(?:lean|py|sh|js)")
 
@@ -98,10 +99,14 @@ def lean_lists(text, start):
 
 
 def decisions():
-    found = []
     registries = glob.glob(os.path.join(ROOT, "LeanFM", "LLMGenerated", "*Implementation.lean")) + \
         glob.glob(os.path.join(ROOT, "LeanFM", "*", "Implementation.lean"))
-    for path in sorted(set(registries)):
+    return decisions_in(sorted(set(registries)))
+
+
+def decisions_in(paths):
+    found = []
+    for path in paths:
         text = open(path).read()
         for m in re.finditer(r'decision "([^"]+)"', text):
             lists = lean_lists(text, m.end())
@@ -111,6 +116,22 @@ def decisions():
             strings = lambda xs: [x for x in xs if isinstance(x, str)] if isinstance(xs, list) else []
             found.append((m.group(1), strings(files), strings(tests)))
     return found
+
+
+def missing_files(decs, root):
+    """The (decision, file) pairs whose file is not in the tree: a stale or garbled file list, which would
+    leave the code stage's links from a source file to its decisions wrong."""
+    return [(d, f) for d, files, _ in decs for f in files if not os.path.exists(os.path.join(root, f))]
+
+
+def files_exist():
+    own = [d for d in decisions_in(sorted(glob.glob(os.path.join(ROOT, "LeanFM", "LLMGenerated", "*Implementation.lean"))))]
+    bad = missing_files(own, ROOT)
+    for d, f in bad:
+        print(f"decision {d} names a file that does not exist: {f[:120]}")
+    if not bad:
+        print(f"ok: the {len(own)} implementation entries name only files that exist")
+    sys.exit(1 if bad else 0)
 
 
 def test_paths(entry):
@@ -228,6 +249,8 @@ def self_test():
     for p in ("t.py",):
         open(os.path.join("/tmp", p), "w").close()
     global ROOT
+    assert missing_files([("d", ["scripts/changed_tests.py", "a sentence, not a path"], [])], ROOT) == \
+        [("d", "a sentence, not a path")], "a file list holding a sentence was not caught"
     old, ROOT = ROOT, "/tmp"
     try:
         assert select(["a.lean"], decs) == ({"t.py": {"d"}}, [])
@@ -266,6 +289,8 @@ def run_one(label, cmd, failed):
 def main():
     if "--self-test" in sys.argv:
         return self_test()
+    if "--files-exist" in sys.argv:
+        return files_exist()
     t0 = time.time()
     changed = git_changed()
     chosen, uncovered = select(changed, decisions())

@@ -186,6 +186,7 @@ selfhost-check:
 	lake env lean LeanFM/LLMGenerated/SelfHostingTests.lean
 	lake env lean --run LeanFM/RequirementsCheck.lean
 	lake env lean --run ReviewSelfHosting.lean
+	python3 -I scripts/changed_tests.py --files-exist
 
 video-check:
 	python3 scripts/validate_video_overview.py
