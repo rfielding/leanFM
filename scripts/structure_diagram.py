@@ -249,8 +249,10 @@ def main():
         else:
             src = dot(nodes, edges, wrong, lay, keep, theme, title)
         open(f"{a.out}-{theme}.dot", "w").write(src)
-        for fmt in ("svg", "pdf"):
-            subprocess.run(["dot", f"-T{fmt}", f"{a.out}-{theme}.dot", "-o", f"{a.out}-{theme}.{fmt}"], check=True)
+        subprocess.run(["dot", "-Tsvg", f"{a.out}-{theme}.dot", "-o", f"{a.out}-{theme}.svg"], check=True)
+        # the PDF from the SVG, so the same graph gives the same bytes (selfhost.build.reproducible)
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "svg_to_pdf.py"),
+                        f"{a.out}-{theme}.svg"], check=True, stdout=subprocess.DEVNULL)
     if a.shape:
         print(f"wrote {a.out}-light and -dark (.dot, .svg, .pdf): {len(shown)} boxes, {len(arrows)} arrows")
         return

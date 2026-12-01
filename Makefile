@@ -333,8 +333,8 @@ book: needs-book lean book-lean structure-book
 	lake -d book/lean env lean --run book/lean/VersionsChapterExample.lean
 	lake -d book/lean build ctl-book-example
 	book/lean/.lake/build/bin/ctl-book-example
+	for f in book/generated/ctl-*-ts-*.dot; do dot -Tsvg "$$f" -o "$${f%.dot}.svg"; done
 	python3 scripts/svg_to_pdf.py book/generated/ctl-*.svg
-	for f in book/generated/ctl-*-ts-*.dot; do dot -Tpdf "$$f" -o "$${f%.dot}.pdf"; done
 	lake -d book/lean build requirement-lists-example
 	book/lean/.lake/build/bin/requirement-lists-example
 	python3 scripts/svg_to_pdf.py book/generated/req-*.svg
@@ -418,6 +418,7 @@ include-str-check:
 .PHONY: ci-fingerprint-check
 ci-fingerprint-check:
 	python3 -I scripts/ci_fingerprint.py --self-test
+	python3 -I scripts/svg_to_pdf.py --self-test
 
 # where the long tier's time goes: each step of check, and the book, timed (selfhost.build.check-times)
 .PHONY: check-times

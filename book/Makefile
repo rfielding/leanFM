@@ -1,4 +1,9 @@
 LATEX := pdflatex
+# Reproducible PDFs (clause selfhost.build.reproducible): one fixed date (2026-01-01), from which
+# pdfTeX also derives the document ID with the job name, so the same sources give the same bytes. Not
+# the last commit's time: committing the PDF would move that date, and the next build would differ.
+export SOURCE_DATE_EPOCH := 1767225600
+export FORCE_SOURCE_DATE := 1
 MAIN := main
 DARK := main-dark
 LIGHT_BUILD := main-build
