@@ -201,7 +201,7 @@ def compare (spec c : LGraph) : Verdict :=
 /-! ## The rules, written to be read -/
 
 /-- The atom for a label: its message (or no message yet, at the start) and whether it may end. -/
-def labelFormula (allMsgs : List String) (l : Option String × Bool) : Formula :=
+def labelFormula (_allMsgs : List String) (l : Option String × Bool) : Formula :=
   match l.1 with
   -- a message's label is a conversation state (selfhost.mcp.logic.state)
   | some msg => .state msg l.2

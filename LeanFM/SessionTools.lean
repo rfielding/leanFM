@@ -1540,7 +1540,7 @@ def conformLog (args : Json) (log : String) (conformEvents : Json → Except Str
   let theirs : List (String × Nat) :=
     let names := events.toList.filterMap fun e => (e.getObjValAs? String "protocol").toOption
     names.eraseDups.map fun n => (n, names.count n)
-  let (args, p, mine, chosen) ← if named && mine.isEmpty && !events.isEmpty && !nameGiven then
+  let (args, _, mine, chosen) ← if named && mine.isEmpty && !events.isEmpty && !nameGiven then
       match theirs with
       | [(n, _)] =>
         match parseProtocol (args.setObjVal! "protocolName" (Json.str n)) with
