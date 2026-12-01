@@ -126,7 +126,12 @@ def projectFilesTests : IO Unit := do
       -- a file holding only implementation blocks has no protocol to load, and says so
       else if rejected r && !(reason r).contains "holds only implementation blocks" then
         throw <| IO.userError s!"failed: {project} {f} does not load cleanly: {reason r}"
-    IO.println s!"ok: every one of the {files.size} {project} protocol files loads through project and file and checks"
+      -- and opens in the explorer as the view opens it, with its requirements attached
+      -- (GoServer's was once refused there, its attached requirements counted as sent)
+      else if !rejected r then
+        let x ← call "session_explore" (Json.mkObj [("project", Json.str project), ("file", Json.str f)])
+        if rejected x then throw <| IO.userError s!"failed: {project} {f} checks but session_explore refuses it: {reason x}"
+    IO.println s!"ok: every one of the {files.size} {project} protocol files loads through project and file, checks and opens in the explorer"
   let ps ← LeanFM.ProjectView.projects
   let some lean := ps[0]? | throw <| IO.userError "no LeanFM project"
   let files ← LeanFM.ProjectView.protocolFiles lean
