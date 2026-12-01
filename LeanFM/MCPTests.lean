@@ -136,6 +136,14 @@ def projectFilesTests : IO Unit := do
     (!rejected own && (((own.getObjValD "structuredContent").getObjValAs? String "reading").toOption.getD "").contains "no findings")
   let ex ← call "session_explore" (Json.mkObj [("project", "LeanFM"), ("file", "LeanFM/LLMGenerated/LeanFM.leanfm")])
   expect "session_explore opens LeanFM's own protocol by project and file" (!rejected ex && ex.compress.contains "LeanFMMcp")
+  -- argumentBytes counts only what the client sent (selfhost.mcp.limits): GoServer's requirements,
+  -- attached by the server for the tree, once pushed its explore over 64 KiB
+  let gx ← call "session_explore" (Json.mkObj [("project", "GoServer"), ("file", "spec/GoServer.leanfm")])
+  expect "session_explore opens GoServer's protocol by project and file, its attached requirements not counted as sent"
+    (!rejected gx && (((gx.getObjValD "structuredContent").getObjValAs? String "verdict").toOption.getD "") == "outlined")
+  let big := "-- " ++ "".pushn 'x' 70000 ++ "\nprotocol P (A, B) {\n  M from A to B;\n}\n"
+  let forged ← call "session_check" (Json.mkObj [("lean", Json.str big), ("_file", "x.leanfm")])
+  expect "a client's own _file does not exempt the protocol it sends" (rejected forged && forged.compress.contains "arguments exceed")
   -- where a client starts (selfhost.mcp.introduction)
   let intro ← call "introduction" (Json.mkObj [])
   let ib := intro.getObjValD "structuredContent"

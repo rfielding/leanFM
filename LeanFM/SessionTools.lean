@@ -413,10 +413,16 @@ def withExample (args : Json) : Except String Json := do
 
 /-- The arguments as a client sent them: a log window the server read itself (logWindow, with the
 log and the events cut from it) is bounded by the window's own limits, not by maxArgumentBytes
-(selfhost.session.log-paging). -/
+(selfhost.session.log-paging); a protocol read from a named file (_file) by the file limit; and the
+requirements the server attached (_requirements) are its own. -/
 def sentArgs (args : Json) : Json :=
   match args with
-  | .obj kvs => if kvs.contains "logWindow" then Json.obj ((kvs.erase "log").erase "events" |>.erase "logWindow") else args
+  | .obj kvs =>
+    -- what the server added itself is not the client's to send (selfhost.mcp.limits): the requirements
+    -- it checked for session_explore's tree, and a protocol it read from a named file (_file)
+    let kvs := kvs.erase "_requirements"
+    let kvs := if kvs.contains "_file" then (kvs.erase "_file").erase "lean" else kvs
+    if kvs.contains "logWindow" then Json.obj ((kvs.erase "log").erase "events" |>.erase "logWindow") else Json.obj kvs
   | j => j
 
 /-- The refusal of arguments over the argumentBytes limit, saying both ways past it. -/

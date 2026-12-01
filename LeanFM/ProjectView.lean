@@ -771,15 +771,15 @@ def listSummariesOf (p : Project) (protocols : Array String) (withClauses : Bool
 open LeanFM.RequirementCtl in
 /-- The requirements LeanFM demands of every app, for one file's text (selfhost.requirements.tree):
 each protocol checks with no issues and can always end; each deployment places every role. -/
-def implicitRows (text : String) : Array Json := Id.run do
+def implicitRows (text : String) : IO (Array Json) := do
   let .ok (defs, acc) := LeanFM.Session.Text.readText text | return #[]
   let row (id kind proto : String) (c : Checked) : Json :=
     Json.mkObj ([("list", Json.str "requirements"), ("id", Json.str id), ("kind", Json.str kind), ("implicit", Json.bool true),
       ("protocol", Json.str proto)] ++ c.toFields)
   let mut out : Array Json := #[]
   for d in defs do
-    out := out.push (row s!"{d.name} checks with no issues" "protocol" d.name (checkPointer text (.protocol d.name)))
-    out := out.push (row s!"{d.name} can always end" "formula" d.name (checkPointer text (.formula d.name "(always (possibly stop))")))
+    out := out.push (row s!"{d.name} checks with no issues" "protocol" d.name (← checkPointerKept text (.protocol d.name)))
+    out := out.push (row s!"{d.name} can always end" "formula" d.name (← checkPointerKept text (.formula d.name "(always (possibly stop))")))
   for dep in acc.deployments do
     let c : Checked := match LeanFM.SessionTools.deployment (Json.mkObj [("lean", Json.str text), ("deployment", Json.str dep.name)]) with
       | .ok a =>
@@ -820,7 +820,7 @@ def fileRequirements (p : Project) (protocols : Array String) (f : String) : IO 
           else if evSt.contains "tested" then "tested" else st
         let proto := (r.getObjValAs? String "name").toOption.getD ""
         ((r.setObjVal! "standing" (Json.str standing)).setObjVal! "evidence" (Json.arr mine)).setObjVal! "protocol" (Json.str proto)
-  return explicit ++ implicitRows text
+  return explicit ++ (← implicitRows text)
 
 /-- The overview's two sections for the project's specification files (specProtocols). -/
 def listSummaries (p : Project) (listed : Array String) : IO (Json × Json) :=
@@ -834,6 +834,9 @@ def warmVerdicts : IO Unit := do
     try
       let (listed, _) ← protocolFiles p
       let _ ← listSummaries p listed
+      -- and the primary protocol's tree, which the spec stage opens first
+      if let some f := primaryProtocol p listed then
+        let _ ← fileRequirements p listed f
     catch e => IO.eprintln s!"project_view: kept verdicts for {p.name} not filled: {e}"
 
 /-- A page of one list, its rows checked. -/
@@ -1178,7 +1181,7 @@ without `file` (and without `project`) are returned as they are. -/
 def protocolArgs (args : Json) (wantsRequirements : Bool := false) : IO (Except Refusal Json) := do
   let .obj kvs := args | return .ok args
   -- a standing is never taken from a caller (selfhost.requirements.tree)
-  let kvs := kvs.erase "_requirements"
+  let kvs := (kvs.erase "_requirements").erase "_file"
   let args := Json.obj kvs
   if !kvs.contains "file" && !kvs.contains "project" then return .ok args
   unless ← enabled.get do return .error ("project and file " ++ disabledMessage)
@@ -1198,7 +1201,7 @@ def protocolArgs (args : Json) (wantsRequirements : Bool := false) : IO (Except 
   let lean := decodeLossy bytes
   if over || lean.length > textPageChars then
     return .error (.overBound s!"{f} is larger than {textPageChars} characters, too large to load whole")
-  let base := Json.obj (((kvs.erase "project").erase "file").erase "_requirements") |>.setObjVal! "lean" (Json.str lean)
+  let base := Json.obj ((kvs.erase "project").erase "file") |>.setObjVal! "lean" (Json.str lean) |>.setObjVal! "_file" (Json.str f)
   -- session_explore's tree shows the file's requirements, checked here (selfhost.requirements.tree)
   if wantsRequirements then
     return .ok (base.setObjVal! "_requirements" (Json.arr (← fileRequirements p protocols f)))
