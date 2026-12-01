@@ -26,4 +26,4 @@ import LeanFM.Generated.PlaceOrder
 
 /-! Every LeanFM module except the tests. Executables import this, not the LeanFM root: the root
 also imports every test module, and an executable linking those would compute their top-level
-constants each time it starts (the chat server took 26 s to open its port). -/
+constants each time it starts (leanfm-server once took 26 s to open its port that way). -/
