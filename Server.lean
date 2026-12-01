@@ -312,6 +312,9 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"LeanFM server listening on http://127.0.0.1:{port}{← LeanFM.Launch.note}"
   LeanFM.Launch.emitListening (← IO.getStdout) "leanfm-server" launch
   (← IO.getStdout).flush
+  -- the view's first look at a specification as quick as its second (selfhost.requirements.tree):
+  -- fill the kept verdicts in the background, never delaying a request
+  let _ ← IO.asTask LeanFM.ProjectView.warmVerdicts Task.Priority.dedicated
   serveLoop server
   return 0
 

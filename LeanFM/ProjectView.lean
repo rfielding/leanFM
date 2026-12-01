@@ -826,6 +826,16 @@ def fileRequirements (p : Project) (protocols : Array String) (f : String) : IO 
 def listSummaries (p : Project) (listed : Array String) : IO (Json × Json) :=
   listSummariesOf p (specProtocols p listed)
 
+/-- Fill the kept verdicts of every listed project (clause selfhost.requirements.tree), so the view's
+first look at a specification answers as quickly as its second. Run in a background task once the
+server listens; a project that fails is logged and the rest go on. -/
+def warmVerdicts : IO Unit := do
+  for p in ← projects do
+    try
+      let (listed, _) ← protocolFiles p
+      let _ ← listSummaries p listed
+    catch e => IO.eprintln s!"project_view: kept verdicts for {p.name} not filled: {e}"
+
 /-- A page of one list, its rows checked. -/
 def listPage (p : Project) (listed : Array String) (which : String) (offset : Nat) : IO (Except Refusal Json) := do
   let protocols := specProtocols p listed
