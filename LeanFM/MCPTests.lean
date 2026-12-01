@@ -926,6 +926,9 @@ def main : IO Unit := do
   expect "the standalone page frames the view with scripts only, as the frame's own document" (host.contains "sandbox=\"allow-scripts\"></iframe>" && host.contains "fetch(\"/view/app\"" && host.contains "frame.srcdoc")
   expect "the view keeps its own policy inside the standalone page's frame" (host.contains ("const APP_POLICY = \"" ++ LeanFM.MCP.sessionAppPolicy ++ "\""))
   expect "the standalone page offers no chat stage" (!host.contains "\"chat\"")
+  -- nor does the view: picking a project before any stage opened its spec, never stage chat (refused)
+  expect "the view asks for no chat stage, and a project picked first opens on its spec"
+    (!LeanFM.MCP.sessionViewHtml.contains "\"chat\"" && LeanFM.MCP.sessionViewHtml.contains "openStage(nav.stage || \"requirements\", {})")
   expect "the standalone page forwards tool calls to this server's /mcp" (host.contains "fetch(\"/mcp\"")
   expect "the standalone page offers only full screen" (host.contains "availableDisplayModes: [\"fullscreen\"]")
   let hostListed := ((host.splitOn "const VIEW_TOOLS = [").getD 1 "").splitOn "];" |>.headD ""

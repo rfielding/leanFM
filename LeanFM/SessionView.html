@@ -215,11 +215,6 @@
   .stagenav .specrow { margin-left: 18px; }
   .stagenav .specrow button.tab { font-size: 14px; padding: 3px 12px; }
   .stagenav label { color: #9aa6b2; font-size: 13px; display: flex; align-items: center; gap: 6px; }
-  .chatlog { display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow: auto; }
-  .chatmsg { border-left: 3px solid var(--edge); padding: 2px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .chatmsg.user { border-left-color: var(--amber); }
-  .chatmsg.assistant { border-left-color: var(--cyan); }
-  .chatmsg .who { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; display: block; }
   .ctl-notation { font-size: 1.25em; font-weight: 600; white-space: pre-wrap; margin: 4px 0; }
   .bookpage { display: block; width: 100%; max-width: 1000px; height: auto; margin: 0 auto; border-radius: 4px; background: #fff; }
   .codegrid { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 10px; }
@@ -3009,7 +3004,7 @@ function drawWalk(body) {
 // for the project picked beside it, LeanFM by default. Every stage comes from project_view, read-only,
 // through the same one-call-at-a-time rule as the editor. The chat stage has no input: the
 // conversation happens in the agent (Claude Desktop, Claude Code, Codex), not here.
-const NAV_TOOL = "project_view", STAGES = ["chat", "book", "requirements", "impl", "code"], MAX_ROWS = 2000;
+const NAV_TOOL = "project_view", STAGES = ["book", "requirements", "impl", "code"], MAX_ROWS = 2000;
 // what the bar offers, in the project's own order: its book, its specification, the picked
 // implementation's mapping and that implementation's code (chat stays with the agent)
 const NAV_BUTTONS = [["book", "book"], ["spec", "requirements"], ["impl", "impl"], ["code", "code"]];
@@ -3059,7 +3054,7 @@ function drawStageBar() {
   pick.setAttribute("aria-label", "Project");
   for (const name of nav.projects) { const o = el("option", "", name); o.value = name; if (name === nav.project) o.selected = true; pick.appendChild(o); }
   pick.value = nav.project;
-  pick.addEventListener("change", () => { nav.project = String(pick.value); nav.primary = null; nav.specView = "explore"; nav.impl = null; nav.impls = []; nav.page = 1; nav.codeOpen = new Set(); nav.code = null; openStage(nav.stage || "chat", {}); });
+  pick.addEventListener("change", () => { nav.project = String(pick.value); nav.primary = null; nav.specView = "explore"; nav.impl = null; nav.impls = []; nav.page = 1; nav.codeOpen = new Set(); nav.code = null; openStage(nav.stage || "requirements", {}); });
   label.appendChild(pick);
   picks.appendChild(label);
   // a project with several implementations of its one specification: the implementation-dependent
@@ -3135,34 +3130,12 @@ function stageView(body) {
   if (overview) nav.primary = typeof body.primary === "string" && body.primary ? body.primary : null;
   if (overview && !nav.primary) nav.specView = "index";
   drawStageBar();
-  const parts = body.stage === "chat" ? chatStage(body) : body.stage === "book" ? bookStage(body)
+  const parts = body.stage === "book" ? bookStage(body)
     : body.stage === "requirements" ? requirementsStage(body) : body.stage === "impl" ? implStage(body) : codeStage(body);
   results.replaceChildren(...parts);
   reportSize();
   // entering the spec stage lands in the explorer: the index just drawn stays if the protocol fails
   if (overview && nav.primary && nav.specView === "explore") openProtocol(nav.primary);
-}
-function chatStage(body) {
-  const parts = [stageHead(body, "chat")];
-  parts.push(el("p", "reading", String(body.where || "")));
-  const msgs = Array.isArray(body.messages) ? body.messages.slice(-200) : [];
-  if (msgs.length) {
-    const log = el("div", "chatlog");
-    for (const m of msgs) {
-      const role = String((m && m.role) || "");
-      const row = el("div", "chatmsg " + (role === "user" ? "user" : role === "assistant" ? "assistant" : ""));
-      row.appendChild(el("span", "who", role + (m.model ? " · " + String(m.model) : "")));
-      row.appendChild(document.createTextNode(String((m && m.text) || "")));
-      log.appendChild(row);
-    }
-    const off = Number.isInteger(body.offset) ? body.offset : 0;
-    parts.push(panel("Saved conversation (" + msgs.length + (off ? ", " + off + " newer skipped" : " newest") + (body.shown > msgs.length ? " of " + body.shown : "") + ")", log));
-    const more = el("div", "controls");
-    if (Number.isInteger(body.older)) { const b = el("button", "", "◀ Older messages"); b.addEventListener("click", () => openStage("chat", { offset: body.older })); more.appendChild(b); }
-    if (off) { const b = el("button", "", "Newest ▶"); b.addEventListener("click", () => openStage("chat", {})); more.appendChild(b); }
-    if (more.children && more.children.length) parts.push(more);
-  }
-  return parts;
 }
 function bookStage(body) {
   const parts = [stageHead(body, "book")];

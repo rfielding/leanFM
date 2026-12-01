@@ -116,7 +116,7 @@ function host(msg) {
   } else if (msg.id !== undefined && msg.method) deliver({ jsonrpc: "2.0", id: msg.id, result: {} });
 }
 
-// project_view answers from RESULTS.json's projectView: {list, chat, book, requirements, sections: {tasks,
+// project_view answers from RESULTS.json's projectView: {list, book, requirements, sections: {tasks,
 // requirements, protocols, clauses, properties, transitions}, protocol, code: [every page of the listing], codeFile}
 function projectViewAnswer(a) {
   const P = R.projectView;
