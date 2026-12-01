@@ -123,8 +123,8 @@ but are still run by `make book`; the three new ones are not run by it yet.
 ## Reproducibility
 
 Generation varies with model, prompt, tools and sampling. A fresh session has
-not yet regenerated GoServer from only its durable artifacts. Book PDFs are
-rewritten on every rebuild, so each change carries two binary files; publishing
+not yet regenerated GoServer from only its durable artifacts. The book PDFs are
+tracked, so a change to the book still carries two binary files; publishing
 them from releases would keep the repository text-only.
 
 ## Resolved (do not reopen)
@@ -152,3 +152,9 @@ them from releases would keep the repository text-only.
 - The book documents the language: superseded notations (task FSMs as the main
   model, the scenario authoring language, channel presets and the topology tree as
   proposed notation) and the Chat UI guide were cut (2026-11-12).
+- The chat UI is gone: LeanFM is driven from an MCP client, and leanfm-server
+  serves only MCP and the views (selfhost.server.mcp-only, 2026-12-01).
+- Rebuilding the book from the same sources changes no tracked file: fixed PDF
+  dates and IDs (selfhost.build.reproducible, 2026-12-01).
+- Check time: make check 76 s and make book 60 s on a warm build, from 318 s and
+  125 s (2026-12-01).
