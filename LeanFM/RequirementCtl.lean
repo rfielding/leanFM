@@ -113,29 +113,36 @@ def checkPointer (text : String) : Text.Pointer → Checked
 view asks for the same specification's rows again and again as a person moves around it, and each
 protocol or formula row rebuilds the protocol's model (GoServer's overview took 4.5 s on every call).
 The key is the whole text and the entry, compared in full, so a verdict is never given for another
-text; at most `keptVerdicts` are held, the oldest dropped. Evidence (logs, proofs, samples) is never
+text; at most `keptVerdicts` are held, the oldest dropped, and the verdicts of one text share one copy of it. Evidence (logs, proofs, samples) is never
 kept here: those files change under the same text. -/
 
-def keptVerdicts : Nat := 256
+def keptVerdicts : Nat := 4096
 
-/-- The key of a check: the whole text, a NUL, then the entry's fields. -/
-def verdictKey (text : String) : Text.Pointer → String
-  | .protocol n => text ++ "\x00protocol\x00" ++ n
-  | .formula n φ => text ++ "\x00formula\x00" ++ n ++ "\x00" ++ φ
-  | .sorry_ note => text ++ "\x00sorry\x00" ++ note
-  | .signal c s => text ++ "\x00signal\x00" ++ c ++ "\x00" ++ s
+/-- The entry's part of a key: its kind and fields, NUL-separated. -/
+def entryKey : Text.Pointer → String
+  | .protocol n => "protocol\x00" ++ n
+  | .formula n φ => "formula\x00" ++ n ++ "\x00" ++ φ
+  | .sorry_ note => "sorry\x00" ++ note
+  | .signal c s => "signal\x00" ++ c ++ "\x00" ++ s
 
-initialize verdicts : IO.Ref (Array (UInt64 × String × Checked)) ← IO.mkRef #[]
+/-- A kept verdict: the text's hash, the text, the entry's key and the verdict. Entries for one text
+share one copy of it (`checkPointerKept` stores the copy already kept), so thousands of verdicts over a
+few protocols hold a few texts. -/
+initialize verdicts : IO.Ref (Array (UInt64 × String × String × Checked)) ← IO.mkRef #[]
 
-/-- `checkPointer text p`, answered from the kept verdicts when this exact text and entry were checked. -/
+/-- `checkPointer text p`, answered from the kept verdicts when this exact text and entry were checked:
+the whole text and the entry are compared in full, the hash only skips the rest. -/
 def checkPointerKept (text : String) (p : Text.Pointer) : IO Checked := do
-  let key := verdictKey text p
-  let h := hash key
-  if let some (_, _, c) := (← verdicts.get).find? fun (h', k, _) => h' == h && k == key then
+  let h := hash text
+  let e := entryKey p
+  let vs ← verdicts.get
+  if let some (_, _, _, c) := vs.find? fun (h', t, e', _) => h' == h && e' == e && t == text then
     return c
   let c := checkPointer text p
+  -- one copy of each text: reuse the one an earlier verdict keeps
+  let kept := ((vs.find? fun (h', t, _, _) => h' == h && t == text).map (·.2.1)).getD text
   verdicts.modify fun vs =>
-    let vs := vs.push (h, key, c)
+    let vs := vs.push (h, kept, e, c)
     if vs.size > keptVerdicts then vs.extract (vs.size - keptVerdicts) vs.size else vs
   return c
 
