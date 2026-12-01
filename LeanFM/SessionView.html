@@ -28,6 +28,8 @@
     font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { padding: 14px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   main > * { min-width: 0; }
+  /* a long path or name breaks where it must rather than widen the page (selfhost.mcp.session.view) */
+  main { overflow-wrap: anywhere; }
   /* where the events came from (selfhost.session.event-source): never missed, never guessed */
   .source { font-size: 1.25em; font-weight: 700; line-height: 1.35; padding: 10px 14px; border-radius: 8px;
     background: var(--panel); color: var(--fg); border: 3px solid var(--edge); border-left-width: 14px; }
@@ -221,6 +223,7 @@
   .ctl-notation { font-size: 1.25em; font-weight: 600; white-space: pre-wrap; margin: 4px 0; }
   .bookpage { display: block; width: 100%; max-width: 1000px; height: auto; margin: 0 auto; border-radius: 4px; background: #fff; }
   .codegrid { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 10px; }
+  @media (max-width: 700px) { .codegrid { grid-template-columns: minmax(0, 1fr); } }
   .codegrid pre.filetext { max-height: 70vh; overflow: auto; }
   /* text pages wrap to the window so nothing needs sideways scrolling at any zoom */
   pre.filetext { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
