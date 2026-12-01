@@ -39,7 +39,7 @@ jobs:
         run: python3 scripts/sandbox_check.py
       # The build cache is saved at the end of the job, after every make step, so it holds the whole
       # library, the book package and .lake/build/include-str.json, the record of each module's
-      # include_str inputs by content. lean-action's own cache was saved before the make steps ran:
+      # include_str inputs by content. A cache saved before the make steps (lean-action's) lacked it:
       # without that record, scripts/invalidate_include_str.py fell back to modification times, which
       # a fresh checkout makes newer than every cached module, and the library was rebuilt every run.
       - uses: actions/cache@v4
@@ -49,10 +49,30 @@ jobs:
             book/lean/.lake
           key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml', 'book/lean/lakefile.toml') }}-${{ github.sha }}
           restore-keys: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml', 'book/lean/lakefile.toml') }}-
-      - uses: leanprover/lean-action@v1
+      # elan and the toolchain lean-toolchain names, kept between runs, and installed with retries when
+      # missing: lean-action fetched elan with one curl, and a reset connection failed a run
+      - uses: actions/cache@v4
+        id: elan-cache
         with:
-          build-args: "leanfm-server leanfm-mcp LeanFM"
-          use-github-cache: "false"
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}
+      - name: Install elan and the Lean toolchain (retried)
+        run: |
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            for i in 1 2 3 4 5; do
+              curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh && break
+              echo "elan download failed (try $i); retrying"; sleep 10
+            done
+            sh /tmp/elan-init.sh -y --default-toolchain none --no-modify-path
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          for i in 1 2 3 4 5; do
+            "$HOME/.elan/bin/elan" toolchain install "$(cat lean-toolchain)" && break
+            echo "toolchain download failed (try $i); retrying"; sleep 10
+          done
+          "$HOME/.elan/bin/lake" --version
+      - name: Build the library and the servers
+        run: lake build leanfm-server leanfm-mcp LeanFM
       - name: Install the project-local Go toolchain (checksum verified)
         run: make go-toolchain
       - run: cp book/main-dark.pdf book/main.pdf
