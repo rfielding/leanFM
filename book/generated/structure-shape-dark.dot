@@ -33,11 +33,15 @@ subgraph level_4 { rank=same; "level 4" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-3330 lines", fillcolor="#172554"];
+3354 lines", fillcolor="#172554"];
+}
+subgraph level_6 { rank=same; "level 6" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
+  "LeanFM.RequirementCtl" [label="RequirementCtl
+312 lines", fillcolor="#052e16"];
 }
 subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.ProjectView" [label="ProjectView
-1201 lines", fillcolor="#052e16"];
+1214 lines", fillcolor="#052e16"];
 }
 subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.KiroDiagram" [label="KiroDiagram
@@ -55,13 +59,14 @@ subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor=
   "McpServer" [label="McpServer
 397 lines", fillcolor="#052e16"];
   "Server" [label="Server
-321 lines", fillcolor="#052e16"];
+324 lines", fillcolor="#052e16"];
 }
 "level 1" -> "level 2" [style=invis];
 "level 2" -> "level 3" [style=invis];
 "level 3" -> "level 4" [style=invis];
 "level 4" -> "level 5" [style=invis];
-"level 5" -> "level 7" [style=invis];
+"level 5" -> "level 6" [style=invis];
+"level 6" -> "level 7" [style=invis];
 "level 7" -> "level 11" [style=invis];
 "level 11" -> "level 12" [style=invis];
 "level 12" -> "level 13" [style=invis];
@@ -74,10 +79,11 @@ subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor=
 "LeanFM.MCP" -> "LeanFM.Reduce";
 "LeanFM.MCPHost" -> "LeanFM.MCP";
 "LeanFM.ProjectView" -> "LeanFM.LLMGenerated";
+"LeanFM.ProjectView" -> "LeanFM.RequirementCtl";
 "LeanFM.ProjectView" -> "LeanFM.ServerLogs";
-"LeanFM.ProjectView" -> "LeanFM.SessionTools" [style=dashed];
 "LeanFM.Render" -> "LeanFM.Artifacts";
 "LeanFM.Render" -> "LeanFM.Protocol";
+"LeanFM.RequirementCtl" -> "LeanFM.SessionTools";
 "LeanFM.Session" -> "LeanFM.Artifacts";
 "LeanFM.Session" -> "LeanFM.Signal";
 "LeanFM.SessionCtl" -> "LeanFM.Logic";

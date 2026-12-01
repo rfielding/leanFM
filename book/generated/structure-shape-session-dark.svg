@@ -316,7 +316,7 @@
 <title>LeanFM.SessionTools</title>
 <path fill="#172554" stroke="#e5e7eb" stroke-width="1.4" d="M543.5,-490C543.5,-490 457.5,-490 457.5,-490 451.5,-490 445.5,-484 445.5,-478 445.5,-478 445.5,-460 445.5,-460 445.5,-454 451.5,-448 457.5,-448 457.5,-448 543.5,-448 543.5,-448 549.5,-448 555.5,-454 555.5,-460 555.5,-460 555.5,-478 555.5,-478 555.5,-484 549.5,-490 543.5,-490"/>
 <text text-anchor="middle" x="500.5" y="-474" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">SessionTools</text>
-<text text-anchor="middle" x="500.5" y="-457" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">3330 lines</text>
+<text text-anchor="middle" x="500.5" y="-457" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">3354 lines</text>
 </g>
 <!-- LeanFM.SessionTools&#45;&gt;LeanFM.Session.SkeletonTs -->
 <g id="edge37" class="edge">
@@ -347,7 +347,7 @@
 <title>LeanFM.ProjectView</title>
 <path fill="#052e16" stroke="#e5e7eb" stroke-width="1.4" d="M476.5,-554C476.5,-554 396.5,-554 396.5,-554 390.5,-554 384.5,-548 384.5,-542 384.5,-542 384.5,-524 384.5,-524 384.5,-518 390.5,-512 396.5,-512 396.5,-512 476.5,-512 476.5,-512 482.5,-512 488.5,-518 488.5,-524 488.5,-524 488.5,-542 488.5,-542 488.5,-548 482.5,-554 476.5,-554"/>
 <text text-anchor="middle" x="436.5" y="-538" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">ProjectView</text>
-<text text-anchor="middle" x="436.5" y="-521" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">1201 lines</text>
+<text text-anchor="middle" x="436.5" y="-521" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">1214 lines</text>
 </g>
 <!-- LeanFM.ProjectView&#45;&gt;LeanFM.LLMGenerated -->
 <g id="edge17" class="edge">
