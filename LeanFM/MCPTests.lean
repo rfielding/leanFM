@@ -994,6 +994,10 @@ def main : IO Unit := do
   let missing ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 97), ("method", "tools/call"), ("params", Json.mkObj [("name", "diagram"), ("arguments", Json.mkObj [("n", toJson (9 : Nat))])])]).compress
   expect "diagram 1 is found where it was drawn, unchanged; diagram 9 is refused naming how many there are"
     (found.body.contains "the text is unchanged" && missing.body.contains "there is no diagram 9: 2 have been drawn")
+  let listed ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 98), ("method", "tools/call"), ("params", Json.mkObj [("name", "diagram"), ("arguments", Json.mkObj [])])]).compress
+  expect "diagram without n lists every diagram so far, newest first"
+    (listed.body.contains "2 diagrams drawn so far" && listed.body.contains "Diagram 2: example ride: Ride › loop Dispatch › Driver decides: choice of 2 › branch 1" &&
+     ((listed.body.splitOn "Diagram 2:").headD "").length < ((listed.body.splitOn "Diagram 1:").headD "").length)
   let kept := (← IO.FS.readFile (System.FilePath.mk ".cache" / "tests" / "diagrams.jsonl")).splitOn "\n" |>.filter (· != "")
   expect "the registry keeps one line per diagram, under the project's .cache" (kept.length == 2)
   expect "the protocol view names each drawing's number" (pv.contains "\"Diagram \" + d.diagram")

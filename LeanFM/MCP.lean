@@ -410,8 +410,8 @@ def toolDefinitions : Array Json := #[
       ("theme", stringSchema "dark (default) or light")] []),
   tool "diagram" "What a numbered diagram is"
     "Every drawing protocol_view (or session_explore with node) shows is Diagram N. Answer what Diagram N is: its file, the part of the protocol (the path of labels down to it) and its lines, drawn again from the text as it is now, with whether the text changed since it was drawn. Use it when a person says \"go back to diagram 22\": the answer names the lines to edit."
-    (schema [("n", Json.mkObj [("type", "integer"), ("description", Json.str "the diagram's number")]),
-      ("lean", stringSchema "only for a diagram drawn from text sent inline: the same text again")] ["n"]),
+    (schema [("n", Json.mkObj [("type", "integer"), ("description", Json.str "the diagram's number; without it, every diagram so far is listed")]),
+      ("lean", stringSchema "only for a diagram drawn from text sent inline: the same text again")] []),
   tool "session_skeleton" "Generate code to implement a session type"
     "Write a self-contained Python or TypeScript module from a protocol: every role's typestate as classes, one per state (in TypeScript a step the state does not allow does not type-check). A method sends only what its state allows, fills in the cause the protocol names, logs the event in session_conform's format and returns the next state; receive accepts only what the state allows; a state used twice raises. Implement the roles by writing only the decisions (which branch, what each message carries) and the transport."
     (schema [("lean", stringSchema "LeanFM protocol text"), ("proto", stringSchema "optional: the text of the proto3 file that declares the message types"), ("protocol", anyJson "alternative to lean: the JSON form"),
@@ -709,6 +709,20 @@ def numberDrawing (name : String) (args : Json) (result : Json) : IO Json := do
 
 /-- diagram {n} (selfhost.mcp.diagrams): what Diagram N is now, drawn from the text as it is. -/
 def diagramTool (args : Json) : IO (Except String Json) := do
+  -- without n: every diagram so far, newest first (selfhost.mcp.diagrams)
+  if !(args.getObjVal? "n").isOk then
+    let es ← LeanFM.DiagramRegistry.load
+    let rows := (es.toList.reverse.take 200).map fun e =>
+      let src := e.getObjValD "args"
+      let proto := match src.getObjValAs? String "file", src.getObjValAs? String "example" with
+        | .ok f, _ => f | _, .ok x => s!"example {x}" | _, _ => "text sent inline"
+      let path := ((e.getObjValD "path").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)
+      Json.mkObj [("diagram", e.getObjValD "n"), ("protocol", Json.str proto), ("path", Json.arr (path.map Json.str).toArray),
+        ("line", Json.str s!"Diagram {e.getObjValD "n"}: {proto}: {" › ".intercalate path}")]
+    return .ok (logicResult "diagram" (.ok (Json.mkObj [("tool", "diagram"), ("verdict", "listed"),
+      ("reading", Json.str (s!"{es.size} diagram{if es.size == 1 then "" else "s"} drawn so far" ++ (if es.size > 200 then ", the newest 200 listed" else ""))),
+      ("diagrams", Json.arr rows.toArray),
+      ("report", Json.str ("\n".intercalate (rows.map fun r => (r.getObjValAs? String "line").toOption.getD "")))])))
   let some n := (args.getObjValAs? Nat "n").toOption
     | return .ok (logicResult "diagram" (.error "n must be a diagram's number, a whole number"))
   let some e ← LeanFM.DiagramRegistry.lookup n
