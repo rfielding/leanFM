@@ -39,7 +39,7 @@ def git_changed():
 def generated(path):
     """Outputs the build writes, checked by what writes them, not by a test of their own."""
     return (path.startswith("book/generated/") or "/book/generated/" in path or path.endswith(".pdf")
-            or path.startswith("reports/") or "/reports/" in path or path == "SELF_HOSTING_REVIEW.md"
+            or path.startswith("reports/") or "/reports/" in path or path in ("SELF_HOSTING_REVIEW.md", "LAYERS.md", "REACH.md")
             or path.endswith("spec/tasks.json"))
 
 

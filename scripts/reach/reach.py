@@ -116,5 +116,11 @@ def main():
     print(f"only the book: {len(book_only)} declarations; nothing: {len(nobody)}; wrote REACH.md")
 
 
+def self_test():
+    assert is_test("LeanFM.MCPTests") and is_test("LeanFM.SessionToolsTests.Part1") and is_test("LeanFM.SessionToolsTests.Common")
+    assert not is_test("LeanFM.SessionTools") and not is_test("LeanFM.Session.Load")
+    print("ok: reach self-test (a module in a Tests package is a test)")
+
+
 if __name__ == "__main__":
-    main()
+    self_test() if "--self-test" in sys.argv else main()
