@@ -1,0 +1,98 @@
+\chapter{Arguing in Diagrams}\label{ch:protocol-view}
+
+A specification is settled in an argument. The agent proposes a protocol, the person points at a
+part of it and says what is wrong, and the agent changes it. Pointing needs pictures, and the
+pictures need names that can be said back. This chapter is about the view LeanFM shows while that
+argument goes on, the numbers its drawings carry, and the runs it lays beside them: simulated, with
+queues, probabilities and service times, or recorded, from the running system's own log.
+
+\section{The protocol view}
+
+The protocol view puts the global session type's text on the left and, on the right, LeanFM's
+sequence diagram of the part selected. A choice is drawn as that choice alone: its branches, and
+nothing before or after it. A branch is drawn as its own steps, a message as that one message, a
+loop or a block as the block, and an included protocol as its steps. Only the roles the part uses
+get lifelines. The view draws nothing itself; every picture is the one LeanFM answered for that part.
+
+The keyboard moves through the protocol's structure without a mouse. Up and down select the previous
+and next sibling, right selects the first child, a more specific part, and left goes back to the
+parent. A click on a line selects the smallest part that holds it. The selected part's lines are
+highlighted, and the breadcrumb above names the path down to it, such as
+\texttt{Ride > loop Dispatch > Driver decides: choice of 2}.
+
+The view is laid out for the frame a host gives it inline in the conversation, which is where it is
+used most; under 560 pixels the text goes above the drawing. The tool \texttt{protocol\_view} opens
+it, with a protocol named by \texttt{example}, by \texttt{project} and \texttt{file}, or sent as
+\texttt{lean}. For a session where views do not draw inline, \texttt{make serve} opens the same view
+in a browser window:
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+http://127.0.0.1:8080/view?view=protocol&project=LeanFM&file=LeanFM/LLMGenerated/LeanFM.leanfm
+\end{lstlisting}
+
+\section{Numbered diagrams}
+
+Every drawing the view shows is a numbered diagram. The number appears above the drawing and in the
+text the agent reads, so a person can say ``go back to diagram 22, there needs to be an error handling
+case''. The same part of the same protocol keeps its number in any theme, and a new part gets the
+next one. The numbers belong to the project: they are kept in \texttt{.cache/diagrams.jsonl} under its
+root and survive a restart of the server.
+
+A diagram is found again by the path of labels down to its part, not by its position in the tree, so
+an edit that adds or removes lines elsewhere does not lose it. The tool \texttt{diagram} answers what
+diagram N is now: its file, the path, its lines then and now, and its part drawn again from the text
+as it is. It says whether the text changed since the diagram was drawn, and when the part is gone it
+says so, naming the path. So ``go back to diagram 22'' becomes a precise edit: these lines of this
+file, then the part drawn again.
+
+In Claude Code the command \texttt{/leanfm} does these tasks:
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+/leanfm view FILE [PART]          draw a protocol, open the view, say the diagram's number
+/leanfm diagram N [the change]    find diagram N's lines, edit them, check, and draw it again
+/leanfm check                     the short test tier
+/leanfm video NAME                build an episode to watch; publishing stays the person's
+\end{lstlisting}
+
+\section{Possible, simulated, actual}
+
+A switch above the view chooses what it shows of the protocol. \textsf{Possible} is the drawing
+alone: what the protocol allows. \textsf{Simulated} is a generated run, and \textsf{actual} is the
+recorded log of the running system. For a run, the view lists the events that fall in the selected
+part, each with its place in the run, its session and the line of the text its statement is on; the
+keys n and p step through them, marking the line. The counting is LeanFM's, with the question, the
+event source, the reducer, the unit and the boundary of every number in its answer.
+
+A simulated run under load is a set of conversations. Each session is a copy of the main protocol,
+and a \texttt{sessions} block inside it runs once, inline, each time it is reached, so what it does
+follows the event that reached it. LeanFM's own protocol then runs as a hundred conversations of the
+agent, the host, the view, the server and the disk.
+
+\section{Queues, probabilities and service times}
+
+A run's performance follows from three parameters, given for the run rather than written into the
+protocol's steps: each role's queue capacity, the probabilities of the choices, and the expected
+service time of each message, the time its receiver takes to handle it. Everything else is derived.
+Each role serves what it receives one at a time, first come first served; a message sent to a full
+queue blocks its sender until there is room. From that, LeanFM derives each role's demand per
+session, the capacity of the system and the role that limits it, each role's utilization, waits,
+longest queue and blocked time, and the sessions' latency and throughput.
+
+Service times can be measured instead of assumed. With \texttt{measured} and a server log, a label's
+service time is the median time its receiver takes to answer it, on one writer's clock, and the rate
+is the log's own sessions per second. Measured from LeanFM's own log, a file read takes about 41
+milliseconds and reading the project root about 95; with those numbers the disk, not the server,
+limits LeanFM's capacity. A guessed two milliseconds would have hidden that.
+
+\section{Every eventually has a deadline}
+
+A message that names a cause says that once the cause is sent, the answer eventually follows. An
+eventually comes with a deadline expectation. LeanFM measures each cause pair's latency in the run,
+from the cause's send to the answer's send, and gives it a deadline: the one an obligation declares,
+when the protocol has one, and otherwise the 95th percentile of a simulated run with the same
+parameters. A requirement written as \texttt{(leadsTo (on A) (on B))} is an eventually too, each
+\texttt{A} answered by the first \texttt{B} after it in its session. Occurrences past the deadline
+are listed, and a click marks both events on the text.
+
+An expected deadline of zero is no deadline. When nothing on a pair's path takes time in the
+simulated run, LeanFM says to give service times instead of counting every real occurrence late. And
+a latency is never measured across two clocks: two events written by different processes are counted
+as unmeasured, and said so.

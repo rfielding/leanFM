@@ -9,7 +9,7 @@ text or a tool's answer, and every number is the explorer's. Run from the LeanFM
 `lake env lean --run InstancesChapterExample.lean`. -/
 
 namespace InstancesChapterExample
-open Lean LeanFM LeanFM.Session LeanFM.SessionCtl.Instances LeanFM.Session.InstanceTests
+open Lean LeanFM LeanFM.Session LeanFM.SessionCtl LeanFM.SessionCtl.Instances LeanFM.SessionCtl.InstanceTests
 
 def out := "book/generated/"
 

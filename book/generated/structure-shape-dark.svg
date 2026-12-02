@@ -84,7 +84,7 @@
 <title>LeanFM.Session</title>
 <path fill="#172554" stroke="#e5e7eb" stroke-width="1.4" d="M196.5,-106C196.5,-106 102.5,-106 102.5,-106 96.5,-106 90.5,-100 90.5,-94 90.5,-94 90.5,-76 90.5,-76 90.5,-70 96.5,-64 102.5,-64 102.5,-64 196.5,-64 196.5,-64 202.5,-64 208.5,-70 208.5,-76 208.5,-76 208.5,-94 208.5,-94 208.5,-100 202.5,-106 196.5,-106"/>
 <text text-anchor="middle" x="149.5" y="-90" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">Session</text>
-<text text-anchor="middle" x="149.5" y="-73" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈14200 lines</text>
+<text text-anchor="middle" x="149.5" y="-73" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈14700 lines</text>
 </g>
 <!-- LeanFM.Session&#45;&gt;LeanFM.Artifacts -->
 <g id="edge24" class="edge">
@@ -179,7 +179,7 @@
 <title>LeanFM.SessionTools</title>
 <path fill="#172554" stroke="#e5e7eb" stroke-width="1.4" d="M245.5,-298C245.5,-298 159.5,-298 159.5,-298 153.5,-298 147.5,-292 147.5,-286 147.5,-286 147.5,-268 147.5,-268 147.5,-262 153.5,-256 159.5,-256 159.5,-256 245.5,-256 245.5,-256 251.5,-256 257.5,-262 257.5,-268 257.5,-268 257.5,-286 257.5,-286 257.5,-292 251.5,-298 245.5,-298"/>
 <text text-anchor="middle" x="202.5" y="-282" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">SessionTools</text>
-<text text-anchor="middle" x="202.5" y="-265" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈3400 lines</text>
+<text text-anchor="middle" x="202.5" y="-265" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈3700 lines</text>
 </g>
 <!-- LeanFM.SessionTools&#45;&gt;LeanFM.SessionCtl -->
 <g id="edge27" class="edge">
@@ -267,7 +267,7 @@
 <title>LeanFM.MCP</title>
 <path fill="#052e16" stroke="#e5e7eb" stroke-width="1.4" d="M575.5,-554C575.5,-554 491.5,-554 491.5,-554 485.5,-554 479.5,-548 479.5,-542 479.5,-542 479.5,-524 479.5,-524 479.5,-518 485.5,-512 491.5,-512 491.5,-512 575.5,-512 575.5,-512 581.5,-512 587.5,-518 587.5,-524 587.5,-524 587.5,-542 587.5,-542 587.5,-548 581.5,-554 575.5,-554"/>
 <text text-anchor="middle" x="533.5" y="-538" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">MCP</text>
-<text text-anchor="middle" x="533.5" y="-521" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈1100 lines</text>
+<text text-anchor="middle" x="533.5" y="-521" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈1200 lines</text>
 </g>
 <!-- LeanFM.MCP&#45;&gt;LeanFM.Reduce -->
 <g id="edge16" class="edge">
@@ -318,7 +318,7 @@
 <title>Server</title>
 <path fill="#052e16" stroke="#e5e7eb" stroke-width="1.4" d="M628.5,-682C628.5,-682 554.5,-682 554.5,-682 548.5,-682 542.5,-676 542.5,-670 542.5,-670 542.5,-652 542.5,-652 542.5,-646 548.5,-640 554.5,-640 554.5,-640 628.5,-640 628.5,-640 634.5,-640 640.5,-646 640.5,-652 640.5,-652 640.5,-670 640.5,-670 640.5,-676 634.5,-682 628.5,-682"/>
 <text text-anchor="middle" x="591.5" y="-666" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">Server</text>
-<text text-anchor="middle" x="591.5" y="-649" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈300 lines</text>
+<text text-anchor="middle" x="591.5" y="-649" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈400 lines</text>
 </g>
 <!-- Server&#45;&gt;LeanFM.MCPHost -->
 <g id="edge30" class="edge">
