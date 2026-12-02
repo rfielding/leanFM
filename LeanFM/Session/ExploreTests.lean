@@ -244,7 +244,10 @@ requirements {
   AThenC \"A can lead to C\" => P satisfies (leadsTo (on A) (on C));
 }"
 #guard match protocolView (Json.mkObj [("lean", Json.str handledText)]) with
-  | .ok j => (j.getObjValD "unhandled").getObjValD "labels" == toJson ["B"] && (j.getObjValD "unhandled").getObjValD "lines" == toJson [4]
+  | .ok j => (j.getObjValD "unhandled").getObjValD "labels" == toJson ["B"] && (j.getObjValD "unhandled").getObjValD "lines" == toJson [4] &&
+    (((j.getObjValD "unhandled").getObjValD "questions").getArrVal? 0).toOption.any fun q =>
+      q.getObjValD "label" == Json.str "B" && q.getObjValD "line" == toJson (4 : Nat) &&
+      ((q.getObjValAs? String "question").toOption.getD "").startsWith "The protocol allows B, and no requirement says what follows it."
   | .error _ => false
 -- a protocol no formula speaks of has no marks
 #guard match protocolView (Json.mkObj [("example", "ride")]) with

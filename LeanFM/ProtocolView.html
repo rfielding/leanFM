@@ -32,6 +32,7 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 .ln.head .tx { font-weight: 700; }
 #draw { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 #reading { color: var(--dim); font-size: 12px; }
+.question { color: var(--head); font-size: 13px; border-left: 3px solid var(--head); padding-left: 6px; }
 .dnum { font-weight: 700; font-size: 15px; color: var(--head); }
 #draw img { display: block; max-width: 100%; height: auto; }
 .err { color: #f87171; }
@@ -329,6 +330,11 @@ function showDrawing(d) {
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(d.svg);
     parts.push(img);
   }
+  // a message no requirement names: the question to put to the person (selfhost.mcp.protocol-view)
+  const n = byId.get(selected);
+  const qs = unhandled && Array.isArray(unhandled.questions) ? unhandled.questions : [];
+  const q = n && n.kind === "message" && n.protocol === unhandled.protocol ? qs.find((x) => x.label === n.message) : null;
+  if (q && typeof q.question === "string") parts.push(el("div", "question", q.question));
   runEvents = []; evAt = -1;
   for (const row of rows) row.classList.remove("ev");
   if (d.run) parts.push(runPanel(d.run));

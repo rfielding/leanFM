@@ -330,7 +330,13 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
           ((n.kind == "message" && r.unnamed.contains n.message) ||
            (n.kind == "event" && r.unnamed.any fun l => n.label.startsWith (l ++ " at ")))
         let ls := (nodes.toList.filter isUnnamed).filterMap (·.first) |>.eraseDups
-        Json.mkObj [("labels", toJson r.unnamed), ("lines", toJson ls),
+        -- the question to ask the person about each, never an answer guessed for them
+        let firstLine (l : String) : Json := match nodes.toList.find? (fun n => isUnnamed n && (n.message == l || n.label.startsWith (l ++ " at "))) with
+          | some n => toJson n.first
+          | none => Json.null
+        let questions := r.unnamed.map fun l => Json.mkObj [("label", Json.str l), ("line", firstLine l),
+          ("question", Json.str s!"The protocol allows {l}, and no requirement says what follows it. What must? For example (leadsTo (on {l}) (on ...)).")]
+        Json.mkObj [("protocol", Json.str p.name), ("labels", toJson r.unnamed), ("lines", toJson ls), ("questions", Json.arr questions.toArray),
           ("reading", Json.str s!"requirements name {r.named.length} of {p.name}'s {r.labels.length} labels; possible, named by none: {", ".intercalate r.unnamed}")]
       | none => Json.null
     | .error _ => Json.null
