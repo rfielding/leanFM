@@ -249,6 +249,30 @@ def moneyJson (evs : List Json) (sessions : Nat) : Json := Id.run do
     ("reading", Json.str (s!"money per session, over {sessions} sessions: " ++ "; ".intercalate (units.map fun u =>
       ", ".intercalate ((rows.filter (·.2.1 == u)).map fun (r, _, x) => s!"{r} {fmt x} {u}") ++ s!" ({Session.Load.sig3 (moved u)} {u} moved)")))]
 
+/-- The run's timeline (selfhost.session.load): a row per role, a bar per message served, for the
+first sessions up to 200 bars; when the bars cover under a tenth of the span, the idle stretches
+longer than a fiftieth of it are drawn shortened, and the title says how many. -/
+def timelineJson (args : Json) (r : Session.Load.Result) : Json := Id.run do
+  let (bars, shown) := Session.Load.timeline r.evs r.done
+  let ivs := bars.toList.map fun b => (b.ready, b.finish)
+  let t0 := (ivs.map (·.1)).foldl min ((ivs.head?.map (·.1)).getD 0)
+  let t1 := (ivs.map (·.2)).foldl max ((ivs.head?.map (·.2)).getD 0)
+  let span := t1 - t0
+  let idle := (Drawing.Chart.idleGaps ivs 0).foldl (fun a (g0, g1) => a + (g1 - g0)) 0
+  let compress := span > 0 && span - idle < span / 10
+  let over := span / 50
+  let shortened := if compress then (Drawing.Chart.idleGaps ivs over).length else 0
+  let title := s!"Timeline: the first {shown} of {r.sessions} sessions, a row per role" ++
+    (if shortened > 0 then s!"; {shortened} idle stretch{if shortened == 1 then "" else "es"} shortened" else "")
+  let spec := Json.mkObj (([("kind", Json.str "gantt"), ("unit", Json.str "ms from the first session's start"), ("title", Json.str title),
+    ("data", Json.arr (bars.map fun b => Json.mkObj [("row", Json.str b.role), ("group", Json.str s!"session {b.session}"),
+      ("label", Json.str b.label), ("ready", Json.mkObj [("value", toJson b.ready)]), ("start", Json.mkObj [("value", toJson b.start)]), ("end", Json.mkObj [("value", toJson b.finish)])]))] : List (String × Json)) ++
+    (if compress then [("gapsOver", toJson over)] else []))
+  return Json.mkObj [("sessions", toJson shown), ("bars", toJson bars.size), ("shortened", toJson shortened),
+    ("reading", Json.str (s!"the first {shown} of {r.sessions} sessions, {bars.size} messages served: a row per role, a bar from each message's start to its finish, a thin line while it waited" ++
+      (if shortened > 0 then s!"; {shortened} idle stretches longer than {Session.Load.ms over} ms drawn shortened, each marked with a break" else ""))),
+    ("svg", Json.str (Drawing.Chart.svg spec (match themeOf args with | .dark => true | _ => false)))]
+
 /-- The load curve's answer (selfhost.session.load): the same sessions at 20 to 120 percent of the
 capacity, the points, a reading and the 95th percentile drawn against the offered rate; null when
 nothing takes time. -/
@@ -343,14 +367,7 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
                   , ("meanWait", Json.str s!"{m x.meanWait} ms"), ("longestQueue", toJson x.longestQueue), ("blocked", Json.str s!"{m x.blocked} ms"), ("served", toJson x.served) ]).toArray)
               , ("curve", curveJson args p.roles r service capacity)
               , ("money", moneyJson evs r.sessions)
-              , ("timeline", let (bars, shown) := Session.Load.timeline r.evs r.done
-                  let spec := Json.mkObj [("kind", "gantt"), ("unit", "ms from the first session's start"),
-                    ("title", Json.str s!"Timeline: the first {shown} of {r.sessions} sessions, a row per role"),
-                    ("data", Json.arr (bars.map fun b => Json.mkObj [("row", Json.str b.role), ("group", Json.str s!"session {b.session}"),
-                      ("label", Json.str b.label), ("ready", Json.mkObj [("value", toJson b.ready)]), ("start", Json.mkObj [("value", toJson b.start)]), ("end", Json.mkObj [("value", toJson b.finish)])]))]
-                  Json.mkObj [("sessions", toJson shown), ("bars", toJson bars.size),
-                    ("reading", Json.str s!"the first {shown} of {r.sessions} sessions, {bars.size} messages served: a row per role, a bar from each message's start to its finish, a thin line while it waited"),
-                    ("svg", Json.str (Drawing.Chart.svg spec (match themeOf args with | .dark => true | _ => false)))])
+              , ("timeline", timelineJson args r)
               , ("reading", Json.str s!"{r.sessions} sessions{if r.sessions < sessionsWanted then s!" (of {sessionsWanted} asked)" else ""} at {Session.Load.sig3 r.rate} per second: throughput {Session.Load.sig3 r.throughput} per second, latency median {m r.latencyMedian} ms, 95th percentile {m r.latency95} ms; capacity {if r.capacity > 0 then s!"{Session.Load.sig3 r.capacity} per second, limited by {r.limiting}" else "unbounded"}")
               , ("provenance", Json.mkObj
                   [ ("question", "How fast does this protocol run with these queue capacities, choice probabilities and service times?")

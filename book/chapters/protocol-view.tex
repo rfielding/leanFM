@@ -89,7 +89,9 @@ queue blocks its sender until there is room. From that, LeanFM derives each role
 session, the capacity of the system and the role that limits it, each role's utilization, waits,
 longest queue and blocked time, and the sessions' latency and throughput.
 
-Under these numbers the view shows the run's timeline, which LeanFM draws as a Gantt chart: a row per role, and a bar for each message from the start of its service to its finish, after a thin line while it waited. Where time goes, and which role the others queue for, can then be seen as well as counted. Beside it
+Under these numbers the view shows the run's timeline, which LeanFM draws as a Gantt chart: a row per role, and a bar for each message from the start of its service to its finish, after a thin line while it waited. Where time goes, and which role the others queue for, can then be seen as well as counted. A run
+that is mostly waiting, as a ride with minutes between its messages is, has its long idle stretches
+drawn shortened, each with a break on the axis, and the title says how many. Beside it
 is the load curve: the same sessions run again at 20 to 120 percent of the capacity, with the 95th
 percentile latency drawn against the offered rate, so the knee where waiting begins is seen before
 anything is built. When messages carry amounts, the run also says what each role makes per session:

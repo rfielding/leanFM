@@ -359,6 +359,9 @@ def weightedCount (w : List (String × Nat)) (l : String) : Nat := ((abG.simulat
   nets.size == 3 && of "Platform" > 0 && of "Rider" < 0 && (of "Platform" + of "Rider" + of "Driver").abs < 0.001
 #guard ((((runOf rideLoad).getObjValD "load").getObjValD "money").getObjValAs? String "reading").toOption.any fun t =>
   (t.splitOn "Rider -").length > 1 && (t.splitOn "Platform +").length > 1
+-- the ride's minutes of declared delay leave its timeline mostly idle: stretches shortened, with breaks
+#guard let tl := ((runOf rideLoad).getObjValD "load").getObjValD "timeline"
+  (tl.getObjValAs? Nat "shortened").toOption.any (· > 0) && (((tl.getObjValAs? String "svg").toOption.getD "").splitOn "class=\"gapbreak\"").length > 1
 -- the load curve of the ride under service times
 #guard (((((runOf rideLoad).getObjValD "load").getObjValD "curve").getObjValD "points").getArr?.toOption.map (·.size)) == some 8
 #guard ((((runOf rideLoad).getObjValD "load").getObjValD "curve").getObjValAs? String "svg").toOption.any (·.startsWith "<svg")

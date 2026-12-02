@@ -30,6 +30,32 @@ def getF (j : Json) (k : String) : Float :=
   | .num n => n.toFloat
   | _ => 0
 
+/-- The idle stretches of intervals: the gaps longer than `over` between their merged union. -/
+def idleGaps (ivs : List (Float × Float)) (over : Float) : List (Float × Float) := Id.run do
+  let sorted := (ivs.toArray.qsort fun a b => a.1 < b.1).toList
+  let mut out : List (Float × Float) := []
+  let mut reach : Option Float := none
+  for (a, b) in sorted do
+    match reach with
+    | some r =>
+      if a - r > over then out := out ++ [(r, a)]
+      reach := some (max r b)
+    | none => reach := some b
+  return out
+
+/-- A time's x when the gaps are drawn `gapPx` wide and the rest of the span shares the width left. -/
+def warpX (t0 t1 left width gapPx : Float) (gaps : List (Float × Float)) (t : Float) : Float :=
+  let idle := gaps.foldl (fun a (g0, g1) => a + (g1 - g0)) 0
+  let busy := t1 - t0 - idle
+  let scale := if busy > 0 then (width - gapPx * gaps.length.toFloat) / busy else 0
+  let (px, last) := gaps.foldl (fun (acc : Float × Float) (g0, g1) =>
+    let (x, from_) := acc
+    if t ≤ g0 then acc
+    else if t < g1 then (x + (g0 - from_) * scale + gapPx * (t - g0) / (g1 - g0), t)
+    else (x + (g0 - from_) * scale + gapPx, g1)) (0, t0)
+  let px := if gaps.any (fun (g0, g1) => g0 < t && t < g1) then px else px + (t - last) * scale
+  left + px
+
 /-- An SVG of a chart spec, in the light or dark theme. -/
 def svg (spec : Json) (dark : Bool) : String := Id.run do
   let fg := if dark then "#e8e8e8" else "#1a1a1a"
@@ -97,13 +123,23 @@ def svg (spec : Json) (dark : Bool) : String := Id.run do
     let ends := data.map (getF · "end")
     let t0 := readys.foldl min (readys[0]?.getD 0); let t1 := ends.foldl max (ends[0]?.getD 1)
     let left := 110.0
-    let sx := fun (t : Float) => left + (if t1 > t0 then (t - t0) / (t1 - t0) else 0) * (w - left - 30)
+    -- idle stretches longer than gapsOver drawn shortened, each with a break mark (selfhost.session.load)
+    let over := (spec.getObjValD "gapsOver").getNum?.toOption.map (·.toFloat)
+    let gaps := match over with
+      | some o => idleGaps ((readys.zip ends).toList) o
+      | none => []
+    let sx := fun (t : Float) => if gaps.isEmpty then left + (if t1 > t0 then (t - t0) / (t1 - t0) else 0) * (w - left - 30)
+      else warpX t0 t1 left (w - left - 30) 12 gaps t
     let groups := (data.toList.map fun b => (b.getObjValAs? String "group").toOption.getD "").eraseDups
     let yOf := fun (r : String) => 50 + 30 * ((laneRows.findIdx? (· == r)).getD 0).toFloat
     for r in laneRows do
       out := out ++ s!"<text x=\"{fmt (left - 8)}\" y=\"{fmt (yOf r + 15)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"end\">{esc r}</text><line x1=\"{fmt left}\" y1=\"{fmt (yOf r + 22)}\" x2=\"{fmt (w - 30)}\" y2=\"{fmt (yOf r + 22)}\" stroke=\"{axis}\" stroke-opacity=\"0.4\"/>"
     out := out ++ s!"<line x1=\"{fmt left}\" y1=\"{fmt (h - 40)}\" x2=\"{fmt (w - 30)}\" y2=\"{fmt (h - 40)}\" stroke=\"{axis}\"/>"
     out := out ++ s!"<text x=\"{fmt left}\" y=\"{fmt (h - 22)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\">{fmt t0}</text><text x=\"{fmt (w - 30)}\" y=\"{fmt (h - 22)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"end\">{fmt t1}</text>"
+    for (g0, g1) in gaps do
+      -- a break on the axis where an idle stretch was shortened
+      let x := (sx g0 + sx g1) / 2
+      out := out ++ s!"<path class=\"gapbreak\" d=\"M{fmt (x - 4)},{fmt (h - 34)} L{fmt (x + 1)},{fmt (h - 46)} M{fmt (x - 1)},{fmt (h - 34)} L{fmt (x + 4)},{fmt (h - 46)}\" stroke=\"{fg}\" stroke-width=\"1.5\" fill=\"none\"/>"
     let u := esc ((spec.getObjValAs? String "unit").toOption.getD "")
     out := out ++ s!"<text x=\"{fmt ((left + w - 30) / 2)}\" y=\"{fmt (h - 8)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"middle\">{u}</text>"
     for i in [0:data.size] do
