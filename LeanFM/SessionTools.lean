@@ -2918,6 +2918,22 @@ def measureService (evs : List Json) : List (String × Float × Nat) := Id.run d
     samples := (cd.label, ((samples.lookup cd.label).getD #[]).push (t - u)) :: samples.filter (·.1 != cd.label)
   return samples.reverse.map fun (l, xs) => (l, Session.Load.quantile (xs.qsort (· < ·)) 0.5, xs.size)
 
+/-- The rate a log's sessions arrived at (selfhost.session.load): its sessions less one over the
+time from the first one's start to the last one's, in sessions per second, with how many sessions
+and over how many seconds; none for fewer than two sessions or no time between their starts. -/
+def measureRate (evs : List Json) : Option (Float × Nat × Float) := Id.run do
+  let mut starts : List (String × Float) := []
+  for d in deadlineEvents evs none do
+    if let some t := d.time then
+      match starts.lookup d.session with
+      | some u => if t < u then starts := (d.session, t) :: starts.filter (·.1 != d.session)
+      | none => starts := (d.session, t) :: starts
+  let ts := starts.map (·.2)
+  if ts.length < 2 then return none
+  let span := (ts.foldl max 0 - ts.foldl min (ts.head?.getD 0)) / 1000
+  if span ≤ 0 then return none
+  return some ((ts.length - 1).toFloat / span, ts.length, span)
+
 /-- What a run costs to make, kept for a protocol, source and parameters (selfhost.session.load):
 the run's answer and events, the load run (simulated), the events the deadlines read, and the
 simulated run the expected deadlines come from. -/
@@ -2929,6 +2945,8 @@ structure RunCtx where
   simEvs : Array Session.Deadlines.Ev
   simLoad : Option Session.Load.Result
   measured : List (String × Float × Nat)
+  /-- the rate measured from the log, with its sessions and seconds, when it set the run's rate -/
+  measuredRate : Option (Float × Nat × Float) := none
   sessionsWanted : Nat
   deriving Inhabited
 
@@ -2946,6 +2964,13 @@ def runContext (args : Json) (source : String) (p : Protocol) (parsed : Text.Par
     | some r, true => measureService ((r.getObjValD "events").getArr?.toOption.getD #[]).toList
     | _, _ => []
   let ms := measured.map fun (l, t, _) => (l, t)
+  -- with measured and no rate, the log's own arrival rate
+  let measuredRate := match logRun, measuring, (args.getObjVal? "rate").isOk with
+    | some r, true, false => measureRate ((r.getObjValD "events").getArr?.toOption.getD #[]).toList
+    | _, _, _ => none
+  let args := match measuredRate with
+    | some (rate, _, _) => args.setObjVal! "rate" (toJson rate)
+    | none => args
   let simulated (n : Nat) : Except String Json :=
     simulateFull (((args.setObjVal! "instances" (toJson n)).setObjVal! "seed" ((args.getObjVal? "seed").toOption.getD (toJson (1 : Nat)))).setObjVal! "conversations" (Json.bool true))
   let run ← match source, logRun with
@@ -2960,7 +2985,7 @@ def runContext (args : Json) (source : String) (p : Protocol) (parsed : Text.Par
     let sevs := ((sim.getObjValD "events").getArr?.toOption.getD #[]).toList
     let (r, _, _, _) ← loadOf args p parsed nodes sevs (sim.getObjValD "timeUnit" == Json.str "ms") ms
     pure (deadlineEvents sevs (some r), some r)
-  return { run, evs, load, runEvs, simEvs, simLoad, measured, sessionsWanted }
+  return { run, evs, load, runEvs, simEvs, simLoad, measured, measuredRate, sessionsWanted }
 
 /-- Each cause pair answered in the part, with its latency, its deadline (declared by an obligation,
 or expected: the 95th percentile of a simulated run with the same parameters) and its late
@@ -3073,7 +3098,10 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
             Json.mkObj
               [ ("parameters", Json.mkObj
                   [ ("sessions", toJson r.sessions), ("seed", toJson ((args.getObjValAs? Nat "seed").toOption.getD 1))
-                  , ("rate", Json.str s!"{Session.Load.sig3 r.rate} sessions per second{if defaultRate then (if r.capacity > 0 then " (4/5 of capacity, the default)" else " (nothing takes time: 1 per second, the default)") else ""}")
+                  , ("rate", Json.str (match ctx.measuredRate with
+                      | some (_, n, span) => s!"{Session.Load.sig3 r.rate} sessions per second, measured from the log ({n} sessions over {Session.Load.sig3 span} s)"
+                      | none => s!"{Session.Load.sig3 r.rate} sessions per second{if defaultRate then (if r.capacity > 0 then " (4/5 of capacity, the default)" else " (nothing takes time: 1 per second, the default)") else ""}" ++
+                          (if args.getObjValD "measured" == Json.bool true && !(args.getObjVal? "rate").isOk then "; the log has too few sessions to measure a rate" else "")))
                   , ("capacity", Json.mkObj (capacity.map fun (k, n) => (k, toJson n)))
                   , ("service", Json.mkObj (service.map fun (k, t) => (k, Json.str (match ctx.measured.find? (·.1 == k) with
                       | some (_, _, n) => if (args.getObjValD "service").getObjVal? k |>.isOk then s!"{m t} ms" else s!"{m t} ms, measured from the log ({n} occurrence{if n == 1 then "" else "s"})"

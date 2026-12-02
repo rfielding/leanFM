@@ -406,4 +406,11 @@ def rideEntry : Json := match explore (Json.mkObj [("example", "ride"), ("node",
   | .error e => e.contains "Ride › loop Dispatch › Driver decides: choice of 2" && e.contains "no longer has"
   | .ok _ => false
 
+-- the log's own arrival rate: sessions less one over the time between the first and last starts
+def startEv (id : Nat) (sess : String) (ns : Nat) : Json :=
+  Json.mkObj [("id", toJson id), ("label", "Req"), ("src", "A"), ("dst", "B"), ("session", Json.str sess), ("sentAt", Json.str (toString ns))]
+#guard (measureRate [startEv 1 "s1" 0, startEv 2 "s2" 1000000000, startEv 3 "s1" 1500000000, startEv 4 "s3" 3000000000]).map
+    (fun (r, n, span) => (decide (r > 0.66 && r < 0.67), n, span)) == some (true, 3, 3)
+#guard measureRate [startEv 1 "s1" 0, startEv 2 "s1" 1000000000] == none
+
 end LeanFM.Session.ExploreTests
