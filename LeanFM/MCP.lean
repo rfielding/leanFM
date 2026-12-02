@@ -745,6 +745,11 @@ def diagramTool (args : Json) : IO (Except String Json) := do
     | return .ok (logicResult "diagram" (.error "n must be a diagram's number, a whole number"))
   let some e ← LeanFM.DiagramRegistry.lookup n
     | return .ok (logicResult "diagram" (.error s!"there is no diagram {n}: {← LeanFM.DiagramRegistry.count} have been drawn"))
+  -- a number two servers took before numbering was locked names two drawings: say so, never pick one
+  let same ← LeanFM.DiagramRegistry.all n
+  if same.size > 1 then
+    let names := same.toList.map fun x => " › ".intercalate (((x.getObjValD "path").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption))
+    return .ok (logicResult "diagram" (.error s!"diagram {n} names {same.size} drawings, numbered by two servers at once before numbering was locked: {"; ".intercalate names}; draw the one meant again for a number of its own"))
   let src := e.getObjValD "args"
   let mut a := src.setObjVal! "part" Json.null
   if let .ok h := src.getObjValAs? String "leanHash" then

@@ -1015,6 +1015,11 @@ def main : IO Unit := do
     h.putStrLn (Json.mkObj [("n", toJson (99 : Nat)), ("args", Json.mkObj [("example", "other"), ("part", toJson (0 : Nat))])]).compress
   let d3 ← drawAt 6 "dark"
   let listedAfter ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 99), ("method", "tools/call"), ("params", Json.mkObj [("name", "diagram"), ("arguments", Json.mkObj [])])]).compress
+  IO.FS.withFile (System.FilePath.mk ".cache" / "tests" / "diagrams.jsonl") .append fun h =>
+    h.putStrLn (Json.mkObj [("n", toJson (99 : Nat)), ("args", Json.mkObj [("example", "another"), ("part", toJson (0 : Nat))]), ("path", Json.arr #["Twin"])]).compress
+  let twin ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 100), ("method", "tools/call"), ("params", Json.mkObj [("name", "diagram"), ("arguments", Json.mkObj [("n", toJson (99 : Nat))])])]).compress
+  expect "a number two servers took before numbering was locked is refused, naming both drawings"
+    (twin.body.contains "diagram 99 names 2 drawings" && twin.body.contains "Twin")
   expect "a diagram another server added is seen, and the next one drawn is numbered after it, not from a count in memory"
     (d3.contains "\"diagram\":100" && listedAfter.body.contains "4 diagrams drawn so far" && !listedAfter.body.contains "(its text changed since)")
   expect "the protocol view names each drawing's number" (pv.contains "\"Diagram \" + d.diagram")

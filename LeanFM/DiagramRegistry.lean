@@ -65,6 +65,10 @@ def number (args : Json) (drawing : Json) : IO Nat := do
 def lookup (n : Nat) : IO (Option Json) := do
   return (← load).find? fun e => (e.getObjValAs? Nat "n").toOption == some n
 
+/-- Every entry numbered `n`: more than one only in a registry written before numbering was locked. -/
+def all (n : Nat) : IO (Array Json) := do
+  return (← load).filter fun e => (e.getObjValAs? Nat "n").toOption == some n
+
 def count : IO Nat := return (← load).size
 
 end LeanFM.DiagramRegistry
