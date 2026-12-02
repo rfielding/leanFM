@@ -47,7 +47,9 @@ def _(p):
 for k, b in enumerate(BLOCKS):
     def draw(p, k=k, b=b):
         screen(p, f"block {k + 1} of {len(BLOCKS)}", b["label"], f"{b['diagram']}: {b['crumbs']}", f"block{k}")
-    scenes.append((f"block{k}", f"{spoken(b['label'])}, lines {b['first']} to {b['last']}. Diagram {num(b)}.", draw))
+    # the drawing's own reading: "loop Ask: 31 messages across 5 lifelines (lines 74 to 127)"
+    said = spoken(b.get("reading") or f"{b['label']}, lines {b['first']} to {b['last']}").replace("(", "").replace(")", "")
+    scenes.append((f"block{k}", f"{said}. Diagram {num(b)}.", draw))
     if k == 0: chapter_names[f"block{k}"] = "Its blocks"
 
 @scene("requirements", (f"{len(REQS)} requirements of the file, decided by LeanFM: {len(met)} met, {len(failing)} failing, "

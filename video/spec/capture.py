@@ -98,6 +98,7 @@ def main():
                 frame().locator("#draw img").first.wait_for(timeout=120000)
                 pg.screenshot(path=os.path.join(data, f"{name}.png"))
                 return {"diagram": frame().locator(".dnum").first.inner_text(),
+                        "reading": frame().locator("#reading").first.inner_text(),
                         "crumbs": " > ".join(x.strip() for x in frame().locator("#crumbs").inner_text().split("›") if x.strip())}
 
             cap["whole"] = shot(base, "whole")
