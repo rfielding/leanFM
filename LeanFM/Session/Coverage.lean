@@ -15,10 +15,17 @@ structure Row where
   unnamed : List String
   deriving Repr, BEq
 
+/-- `sx` with every run of whitespace one space and none inside a parenthesis's edge, so
+(on  Load ) reads as (on Load). -/
+def squeeze (sx : String) : String :=
+  let spaced := String.ofList (sx.toList.map fun c => if c.isWhitespace then ' ' else c)
+  let words := (spaced.splitOn " ").filter (· != "")
+  ((" ".intercalate words).replace "( " "(").replace " )" ")"
+
 /-- Whether the s-expression `sx` has the atom (on l), as a whole token: (on Load) is not named by
-(on LoadDone). -/
+(on LoadDone), and spacing does not matter. -/
 def named (sx l : String) : Bool :=
-  (sx.splitOn s!"(on {l})").length > 1
+  ((squeeze sx).splitOn s!"(on {l})").length > 1
 
 /-- The coverage of each protocol of `text` that a formula entry of its requirements map names; a
 protocol named only by protocol entries (conformance) is left out. -/
