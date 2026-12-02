@@ -137,3 +137,12 @@ Chapter~\ref{ch:protocol-view} measured, so the disk's row is the busy one.
 \AccessibleFigure{Timeline of a simulated run of LeanFMMcp: one row each for Agent and Host and View and Server and Disk; thin marks on every row but the Disk's whose row holds the long bars of its reads.}{\ThemedDiagram{width=.8\textwidth}{gallery-timeline}}
 \caption{A simulated run's timeline, drawn by \texttt{protocol\_view}.}
 \end{figure}
+
+The same call draws the run's load curve: the same sessions at 20 to 120 percent of the capacity,
+the 95th percentile latency against the offered rate.
+
+\begin{figure}[ht]
+\centering
+\AccessibleFigure{Load curve of LeanFMMcp: the 95th percentile latency against the offered rate; low and nearly flat at low rates and climbing steeply as the rate nears the disk's capacity.}{\ThemedDiagram{width=.75\textwidth}{gallery-curve}}
+\caption{The run's load curve, drawn by \texttt{protocol\_view}.}
+\end{figure}

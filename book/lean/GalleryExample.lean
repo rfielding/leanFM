@@ -106,7 +106,10 @@ def main : IO Unit := do
     let svg := str ((((v.getObjValD "drawing").getObjValD "run").getObjValD "load").getObjValD "timeline") "svg"
     if !svg.startsWith "<svg" then throw <| IO.userError "protocol_view drew no timeline"
     out s!"gallery-timeline-{theme}.svg" svg
-  IO.println s!"wrote book/generated/gallery-*: diagram, state machine, decision diagram, {kinds.length} charts and a run's timeline"
+    let curve := str ((((v.getObjValD "drawing").getObjValD "run").getObjValD "load").getObjValD "curve") "svg"
+    if !curve.startsWith "<svg" then throw <| IO.userError "protocol_view drew no load curve"
+    out s!"gallery-curve-{theme}.svg" curve
+  IO.println s!"wrote book/generated/gallery-*: diagram, state machine, decision diagram, {kinds.length} charts, a run's timeline and its load curve"
 
 end GalleryExample
 
