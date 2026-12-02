@@ -139,6 +139,7 @@ requirements {
   selfhost.mcp.session.navigator "Every page the view asks for is shown or refused" => LeanFMMcp satisfies (leadsTo (on Page) (or (on Paged) (on Refused)));
   selfhost.session.dependent "A page past the end the view was shown can be asked for, and is refused" => LeanFMMcp satisfies (possibly (on OverBound));
   LoadsAnswered "Every protocol the view loads is drawn or refused" => LeanFMMcp satisfies (leadsTo (on Load) (or (on Drawn) (on Refused)));
+  TooLargeFails "A project view too large to answer is reported to the agent as failed" => LeanFMMcp satisfies (leadsTo (on TooLarge) (on Failed));
   QuitSaysBye "When the agent quits, the server says goodbye" => LeanFMMcp satisfies (leadsTo (on Quit) (on ByeDone));
   selfhost.mcp.session.project_files "A file the project does not list is refused" => LeanFMMcp satisfies (stronglyImplies (on NotListed) (allNext (on Refused)));
   selfhost.mcp.session.standalone "The session ends only with Bye" => LeanFMMcp satisfies (always (implies stop (on ByeDone)));

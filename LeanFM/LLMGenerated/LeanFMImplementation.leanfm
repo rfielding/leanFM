@@ -12,6 +12,7 @@ implementation Lean of LeanFM.LLMGenerated.LeanFM {
   "Every page the view asks for is shown or refused" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
   "Every protocol the view loads is drawn or refused" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
   "When the agent quits, the server says goodbye" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
+  "A project view too large to answer is reported to the agent as failed" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
   "A file the project does not list is refused" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
   "The session ends only with Bye" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
   "The session can always end" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";

@@ -11,7 +11,7 @@ list and checks that the requirement stands as proved or tested on this run.
 Then a run of LeanFMMcp, LeanFM's own MCP conversation: a leanfm-server of its own on a spare port,
 its event lines kept, and LeanFM's standalone viewer opened against it in headless Chrome on a
 protocol file (the host page's Open and Render, the view's Page and Load, the server's answers and
-disk reads). The one conversation's LeanFMMcp events go to LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl,
+disk reads, and a project view asked for under too small an answerChars limit: TooLarge, then Failed). The one conversation's LeanFMMcp events go to LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl,
 which LeanFMImplementation names as evidence for LeanFM.leanfm's requirements over LeanFMMcp.
 """
 import json
@@ -30,7 +30,8 @@ START_RUN = os.path.join("LeanFM", "LLMGenerated", "runs", "server-start.jsonl")
 MCP_REQS = ["The MCP conversation follows LeanFMMcp", "No project view or tool before the server is initialized",
             "Every page the view asks for is shown or refused", "Every protocol the view loads is drawn or refused",
             "A file the project does not list is refused", "A server listens only after reaching main",
-            "The session ends only with Bye", "The session can always end"]
+            "The session ends only with Bye", "The session can always end",
+            "A project view too large to answer is reported to the agent as failed"]
 REQ = "Every MCP request a server takes is answered"
 
 REQUESTS = [
@@ -110,8 +111,24 @@ def leanfm_mcp_run():
               return !!(a && a.isError);
             }""")
             if not refused: raise SystemExit("FAIL: a file the project does not list was not refused")
+            # a project view over its answerChars limit: LeanFMMcp's TooLarge, then Failed to the agent; then
             # the conversation ends as LeanFMMcp says: Close, Done, Quit, Bye, ByeDone
-            if not pg.evaluate("bye()"): raise SystemExit("FAIL: the host page did not end its conversation")
+            too_large = pg.evaluate("""async () => {
+              ended = true;
+              await hostEvent("Close", null, viewSession);
+              await hostEvent("Done", openEvent);
+              const open = await hostEvent("Open");
+              let failed = false;
+              try {
+                const a = await mcp("tools/call", { name: "project_view", arguments: { limits: { answerChars: 50 } } }, open);
+                failed = !!(a && a.isError);
+              } catch (e) { failed = true; }
+              await hostEvent(failed ? "Failed" : "Render", open);
+              const quit = await hostEvent("Quit");
+              await mcp("leanfm/bye", {}, quit);
+              return failed;
+            }""")
+            if not too_large: raise SystemExit("FAIL: a project view over its answerChars limit was not refused")
             pg.wait_for_timeout(1500)
             b.close()
         # hazard files.handles: many requests that read the disk leave no file open behind them
