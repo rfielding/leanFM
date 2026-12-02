@@ -133,6 +133,7 @@ protocol LeanFMMcp (Agent, Host, View, Server, Disk) {
 requirements {
   selfhost.session.event_log "Every MCP request a server takes is answered" => McpCall satisfies (stronglyImplies (on Call) (inevitably (on Answer)));
   selfhost.env.launch "A server listens only after reaching main" => ServerStart satisfies (precedes (on MainEntered) (on Listening));
+  LaunchListens "A launched server comes to listen" => ServerStart satisfies (leadsTo (on Launch) (on Listening));
   selfhost.session.real_events "The MCP conversation follows LeanFMMcp" => LeanFMMcp;
   InitializedFirst "No project view or tool before the server is initialized" => LeanFMMcp satisfies (precedes (on Initialized) (or (on ProjectView) (on SessionTool)));
   selfhost.mcp.session.navigator "Every page the view asks for is shown or refused" => LeanFMMcp satisfies (leadsTo (on Page) (or (on Paged) (on Refused)));

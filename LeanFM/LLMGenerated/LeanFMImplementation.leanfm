@@ -6,6 +6,7 @@ project root), and hints for whoever writes the code. -/
 implementation Lean of LeanFM.LLMGenerated.LeanFM {
   "Every MCP request a server takes is answered" => conform "LeanFM/LLMGenerated/runs/mcp-call.jsonl";
   "A server listens only after reaching main" => conform "LeanFM/LLMGenerated/runs/server-start.jsonl";
+  "A launched server comes to listen" => conform "LeanFM/LLMGenerated/runs/server-start.jsonl";
   "The MCP conversation follows LeanFMMcp" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
   "No project view or tool before the server is initialized" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
   "Every page the view asks for is shown or refused" => conform "LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl";
