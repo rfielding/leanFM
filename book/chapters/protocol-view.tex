@@ -44,14 +44,16 @@ Every drawing the view shows is a numbered diagram. The number appears above the
 text the agent reads, so a person can say ``go back to diagram 22, there needs to be an error handling
 case''. The same part of the same protocol keeps its number in any theme, and a new part gets the
 next one. The numbers belong to the project: they are kept in \texttt{.cache/diagrams.jsonl} under its
-root and survive a restart of the server.
+root, survive a restart, and are shared by every server of the project, each number taken under a
+lock on that file.
 
 A diagram is found again by the path of labels down to its part, not by its position in the tree, so
 an edit that adds or removes lines elsewhere does not lose it. The tool \texttt{diagram} answers what
 diagram N is now: its file, the path, its lines then and now, and its part drawn again from the text
 as it is. It says whether the text changed since the diagram was drawn, and when the part is gone it
 says so, naming the path. So ``go back to diagram 22'' becomes a precise edit: these lines of this
-file, then the part drawn again.
+file, then the part drawn again. Listing the diagrams marks those whose text has changed since they
+were drawn, the numbers the argument has moved past.
 
 In Claude Code the command \texttt{/leanfm} does these tasks:
 \begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
