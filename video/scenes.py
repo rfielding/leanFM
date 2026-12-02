@@ -2,8 +2,10 @@
 output in the double gray rule), the links card, Piper narration, ffmpeg assembly, and the check that the
 video's first frame is its title card, never black. A video's produce.py adds its scenes with @scene and
 calls assemble(OUT, WORK)."""
-import os, subprocess, sys, wave
+import hashlib, json, os, subprocess, sys, wave
 from PIL import Image, ImageDraw, ImageFont
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import channel  # noqa: E402  the channel's rules (selfhost.video.channel)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PIPER = f"{ROOT}/video/.conda/bin/piper"; VOICE = f"{ROOT}/video/voices/en_US-lessac-medium.onnx"
@@ -69,19 +71,63 @@ def links(d, y):
     d.text((120, y + 82), "the book", font=F(R, 28), fill=MUTED); d.text((360, y + 78), BOOK_DARK, font=F(M, 36), fill=BLUE)
 
 scenes = []
-def scene(id, narration):
-    def deco(fn): scenes.append((id, narration, fn)); return fn
+chapter_names = {}
+def scene(id, narration, chapter=None):
+    """A scene: its narration (paragraphs separated by blank lines) and the chapter title the
+    description lists it under (default: its id, words capitalised)."""
+    def deco(fn):
+        scenes.append((id, narration, fn)); chapter_names[id] = chapter or id.replace("_", " ").capitalize(); return fn
     return deco
 
 def tts(s, path):
-    run([PIPER, "--model", VOICE, "--length_scale", "1.08", "--output_file", path], input=s.encode(), stderr=subprocess.DEVNULL)
+    """The channel's narrator: one voice and pace, a pause after every sentence, a longer one between
+    paragraphs (selfhost.video.channel)."""
+    paras = channel.paragraphs(s)
+    frames, params = b"", None
+    for k, para in enumerate(paras):
+        part = f"{path}.{k}.wav"
+        run([PIPER, "--model", VOICE, "--length_scale", channel.LENGTH_SCALE, "--sentence_silence", str(channel.SENTENCE_PAUSE),
+             "--output_file", part], input=para.encode(), stderr=subprocess.DEVNULL)
+        with wave.open(part) as w:
+            params = params or w.getparams()
+            frames += w.readframes(w.getnframes())
+        os.remove(part)
+        if k + 1 < len(paras):
+            frames += b"\x00" * int(params.framerate * channel.PARAGRAPH_PAUSE) * params.sampwidth * params.nchannels
+    with wave.open(path, "wb") as w:
+        w.setparams(params); w.writeframes(frames)
     with wave.open(path) as w: return w.getnframes() / w.getframerate()
 
-LEAD, TAIL = 0.6, 1.0
+# a scene ends with the section pause, so sections are heard apart
+LEAD, TAIL = 0.6, channel.SECTION_PAUSE
+
+def references_scene(ep):
+    """The last scene of an episode: the book sections, the source files and the bibliography it
+    cites, and the addresses again."""
+    bib, secs = channel.bibliography(), channel.book_sections()
+    def draw(p):
+        img, d = base("references", "References", "in the book, in the code, and cited")
+        y = 250
+        for head, items in [("The book", [secs[x] for x in ep.get("book", [])]), ("Code shown", ep.get("code", [])),
+                            ("Bibliography", [channel.cite(bib[k]) for k in ep.get("bibliography", [])])]:
+            if not items: continue
+            d.text((80, y), head, font=F(B, 32), fill=AMBER); y += 46
+            for it in items:
+                y = wrap(d, 110, y, "· " + it, F(M if head == "Code shown" else R, 26), W - 220, TEXT, 6)
+            y += 14
+        links(d, max(y + 20, H - 200)); img.save(p)
+    narration = ("The book sections, the code shown, and the works cited are listed here, and in the description.\n\n"
+                 "The source is on GitHub, and the book is linked below.")
+    return ("references", narration, draw)
 
 def assemble(OUT, WORK):
     only = os.environ.get("ONLY")
-    parts, voice_at, t = [], [], 0.0
+    # an episode of the channel ends with its references, and its build writes its YouTube metadata
+    ep_dir = os.path.dirname(os.path.abspath(WORK))
+    ep = channel.load_episode(ep_dir) if os.path.exists(os.path.join(ep_dir, "episode.json")) else None
+    if ep and not any(i == "references" for i, _, _ in scenes):
+        scenes.append(references_scene(ep)); chapter_names["references"] = "References"
+    parts, voice_at, t, chapters = [], [], 0.0, []
     for id, narration, fn in scenes:
         png = os.path.join(WORK, f"{id}.png")
         if only:
@@ -94,6 +140,7 @@ def assemble(OUT, WORK):
         fade = f"{fade_in}fade=t=out:st={secs - 0.4:.3f}:d=0.4,format=yuv420p"
         run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS), "-t", f"{secs:.3f}",
              "-i", png, "-vf", fade, "-c:v", "libx264", "-preset", "medium", "-crf", "20", mp4])
+        chapters.append((t, "Introduction" if not chapters else chapter_names.get(id, id)))
         voice_at.append((wav, t + LEAD)); parts.append(mp4); t += secs
         print(f"{id}: {secs:.1f}s")
     if only: return
@@ -119,6 +166,12 @@ def assemble(OUT, WORK):
         sys.exit(f"the video's first frame is not the title card (bright pixels {bright:.3f}, difference {diff:.1f}): {first}")
     print(f"first frame is the title card (bright pixels {bright:.1%}, mean difference {diff:.1f})")
     print(f"wrote {OUT} ({t / 60:.1f} min)")
+    if ep:
+        meta = channel.youtube_metadata(ep, chapters)
+        meta["video"] = {"file": os.path.basename(OUT), "sha256": hashlib.sha256(open(OUT, "rb").read()).hexdigest()}
+        out = os.path.splitext(OUT)[0] + ".youtube.json"
+        json.dump(meta, open(out, "w"), indent=1)
+        print(f"wrote {out}")
 
 
 def hide_root(s):

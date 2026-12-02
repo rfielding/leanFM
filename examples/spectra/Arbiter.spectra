@@ -1,0 +1,10 @@
+spec Arbiter
+
+// An environment that requests infinitely often, and a system that grants every request on the next
+// step and grants infinitely often: realizable (make spectra-check).
+env boolean request;
+sys boolean grant;
+
+asm alwEv request;
+gar alw request -> next(grant);
+gar alwEv grant;

@@ -135,8 +135,9 @@ one list, `LeanFM/Deps.lean`, and the MCP tool `setup_script` answers the same s
 | Go (checksum-pinned, in .toolchains/) | the Go example's checks | check |
 | FFmpeg | the videos | videos |
 | the video environment (video/.conda: Python with Manim and Piper) | rendering and narrating the videos | videos |
-| Java | TLC, for the TLA+ comparison (make tla-check) | tla |
+| Java | TLC and Spectra, for the TLA+ and Spectra comparisons (make tla-check, make spectra-check) | tla, spectra |
 | TLA+ tools (checksum-pinned, in .toolchains/) | the TLA+ comparison | tla |
+| Spectra command line tool (checksum-pinned, in .toolchains/) | the Spectra comparison: GR(1) realizability | spectra |
 <!-- deps: end -->
 
 The videos also need the project-local conda environment `video/.conda` with Manim and Piper; see

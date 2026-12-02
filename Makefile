@@ -121,7 +121,7 @@ stop:
 
 # The long tier (clause selfhost.build.changed-tests): CI runs its steps on every push with
 # make check-steps, which skips only the tool check, since CI installs just what the steps use.
-CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check ci-fingerprint-check include-str-check
+CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check ci-fingerprint-check include-str-check
 check: needs-check $(CHECK_STEPS)
 .PHONY: check-steps
 check-steps: $(CHECK_STEPS)
@@ -244,6 +244,25 @@ video-tour: needs-videos
 	python3 video/book-tour/live.py 4 40
 	python3 video/book-tour/produce.py
 
+# The channel (clause selfhost.video.channel), in two steps with the owner watching between them:
+# make video-episode TARGET=name builds the episode (video/NAME/episode.json, made by make video-NAME) and
+# prints the upload it would send; make video-publish TARGET=name uploads that same file, unrebuilt, after
+# the owner types yes (YES=1 for a script the owner runs; an agent never sets it).
+.PHONY: video-episode video-publish video-channel-check
+video-episode: needs-videos
+	@test -n "$(TARGET)" && test -f video/$(TARGET)/episode.json || { echo "make video-episode TARGET=name: video/name/episode.json is missing"; exit 1; }
+	$(MAKE) video-$(TARGET)
+	python3 scripts/youtube_publish.py video/$(TARGET) --dry-run
+	@echo "watch the video above, then publish it with: make video-publish TARGET=$(TARGET)"
+
+video-publish:
+	@test -n "$(TARGET)" && test -f video/$(TARGET)/episode.json || { echo "make video-publish TARGET=name: video/name/episode.json is missing"; exit 1; }
+	python3 scripts/youtube_publish.py video/$(TARGET) $(if $(YES),--yes,)
+
+video-channel-check:
+	python3 video/channel.py
+	python3 -I scripts/youtube_publish.py --self-test
+
 .PHONY: kerberos-video
 kerberos-video:
 	$(VIDEO_PYTHON) scripts/prepare_video_narration.py --project video/kerberos
@@ -363,6 +382,17 @@ tla-toolchain:
 
 tla-check: needs-tla
 	python3 scripts/check_tla_example.py
+
+# Spectra, for the comparison of GR(1) realizability with LeanFM's requirements game (clause
+# selfhost.compare.spectra): the command line release, pinned by checksum.
+.PHONY: spectra-toolchain spectra-check
+spectra-toolchain:
+	mkdir -p .toolchains/spectra
+	curl -fsSL --retry 3 https://github.com/SpectraSynthesizer/spectra-cli/releases/download/version-2023-07-04/spectra-cli.jar -o .toolchains/spectra/spectra-cli-2023-07-04.jar
+	echo '7c43f990bac66ad58a022fbccdade86fbe4ccc7475b10d5654a46399100da3fc  .toolchains/spectra/spectra-cli-2023-07-04.jar' | sha256sum -c -
+
+spectra-check: needs-spectra
+	python3 scripts/check_spectra_example.py
 
 book-clean:
 	$(MAKE) -C book clean

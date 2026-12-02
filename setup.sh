@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # LeanFM's setup (clause selfhost.setup), generated from LeanFM/Deps.lean by SetupScript.lean: do not edit.
-# Usage: ./setup.sh [build|book|check|videos|tla|all] [--check] [--quiet] [--list]
+# Usage: ./setup.sh [build|book|check|videos|tla|spectra|all] [--check] [--quiet] [--list]
 #   installs what the target needs and is missing (build unless named; book and check include build);
 #   --check only reports what is missing, and exits 1 when something is; --quiet says nothing when
 #   nothing is; --list prints what the target needs, each with its test and how to install it.
@@ -12,13 +12,13 @@ for a in "$@"; do
     --check) mode=check ;;
     --quiet) quiet=1 ;;
     --list) mode=list ;;
-    build|book|check|videos|tla|all) target=$a ;;
-    *) echo "usage: ./setup.sh [build|book|check|videos|tla|all] [--check] [--quiet] [--list]"; exit 2 ;;
+    build|book|check|videos|tla|spectra|all) target=$a ;;
+    *) echo "usage: ./setup.sh [build|book|check|videos|tla|spectra|all] [--check] [--quiet] [--list]"; exit 2 ;;
   esac
 done
 case "$target" in
   build) want=" build " ;; book) want=" build book " ;; check) want=" build book check " ;;
-  videos) want=" build videos " ;; tla) want=" build tla " ;; *) want=" build book check videos tla " ;;
+  videos) want=" build videos " ;; tla) want=" build tla " ;; spectra) want=" build spectra " ;; *) want=" build book check videos tla spectra " ;;
 esac
 if [ "$(uname)" = Darwin ]; then os=mac; elif command -v apt-get >/dev/null 2>&1; then os=apt; else os=other; fi
 export PATH="$HOME/.elan/bin:$PATH"
@@ -82,11 +82,14 @@ fi
 if [ "$mode" = list ] && needed 'videos'; then
   printf '%s\n' '- the video environment (video/.conda: Python with Manim and Piper): rendering and narrating the videos' '  test: video/.conda/bin/python -c '\''import manim, piper'\''' '  apt: sudo apt-get install -y libcairo2-dev libpango1.0-dev pkg-config' '  brew: brew install cairo pango pkg-config' '  run: if command -v conda >/dev/null; then conda create -y -p video/.conda python=3.11 pip && video/.conda/bin/python -m pip install manim piper-tts; else echo '\''install conda (Miniforge: https://conda-forge.org/download), then run ./setup.sh videos again'\''; fi'
 fi
-if [ "$mode" = list ] && needed 'tla'; then
-  printf '%s\n' '- Java: TLC, for the TLA+ comparison (make tla-check)' '  test: command -v java' '  apt: sudo apt-get install -y default-jre-headless' '  brew: brew install openjdk'
+if [ "$mode" = list ] && needed 'tla spectra'; then
+  printf '%s\n' '- Java: TLC and Spectra, for the TLA+ and Spectra comparisons (make tla-check, make spectra-check)' '  test: command -v java' '  apt: sudo apt-get install -y default-jre-headless' '  brew: brew install openjdk'
 fi
 if [ "$mode" = list ] && needed 'tla'; then
   printf '%s\n' '- TLA+ tools (checksum-pinned, in .toolchains/): the TLA+ comparison' '  test: test -f .toolchains/tla/tla2tools-1.7.4.jar' '  run: make tla-toolchain'
+fi
+if [ "$mode" = list ] && needed 'spectra'; then
+  printf '%s\n' '- Spectra command line tool (checksum-pinned, in .toolchains/): the Spectra comparison: GR(1) realizability' '  test: test -f .toolchains/spectra/spectra-cli-2023-07-04.jar' '  run: make spectra-toolchain'
 fi
 if [ "$mode" = list ]; then exit 0; fi
 if needed 'build' && ! present 'command -v git'; then
@@ -152,12 +155,16 @@ if needed 'videos' && ! present 'video/.conda/bin/python -c '\''import manim, pi
   missing+=('the video environment (video/.conda: Python with Manim and Piper)'); apt+=(libcairo2-dev libpango1.0-dev pkg-config); brew+=(cairo pango pkg-config); cask+=()
   runs+=(videoenv)
 fi
-if needed 'tla' && ! present 'command -v java'; then
+if needed 'tla spectra' && ! present 'command -v java'; then
   missing+=('Java'); apt+=(default-jre-headless); brew+=(openjdk); cask+=()
 fi
 if needed 'tla' && ! present 'test -f .toolchains/tla/tla2tools-1.7.4.jar'; then
   missing+=('TLA+ tools (checksum-pinned, in .toolchains/)'); apt+=(); brew+=(); cask+=()
   runs+=(tlc)
+fi
+if needed 'spectra' && ! present 'test -f .toolchains/spectra/spectra-cli-2023-07-04.jar'; then
+  missing+=('Spectra command line tool (checksum-pinned, in .toolchains/)'); apt+=(); brew+=(); cask+=()
+  runs+=(spectra)
 fi
 run_elan() {
   curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
@@ -180,6 +187,9 @@ run_videoenv() {
 }
 run_tlc() {
   make tla-toolchain
+}
+run_spectra() {
+  make spectra-toolchain
 }
 if [ ${#missing[@]} -eq 0 ]; then [ -n "$quiet" ] || echo "ok: everything $target needs is present"; exit 0; fi
 echo "missing for $target:"; printf '  %s\n' "${missing[@]}"

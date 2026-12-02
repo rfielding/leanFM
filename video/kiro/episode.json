@@ -1,0 +1,30 @@
+{
+  "video": "kiro-and-the-game.mp4",
+  "title": "Kiro, checked by LeanFM, and requirements as a game",
+  "summary": "Kiro writes acceptance criteria in EARS, a constrained English. LeanFM translates each criterion by its pattern alone (WHEN is a feature, leads to; IF is a guarantee, weak implication), decides it over a protocol with CTL, draws it on the protocol's own sequence diagram, and asks whether the system could satisfy the requirements at all, as a game between the system and its environment. Every answer shown is LeanFM's real one, and checking is measured linear.",
+  "book": [
+    "ch:specs"
+  ],
+  "code": [
+    "LeanFM/KiroDiagram.lean",
+    "LeanFM/KiroView.lean",
+    "LeanFM/SpecGame.lean",
+    "LeanFM/CTL.lean"
+  ],
+  "bibliography": [
+    "clarke1986automatic",
+    "kroger2008temporal",
+    "honda2008multiparty",
+    "leanfmrepo"
+  ],
+  "tags": [
+    "LeanFM",
+    "Kiro",
+    "EARS",
+    "CTL",
+    "model checking",
+    "session types",
+    "formal methods",
+    "requirements"
+  ]
+}

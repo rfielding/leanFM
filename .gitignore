@@ -101,3 +101,4 @@ video/kiro/build/
 video/kiro/data/*.svg
 video/__pycache__/
 book/lean/.lake/
+*.youtube.json

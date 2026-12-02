@@ -112,4 +112,9 @@ def _(p):
          "project_init: Kiro set up, consistent from the first minute.   make ctl-ratio: the linear cost, measured.", F(R, 34), W - 160, TEXT, 18)
     links(d, 760); img.save(p)
 
+# the chapters the description lists (selfhost.video.channel)
+chapter_names.update({"ears": "EARS, translated", "criteria": "Criteria on the protocol", "cx": "A counterexample, boxed",
+    "trace": "Requirements, criteria and tasks", "game": "Requirements as a game", "fix": "Who could fix it",
+    "gtrace": "The game, drawn", "own": "LeanFM's own spec as a game", "setup": "Kiro in a new project",
+    "linear": "Checking is linear", "close": "Closing"})
 assemble(OUT, WORK)

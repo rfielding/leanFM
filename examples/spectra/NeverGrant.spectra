@@ -1,0 +1,11 @@
+spec NeverGrant
+
+// The same, with a guarantee that contradicts the others: never grant. No controller can meet it
+// against an environment that requests: unrealizable (make spectra-check).
+env boolean request;
+sys boolean grant;
+
+asm alwEv request;
+gar alw request -> next(grant);
+gar alwEv grant;
+gar alw !grant;

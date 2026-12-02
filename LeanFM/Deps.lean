@@ -27,7 +27,7 @@ structure Dep where
   /-- the programs it provides, as scripts and the Makefile call them -/
   provides : List String := []
 
-def targets : List String := ["build", "book", "check", "videos", "tla"]
+def targets : List String := ["build", "book", "check", "videos", "tla", "spectra"]
 
 /-- What a target needs: book and check include build, check includes book. -/
 def expand : String → List String
@@ -36,6 +36,7 @@ def expand : String → List String
   | "check" => ["build", "book", "check"]
   | "videos" => ["build", "videos"]
   | "tla" => ["build", "tla"]
+  | "spectra" => ["build", "spectra"]
   | _ => targets
 
 def deps : List Dep :=
@@ -91,10 +92,12 @@ def deps : List Dep :=
       test := "video/.conda/bin/python -c 'import manim, piper'",
       apt := ["libcairo2-dev", "libpango1.0-dev", "pkg-config"], brew := ["cairo", "pango", "pkg-config"],
       run := "if command -v conda >/dev/null; then conda create -y -p video/.conda python=3.11 pip && video/.conda/bin/python -m pip install manim piper-tts; else echo 'install conda (Miniforge: https://conda-forge.org/download), then run ./setup.sh videos again'; fi" }
-  , { id := "java", name := "Java", purpose := "TLC, for the TLA+ comparison (make tla-check)", targets := ["tla"],
+  , { id := "java", name := "Java", purpose := "TLC and Spectra, for the TLA+ and Spectra comparisons (make tla-check, make spectra-check)", targets := ["tla", "spectra"],
       test := "command -v java", apt := ["default-jre-headless"], brew := ["openjdk"], provides := ["java"] }
   , { id := "tlc", name := "TLA+ tools (checksum-pinned, in .toolchains/)", purpose := "the TLA+ comparison",
-      targets := ["tla"], test := "test -f .toolchains/tla/tla2tools-1.7.4.jar", run := "make tla-toolchain" } ]
+      targets := ["tla"], test := "test -f .toolchains/tla/tla2tools-1.7.4.jar", run := "make tla-toolchain" }
+  , { id := "spectra", name := "Spectra command line tool (checksum-pinned, in .toolchains/)", purpose := "the Spectra comparison: GR(1) realizability",
+      targets := ["spectra"], test := "test -f .toolchains/spectra/spectra-cli-2023-07-04.jar", run := "make spectra-toolchain" } ]
 
 def shQuote (s : String) : String := "'" ++ s.replace "'" "'\\''" ++ "'"
 
@@ -102,7 +105,7 @@ def shQuote (s : String) : String := "'" ++ s.replace "'" "'\\''" ++ "'"
 def script : String := Id.run do
   let mut out := "#!/usr/bin/env bash
 # LeanFM's setup (clause selfhost.setup), generated from LeanFM/Deps.lean by SetupScript.lean: do not edit.
-# Usage: ./setup.sh [build|book|check|videos|tla|all] [--check] [--quiet] [--list]
+# Usage: ./setup.sh [build|book|check|videos|tla|spectra|all] [--check] [--quiet] [--list]
 #   installs what the target needs and is missing (build unless named; book and check include build);
 #   --check only reports what is missing, and exits 1 when something is; --quiet says nothing when
 #   nothing is; --list prints what the target needs, each with its test and how to install it.
@@ -114,13 +117,13 @@ for a in \"$@\"; do
     --check) mode=check ;;
     --quiet) quiet=1 ;;
     --list) mode=list ;;
-    build|book|check|videos|tla|all) target=$a ;;
-    *) echo \"usage: ./setup.sh [build|book|check|videos|tla|all] [--check] [--quiet] [--list]\"; exit 2 ;;
+    build|book|check|videos|tla|spectra|all) target=$a ;;
+    *) echo \"usage: ./setup.sh [build|book|check|videos|tla|spectra|all] [--check] [--quiet] [--list]\"; exit 2 ;;
   esac
 done
 case \"$target\" in
   build) want=\" build \" ;; book) want=\" build book \" ;; check) want=\" build book check \" ;;
-  videos) want=\" build videos \" ;; tla) want=\" build tla \" ;; *) want=\" build book check videos tla \" ;;
+  videos) want=\" build videos \" ;; tla) want=\" build tla \" ;; spectra) want=\" build spectra \" ;; *) want=\" build book check videos tla spectra \" ;;
 esac
 if [ \"$(uname)\" = Darwin ]; then os=mac; elif command -v apt-get >/dev/null 2>&1; then os=apt; else os=other; fi
 export PATH=\"$HOME/.elan/bin:$PATH\"

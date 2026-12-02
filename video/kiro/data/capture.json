@@ -602,7 +602,7 @@
  },
  "init": {
   "tool": "project_init",
-  "text": "Save as leanfm-init.sh and run: bash leanfm-init.sh DIR (the new project's root; the current directory unless given).\nIt writes only files that do not exist, so running it again changes nothing. Then open DIR in kiro.\n\n#!/usr/bin/env bash\n# LeanFM project_init for Fresh (clause selfhost.project.init): writes only files that do not exist.\nset -euo pipefail\nroot=\"${1:-.}\"\nmkdir -p \"$root\"\ncd \"$root\"\nhere=\"$(pwd -P)\"\ncheckout='/home/rfielding/code/leanFM'\ncase \"$here/\" in\n  \"$checkout\"/*) echo \"refused: $here is inside the LeanFM checkout $checkout; initialize a project outside it\" >&2; exit 1;;\nesac\nif [ ! -e .git ] && command -v git >/dev/null 2>&1; then git init -q && echo \"git init $here\"; fi\nif [ -e 'manifest.json' ]; then echo \"kept manifest.json\"; else\n  cat > 'manifest.json' <<'end-of-leanfm-file'\n{\"source\": \"source/\",\n \"root\": \".\",\n \"protocol\": \"spec/Fresh.leanfm\",\n \"display_name\": \"Fresh\",\n \"book_source\": \"book/main.tex\",\n \"book\": \"book/main.pdf\"}\nend-of-leanfm-file\n  echo \"wrote manifest.json\"\nfi\nif [ -e 'Makefile' ]; then echo \"kept Makefile\"; else\n  cat > 'Makefile' <<'end-of-leanfm-file'\n# Fresh: a LeanFM project. Its targets are the ones every LeanFM project answers (make help);\n# each checks the programs it needs before it starts (mk/project.mk in the LeanFM checkout).\nLEANFM := /home/rfielding/code/leanFM\nifeq ($(wildcard $(LEANFM)/mk/project.mk),)\n$(error LeanFM is not at $(LEANFM): set LEANFM in this Makefile to your LeanFM checkout)\nendif\ninclude $(LEANFM)/mk/project.mk\n\ncheck: need-check\n\tpython3 $(LEANFM)/scripts/project_check.py $(LEANFM)\n\nbook: need-book\n\tcd book && pdflatex -interaction=nonstopmode -halt-on-error main.tex >/dev/null && echo \"wrote book/main.pdf\"\n\nclean:\n\trm -f book/main.aux book/main.log book/main.pdf\nend-of-leanfm-file\n  echo \"wrote Makefile\"\nfi\nif [ -e 'book/main.tex' ]; then echo \"kept book/main.tex\"; else\n  mkdir -p 'book'\n  cat > 'book/main.tex' <<'end-of-leanfm-file'\n\\documentclass{article}\n\\title{Fresh}\n\\begin{document}\n\\maketitle\n\\section{What Fresh is for}\nWrite here, in plain words, what Fresh must do and must never do. The requirements come from this\nbook; the code comes from the requirements.\n\\end{document}\nend-of-leanfm-file\n  echo \"wrote book/main.tex\"\nfi\nif [ -e 'spec/Fresh.leanfm' ]; then echo \"kept spec/Fresh.leanfm\"; else\n  mkdir -p 'spec'\n  cat > 'spec/Fresh.leanfm' <<'end-of-leanfm-file'\nimport LeanFM.Session.Syntax\n\n/-- Fresh's first protocol: a client's request, answered. Replace it with the project's own. -/\nprotocol Requests (Client, Service) {\n  sessions {\n    r: Request from Client to Service;\n    Reply from Service to Client cause r;\n  }\n}\nend-of-leanfm-file\n  echo \"wrote spec/Fresh.leanfm\"\nfi\nif [ -e '.kiro/specs/Fresh/requirements.md' ]; then echo \"kept .kiro/specs/Fresh/requirements.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/requirements.md' <<'end-of-leanfm-file'\n# Requirements Document\n\n## Introduction\n\nFresh's requirements, in EARS, over the protocol in spec/Fresh.leanfm. Messages are named in backquotes.\n\n## Requirements\n\n### Requirement 1\n\n**User Story:** As a client, I want every request answered, so that I never wait forever.\n\n#### Acceptance Criteria\n\n1. WHEN a client sends a `Request` THE SYSTEM SHALL send a `Reply`\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/requirements.md\"\nfi\nif [ -e '.kiro/specs/Fresh/tasks.md' ]; then echo \"kept .kiro/specs/Fresh/tasks.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/tasks.md' <<'end-of-leanfm-file'\n# Implementation Plan\n\n- [ ] 1. Answer every request\n  - _Requirements: 1.1_\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/tasks.md\"\nfi\nif [ -e 'openspec/specs/Fresh/spec.md' ]; then echo \"kept openspec/specs/Fresh/spec.md\"; else\n  mkdir -p 'openspec/specs/Fresh'\n  cat > 'openspec/specs/Fresh/spec.md' <<'end-of-leanfm-file'\n# Fresh Specification\n\n## Purpose\nFresh's requirements as OpenSpec scenarios over the protocol in spec/Fresh.leanfm. Messages are named\nin backquotes.\n\n## Requirements\n\n### Requirement: Answer every request\nThe service SHALL answer every request.\n\n#### Scenario: A request is answered\n- **WHEN** a client sends a `Request`\n- **THEN** the service sends a `Reply`\nend-of-leanfm-file\n  echo \"wrote openspec/specs/Fresh/spec.md\"\nfi\nif [ -e 'openspec/AGENTS.md' ]; then echo \"kept openspec/AGENTS.md\"; else\n  mkdir -p 'openspec'\n  cat > 'openspec/AGENTS.md' <<'end-of-leanfm-file'\n# OpenSpec in Fresh\n\nWrite each requirement with SHALL or MUST and at least one scenario. In a scenario, name the messages of\nspec/Fresh.leanfm in backquotes: WHEN `Trigger` ... THEN `Response` is a feature, and a THEN that says\nNOT or never is a guarantee. After changing a spec or a change, call `openspec_check` with file\nspec/Fresh.leanfm: every scenario is decided over the protocol, and a disproved one comes back with the\npath that breaks it. Do not tick a task until the scenarios of the requirement it names are proved.\nend-of-leanfm-file\n  echo \"wrote openspec/AGENTS.md\"\nfi\nif [ -e '.gitignore' ]; then echo \"kept .gitignore\"; else\n  cat > '.gitignore' <<'end-of-leanfm-file'\nlogs/\n.cache/\nbook/main.aux\nbook/main.log\nend-of-leanfm-file\n  echo \"wrote .gitignore\"\nfi\nif [ -e '.kiro/settings/mcp.json' ]; then echo \"kept .kiro/settings/mcp.json\"; else\n  mkdir -p '.kiro/settings'\n  cat > '.kiro/settings/mcp.json' <<'end-of-leanfm-file'\n{\"mcpServers\":\n {\"leanfm\":\n  {\"command\": \"/home/rfielding/code/leanFM/.lake/build/bin/leanfm-mcp\",\n   \"args\":\n   [\"--stdio\", \"--root\", \"/home/rfielding/code/leanFM\", \"--project\", \".\"]}}}\nend-of-leanfm-file\n  echo \"wrote .kiro/settings/mcp.json\"\nfi\nif [ -e '.kiro/steering/leanfm.md' ]; then echo \"kept .kiro/steering/leanfm.md\"; else\n  mkdir -p '.kiro/steering'\n  cat > '.kiro/steering/leanfm.md' <<'end-of-leanfm-file'\n# Checking specs with LeanFM\n\nThis workspace's MCP server `leanfm` checks requirements deterministically. Write specs so that it can.\n\n- Write acceptance criteria in EARS, and name a protocol's messages in backquotes.\n- A feature is event-driven: WHEN `Trigger` THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (leadsTo (on Trigger) (on Response)): the trigger must be able to happen.\n- A guarantee is unwanted behavior: IF `Trigger` THEN THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (inevitably (on Response))): a trigger that never happens is fine.\n- A prohibition: WHEN `Trigger` THE SYSTEM SHALL NOT send `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (never (on Response))), a guarantee.\n- Every backquoted name must be a message of the protocol the spec speaks of. A deadline or a count\n  (within 2 seconds, at least 3 times) is not translated yet: such a criterion stays unproved.\n- In tasks.md, end each task with a `_Requirements: N.k_` line naming the criteria it answers.\n- After writing or changing a spec, call `kiro_check` with the protocol file the criteria speak of. Do not\n  tick a task until kiro_check proves its criteria; a disproved criterion comes back with the path that\n  breaks it, and is a reason to change the requirement or the protocol, never to tick the task anyway.\n- To ask whether the system could satisfy the criteria at all, call `kiro_check` with `system`, the roles\n  that are the system: it names any conflict core and says which failures the system could fix.\nend-of-leanfm-file\n  echo \"wrote .kiro/steering/leanfm.md\"\nfi\n[ -x '/home/rfielding/code/leanFM/.lake/build/bin/leanfm-mcp' ] || echo \"note: /home/rfielding/code/leanFM/.lake/build/bin/leanfm-mcp is not built yet; run make build in /home/rfielding/code/leanFM\"\n",
+  "text": "Save as leanfm-init.sh and run: bash leanfm-init.sh DIR (the new project's root; the current directory unless given).\nIt writes only files that do not exist, so running it again changes nothing. Then open DIR in kiro.\n\n#!/usr/bin/env bash\n# LeanFM project_init for Fresh (clause selfhost.project.init): writes only files that do not exist.\nset -euo pipefail\nroot=\"${1:-.}\"\nmkdir -p \"$root\"\ncd \"$root\"\nhere=\"$(pwd -P)\"\ncheckout='/home/rfielding/code/leanFM'\ncase \"$here/\" in\n  \"$checkout\"/*) echo \"refused: $here is inside the LeanFM checkout $checkout; initialize a project outside it\" >&2; exit 1;;\nesac\nif [ ! -e .git ] && command -v git >/dev/null 2>&1; then git init -q && echo \"git init $here\"; fi\nif [ -e 'manifest.json' ]; then echo \"kept manifest.json\"; else\n  cat > 'manifest.json' <<'end-of-leanfm-file'\n{\"source\": \"source/\",\n \"root\": \".\",\n \"protocol\": \"spec/Fresh.leanfm\",\n \"display_name\": \"Fresh\",\n \"book_source\": \"book/main.tex\",\n \"book\": \"book/main.pdf\"}\nend-of-leanfm-file\n  echo \"wrote manifest.json\"\nfi\nif [ -e 'Makefile' ]; then echo \"kept Makefile\"; else\n  cat > 'Makefile' <<'end-of-leanfm-file'\n# Fresh: a LeanFM project. Its targets are the ones every LeanFM project answers (make help);\n# each checks the programs it needs before it starts (mk/project.mk in the LeanFM checkout).\nLEANFM := /home/rfielding/code/leanFM\nifeq ($(wildcard $(LEANFM)/mk/project.mk),)\n$(error LeanFM is not at $(LEANFM): set LEANFM in this Makefile to your LeanFM checkout)\nendif\ninclude $(LEANFM)/mk/project.mk\n\ncheck: need-check\n\tpython3 $(LEANFM)/scripts/project_check.py $(LEANFM)\n\nbook: need-book\n\tcd book && pdflatex -interaction=nonstopmode -halt-on-error main.tex >/dev/null && echo \"wrote book/main.pdf\"\n\nclean:\n\trm -f book/main.aux book/main.log book/main.pdf\nend-of-leanfm-file\n  echo \"wrote Makefile\"\nfi\nif [ -e 'book/main.tex' ]; then echo \"kept book/main.tex\"; else\n  mkdir -p 'book'\n  cat > 'book/main.tex' <<'end-of-leanfm-file'\n\\documentclass{article}\n\\title{Fresh}\n\\begin{document}\n\\maketitle\n\\section{What Fresh is for}\nWrite here, in plain words, what Fresh must do and must never do. The requirements come from this\nbook; the code comes from the requirements.\n\\end{document}\nend-of-leanfm-file\n  echo \"wrote book/main.tex\"\nfi\nif [ -e 'spec/Fresh.leanfm' ]; then echo \"kept spec/Fresh.leanfm\"; else\n  mkdir -p 'spec'\n  cat > 'spec/Fresh.leanfm' <<'end-of-leanfm-file'\nimport LeanFM.Session.Syntax\n\n/-- Fresh's first protocol: a client's request, answered. Replace it with the project's own. -/\nprotocol Requests (Client, Service) {\n  sessions {\n    r: Request from Client to Service;\n    Reply from Service to Client cause r;\n  }\n}\nend-of-leanfm-file\n  echo \"wrote spec/Fresh.leanfm\"\nfi\nif [ -e '.kiro/specs/Fresh/requirements.md' ]; then echo \"kept .kiro/specs/Fresh/requirements.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/requirements.md' <<'end-of-leanfm-file'\n# Requirements Document\n\n## Introduction\n\nFresh's requirements, in EARS, over the protocol in spec/Fresh.leanfm. Messages are named in backquotes.\n\n## Requirements\n\n### Requirement 1\n\n**User Story:** As a client, I want every request answered, so that I never wait forever.\n\n#### Acceptance Criteria\n\n1. WHEN a client sends a `Request` THE SYSTEM SHALL send a `Reply`\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/requirements.md\"\nfi\nif [ -e '.kiro/specs/Fresh/tasks.md' ]; then echo \"kept .kiro/specs/Fresh/tasks.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/tasks.md' <<'end-of-leanfm-file'\n# Implementation Plan\n\n- [ ] 1. Answer every request\n  - _Requirements: 1.1_\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/tasks.md\"\nfi\nif [ -e 'openspec/specs/Fresh/spec.md' ]; then echo \"kept openspec/specs/Fresh/spec.md\"; else\n  mkdir -p 'openspec/specs/Fresh'\n  cat > 'openspec/specs/Fresh/spec.md' <<'end-of-leanfm-file'\n# Fresh Specification\n\n## Purpose\nFresh's requirements as OpenSpec scenarios over the protocol in spec/Fresh.leanfm. Messages are named\nin backquotes.\n\n## Requirements\n\n### Requirement: Answer every request\nThe service SHALL answer every request.\n\n#### Scenario: A request is answered\n- **WHEN** a client sends a `Request`\n- **THEN** the service sends a `Reply`\nend-of-leanfm-file\n  echo \"wrote openspec/specs/Fresh/spec.md\"\nfi\nif [ -e 'openspec/AGENTS.md' ]; then echo \"kept openspec/AGENTS.md\"; else\n  mkdir -p 'openspec'\n  cat > 'openspec/AGENTS.md' <<'end-of-leanfm-file'\n# OpenSpec in Fresh\n\nWrite each requirement with SHALL or MUST and at least one scenario. In a scenario, name the messages of\nspec/Fresh.leanfm in backquotes: WHEN `Trigger` ... THEN `Response` is a feature, and a THEN whose\nclause naming the response says NOT or never is a guarantee. A deadline, a count or an exception\n(within 2 seconds, 3 times, unless) is not translated yet: such a scenario stays unproved. After changing a spec or a change, call `openspec_check` with file\nspec/Fresh.leanfm: every scenario is decided over the protocol, and a disproved one comes back with the\npath that breaks it. Do not tick a task until the scenarios of the requirement it names are proved.\nend-of-leanfm-file\n  echo \"wrote openspec/AGENTS.md\"\nfi\nif [ -e '.gitignore' ]; then echo \"kept .gitignore\"; else\n  cat > '.gitignore' <<'end-of-leanfm-file'\nlogs/\n.cache/\nbook/main.aux\nbook/main.log\nend-of-leanfm-file\n  echo \"wrote .gitignore\"\nfi\nif [ -e '.kiro/settings/mcp.json' ]; then echo \"kept .kiro/settings/mcp.json\"; else\n  mkdir -p '.kiro/settings'\n  cat > '.kiro/settings/mcp.json' <<'end-of-leanfm-file'\n{\"mcpServers\":\n {\"leanfm\":\n  {\"command\": \"/home/rfielding/code/leanFM/.lake/build/bin/leanfm-mcp\",\n   \"args\":\n   [\"--stdio\", \"--root\", \"/home/rfielding/code/leanFM\", \"--project\", \".\"]}}}\nend-of-leanfm-file\n  echo \"wrote .kiro/settings/mcp.json\"\nfi\nif [ -e '.kiro/steering/leanfm.md' ]; then echo \"kept .kiro/steering/leanfm.md\"; else\n  mkdir -p '.kiro/steering'\n  cat > '.kiro/steering/leanfm.md' <<'end-of-leanfm-file'\n# Checking specs with LeanFM\n\nThis workspace's MCP server `leanfm` checks requirements deterministically. Write specs so that it can.\n\n- Write acceptance criteria in EARS, and name a protocol's messages in backquotes.\n- A feature is event-driven: WHEN `Trigger` THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (leadsTo (on Trigger) (on Response)): the trigger must be able to happen.\n- A guarantee is unwanted behavior: IF `Trigger` THEN THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (inevitably (on Response))): a trigger that never happens is fine.\n- A prohibition: WHEN `Trigger` THE SYSTEM SHALL NOT send `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (never (on Response))), a guarantee.\n- Every backquoted name must be a message of the protocol the spec speaks of. A deadline, a count or an\n  exception (within 2 seconds, at least 3 times, unless), or a trigger that is a message not sent, is not\n  translated yet: such a criterion stays unproved.\n- In tasks.md, end each task with a `_Requirements: N.k_` line naming the criteria it answers.\n- After writing or changing a spec, call `kiro_check` with the protocol file the criteria speak of. Do not\n  tick a task until kiro_check proves its criteria; a disproved criterion comes back with the path that\n  breaks it, and is a reason to change the requirement or the protocol, never to tick the task anyway.\n- To ask whether the system could satisfy the criteria at all, call `kiro_check` with `system`, the roles\n  that are the system: it names any conflict core and says which failures the system could fix.\nend-of-leanfm-file\n  echo \"wrote .kiro/steering/leanfm.md\"\nfi\n[ -x '/home/rfielding/code/leanFM/.lake/build/bin/leanfm-mcp' ] || echo \"note: /home/rfielding/code/leanFM/.lake/build/bin/leanfm-mcp is not built yet; run make build in /home/rfielding/code/leanFM\"\n",
   "body": {
    "agents": [
     "kiro"
@@ -624,115 +624,115 @@
    "protocol": "spec/Fresh.leanfm",
    "tool": "project_init"
   },
-  "made": "git init /tmp/leanfm-video-2y992p0d/Fresh\nwrote manifest.json\nwrote Makefile\nwrote book/main.tex\nwrote spec/Fresh.leanfm\nwrote .kiro/specs/Fresh/requirements.md\nwrote .kiro/specs/Fresh/tasks.md\nwrote openspec/specs/Fresh/spec.md\nwrote openspec/AGENTS.md\nwrote .gitignore\nwrote .kiro/settings/mcp.json\nwrote .kiro/steering/leanfm.md\n",
+  "made": "git init /tmp/leanfm-video-9h1b42_m/Fresh\nwrote manifest.json\nwrote Makefile\nwrote book/main.tex\nwrote spec/Fresh.leanfm\nwrote .kiro/specs/Fresh/requirements.md\nwrote .kiro/specs/Fresh/tasks.md\nwrote openspec/specs/Fresh/spec.md\nwrote openspec/AGENTS.md\nwrote .gitignore\nwrote .kiro/settings/mcp.json\nwrote .kiro/steering/leanfm.md\n",
   "check": "python3 /home/rfielding/code/leanFM/scripts/project_check.py /home/rfielding/code/leanFM\nsession_check ok: Requests: no issues; 2 roles, 2 messages, 1 top-level call\nFresh .kiro/specs over Requests: 1 spec, 1 criterion, 1 proved; 0 findings\nFresh 1.1 (event-driven): proved (leadsTo (on Request) (on Reply))\nFresh openspec: 1 requirement, 0 open changes (0 archived); over Requests: 1 scenario, 1 proved; 0 findings\nFresh 1.1 (Answer every request; WHEN/THEN): proved (leadsTo (on Request) (on Reply))\nmake check: Fresh passes session_check, kiro_check, openspec_check\n",
   "files": {
-   ".kiro/steering/leanfm.md": "# Checking specs with LeanFM\n\nThis workspace's MCP server `leanfm` checks requirements deterministically. Write specs so that it can.\n\n- Write acceptance criteria in EARS, and name a protocol's messages in backquotes.\n- A feature is event-driven: WHEN `Trigger` THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (leadsTo (on Trigger) (on Response)): the trigger must be able to happen.\n- A guarantee is unwanted behavior: IF `Trigger` THEN THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (inevitably (on Response))): a trigger that never happens is fine.\n- A prohibition: WHEN `Trigger` THE SYSTEM SHALL NOT send `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (never (on Response))), a guarantee.\n- Every backquoted name must be a message of the protocol the spec speaks of. A deadline or a count\n  (within 2 seconds, at least 3 times) is not translated yet: such a criterion stays unproved.\n- In tasks.md, end each task with a `_Requirements: N.k_` line naming the criteria it answers.\n- After writing or changing a spec, call `kiro_check` with the protocol file the criteria speak of. Do not\n  tick a task until kiro_check proves its criteria; a disproved criterion comes back with the path that\n  breaks it, and is a reason to change the requirement or the protocol, never to tick the task anyway.\n- To ask whether the system could satisfy the criteria at all, call `kiro_check` with `system`, the roles\n  that are the system: it names any conflict core and says which failures the system could fix.\n",
+   ".kiro/steering/leanfm.md": "# Checking specs with LeanFM\n\nThis workspace's MCP server `leanfm` checks requirements deterministically. Write specs so that it can.\n\n- Write acceptance criteria in EARS, and name a protocol's messages in backquotes.\n- A feature is event-driven: WHEN `Trigger` THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (leadsTo (on Trigger) (on Response)): the trigger must be able to happen.\n- A guarantee is unwanted behavior: IF `Trigger` THEN THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (inevitably (on Response))): a trigger that never happens is fine.\n- A prohibition: WHEN `Trigger` THE SYSTEM SHALL NOT send `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (never (on Response))), a guarantee.\n- Every backquoted name must be a message of the protocol the spec speaks of. A deadline, a count or an\n  exception (within 2 seconds, at least 3 times, unless), or a trigger that is a message not sent, is not\n  translated yet: such a criterion stays unproved.\n- In tasks.md, end each task with a `_Requirements: N.k_` line naming the criteria it answers.\n- After writing or changing a spec, call `kiro_check` with the protocol file the criteria speak of. Do not\n  tick a task until kiro_check proves its criteria; a disproved criterion comes back with the path that\n  breaks it, and is a reason to change the requirement or the protocol, never to tick the task anyway.\n- To ask whether the system could satisfy the criteria at all, call `kiro_check` with `system`, the roles\n  that are the system: it names any conflict core and says which failures the system could fix.\n",
    ".kiro/settings/mcp.json": "{\"mcpServers\":\n {\"leanfm\":\n  {\"command\": \"/home/rfielding/code/leanFM/.lake/build/bin/leanfm-mcp\",\n   \"args\":\n   [\"--stdio\", \"--root\", \"/home/rfielding/code/leanFM\", \"--project\", \".\"]}}}\n"
   }
  },
  "ratio": {
-  "text": "|f| = 82 (asked 100): average 2.399 ms over 5 formulas\n|f| = 246 (asked 300): average 7.521 ms over 5 formulas\n|f| = 810 (asked 1000): average 23.801 ms over 5 formulas\n|f| = 2439 (asked 3000): average 74.496 ms over 5 formulas\n|f| = 8088 (asked 10000): average 235.738 ms over 5 formulas\n|f| = 24175 (asked 30000): average 713.722 ms over 5 formulas\n  1: spread 22.8037, slope 1, climbs: grows too slowly\n  lg n: spread 16.6967, slope 0.85, climbs: grows too slowly\n  n: spread 0.0023, slope -0, flat\n  n lg n: spread 0.4916, slope -0.15, flat\n  n^2: spread 22.9505, slope -1, falls toward 0: grows too fast\norder found: n (model of 2878 nodes; checksum 0)\n",
+  "text": "|f| = 82 (asked 100): average 2.873 ms over 5 formulas\n|f| = 246 (asked 300): average 8.802 ms over 5 formulas\n|f| = 810 (asked 1000): average 28.711 ms over 5 formulas\n|f| = 2439 (asked 3000): average 87.016 ms over 5 formulas\n|f| = 8088 (asked 10000): average 282.403 ms over 5 formulas\n|f| = 24175 (asked 30000): average 843.936 ms over 5 formulas\n  1: spread 22.7773, slope 1, climbs: grows too slowly\n  lg n: spread 16.6746, slope 0.85, climbs: grows too slowly\n  n: spread 0.0006, slope -0, flat\n  n lg n: spread 0.4941, slope -0.15, flat\n  n^2: spread 22.9734, slope -1, falls toward 0: grows too fast\norder found: n (model of 2878 nodes; checksum 0)\n",
   "body": {
    "points": [
     {
      "size": 82,
-     "ms": "2.3994",
+     "ms": "2.8726",
      "asked": 100
     },
     {
      "size": 246,
-     "ms": "7.5210",
+     "ms": "8.8019",
      "asked": 300
     },
     {
      "size": 810,
-     "ms": "23.8008",
+     "ms": "28.7111",
      "asked": 1000
     },
     {
      "size": 2439,
-     "ms": "74.4965",
+     "ms": "87.0163",
      "asked": 3000
     },
     {
      "size": 8088,
-     "ms": "235.7375",
+     "ms": "282.4031",
      "asked": 10000
     },
     {
      "size": 24175,
-     "ms": "713.7218",
+     "ms": "843.9362",
      "asked": 30000
     }
    ],
    "perSize": 5,
    "orders": [
     {
-     "spread": "22.80366",
+     "spread": "22.77727",
      "slope": "0.998",
      "reading": "climbs: grows too slowly",
      "ratios": [
-      "2.399351",
-      "7.520992",
-      "23.800762",
-      "74.496486",
-      "235.737516",
-      "713.721795"
+      "2.872583",
+      "8.801865",
+      "28.711122",
+      "87.016311",
+      "282.403069",
+      "843.936151"
      ],
      "order": "1"
     },
     {
-     "spread": "16.69674",
+     "spread": "16.67460",
      "slope": "0.854",
      "reading": "climbs: grows too slowly",
      "ratios": [
-      "0.377402",
-      "0.946928",
-      "2.463394",
-      "6.620689",
-      "18.159403",
-      "49.015219"
+      "0.451838",
+      "1.108196",
+      "2.971619",
+      "7.733357",
+      "21.754158",
+      "57.957758"
      ],
      "order": "lg n"
     },
     {
-     "spread": "0.00234",
+     "spread": "0.00061",
      "slope": "-0.002",
      "reading": "flat",
      "ratios": [
-      "0.029260",
-      "0.030573",
-      "0.029384",
-      "0.030544",
-      "0.029147",
-      "0.029523"
+      "0.035032",
+      "0.035780",
+      "0.035446",
+      "0.035677",
+      "0.034916",
+      "0.034909"
      ],
      "order": "n"
     },
     {
-     "spread": "0.49162",
+     "spread": "0.49414",
      "slope": "-0.146",
      "reading": "flat",
      "ratios": [
-      "0.004602",
-      "0.003849",
-      "0.003041",
-      "0.002715",
-      "0.002245",
-      "0.002028"
+      "0.005510",
+      "0.004505",
+      "0.003669",
+      "0.003171",
+      "0.002690",
+      "0.002397"
      ],
      "order": "n lg n"
     },
     {
-     "spread": "22.95046",
+     "spread": "22.97339",
      "slope": "-1.002",
      "reading": "falls toward 0: grows too fast",
      "ratios": [
-      "0.000357",
-      "0.000124",
-      "0.000036",
-      "0.000013",
+      "0.000427",
+      "0.000145",
+      "0.000044",
+      "0.000015",
       "0.000004",
       "0.000001"
      ],
