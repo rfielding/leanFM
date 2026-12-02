@@ -1,6 +1,7 @@
 import LeanFMBook.BookListing
 import LeanFM.Reduce
 import LeanFM.SessionTools
+import LeanFM.SessionTools.ProtocolView
 import Lean.Data.Json
 
 /-! Generates the book's gallery (clause selfhost.book.gallery): every kind of picture LeanFM draws,
@@ -95,7 +96,17 @@ def main : IO Unit := do
         if theme == "light" then kinds := kinds ++ [kind]
   if kinds != ["pie", "xy", "histogram", "scatter", "stacked", "gantt"] then
     throw <| IO.userError s!"the gallery program drew {kinds}, not every chart kind"
-  IO.println s!"wrote book/generated/gallery-*: diagram, state machine, decision diagram and {kinds.length} charts"
+  -- a simulated run's timeline (selfhost.session.load): LeanFM's own conversation, a row per role
+  let tlArgs (theme : String) : Json := Json.mkObj [("lean", Json.str text), ("protocolName", Json.str "LeanFMMcp"),
+    ("source", Json.str "simulated"), ("rate", toJson (7 : Nat)), ("outline", Json.bool false), ("theme", Json.str theme),
+    ("service", Json.mkObj [("ReadFile", Json.str "41 ms"), ("ReadRoot", Json.str "95 ms"), ("ReadPage", Json.str "95 ms"), ("ReadLog", Json.str "41 ms")])]
+  out "gallery-timeline-call.tex" (call "protocol_view" ((tlArgs "light").setObjVal! "lean" (Json.str "protocol LeanFMMcp ...")))
+  for theme in ["light", "dark"] do
+    let v ← tool "protocol_view" (SessionTools.protocolView (tlArgs theme))
+    let svg := str ((((v.getObjValD "drawing").getObjValD "run").getObjValD "load").getObjValD "timeline") "svg"
+    if !svg.startsWith "<svg" then throw <| IO.userError "protocol_view drew no timeline"
+    out s!"gallery-timeline-{theme}.svg" svg
+  IO.println s!"wrote book/generated/gallery-*: diagram, state machine, decision diagram, {kinds.length} charts and a run's timeline"
 
 end GalleryExample
 

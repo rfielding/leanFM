@@ -122,3 +122,18 @@ grouped by that request, so a run's deliverables are seen over time.
 
 A Gantt chart suits CTL well: each bar is a span between two events of a run, and a requirement such
 as \textsf{leadsTo} names exactly such a pair.
+
+\section{A run's timeline}
+
+The protocol view draws a simulated run as a timeline: a row per role, and a bar for each message
+from the start of its service to its finish, after a thin line while it waited. Here LeanFM's own
+conversation runs at seven sessions a second, with the disk reads given the service times
+Chapter~\ref{ch:protocol-view} measured, so the disk's row is the busy one.
+
+\ToolOutput{generated/gallery-timeline-call.tex}
+
+\begin{figure}[ht]
+\centering
+\AccessibleFigure{Timeline of a simulated run of LeanFMMcp: one row each for Agent and Host and View and Server and Disk; thin marks on every row but the Disk's whose row holds the long bars of its reads.}{\ThemedDiagram{width=.8\textwidth}{gallery-timeline}}
+\caption{A simulated run's timeline, drawn by \texttt{protocol\_view}.}
+\end{figure}
