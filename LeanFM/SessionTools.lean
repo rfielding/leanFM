@@ -1157,8 +1157,9 @@ def setField (fs : List (String × Json)) (f : String) (v : Json) : List (String
   if fs.any (·.1 == f) then fs.map fun (k, w) => if k == f then (k, v) else (k, w) else fs ++ [(f, v)]
 
 /-- Make a `where` clause true by filling the fields of message `me`: `me.f = other.g` copies,
-`me.f = literal` sets, `and` does both, `or` the first branch that can be done. `none` for any
-other clause, so nothing is invented that the clause would reject. -/
+`me.f = literal` sets, a bound (`me.f <= other.g`, `me.f > 3`) keeps or moves the field to keep it,
+`and` does both, `or` the first branch that can be done. `none` for any other clause, so nothing is
+invented that the clause would reject. -/
 partial def fillWhere (me : String) (look : String → Option (List (String × Json)))
     (fs : List (String × Json)) : Session.Where.Expr → Option (List (String × Json))
   | .bin "and" a b => do
@@ -1177,6 +1178,31 @@ partial def fillWhere (me : String) (look : String → Option (List (String × J
     | .path x [f], _ => if x == me then (valueOf r).map (setField fs f) else none
     | _, .path y [g] => if y == me then (valueOf l).map (setField fs g) else none
     | _, _ => none
+  -- a bound on one of `me`'s fields by a number or an earlier field (`me.offset <= s.count`): the
+  -- field is kept when it already keeps the bound, else moved to the nearest value that does
+  | .bin op l r => do
+    if !["<", "<=", ">", ">="].contains op then none
+    let num : Json → Option Int := fun
+      | Json.str t => t.toInt?
+      | Json.num n => if n.exponent == 0 then some n.mantissa else none
+      | _ => none
+    let valueOf : Session.Where.Expr → Option Int := fun
+      | .lit (.num q) => if q.den == 1 then some q.num else none
+      | .path y [g] => (if y == me then fs.lookup g else (look y).bind (·.lookup g)).bind num
+      | _ => none
+    let flip := fun (o : String) => match o with | "<" => ">" | "<=" => ">=" | ">" => "<" | ">=" => "<=" | o => o
+    let (f, o, other) ← match l, r with
+      | .path x [f], _ => if x == me then some (f, op, r) else match r with
+          | .path y [g] => if y == me then some (g, flip op, l) else none
+          | _ => none
+      | _, .path y [g] => if y == me then some (g, flip op, l) else none
+      | _, _ => none
+    let n ← valueOf other
+    let cur := ((fs.lookup f).bind num)
+    let keeps := fun (c : Int) => match o with | "<" => decide (c < n) | "<=" => decide (c <= n) | ">" => decide (c > n) | _ => decide (c >= n)
+    match cur with
+    | some c => if keeps c then some fs else some (setField fs f (Json.str (toString (match o with | "<" => n - 1 | ">" => n + 1 | _ => n))))
+    | none => some (setField fs f (Json.str (toString (match o with | "<" => n - 1 | ">" => n + 1 | _ => n))))
   | _ => none
 
 /-- Make a message's constraint fields hold in its example contents: a bound on one field
@@ -1286,6 +1312,124 @@ def simFields (p : Protocol) (seed : Nat) (evs : Array (Event String)) :
       latest := ((e.session, m), out.size) :: latest.filter (·.1 != (e.session, m))
     out := out.push fs
   return some out
+
+/-! ## Value restrictions in one form (selfhost.session.restrictions) -/
+
+/-- A field value as the condition language reads it. -/
+def jsonWhereValue : Json → Session.Where.Value
+  | Json.str t => match t.toInt? with
+    | some n => .num n
+    | none => .str t
+  | Json.num n => .num ((n.mantissa : Rat) / ((10 ^ n.exponent : Nat) : Rat))
+  | Json.bool b => .bool b
+  | _ => .str ""
+
+/-- Every value restriction of the protocol as a where conjunct on the message it constrains:
+(message, where it came from, conjunct). A message's where clause; its type's constraint fields with
+bare names read as the message's (by its id, or its label when it has none); session keys; and
+identity links, each an equality with the field its value was minted as. -/
+def restrictionsOf (p : Protocol) : List (String × String × String) :=
+  let labels := (p.global.messages.map (·.label)).eraseDups
+  let ms := (Session.Types.complete p.types labels).toOption.getD []
+  let msgs := p.global.messages
+  let whereRows := msgs.filterMap fun i => i.guard.map fun g => (i.label, "where", g.text)
+  let constraintRows := (msgs.map fun i => (i.label, i.id.getD i.label)).eraseDups.flatMap fun (label, me) =>
+    ((ms.find? (·.name == label)).map (·.constraints)).getD [] |>.filterMap fun c =>
+      (Session.Where.parse c.text).toOption.map fun ex =>
+        (label, s!"constraint {c.name} of {label}", ((Session.Types.selfify ex).mapIds fun x => if x == "self" then me else x).render)
+  let keyRows := p.keys.map fun (m, f) => (m, "session key", s!"{m}.{f} = the session's key")
+  let minter (target : String) : String :=
+    ((ms.find? fun m => m.fields.any fun fl => fl.name == target && fl.mark == .fresh).map (·.name)).getD "the message that minted it"
+  let linkRows := p.linkTargets.map fun ((label, f), target) => (label, "identity link", s!"{label}.{f} = {minter target}.{target}")
+  whereRows ++ constraintRows ++ keyRows ++ linkRows
+
+/-- A path's messages given values that keep every restriction along it (selfhost.session.restrictions):
+the simulator's field values for one session walking the path, then every where conjunct and
+constraint field checked on them. found, none found (LeanFM found no such values; not a proof that
+none exist) or no restrictions. -/
+def pathValues (p : Protocol) (path : List String) : Json := Id.run do
+  let msgs := p.global.messages
+  let labels := (msgs.map (·.label)).eraseDups
+  let ms := (Session.Types.complete p.types labels).toOption.getD []
+  -- the path's events, each message at the place in the protocol its cause allows
+  let mut evs : Array (Event String) := #[]
+  let mut inters : Array (Option (Interaction String)) := #[]
+  for label in path do
+    let earlier := fun (c : String) => evs.toList.findIdx? (·.msgId == some c)
+    let cands := msgs.filter (·.label == label)
+    let pick := (cands.find? fun i => match i.cause with | some c => (earlier c).isSome | none => true).orElse fun _ => cands.head?
+    match pick with
+    | some i =>
+      evs := evs.push { id := evs.size, session := 0, prior := [], cause := i.cause.bind earlier, answers := none,
+                        src := i.src, dst := i.dst, label, msgId := i.id, route := i.route, status := i.status, isAct := false, time := evs.size }
+      inters := inters.push (some i)
+    | none =>
+      evs := evs.push { id := evs.size, session := 0, prior := [], cause := none, answers := none,
+                        src := "", dst := "", label, msgId := none, route := none, status := none, isAct := true, time := evs.size }
+      inters := inters.push none
+  let guards := inters.toList.filterMap (·.bind (·.guard))
+  let constrained := path.filter fun l => ((ms.find? (·.name == l)).map (·.constraints.isEmpty)).getD true |> not
+  if guards.isEmpty && constrained.isEmpty then
+    return Json.mkObj [("verdict", "no restrictions"), ("reading", "no where conjunct or constraint field restricts this path's messages")]
+  -- a bound reading a message before the path (another thread's, before this one started) cannot be
+  -- tested on the path alone: not decided, naming it
+  for k in [0:evs.size] do
+    if let some (some i) := inters[k]? then
+      if let some g := i.guard then
+        if let .ok ex := Session.Where.parse g.text then
+          let before := (evs.toList.take k).filterMap (·.msgId)
+          let missing := (ex.paths.map (·.1)).eraseDups.filter fun y => some y != i.id && !before.contains y
+          if let some y := missing.head? then
+            return Json.mkObj [("verdict", "not decided"),
+              ("reading", Json.str s!"{i.label}'s where clause {g.text} reads {y}, which this path does not include (it happened before the path, in the thread that started it), so its values cannot be tested on this path alone")]
+  let none_ (why : String) : Json := Json.mkObj [("verdict", "none found"),
+    ("reading", Json.str s!"LeanFM found no field values that keep every restriction along this path ({why}); it may be possible only in the protocol, not with values (this is not a proof that no values exist)")]
+  let some fs := simFields p 1 evs
+    | -- the first message it could not fill: the shortest prefix it cannot
+      let k := ((List.range evs.size).find? fun k => (simFields p 1 (evs.extract 0 (k + 1))).isNone).getD 0
+      let label := (evs[k]?.map (·.label)).getD "a message"
+      let why := match inters[k]? with
+        | some (some i) => match i.guard with
+          | some g => s!"the simulator could not give {label} values keeping its where clause {g.text}"
+          | none => s!"the simulator could not give {label} values keeping its type's constraint fields"
+        | _ => s!"the simulator could not fill {label}"
+      return none_ why
+  -- every conjunct checked on those values
+  let look (k : Nat) : Session.Where.Lookup := fun y =>
+    let j := ((List.range k).reverse.find? fun j => (evs[j]?.bind (·.msgId)) == some y)
+    j.map fun j => (fs[j]!).map fun (f, v) => (f, jsonWhereValue v)
+  for k in [0:evs.size] do
+    if let some (some i) := inters[k]? then
+      if let some g := i.guard then
+        let me := (i.id.getD "")
+        let lk : Session.Where.Lookup := fun y => if y == me then some ((fs[k]!).map fun (f, v) => (f, jsonWhereValue v)) else look k y
+        match Session.Where.run g.text lk with
+        | .yes => pure ()
+        | .no => return none_ s!"{i.label}'s where clause {g.text} is false on them"
+        | .unknown why => return none_ s!"{i.label}'s where clause {g.text} could not be decided: {why}"
+    if let some m := ms.find? (fun m => some m.name == (evs[k]?.map (·.label))) then
+      if let some (c, _) := Session.Types.brokenConstraint m ((fs[k]!).map fun (f, v) => (f, jsonWhereValue v)) then
+        return none_ s!"{m.name}'s constraint {c.name} ({c.text}) breaks"
+  return Json.mkObj [("verdict", "found"),
+    ("reading", Json.str s!"field values keep every restriction along the path ({guards.length} where clause{if guards.length == 1 then "" else "s"}, constraint fields on {constrained.length} message{if constrained.length == 1 then "" else "s"})"),
+    ("values", Json.arr ((evs.zip fs).map fun (e, f) => Json.mkObj [("message", Json.str e.label), ("fields", Json.mkObj f)]))]
+
+/-- A session_ctl answer with its witness or counterexample path tested against the restrictions. -/
+def withValues (args : Json) (answer : Json) : Json :=
+  let path := (((answer.getObjValD "evidence").getObjValD "path").getArr?.toOption.getD #[]).toList.filterMap fun st =>
+    (st.getObjValAs? String "message").toOption
+  if path.isEmpty then answer else
+  match parseProtocol args with
+  | .ok p => answer.setObjVal! "values" (pathValues p path)
+  | .error _ => answer
+
+/-- session_check with every value restriction listed in one form (selfhost.session.restrictions). -/
+def checkWithRestrictions (args : Json) : Except String Json := do
+  let j ← check args
+  let p ← parseProtocol args
+  let rows := restrictionsOf p
+  return j.setObjVal! "restrictions" (Json.arr (rows.toArray.map fun (m, from_, c) =>
+    Json.mkObj [("message", Json.str m), ("from", Json.str from_), ("conjunct", Json.str c)]))
 
 /-- The stream's sessions derived from the protocol's where-clause equations and the events' cause
 and prior links (clause selfhost.session.derived-sessions); the simulated session numbers are only
@@ -2126,10 +2270,10 @@ def ctlWith (args : Json) (pre : Option (Json × Nat)) : Except String Json := d
   | some (d, n), some formula =>
     let p ← parseProtocol args
     -- a protocol of several threads routes its formulas by thread (selfhost.session.threads)
-    if (SessionCtl.Threads.threads p.name p.global).length > 1 then return ← ctl args
+    if (SessionCtl.Threads.threads p.name p.global).length > 1 then return withValues args (← ctl args)
     let answer ← SessionCtl.checkFormulaOn p.name d n formula (SessionCtl.sessionBoundsOf args)
-    return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
-  | _, _ => ctl args
+    return withValues args (answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean))
+  | _, _ => (ctl args).map (withValues args)
 
 /-- JSON as YAML in block style: keys and strings in JSON's double quotes (valid YAML), so nothing
 in a label, route or description can change the document's structure. -/
@@ -2706,7 +2850,7 @@ def diagramAt (args : Json) (entry : Json) : Except String Json := do
 
 def run (name : String) (args : Json) : Option (Except String Json) :=
   match name with
-  | "session_check" => some (check args)
+  | "session_check" => some (checkWithRestrictions args)
   | "session_diagram" => some (diagram args)
   | "session_mdp" => some (mdp args)
   | "session_sla" => some (sla args)
@@ -2716,7 +2860,7 @@ def run (name : String) (args : Json) : Option (Except String Json) :=
   | "session_skeleton" => some (skeleton args)
   | "session_next" => some (next args)
   | "session_compat" => some (compat args)
-  | "session_ctl" => some (ctl args)
+  | "session_ctl" => some ((ctl args).map (withValues args))
   | "session_instances" => some (instances args)
   | "session_openapi" => some (openapi args)
   | "session_types" => some (types args)

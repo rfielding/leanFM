@@ -87,8 +87,16 @@ open Lean LeanFM.SessionTools
 #guard (goEvents 1).compress.contains "\"fields\":{"
 -- every stream small enough to send back conforms (conform itself refuses arguments over 64 KiB, and
 -- that refusal is what decides which streams fit), and most streams fit
--- a where clause that is not equalities leaves the stream without fields rather than inventing them
-#guard !((simulate (Json.mkObj [("lean", Json.str ltText)])).toOption.map (·.compress.contains "\"fields\"")).getD true
+-- a bound in a where clause (t.n > q.n) is kept, never broken: each Tell's n is above its Ask's
+-- (selfhost.session.restrictions)
+#guard match simulate (Json.mkObj [("lean", Json.str ltText), ("instances", toJson (3 : Nat))]) with
+  | .ok j =>
+    let evs := ((j.getObjValD "events").getArr?.toOption.getD #[]).toList
+    let n (e : Json) : Int := (((e.getObjValD "fields").getObjValAs? String "n").toOption.bind (·.toInt?)).getD 0
+    let asks := evs.filter fun e => e.getObjValD "label" == Json.str "Ask"
+    let tells := evs.filter fun e => e.getObjValD "label" == Json.str "Tell"
+    !tells.isEmpty && tells.all fun t => asks.any fun a => a.getObjValD "session" == t.getObjValD "session" && n t > n a
+  | .error _ => false
 #guard verdict (sim r#", "maxEvents": 601"#) == "rejected"
 #guard (big.toOption.map (·.compress.length)).getD 0 ≤ limits.maxResult
 #guard !(strs (field big "omitted")).isEmpty || (big.toOption.map (·.compress.length)).getD 0 ≤ limits.maxResult

@@ -172,3 +172,18 @@ branch and \texttt{o.total < 100} on the other, is drawn as that branch's guard.
 CTL of the control it appears as an ordinary choice: both branches are possible as far
 as order goes, and the guard decides which one a given run takes. The guard is checked
 on the values; the order is checked by CTL.
+
+\section{Every restriction in one form}
+
+A value can be restricted in three places: a message's where clause, a constraint field of its
+type, such as \texttt{amount <= 10000}, and a session key or identity link, which says that two
+messages carry the same value. LeanFM reads all three as where conjuncts on the message they
+constrain, and \texttt{session\_check} lists them together, so every rule a value must keep is in
+one place. Session keys stay keys as well, since the session machinery groups messages by them.
+
+Because CTL decides the control alone, a path it answers may break those rules: a witness may be
+possible only as far as order goes. So \texttt{session\_ctl} tests its witness or counterexample
+path against them. It gives each message on the path field values and checks every conjunct on
+them, and says whether values were found. When none were found, it says that LeanFM found none,
+not that none exist. When a bound reads a message from before the path, as a thread's path starts
+after its parent's messages, it says the values are not decided and names that message.
