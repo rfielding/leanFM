@@ -10,6 +10,7 @@ import LeanFM.ProtocolView
 import LeanFM.DiagramRegistry
 import LeanFM.SessionView
 import LeanFM.SessionTools
+import LeanFM.SessionTools.ProtocolView
 import LeanFM.CheckMetrics
 import LeanFM.ServerLogs
 import LeanFM.Launch
@@ -671,7 +672,7 @@ def refusedResult (name : String) (r : LeanFM.Refusal) : Json :=
   res.setObjVal! "structuredContent" ((res.getObjValD "structuredContent").setObjVal! "refusal" (Json.str r.kind.code))
 
 def toolResult (name : String) (arguments : Json := Json.mkObj []) : Except String Json :=
-  match LeanFM.SessionTools.run name arguments with
+  match LeanFM.SessionTools.runAll name arguments with
   | some outcome => .ok (logicResult name outcome)
   | none =>
   match LeanFM.Logic.run LeanFM.LLMGenerated.Catalog.canonical name arguments with

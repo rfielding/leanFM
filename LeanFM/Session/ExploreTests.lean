@@ -1,6 +1,7 @@
 import LeanFM.Session.ActorView
 import LeanFM.Session.Dataset
 import LeanFM.SessionTools
+import LeanFM.SessionTools.ProtocolView
 import LeanFM.Session.Load
 import LeanFM.Session.Deadlines
 

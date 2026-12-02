@@ -49,7 +49,7 @@ subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-≈3700 lines", fillcolor="#bfdbfe"];
+≈3800 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.ProjectView" [label="ProjectView
