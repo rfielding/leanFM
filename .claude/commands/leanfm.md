@@ -1,6 +1,6 @@
 ---
 description: LeanFM tasks while arguing about a specification - view a .leanfm file, go back to a numbered diagram, check, build a video
-argument-hint: view FILE [PART] | diagram [N] [what to change] | gaps FILE | check | video NAME
+argument-hint: view FILE [PART] | diagram [N] [what to change] | gaps FILE | spec FILE [SERVICE] | check | video NAME
 ---
 
 Do the LeanFM task `$ARGUMENTS` (clause selfhost.mcp.diagrams), with the LeanFM MCP server (`make serve`
@@ -28,6 +28,10 @@ or `make serve-dev` running; start it in the background if it is not).
   first three call `protocol_view` with `node` set to that message's node (from the tree, the message
   node whose `first` is the line) so each has a diagram number, and ask its question. Write
   requirements only from the person's answers. The same list comes from `make requirements-check`.
+- `spec FILE [SERVICE]`: run `make spec-video FILE=F` (with `PROJECT=P` when FILE is under
+  `projects/P/`, FILE then relative to that project, and `SERVICE=Label:20ms,...` when given), then
+  send the video it wrote (`.cache/spec-video/<name>/<Protocol>.mp4` under the project's root) to the
+  person. It is a prompt for the code, never published.
 - `check`: run `make test` (the short tier) and report what passed; CI runs `make check`.
 - `video NAME`: run `make video-episode TARGET=NAME` and send the built mp4 to the person to watch.
   Never run `make video-publish`: the person publishes after watching, typing yes themselves.
