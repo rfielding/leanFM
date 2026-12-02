@@ -462,6 +462,8 @@ def projectViewTests : IO Unit := do
      shop.contains "checkout 2.1 (event-driven): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay" &&
      shop.contains "criterion 3.2 names `Refund`, which is no message of PlaceOrder" &&
      shop.contains "names criterion 3.3, which does not exist")
+  expect "kiro_check names the shop's messages no criterion names, a warning that leaves the findings as they are"
+    (shop.contains "7 findings; possible, named by no criterion: " && shop.contains "\"unhandled\":[" && shop.contains "named by no criterion: Charged, Declined, PaymentDeclined")
   -- the game (selfhost.requirements.game): the Shop as the system
   let shopGame ← kiroCall "{\"dir\":\"examples/kiro-shop/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\",\"system\":[\"Shop\"]}"
   expect "the game says which failures the Shop could fix alone and which the environment defeats"

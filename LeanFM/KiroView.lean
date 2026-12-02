@@ -1,3 +1,4 @@
+import LeanFM.Session.Coverage
 import LeanFM.Ears
 import LeanFM.OpenSpecView
 import LeanFM.SessionTools
@@ -102,6 +103,8 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
     | .error e => return .error e
   let mut findings : Array String := #[]
   let mut specsJ : Array Json := #[]
+  -- the messages some criterion's formula names (possible should mean handled)
+  let mut named : List String := []
   let mut read := 0
   for feature in ← OpenSpecView.subdirs p dir do
     if read ≥ OpenSpecView.maxFiles then findings := findings.push s!"cut short at {OpenSpecView.maxFiles} files: {dir}/{feature} not read"; continue
@@ -116,6 +119,8 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
     for r in reqs do
       for c in r.criteria do
         let tr := translate messages c
+        if let some f := tr.formula then
+          named := named ++ messages.filter fun m => LeanFM.Session.Coverage.named f m && !named.contains m
         for u in tr.unknown do
           findings := findings.push s!"{feature}: criterion {c.id} names `{u}`, which is no message of {protoName}"
         let (verdict, report, path) := decide protoArgs tr
@@ -137,10 +142,12 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
       ("tasks", Json.arr (tasks.toArray.map fun t => Json.mkObj [("text", Json.str t.text), ("done", Json.bool t.done), ("requirements", toJson t.refs)]))])
   let crit := specsJ.foldl (fun n s => n + (((s.getObjValD "criteria").getArr?).toOption.getD #[]).size) 0
   let proved := specsJ.foldl (fun n s => n + ((((s.getObjValD "criteria").getArr?).toOption.getD #[]).filter (get · "verdict" == "proved")).size) 0
-  let reading := s!"{p.name} {dir} over {protoName}: {specsJ.size} spec{if specsJ.size == 1 then "" else "s"}, {crit} {if crit == 1 then "criterion" else "criteria"}, {proved} proved; {findings.size} finding{if findings.size == 1 then "" else "s"}"
+  let unhandled := messages.eraseDups.filter (!named.contains ·)
+  let reading := s!"{p.name} {dir} over {protoName}: {specsJ.size} spec{if specsJ.size == 1 then "" else "s"}, {crit} {if crit == 1 then "criterion" else "criteria"}, {proved} proved; {findings.size} finding{if findings.size == 1 then "" else "s"}" ++
+    (if unhandled.isEmpty then "" else s!"; possible, named by no criterion: {", ".intercalate unhandled}")
   let body := Json.mkObj [("tool", "kiro_check"), ("project", Json.str p.name), ("dir", Json.str dir), ("file", Json.str file),
     ("protocol", Json.str protoName), ("verdict", Json.str (if findings.isEmpty then "consistent" else "findings")),
-    ("reading", Json.str reading), ("findings", toJson findings.toList), ("specs", Json.arr specsJ)]
+    ("reading", Json.str reading), ("findings", toJson findings.toList), ("unhandled", toJson unhandled), ("specs", Json.arr specsJ)]
   let lines := specsJ.toList.flatMap fun s => ((((s.getObjValD "criteria").getArr?).toOption.getD #[]).toList.map fun c =>
     s!"{get s "feature"} {get c "id"} ({get c "pattern"}): {get c "verdict"}" ++
       (match c.getObjValD "formula" with

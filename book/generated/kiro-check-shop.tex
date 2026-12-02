@@ -3,7 +3,7 @@ tools/call kiro_check
 {"dir":"examples/kiro-shop/.kiro/specs","file":"examples/sessions/PlaceOrder.leanfm"}
 
 answer
-LeanFM examples/kiro-shop/.kiro/specs over PlaceOrder: 1 spec, 5 criteria, 1 proved; 7 findings
+LeanFM examples/kiro-shop/.kiro/specs over PlaceOrder: 1 spec, 5 criteria, 1 proved; 7 findings; possible, named by no criterion: Charged, Declined, PaymentDeclined
 checkout 1.1 (event-driven): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder -> SoldOut (and stays there)
 checkout 1.2 (event-driven): proved (leadsTo (on Pay) (on Charge))
 checkout 2.1 (event-driven): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)
