@@ -329,6 +329,7 @@ def twoRun (cap : Nat) (rate : Option Float) : Load.Result :=
 #guard Load.durationMs? "20 ms" == some 20 && Load.durationMs? "1.5 seconds" == some 1500 && Load.durationMs? "2 minutes" == some 120000
 #guard Load.durationMs? "-1 ms" == none && Load.durationMs? "ms" == none && Load.durationMs? "1.2.3 ms" == none
 #guard Load.sig3 0.0603 == "0.0603" && Load.sig3 1.18 == "1.18" && Load.sig3 947 == "947"
+#guard Load.sig3 (-18.6) == "-18.6" && Load.sig3 0 == "0"
 -- ride with service times: 100 sessions, Platform limits, the parameters echoed, events timed
 def rideLoad : Json := rideRun 0 [("service", Json.mkObj [("Request", "400 ms"), ("Wait", "300 ms"), ("Fare", "200 ms")])]
 #guard (((runOf rideLoad).getObjValD "load").getObjValAs? String "reading").toOption.any (·.startsWith "100 sessions")

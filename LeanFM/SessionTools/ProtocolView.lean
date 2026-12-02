@@ -243,8 +243,7 @@ def moneyJson (evs : List Json) (sessions : Nat) : Json := Id.run do
     if v != u then acc else acc + (if t == r then q else 0) - (if f == r then q else 0)) 0
   let rows := units.flatMap fun u => roles.map fun r => (r, u, net r u / n)
   let moved (u : String) : Float := (moves.filter (·.2.2.1 == u)).foldl (fun a (_, _, _, q) => a + q) 0 / n
-  -- sig3 reads magnitudes; the sign is written apart
-  let fmt (x : Float) : String := (if x > 0 then "+" else if x < 0 then "-" else "") ++ Session.Load.sig3 x.abs
+  let fmt (x : Float) : String := (if x > 0 then "+" else "") ++ Session.Load.sig3 x
   return Json.mkObj [
     ("nets", Json.arr (rows.toArray.map fun (r, u, x) => Json.mkObj [("role", Json.str r), ("unit", Json.str u), ("perSession", toJson x)])),
     ("reading", Json.str (s!"money per session, over {sessions} sessions: " ++ "; ".intercalate (units.map fun u =>

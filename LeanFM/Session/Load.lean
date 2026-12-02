@@ -238,7 +238,7 @@ def ms (x : Float) : String :=
   s!"{n / 10}.{n % 10}"
 
 /-- A rate or other positive number to three significant digits, as text. -/
-def sig3 (x : Float) : String := Id.run do
+def sig3Pos (x : Float) : String := Id.run do
   if x ≤ 0 then return "0"
   let mut d : Nat := 0
   let mut y := x
@@ -250,5 +250,8 @@ def sig3 (x : Float) : String := Id.run do
   let p := 10 ^ d
   let frac := toString (n % p)
   return s!"{n / p}.{String.ofList (List.replicate (d - frac.length) '0')}{frac}"
+
+/-- Three significant figures; a negative number is its magnitude with a minus sign, never 0. -/
+def sig3 (x : Float) : String := if x < 0 then "-" ++ sig3Pos x.abs else sig3Pos x
 
 end LeanFM.Session.Load
