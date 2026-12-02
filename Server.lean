@@ -130,6 +130,8 @@ def notServedBody : String :=
 structure Admission where
   port : String := "8080"
   publicOrigin : String := ""
+  /-- LEANFM_VIEW_DIR, checked at startup: the views' HTML read from here on each request -/
+  viewDir : Option System.FilePath := none
   deriving Inhabited
 
 initialize admission : IO.Ref Admission ← IO.mkRef {}
@@ -143,6 +145,31 @@ def configuredPublicOrigin : IO String := do
   if ok then return raw
   throw <| IO.userError "LEANFM_PUBLIC_ORIGIN must be a scheme and host, like https://fm.example.com, with no path"
 
+/-- LEANFM_VIEW_DIR (selfhost.mcp.session.standalone): none when unset or empty, else an existing
+directory inside the checkout (the working directory), resolved once; anything else stops startup. -/
+def configuredViewDir : IO (Option System.FilePath) := do
+  let raw := ((← IO.getEnv "LEANFM_VIEW_DIR").getD "").trimAscii.toString
+  if raw.isEmpty then return none
+  let bad := IO.userError s!"LEANFM_VIEW_DIR must name an existing directory inside the checkout, not {raw}"
+  let dir ← try IO.FS.realPath raw catch _ => throw bad
+  let root ← IO.FS.realPath "."
+  unless (← dir.isDir) && (dir == root || dir.toString.startsWith (root.toString ++ "/")) do throw bad
+  return some dir
+
+/-- A view's HTML: read from LEANFM_VIEW_DIR on each request when it is set, else the compiled copy. -/
+def viewHtml (dir : Option System.FilePath) (name compiled : String) : IO (Except String String) := do
+  match dir with
+  | none => return .ok compiled
+  | some d => try return .ok (← IO.FS.readFile (d / name)) catch _ => return .error name
+
+/-- A view's page with its policy, or 500 naming a file LEANFM_VIEW_DIR does not hold. -/
+def viewResponse (dir : Option System.FilePath) (name compiled policy : String) : IO Response := do
+  let r ← viewHtml dir name compiled
+  let headers := ["Content-Security-Policy: " ++ policy, "Cache-Control: no-store", "X-Content-Type-Options: nosniff"]
+  match r with
+  | .ok html => pure (response 200 "text/html; charset=utf-8" html headers)
+  | .error n => pure <| response 500 "application/json; charset=utf-8" ("{\"error\":\"LEANFM_VIEW_DIR has no readable " ++ n ++ "\"}\n")
+
 def responseForRequest (request : String) : IO Response := do
   let path := requestPath request
   let method := requestMethod request
@@ -151,15 +178,14 @@ def responseForRequest (request : String) : IO Response := do
   let a ← admission.get
   if path != "/health" && !LeanFM.HttpRequest.admitted a.port a.publicOrigin method request then
     return response 403 "application/json; charset=utf-8" "{\"error\":\"The request Host or Origin is not admitted.\"}\n"
+  -- the views: compiled, or read from LEANFM_VIEW_DIR when developing one (make serve-dev)
+  let view := viewResponse a.viewDir
   if method == "GET" && (path == "/view" || path == "/view/") then
-    pure <| response 200 "text/html; charset=utf-8" LeanFM.MCP.sessionHostHtml
-      ["Content-Security-Policy: " ++ LeanFM.MCP.sessionHostPolicy, "Cache-Control: no-store", "X-Content-Type-Options: nosniff"]
+    view "SessionHost.html" LeanFM.MCP.sessionHostHtml LeanFM.MCP.sessionHostPolicy
   else if method == "GET" && path == "/view/app" then
-    pure <| response 200 "text/html; charset=utf-8" LeanFM.MCP.sessionViewHtml
-      ["Content-Security-Policy: " ++ LeanFM.MCP.sessionAppPolicy, "Cache-Control: no-store", "X-Content-Type-Options: nosniff"]
+    view "SessionView.html" LeanFM.MCP.sessionViewHtml LeanFM.MCP.sessionAppPolicy
   else if method == "GET" && path == "/view/protocol" then
-    pure <| response 200 "text/html; charset=utf-8" LeanFM.MCP.protocolViewHtml
-      ["Content-Security-Policy: " ++ LeanFM.MCP.sessionAppPolicy, "Cache-Control: no-store", "X-Content-Type-Options: nosniff"]
+    view "ProtocolView.html" LeanFM.MCP.protocolViewHtml LeanFM.MCP.sessionAppPolicy
   else if path == "/mcp" then
     if method == "POST" then
       let mcpResponse ← LeanFM.MCP.dispatchWith (requestBody request) (LeanFM.HttpRequest.headerValue? request LeanFM.CallLimits.headerName)
@@ -297,7 +323,7 @@ def main (args : List String) : IO UInt32 := do
   LeanFM.EventLog.sink.set (some (← IO.getStdout))
   let port ← configuredPort
   -- read once, before serving (selfhost.server.mcp-only, selfhost.env.startup)
-  admission.set { port := toString port, publicOrigin := ← configuredPublicOrigin }
+  admission.set { port := toString port, publicOrigin := ← configuredPublicOrigin, viewDir := ← configuredViewDir }
   -- checked before serving, so a bad value stops the server now (selfhost.env.startup)
   LeanFM.CallLimits.configureFromEnv
   LeanFM.Reduce.configureFromEnv

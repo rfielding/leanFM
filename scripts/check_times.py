@@ -26,7 +26,16 @@ def steps_of(makefile_text):
     m = re.search(r"^check:([^\n]*)$", makefile_text, re.M)
     if not m:
         raise SystemExit("check-times: the Makefile has no check: target")
-    return m.group(1).split()
+    out = []
+    for step in m.group(1).split():
+        # a variable of steps (CHECK_STEPS, which CI runs as make check-steps) stands for its words
+        v = re.fullmatch(r"\$\((\w+)\)", step)
+        if v:
+            d = re.search(rf"^{v.group(1)}\s*:?=([^\n]*)$", makefile_text, re.M)
+            out += d.group(1).split() if d else []
+        else:
+            out.append(step)
+    return out
 
 
 def table(rows):
@@ -46,6 +55,7 @@ def show(rows):
 
 def self_test():
     assert steps_of("all: x\ncheck: a b c\n\tdo\n") == ["a", "b", "c"]
+    assert steps_of("S := b c\ncheck: a $(S)\n") == ["a", "b", "c"], "a variable of steps stands for its words"
     lines, total = table([("a", 1.0, True), ("b", 3.0, False)])
     assert [l[0] for l in lines] == ["b", "a"] and total == 4.0
     assert abs(sum(l[2] for l in lines) - 100.0) < 1e-9 and lines[0][3] is False

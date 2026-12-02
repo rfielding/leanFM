@@ -13,6 +13,8 @@ import json
 import os
 import re
 import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import sys
 import time
 
@@ -268,22 +270,55 @@ def self_test():
         assert select(["v.js"], [("e", [], ["M.lean and v.js: drives v"])])[0] == {"M.lean": {"e"}}
     finally:
         ROOT = old
+    assert serial(["python3", "-I", "scripts/keepalive_check.py"]), "a test that starts leanfm-server runs in the serial lane"
+    assert not serial(["python3", "-I", "scripts/graph_shape.py", "--self-test"]), "a test that only reads runs in the pool"
+    assert not serial(["lake", "env", "lean", "x.lean"]), "a Lean file runs in the pool"
     print("ok: changed_tests selects by file and by test, reports the uncovered, ignores planned entries, "
-          "names modules, passes an entry's flags, runs a test through the test that drives it, never runs itself whole, reads failed modules from lake's output and runs .js with node")
+          "names modules, passes an entry's flags, puts tests that start a server in their own lane, runs a test through the test that drives it, never runs itself whole, reads failed modules from lake's output and runs .js with node")
+
+
+SAY = threading.Lock()
 
 
 def say(text):
-    print(text, flush=True)
+    with SAY:
+        print(text, flush=True)
 
 
 def run_one(label, cmd, failed):
     s = time.time()
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     ok = r.returncode == 0
-    say(f"{'ok' if ok else 'FAILED'} ({time.time() - s:.0f} s): {label}")
+    # one print per verdict, under the lock, so concurrent runs never interleave their lines
+    text = f"{'ok' if ok else 'FAILED'} ({time.time() - s:.0f} s): {label}"
     if not ok:
         failed.append(label)
-        say("\n".join((r.stdout + r.stderr).strip().split("\n")[-15:]))
+        text += "\n" + "\n".join((r.stdout + r.stderr).strip().split("\n")[-15:])
+    say(text)
+
+
+def serial(cmd):
+    """A test that starts a server (leanfm-server or leanfm-mcp, which append to logs other tests read)
+    runs one at a time; every other test only reads once the build is done, so it runs in parallel."""
+    for a in cmd:
+        if a.endswith((".py", ".sh", ".js")) and os.path.exists(os.path.join(ROOT, a)):
+            text = open(os.path.join(ROOT, a), errors="replace").read()
+            return "leanfm-server" in text or "leanfm-mcp" in text
+    return False
+
+
+def run_all(runs, failed):
+    """The serial lane in one thread, beside a pool of workers for the rest."""
+    lane = [r for r in runs if serial(r[1])]
+    rest = [r for r in runs if not serial(r[1])]
+    def serial_lane():
+        for label, cmd in lane:
+            run_one(label, cmd, failed)
+    t = threading.Thread(target=serial_lane)
+    t.start()
+    with ThreadPoolExecutor(max_workers=max(2, (os.cpu_count() or 4) // 2)) as pool:
+        list(pool.map(lambda r: run_one(r[0], r[1], failed), rest))
+    t.join()
 
 
 def main():
@@ -332,9 +367,9 @@ def main():
         if module(p) not in compiled:
             say(f"note: {p} has a main but no lean_exe in lakefile.toml, so it runs interpreted (slow)")
     runs += [(labels[p], command(p)) for p in sorted(chosen) if not module(p)] + kind_runs + ALWAYS
-    for label, cmd in runs:
-        count += 1
-        run_one(label, cmd, failed)
+    # after the build the tests only read: run them concurrently (clause selfhost.build.changed-tests)
+    count += len(runs)
+    run_all(runs, failed)
     if uncovered:
         say(f"changed, but no test covers it ({len(uncovered)}): " + ", ".join(uncovered[:40]) +
             (f" and {len(uncovered) - 40} more" if len(uncovered) > 40 else ""))

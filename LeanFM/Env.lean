@@ -36,6 +36,7 @@ def registry : List Variable :=
   , { name := "HOME", readers := [server, mcp], accepts := "the user's home directory, where Claude Desktop's logs are found", default := "Claude Desktop's logs are not read" }
     -- leanfm-server
   , { name := "LEANFM_PORT", readers := [server], accepts := "a TCP port, 1 to 65535", default := "8080" }
+  , { name := "LEANFM_VIEW_DIR", readers := [server], accepts := "a directory inside the checkout holding SessionHost.html, SessionView.html and ProtocolView.html, read on each request (make serve-dev)", default := "the compiled views" }
   , { name := "LEANFM_PUBLIC_ORIGIN", readers := [server], accepts := "the public origin the server is reached at (scheme and host, no path), admitted beside the loopback", default := "the loopback only" }
     -- leanfm-mcp
   , { name := "LEANFM_MCP_BIND", readers := [mcp], accepts := "an IPv4 address to listen on", default := "127.0.0.1" }

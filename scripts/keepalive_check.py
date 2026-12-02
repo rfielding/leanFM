@@ -250,6 +250,35 @@ def mcp_only_check(limits):
     print("ok: a malformed LEANFM_PUBLIC_ORIGIN stops leanfm-server at startup, naming the variable")
 
 
+def view_dir_check(limits):
+    """LEANFM_VIEW_DIR (selfhost.mcp.session.standalone): a directory inside the checkout is read on each
+    request; one outside it, or missing, stops the server at startup naming the variable."""
+    views = os.path.join(ROOT, ".cache", "tests", "views")
+    os.makedirs(views, exist_ok=True)
+    for name in ["SessionHost.html", "SessionView.html", "ProtocolView.html"]:
+        open(os.path.join(views, name), "w").write(f"<!doctype html><title>{name} from disk</title>")
+    port = spare_port()
+    proc = start("leanfm-server", {**limits, "LEANFM_PORT": str(port), "LEANFM_VIEW_DIR": ".cache/tests/views"})
+    try:
+        until_listening(proc)
+        body = urllib.request.urlopen(f"http://127.0.0.1:{port}/view/protocol", timeout=30).read().decode()
+        assert "ProtocolView.html from disk" in body, body[:200]
+        # an edit shows on the next request, with no restart
+        open(os.path.join(views, "ProtocolView.html"), "w").write("<!doctype html><title>edited</title>")
+        body = urllib.request.urlopen(f"http://127.0.0.1:{port}/view/protocol", timeout=30).read().decode()
+        assert "edited" in body, body[:200]
+        r = urllib.request.urlopen(f"http://127.0.0.1:{port}/view/app", timeout=30)
+        assert "Content-Security-Policy" in r.headers and "SessionView.html from disk" in r.read().decode()
+    finally:
+        proc.kill(); proc.wait()
+    for bad_dir in ["/tmp", ".cache/tests/no-such-dir"]:
+        bad = start("leanfm-server", {**limits, "LEANFM_PORT": str(spare_port()), "LEANFM_VIEW_DIR": bad_dir})
+        bad.wait(timeout=30)
+        err = bad.stderr.read().decode()
+        assert bad.returncode != 0 and "LEANFM_VIEW_DIR" in err, (bad_dir, bad.returncode, err)
+    print("ok: LEANFM_VIEW_DIR serves the views from disk, an edit showing on the next request, and a directory outside the checkout or missing stops startup")
+
+
 def main():
     limits = {"LEANFM_KEEPALIVE_REQUESTS": "3", "LEANFM_KEEPALIVE_SECONDS": "5", "LEANFM_MAX_CONNECTIONS": "2"}
     for exe, port_var, path in [("leanfm-server", "LEANFM_PORT", "/health"), ("leanfm-mcp", "LEANFM_MCP_PORT", "/healthz")]:
@@ -269,6 +298,7 @@ def main():
         launch_check(exe, port_var, limits)
     mcp_only_check(limits)
     secret_check(limits)
+    view_dir_check(limits)
 
 
 if __name__ == "__main__":

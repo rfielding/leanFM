@@ -101,6 +101,12 @@ serve:
 	$(if $(LEANFM_MAKE_LOCKED),,flock $(LEANFM_MAKE_LOCK)) lake build leanfm-server
 	LEANFM_LAUNCHED_NS=$$(date +%s%N) .lake/build/bin/leanfm-server $(foreach p,$(PROJECTS),--project $(p))
 
+# make serve reading the views' HTML from LeanFM/ on each request, so editing a view needs no rebuild
+# (clause selfhost.mcp.session.standalone)
+.PHONY: serve-dev
+serve-dev:
+	LEANFM_VIEW_DIR=LeanFM $(MAKE) serve
+
 claude:
 	bash scripts/claude.sh
 
@@ -113,7 +119,12 @@ stop:
 	  echo "no leanfm-server listening on :$(PORT)"; \
 	fi
 
-check: needs-check make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check ci-fingerprint-check include-str-check
+# The long tier (clause selfhost.build.changed-tests): CI runs its steps on every push with
+# make check-steps, which skips only the tool check, since CI installs just what the steps use.
+CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check ci-fingerprint-check include-str-check
+check: needs-check $(CHECK_STEPS)
+.PHONY: check-steps
+check-steps: $(CHECK_STEPS)
 
 # the ratio test (selfhost.session.ctl-ratio): make ctl-ratio times the checker natively and writes
 # book/generated/ctl-ratio*; make check only reads the committed result, since timings vary by machine

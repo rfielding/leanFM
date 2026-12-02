@@ -19,9 +19,9 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          # only what CI's steps run: the sandbox, rg, protoc (the protobuf round trip) and poppler
+          # only what CI's steps run: the sandbox, rg, protoc (the protobuf round trip), poppler and Graphviz
           # (project_view renders book pages from the committed PDFs); CI builds no book and no video
-          sudo apt-get install --yes --no-install-recommends bubblewrap ripgrep protobuf-compiler poppler-utils
+          sudo apt-get install --yes --no-install-recommends bubblewrap ripgrep protobuf-compiler poppler-utils graphviz
           rg --version
       - uses: actions/setup-python@v6
         with:
@@ -76,12 +76,9 @@ jobs:
       - name: Install the project-local Go toolchain (checksum verified)
         run: make go-toolchain
       - run: cp book/main-dark.pdf book/main.pdf
-      - name: Run the specification check and HTTP request tests
-        run: make spec-check-test
-      - name: Run validation, logic and MCP checks
-        run: make validate
-      - name: Run self-hosting checks
-        run: make selfhost-check
+      # the long tier: every step of make check (clause selfhost.build.changed-tests)
+      - name: Run every check (make check's steps)
+        run: make check-steps
       - name: Check generated protocol outputs are current
         run: |
           (cd book/lean && lake build)

@@ -74,9 +74,15 @@ repository checks. Missing or contradictory durable information is a reason to
 return to specification, not permission to guess from chat history.
 
 An agent with a shell in this repository does its own work: it edits any file, the Makefile
-included, and runs the builds, tests and checks itself, then reports what passed. It never
+included, and runs the builds and the short test tier itself, then reports what passed. It never
 commits or pushes, and never asks the user to commit or push so that something can be checked:
 everything is checked in the working tree, and the user reviews the diff and commits.
+
+Testing has two tiers. The agent runs `make test` (the tests of what changed) before staging;
+`make check` (everything) is the long tier and runs in CI on every push, not locally. At the start
+of its next round the agent reads the CI result of the last push (`gh run list`) and fixes what it
+found. Developing a view, `make serve-dev` reads the view's HTML from `LeanFM/` on each request,
+so an edit shows on reload with no rebuild.
 
 The agent stages its work with `git add`, because only the agent knows which new files belong.
 It stages source, specifications, tests, and the generated outputs meant to be read in git (the
@@ -105,9 +111,11 @@ to run again, never commit or push from it, and do not ask the user to paste com
 Useful repository commands:
 
 ```sh
+make test
 make check
 make book
 make serve
+make serve-dev
 make http-check
 ```
 
