@@ -405,8 +405,4 @@ def protocolView (args : Json) : Except String Json := (·.1) <$> protocolViewWi
 def runKey (args : Json) : Json :=
   ((args.setObjVal! "node" Json.null).setObjVal! "outline" Json.null).setObjVal! "theme" Json.null
 
-/-- The session tools with protocol_view among them. -/
-def runAll (name : String) (args : Json) : Option (Except String Json) :=
-  if name == "protocol_view" then some (protocolView args) else run name args
-
 end LeanFM.SessionTools

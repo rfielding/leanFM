@@ -10,7 +10,7 @@ import LeanFM.ProtocolView
 import LeanFM.DiagramRegistry
 import LeanFM.SessionView
 import LeanFM.SessionTools
-import LeanFM.SessionTools.ProtocolView
+import LeanFM.SessionTools.All
 import LeanFM.CheckMetrics
 import LeanFM.ServerLogs
 import LeanFM.Launch

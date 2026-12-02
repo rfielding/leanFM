@@ -1,6 +1,7 @@
 import LeanFM.CallLimits
 import LeanFM.LLMGenerated.Catalog
 import LeanFM.SessionTools
+import LeanFM.SessionTools.All
 import LeanFM.MCPHost
 
 /-! Per-call limits (selfhost.mcp.limits) and startup checks of the environment (selfhost.env.startup). -/
