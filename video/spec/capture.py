@@ -5,7 +5,7 @@ and the main protocol's blocks (breadth first, at most six); the protocol view i
 Chrome and the whole, each block and a simulated run of a hundred sessions are saved as screenshots
 once their diagram numbers show; project_view's requirements give the file's entries and verdicts.
 Everything goes under the project's own root, in .cache/spec-video/<name>/data.
-Usage: capture.py FILE [PROJECT]
+Usage: capture.py FILE [PROJECT] [SERVICE]   (SERVICE: Label:20ms,Other:1.5s)
 """
 import json
 import os
@@ -36,6 +36,7 @@ def main():
     from playwright.sync_api import sync_playwright
     file = sys.argv[1]
     project = sys.argv[2] if len(sys.argv) > 2 else "LeanFM"
+    service = sys.argv[3] if len(sys.argv) > 3 else ""
     out = out_dir(file, project)
     data = os.path.join(out, "data")
     os.makedirs(data, exist_ok=True)
@@ -53,7 +54,7 @@ def main():
             fail(f"{name} refused: " + "".join(c.get("text", "") for c in r.get("content", []))[:300])
         return r.get("structuredContent") or {}
 
-    cap = {"file": file, "project": project}
+    cap = {"file": file, "project": project, "service": service}
     try:
         t0 = time.monotonic()
         while not srv.stdout.readline().startswith("LeanFM server listening"):
@@ -106,13 +107,14 @@ def main():
             for k, n in enumerate(blocks):
                 s = shot(base + f"&node={n['id']}", f"block{k}")
                 cap["blocks"].append({**s, "label": n["label"], "kind": n["kind"], "first": n.get("first"), "last": n.get("last")})
-            pg.goto(base + "&source=simulated&sessions=100")
+            pg.goto(base + "&source=simulated&sessions=100" + (f"&service={urllib.parse.quote(service, safe=':,')}" if service else ""))
             head = frame().locator("#run .loadhead").first
             head.wait_for(timeout=180000)
             cap["capacity"] = frame().locator("#run .runhead", has_text="capacity: ").first.inner_text()
             cap["load"] = head.inner_text()
             money = frame().locator("#run .loadrow", has_text="money per session")
             cap["money"] = money.first.inner_text() if money.count() else ""
+            # the load curve when there is one, else the timeline
             img = frame().locator("img.timeline").first
             img.wait_for(timeout=60000)
             img.evaluate("i => { const pane = i.closest('.pane'); pane.scrollTop = Math.max(0, i.offsetTop - 160); }")

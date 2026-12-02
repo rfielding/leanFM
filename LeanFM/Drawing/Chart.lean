@@ -188,7 +188,8 @@ def svg (spec : Json) (dark : Bool) : String := Id.run do
       | v :: vs => vs.foldl pick v
     let x0 := col (·.1) min 0
     let x1 := col (·.2.1) max 1
-    let y0 := if kind == "histogram" then 0 else col (·.2.2) min 0
+    -- a chart asking for it starts its y axis at zero, so small differences are not magnified
+    let y0 := if kind == "histogram" || spec.getObjValD "yFromZero" == Json.bool true then 0 else col (·.2.2) min 0
     let y1 := col (·.2.2) max 1
     let sx := fun (x : Float) => 60 + (if x1 > x0 then (x - x0) / (x1 - x0) else 0.5) * (w - 90)
     let sy := fun (y : Float) => h - 40 - (if y1 > y0 then (y - y0) / (y1 - y0) else 0.5) * (h - 90)

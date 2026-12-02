@@ -260,8 +260,8 @@ video-kiro: needs-videos build
 # simulated run, narrated before any code exists; written under the project's root, never published.
 .PHONY: spec-video
 spec-video: needs-videos build
-	@test -n "$(FILE)" || { echo "make spec-video FILE=path/to/protocol.leanfm [PROJECT=name]"; exit 1; }
-	python3 video/spec/capture.py "$(FILE)" "$(or $(PROJECT),LeanFM)"
+	@test -n "$(FILE)" || { echo "make spec-video FILE=path/to/protocol.leanfm [PROJECT=name] [SERVICE=Label:20ms,...]"; exit 1; }
+	python3 video/spec/capture.py "$(FILE)" "$(or $(PROJECT),LeanFM)" "$(SERVICE)"
 	$(VIDEO_PYTHON) video/spec/produce.py "$(FILE)" "$(or $(PROJECT),LeanFM)"
 
 # Arguing in Diagrams (video/arguing): the protocol view, its numbered diagrams, a simulated run and the

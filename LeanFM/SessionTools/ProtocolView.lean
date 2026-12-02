@@ -281,9 +281,13 @@ def curveJson (args : Json) (roles : List String) (r : Session.Load.Result) (ser
   let m := Session.Load.ms
   let pts := Session.Load.curve r.evs roles { capacity, service, rate := none, seed := (args.getObjValAs? Nat "seed").toOption.getD 1 } r.capacity
   if pts.isEmpty then return Json.null
+  -- seconds when the latencies run to tens of seconds, so the axis labels stay short
+  let secs := pts.any (·.2.2 ≥ 10000)
+  let yv (y : Float) : Float := if secs then y / 1000 else y
   let spec := Json.mkObj [("kind", "xy"), ("title", Json.str "95th percentile latency against the offered rate"),
-    ("xunit", "sessions per second offered"), ("yunit", "ms, 95th percentile"),
-    ("data", Json.arr (pts.toArray.map fun (x, _, y) => Json.mkObj [("x", Json.mkObj [("value", toJson x)]), ("y", Json.mkObj [("value", toJson y)])]))]
+    ("xunit", "sessions per second offered"), ("yunit", Json.str (if secs then "s, 95th percentile" else "ms, 95th percentile")),
+    ("yFromZero", Json.bool true),
+    ("data", Json.arr (pts.toArray.map fun (x, _, y) => Json.mkObj [("x", Json.mkObj [("value", toJson x)]), ("y", Json.mkObj [("value", toJson (yv y))])]))]
   let lo := (pts.head?.map (·.2.2)).getD 0
   let hi := (pts.getLast?.map (·.2.2)).getD 0
   return Json.mkObj [("points", Json.arr (pts.toArray.map fun (x, t, y) => Json.mkObj

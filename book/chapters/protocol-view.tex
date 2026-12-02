@@ -132,4 +132,6 @@ messages no requirement names with their questions, and a simulated run. Every s
 the one the view showed, and the narration is made from them. The video is written under the
 project's own root, in \texttt{.cache/spec-video}, and is never published: it is for the person and
 the agent about to write the code. A project names itself with
-\texttt{PROJECT}, as in \texttt{make spec-video FILE=spec/GoServer.leanfm PROJECT=GoServer}.
+\texttt{PROJECT}, as in \texttt{make spec-video FILE=spec/GoServer.leanfm PROJECT=GoServer}, and
+expected service times with \texttt{SERVICE=Request:400ms,Fare:200ms}, so the load curve is shown
+before anything is built.

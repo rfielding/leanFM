@@ -79,9 +79,9 @@ def _(p):
     img.save(p)
 
 CAPACITY = CAP["capacity"].replace("capacity: ", "")
-@scene("run", f"A simulated run of a hundred sessions. Capacity: {spoken(CAPACITY)}. "
+@scene("run", f"A simulated run of a hundred sessions" + (f", with the expected service times {CAP['service'].replace(',', ', ').replace(':', ' ')}" if CAP.get("service") else "") + f". Capacity: {spoken(CAPACITY)}. "
        + ("Give the messages service times, or measure them from a running system, and the timeline shows where the time goes."
-          if "nothing takes time" in CAPACITY else "The timeline shows where the time goes.")
+          if "nothing takes time" in CAPACITY else "The load curve shows where latency climbs as the offered rate nears the capacity.")
        + (f" And the money: {spoken(CAP['money'])}." if CAP.get("money") else ""), chapter="A simulated run")
 def _(p):
     screen(p, "simulated", "A hundred sessions", CAP["capacity"], "run")
