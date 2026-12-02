@@ -120,6 +120,10 @@ inductive Pointer where
   /-- a claim about measured values in check_signal's words, checked from `start` when given
   (selfhost.requirements.signal) -/
   | signal (claim : String) (start : String)
+  /-- `P follows A [as R1 R2]`: P's messages between the roles that play A's roles follow A's grammar
+  (selfhost.session.api-grammar); `roles` names, in A's role order, the roles of P that play them (empty:
+  the same names) -/
+  | follows (name : String) (api : String) (roles : List String)
   deriving Inhabited, Repr, BEq
 
 /-- An implementation entry's value (selfhost.implementations.map): evidence for an imported
@@ -1093,6 +1097,11 @@ def pointerOf (stx : Lean.Syntax) : R Pointer := do
   if a.isIdent then
     let n := a.getId.toString
     let rest := stx[1]
+    -- P follows A [as R1 R2 ...] (selfhost.session.api-grammar)
+    if rest.getNumArgs ≥ 2 && rest[0].getAtomVal.trimAscii.toString == "follows" then
+      let api := rest[1].getId.toString
+      let roles := if rest[2].getNumArgs ≥ 2 then rest[2][1].getArgs.toList.map (·.getId.toString) else []
+      return .follows n api roles
     if rest.getNumArgs ≥ 2 then
       if rest[0].getAtomVal.trimAscii.toString == "⊨" then failAt rest[0] "write satisfies, not ⊨"
       let φ := rest[1].getAtomVal
@@ -1119,6 +1128,14 @@ def requirementsDecl (defs : List Def) (body : Lean.Syntax) : R (Array (String �
     match p with
     | .protocol q | .formula q _ =>
       unless defs.any (·.name == q) do failAt e[3] s!"requirement \"{n}\": no protocol {q} is defined in this file"
+    | .follows q api roles =>
+      let some main := defs.find? (·.name == q) | failAt e[3] s!"requirement \"{n}\": no protocol {q} is defined in this file"
+      let some grammar := defs.find? (·.name == api) | failAt e[3] s!"requirement \"{n}\": no grammar {api} is defined in this file"
+      let played := if roles.isEmpty then grammar.roles else roles
+      if played.length != grammar.roles.length then
+        failAt e[3] s!"requirement \"{n}\": {api} has roles {", ".intercalate grammar.roles}, so as names {grammar.roles.length} roles of {q}, not {played.length}"
+      for r in played do
+        unless main.roles.contains r do failAt e[3] s!"requirement \"{n}\": {r} is not a role of {q} (its roles are {", ".intercalate main.roles})"
     | .sorry_ _ | .signal _ _ => pure ()
     out := out.push (n, p)
   return (out, shorts)

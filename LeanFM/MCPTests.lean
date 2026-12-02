@@ -321,15 +321,19 @@ def projectViewTests : IO Unit := do
   let rq := sec "requirements"
   let kinds := (rq.map (·.getObjValD "kinds"))
   -- the formulas are counted from LeanFM.leanfm's requirements block, so adding one needs no new number here
-  let nFormulas := (((← IO.FS.readFile "LeanFM/LLMGenerated/LeanFM.leanfm").splitOn "requirements {").getLast!.splitOn " satisfies (").length - 1
-  expect s!"the overview counts LeanFM's requirements: 1 protocol, {nFormulas} formulas (its requirements block), the clauses and ten entries Lean answers as sorry, all {nFormulas + 1} met, none failing"
-    (num kinds "protocol" == 1 && num kinds "formula" == nFormulas && num kinds "sorry" == nClauses + 11 && num rq "met" == nFormulas + 1 && num rq "failing" == 0)
+  let block := ((← IO.FS.readFile "LeanFM/LLMGenerated/LeanFM.leanfm").splitOn "requirements {").getLast!
+  let nFormulas := (block.splitOn " satisfies (").length - 1
+  -- a follows entry's pointer, after its =>, not the word in a requirement's English
+  let nFollows := ((block.splitOn "\n").filter fun l => ((l.splitOn "\" => ").getLast!.splitOn " follows ").length > 1).length
+  expect s!"the overview counts LeanFM's requirements: 1 protocol, {nFormulas} formulas and {nFollows} grammar followed (its requirements block), the clauses and ten entries Lean answers as sorry, all {nFormulas + nFollows + 1} met, none failing"
+    (num kinds "protocol" == 1 && num kinds "formula" == nFormulas && num kinds "follows" == nFollows && num kinds "sorry" == nClauses + 11 &&
+     num rq "met" == nFormulas + nFollows + 1 && num rq "failing" == 0)
   let im := sec "implementations"
   let leanImpl := (((im.map (·.getObjValD "implementations")).map (·.getArr?.toOption.getD #[])).getD #[]).find? fun x =>
     (x.getObjValAs? String "impl").toOption == some "Lean"
   let st := leanImpl.map (·.getObjValD "status")
-  expect "the overview lists implementation Lean: all 24 proved, twelve by real runs and twelve by Lean (theorems and walks of the built code), none sorry, none failing, 3 hints"
-    (num st "proved" == 24 && num st "tested" == 0 && num st "sorry" == 0 && num st "failing" == 0 && num leanImpl "hints" == 3)
+  expect "the overview lists implementation Lean: all 25 proved, thirteen by real runs and twelve by Lean (theorems and walks of the built code), none sorry, none failing, 3 hints"
+    (num st "proved" == 25 && num st "tested" == 0 && num st "sorry" == 0 && num st "failing" == 0 && num leanImpl "hints" == 3)
   let itemsOf (r : String) : IO (Array Json) := do
     pure ((((((← IO.ofExcept (Json.parse r)).getObjValD "result").getObjValD "structuredContent").getObjValD "page").getObjValD "items").getArr?.toOption.getD #[])
   let ritems ← itemsOf (← pvCall "{\"stage\":\"requirements\",\"section\":\"requirements\"}")

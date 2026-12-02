@@ -336,7 +336,7 @@ values, `signal (claim) [from "t"]`), a protocol, or `P satisfies φ`. The retir
 that it can be refused where it stands, naming `satisfies` (selfhost.session.keywords). -/
 def reqPointer : Parser := node `LeanFM.Session.Grammar.reqPointer
   ((W "sorry" >> optionalP strLitP) <|> (W "signal" >> sexpr >> optionalP (W "from" >> strLitP)) <|>
-   (identP >> optionalP ((W "satisfies" <|> " ⊨ ") >> sexpr)))
+   (identP >> optionalP (((W "satisfies" <|> " ⊨ ") >> sexpr) <|> (W "follows" >> identP >> optionalP (W "as" >> manyP identP)))))
 /-- `Short "sentence" => pointer;`: an optional short name (an identifier; a SelfHosting clause id
 says which clause the entry formalizes), the requirement in English, and what it reduces to. -/
 def reqEntry : Parser := node `LeanFM.Session.Grammar.reqEntry (optionalP identP >> strLitP >> " => " >> reqPointer >> ";")

@@ -381,6 +381,22 @@ and still stands proved when a Lean proof answers it.
 
 \input{generated/req-leanfm-table.tex}
 
+\section{Following an API's grammar}
+
+Share memory by communicating is not only a rule for code: it is what keeps checking feasible.
+Processes that talk only through messages are checked in time linear in the protocol, while
+processes that mutate shared memory need their interleavings, whose number grows exponentially. So
+the rule goes as far down as it can, to the order in which an API may be called. The API's grammar
+is a session type between its caller and the API, and a protocol that calls it says so:
+\texttt{LeanFMMcp follows McpGrammar as Host Server}.
+
+The gate checks that in every run of the caller's protocol, the messages between those two roles form
+a sequence the grammar allows, and that wherever the protocol may stop, the grammar may stop too, so
+no call is left unanswered and no handle open. It explores the product of the two state graphs, at
+most the product of their sizes, and a failure names the shortest run that breaks it. LeanFM's own host
+follows MCP's grammar: initialize first, then the tool list, then calls each answered, and bye last.
+The messages a followed grammar names are no longer gaps: the grammar says what may follow each.
+
 \section{The gate and the viewers}
 
 \texttt{make requirements-check} converts and decides every entry. A failing entry fails

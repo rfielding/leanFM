@@ -40,5 +40,7 @@ def own : List Coverage.Row :=
   | .error _ => []
 #guard (own.find? (·.name == "LeanFMMcp")).any (fun r => r.unnamed.contains "Close" && r.named.contains "TooLarge")
 #guard (own.find? (·.name == "McpCall")).any (·.unnamed.isEmpty)
+-- the MCP grammar LeanFMMcp follows names Initialize, Checked and Bye: they are no longer gaps
+#guard (own.find? (·.name == "LeanFMMcp")).any fun r => r.named.contains "Initialize" && r.named.contains "Bye" && !r.unnamed.contains "Checked"
 
 end LeanFM.Session.CoverageTests

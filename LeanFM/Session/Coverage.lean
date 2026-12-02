@@ -35,16 +35,23 @@ def ofText (text : String) : Except String (List Row) := do
   let formulas := entries.filterMap fun (_, ptr) => match ptr with
     | .formula name sx => some (name, sx)
     | _ => none
+  -- a grammar the protocol follows says what each of its messages may be followed by, so its labels
+  -- are named too (selfhost.session.api-grammar)
+  let grammarLabels (n : String) : List String := entries.flatMap fun (_, ptr) => match ptr with
+    | .follows name api _ => if name != n then [] else
+        ((defs.filter (·.name == api)).getLast?.map fun d => Text.labelsOf d.body).getD []
+    | _ => []
   -- the newest definition of each name, in the file's order
   let names := (defs.map (·.name)).eraseDups
   return names.filterMap fun n =>
     let mine := formulas.filter (·.1 == n)
-    if mine.isEmpty then none else
+    let fromGrammar := grammarLabels n
+    if mine.isEmpty && fromGrammar.isEmpty then none else
     match (defs.filter (·.name == n)).getLast? with
     | none => none
     | some d =>
       let labels := (Text.labelsOf d.body).eraseDups
-      let hit := labels.filter fun l => mine.any fun (_, sx) => named sx l
+      let hit := labels.filter fun l => fromGrammar.contains l || mine.any fun (_, sx) => named sx l
       some { name := n, labels, named := hit, unnamed := labels.filter (!hit.contains ·) }
 
 end LeanFM.Session.Coverage

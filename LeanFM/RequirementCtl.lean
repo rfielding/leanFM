@@ -1,3 +1,4 @@
+import LeanFM.Session.Follows
 import LeanFM.SessionTools
 import LeanFM.RunCheck
 
@@ -73,7 +74,7 @@ def get (a : Json) (k : String) : String := (a.getObjValAs? String k).toOption.g
 
 /-- The protocol a pointer names, if any. -/
 def pointerProtocol : Text.Pointer → Option String
-  | .protocol n | .formula n _ => some n | .sorry_ _ | .signal _ _ => none
+  | .protocol n | .formula n _ | .follows n _ _ => some n | .sorry_ _ | .signal _ _ => none
 
 /-- Convert a pointer to CTL and decide it, given the text of the file that defines its protocol. -/
 def checkPointer (text : String) : Text.Pointer → Checked
@@ -96,6 +97,21 @@ def checkPointer (text : String) : Text.Pointer → Checked
         let ok := get c "verdict" == "ok" && count > 0
         { verdict := get c "verdict", met := ok, failing := !ok, ctl := some compiled,
           reading := s!"{n}: {count} faithful CTL rules; session_check: {get c "verdict"}" }
+  | .follows n api roles =>
+    -- the API's grammar followed by every run of n (selfhost.session.api-grammar)
+    let parse (name : String) := LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str text), ("protocolName", Json.str name)])
+    match parse n, parse api with
+    | .error e, _ | _, .error e => failed e
+    | .ok main, .ok grammar =>
+      let played := if roles.isEmpty then grammar.roles else roles
+      match LeanFM.Session.Follows.check main.global grammar.global grammar.roles played with
+      | .error e => failed e
+      | .ok (none, k) =>
+        { verdict := "follows", met := true,
+          reading := s!"{n} follows {api}: in every run, the messages between {" and ".intercalate played} are a sequence {api} allows, and wherever {n} may stop {api} may too ({k} product states)" }
+      | .ok (some f, k) =>
+        { verdict := "breaks", failing := true,
+          reading := s!"{n} does not follow {api}: {f.why}; the run: {" -> ".intercalate f.path} ({k} product states)" }
   | .formula n φ =>
     match Text.textThrough text n with
     | .error e => failed e
@@ -124,6 +140,7 @@ def entryKey : Text.Pointer → String
   | .formula n φ => "formula\x00" ++ n ++ "\x00" ++ φ
   | .sorry_ note => "sorry\x00" ++ note
   | .signal c s => "signal\x00" ++ c ++ "\x00" ++ s
+  | .follows n a rs => "follows\x00" ++ n ++ "\x00" ++ a ++ "\x00" ++ "\x00".intercalate rs
 
 /-- A kept verdict: the text's hash, the text, the entry's key and the verdict. Entries for one text
 share one copy of it (`checkPointerKept` stores the copy already kept), so thousands of verdicts over a

@@ -557,6 +557,7 @@ def pointerFields : Pointer → List (String × Json)
   | .formula n φ => [("kind", "formula"), ("name", Json.str n), ("formula", Json.str φ), ("viewer", "ctl")]
   | .sorry_ note => [("kind", "sorry"), ("text", Json.str note), ("viewer", "text")]
   | .signal c start => [("kind", "signal"), ("claim", Json.str c), ("from", Json.str start), ("viewer", "text")]
+  | .follows n a rs => [("kind", "follows"), ("name", Json.str n), ("api", Json.str a), ("roles", toJson rs), ("viewer", "text")]
 
 /-- The requirement list, unchecked: every map entry with its file, then (LeanFM) every clause as sorry. -/
 def requirementRows (p : Project) (files : Array MapFile) (errs : Array Json) (withClauses : Bool := true) : Array Json :=
@@ -672,7 +673,9 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
   let fileOf (path : String) := files.find? (·.path == path)
   let ptr : Option Pointer := match kind with
     | "protocol" => some (.protocol (g "name")) | "formula" => some (.formula (g "name") (g "formula"))
-    | "sorry" => some (.sorry_ (g "text")) | "signal" => some (.signal (g "claim") (g "from")) | _ => none
+    | "sorry" => some (.sorry_ (g "text")) | "signal" => some (.signal (g "claim") (g "from"))
+    | "follows" => some (.follows (g "name") (g "api") (((row.getObjValD "roles").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)))
+    | _ => none
   if kind == "error" then return put (failed (g "text"))
   if g "list" == "requirements" then
     match ptr, fileOf (g "file") with
@@ -751,7 +754,7 @@ def listSummariesOf (p : Project) (protocols : Array String) (withClauses : Bool
   let checked ← rows.mapM (checkRow p protocols files)
   let kindN (k : String) := (rows.filter fun r => (r.getObjValAs? String "kind").toOption == some k).size
   let reqs := Json.mkObj [("name", "requirements"), ("count", rows.size),
-    ("kinds", Json.mkObj [("protocol", kindN "protocol"), ("formula", kindN "formula"), ("sorry", kindN "sorry")]),
+    ("kinds", Json.mkObj [("protocol", kindN "protocol"), ("formula", kindN "formula"), ("follows", kindN "follows"), ("sorry", kindN "sorry")]),
     ("met", countWhere checked "met"), ("sorry", countWhere checked "sorry"), ("failing", countWhere checked "failing"),
     ("standing", standingCounts checked)]
   let irows := implementationRows files

@@ -66,6 +66,46 @@ protocol McpCall (Client, Server) {
   }
 }
 
+/- MCP's grammar as the host calls it (clause selfhost.session.api-grammar): initialize first and
+   answered, then the tool list, then calls each answered before the next, and bye last. LeanFMMcp
+   follows it as Host and Server, which the requirements below check. -/
+protocol McpGrammar (Host, Server) {
+  i: Initialize from Host to Server;
+  Initialized from Server to Host cause i;
+  l: ListTools from Host to Server;
+  Tools from Server to Host cause l;
+  loop Calls {
+    choice {
+      v: ProjectView from Host to Server;
+      choice {
+        Shown from Server to Host cause v;
+        continue Calls;
+      } or {
+        TooLarge from Server to Host cause v;
+        continue Calls;
+      } or {
+        PageShown from Server to Host cause v;
+        continue Calls;
+      } or {
+        OverBound from Server to Host cause v;
+        continue Calls;
+      }
+    } or {
+      t: SessionTool from Host to Server;
+      choice {
+        Checked from Server to Host cause t;
+        continue Calls;
+      } or {
+        NotListed from Server to Host cause t;
+        continue Calls;
+      }
+    } or {
+      b: Bye from Host to Server;
+      ByeDone from Server to Host cause b;
+    }
+  }
+}
+
 protocol LeanFMMcp (Agent, Host, View, Server, Disk) {
   i: Initialize from Host to Server route "POST /mcp";
   Initialized from Server to Host cause i status 200;
@@ -140,6 +180,7 @@ requirements {
   selfhost.session.dependent "A page past the end the view was shown can be asked for, and is refused" => LeanFMMcp satisfies (possibly (on OverBound));
   LoadsAnswered "Every protocol the view loads is drawn or refused" => LeanFMMcp satisfies (leadsTo (on Load) (or (on Drawn) (on Refused)));
   TooLargeFails "A project view too large to answer is reported to the agent as failed" => LeanFMMcp satisfies (leadsTo (on TooLarge) (on Failed));
+  HostFollowsMcp "The host calls the MCP server as MCP's grammar allows" => LeanFMMcp follows McpGrammar as Host Server;
   QuitSaysBye "When the agent quits, the server says goodbye" => LeanFMMcp satisfies (leadsTo (on Quit) (on ByeDone));
   selfhost.mcp.session.project_files "A file the project does not list is refused" => LeanFMMcp satisfies (stronglyImplies (on NotListed) (allNext (on Refused)));
   selfhost.mcp.session.standalone "The session ends only with Bye" => LeanFMMcp satisfies (always (implies stop (on ByeDone)));
