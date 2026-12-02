@@ -229,6 +229,27 @@ def linesOf (label : String) : List (Option Nat × Option Nat) := (linesNodes.fi
 #guard linesOf "Done: Shop -> Client" == [(some 7, some 7), (some 10, some 10)]
 #guard linesOf "GiveUp: Client -> Shop" == [(some 19, some 19)]
 
+-- possible should mean handled: the view's answer names B, which no requirement names, and its line
+def handledText : String := "protocol P (S, T) {
+  A from S to T;
+  choice {
+    B from T to S;
+  } or {
+    C from T to S;
+  }
+}
+
+requirements {
+  AThenC \"A can lead to C\" => P satisfies (leadsTo (on A) (on C));
+}"
+#guard match protocolView (Json.mkObj [("lean", Json.str handledText)]) with
+  | .ok j => (j.getObjValD "unhandled").getObjValD "labels" == toJson ["B"] && (j.getObjValD "unhandled").getObjValD "lines" == toJson [4]
+  | .error _ => false
+-- a protocol no formula speaks of has no marks
+#guard match protocolView (Json.mkObj [("example", "ride")]) with
+  | .ok j => j.getObjValD "unhandled" == Json.null
+  | .error _ => false
+
 /-! A node drawn alone (selfhost.mcp.protocol-view): Ride's first choice is drawn without the
 Request before it, with the roles it uses in the protocol's order; a message node draws one
 message; a node past the end is refused naming the count; node 0 draws the whole protocol. -/

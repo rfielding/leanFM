@@ -23,8 +23,10 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 :root[data-mode="fullscreen"] .pane { max-height: calc(100vh - 70px); }
 #text { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 4px 0; outline: none; }
 #text:focus-visible { box-shadow: inset 0 0 0 2px var(--edge); }
-.ln { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); cursor: pointer; }
+.ln { display: grid; grid-template-columns: 3.8em minmax(0, 1fr); cursor: pointer; }
 .ln .no { color: var(--dim); text-align: right; padding-right: 8px; user-select: none; }
+.ln.unh .no { position: relative; }
+.ln.unh .no::before { content: "○"; color: var(--head); position: absolute; left: 3px; }
 .ln .tx { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
 .ln.in { background: var(--sel); }
 .ln.head .tx { font-weight: 700; }
@@ -175,6 +177,12 @@ function nodeAtLine(line) {
 }
 
 // ---- the text: one row per line ----
+// the lines of possibilities no requirement names (selfhost.requirements.handled), from LeanFM's answer
+let unhandled = null;
+function markUnhandled() {
+  const ls = unhandled && Array.isArray(unhandled.lines) ? unhandled.lines : [];
+  for (const l of ls) if (rows[l - 1]) { rows[l - 1].classList.add("unh"); rows[l - 1].title = "possible, named by no requirement"; }
+}
 function showText(lean) {
   rows = [];
   const frag = document.createDocumentFragment();
@@ -184,6 +192,7 @@ function showText(lean) {
     rows.push(row); frag.appendChild(row);
   });
   textPane.replaceChildren(frag);
+  markUnhandled();
 }
 textPane.addEventListener("click", (e) => {
   const row = e.target.closest && e.target.closest(".ln");
@@ -402,6 +411,7 @@ function show(result) {
     for (const b of document.querySelectorAll("#sources button")) b.setAttribute("aria-pressed", String(b.dataset.source === sourceKind));
   }
   if (Number.isInteger(given.seed) && given.seed > 0) seed = given.seed;
+  unhandled = sc.unhandled && typeof sc.unhandled === "object" ? sc.unhandled : null;
   buildTree(sc.tree); showText(sc.lean);
   // an answer over the host's size leaves the text out: ask for the outline alone, which carries it
   if (typeof sc.lean !== "string") {

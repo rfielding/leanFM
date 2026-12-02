@@ -106,8 +106,9 @@ def main():
         fail(f"the run named no role limiting its capacity: {out.get('capacity')!r}")
     if "drawn so far" not in out["list"]["text"]:
         fail("the diagram tool did not list the diagrams so far")
-    if "the text is unchanged" not in out["lookup"]["text"]:
-        fail(f"looking up {out['choice']} did not find its text unchanged")
+    # found, saying whether the text changed since it was drawn (the registry is the project's own)
+    if not out["lookup"]["text"].startswith("diagram found:"):
+        fail(f"looking up {out['choice']} did not find it: {out['lookup']['text'][:200]}")
     save(os.path.join(DATA, "capture.json"), out)
     print(f"captured the protocol view in 4 states and the diagram tool's answers into {DATA}")
 

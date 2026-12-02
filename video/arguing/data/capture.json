@@ -264,9 +264,9 @@
   }
  },
  "lookup": {
-  "text": "diagram found: Diagram 20: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 (lines 84 to 113 then, lines 84 to 113 now); the text is unchanged",
+  "text": "diagram found: Diagram 20: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 (lines 84 to 113 then, lines 84 to 113 now); the text changed since it was drawn",
   "body": {
-   "changed": false,
+   "changed": true,
    "diagram": 20,
    "drawing": {
     "first": 84,
@@ -293,7 +293,7 @@
      "Server",
      "Disk"
     ],
-    "textHash": "12153503727214192032",
+    "textHash": "16382655349763883493",
     "tool": "session_explore",
     "verdict": "drawn"
    },
@@ -310,7 +310,7 @@
     "loop Browse",
     "View decides: choice of 3"
    ],
-   "reading": "Diagram 20: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 (lines 84 to 113 then, lines 84 to 113 now); the text is unchanged",
+   "reading": "Diagram 20: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 (lines 84 to 113 then, lines 84 to 113 now); the text changed since it was drawn",
    "source": {
     "file": "LeanFM/LLMGenerated/LeanFM.leanfm",
     "part": [

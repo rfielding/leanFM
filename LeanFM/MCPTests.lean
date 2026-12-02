@@ -965,6 +965,8 @@ def main : IO Unit := do
     (["data-source=\"possible\"", "data-source=\"simulated\"", "data-source=\"actual\"", "e.key === \"1\"", "e.key === \"n\"", "e.key === \"p\""].all (fun k : String => pv.contains k))
   expect "the protocol view shows an answer only while its source, seed, theme and node hold" (pv.contains "if (selected === id && d.node === id && keyOf(id) === key) showDrawing(d);")
   expect "the protocol view forwards a run's parameters and shows its load" (pv.contains "\"service\", \"capacity\", \"rate\", \"sessions\", \"measured\"]" && pv.contains "load.reading")
+  expect "the protocol view marks the lines of possibilities no requirement names, from LeanFM's answer"
+    (pv.contains "unhandled = sc.unhandled && typeof sc.unhandled === \"object\"" && pv.contains "rows[l - 1].title = \"possible, named by no requirement\"")
   expect "the protocol view lists each eventually's deadline and marks a late pair" (pv.contains "const dl = run.deadlines;" && pv.contains "markPair(o.cause, o.answer)")
   expect "the protocol view shows LeanFM's SVG as a data: image" (pv.contains "img.src = \"data:image/svg+xml;charset=utf-8,\" + encodeURIComponent(d.svg);")
   let protoList ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 91), ("method", "tools/list")]).compress

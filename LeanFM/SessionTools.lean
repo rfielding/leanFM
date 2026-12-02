@@ -39,6 +39,7 @@ import LeanFM.Session.Derived
 import LeanFM.Session.Layout
 import LeanFM.Session.Load
 import LeanFM.Drawing.Chart
+import LeanFM.Session.Coverage
 import LeanFM.Session.Deadlines
 import LeanFM.Logic
 
@@ -3149,7 +3150,22 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
   if args.getObjValD "outline" == Json.bool false then
     return (Json.mkObj [("tool", "protocol_view"), ("verdict", drawing.getObjValD "verdict"), ("reading", drawing.getObjValD "reading"), ("drawing", drawing)], made)
   let outline ← explore (args.setObjVal! "node" Json.null)
-  return ((outline.setObjVal! "tool" (Json.str "protocol_view")).setObjVal! "drawing" drawing, made)
+  -- possible should mean handled: the main protocol's labels no requirement names, and their lines
+  -- (selfhost.requirements.handled, selfhost.mcp.protocol-view)
+  let p ← parseProtocol args
+  let unhandled : Json := match Session.Coverage.ofText p.lean with
+    | .ok rows => match rows.find? (·.name == p.name) with
+      | some r =>
+        let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, ""))
+        let isUnnamed (n : Outline.Node) : Bool := n.protocol == p.name &&
+          ((n.kind == "message" && r.unnamed.contains n.message) ||
+           (n.kind == "event" && r.unnamed.any fun l => n.label.startsWith (l ++ " at ")))
+        let ls := (nodes.toList.filter isUnnamed).filterMap (·.first) |>.eraseDups
+        Json.mkObj [("labels", toJson r.unnamed), ("lines", toJson ls),
+          ("reading", Json.str s!"requirements name {r.named.length} of {p.name}'s {r.labels.length} labels; possible, named by none: {", ".intercalate r.unnamed}")]
+      | none => Json.null
+    | .error _ => Json.null
+  return (((outline.setObjVal! "tool" (Json.str "protocol_view")).setObjVal! "drawing" drawing).setObjVal! "unhandled" unhandled, made)
 
 def protocolView (args : Json) : Except String Json := (·.1) <$> protocolViewWith args none
 

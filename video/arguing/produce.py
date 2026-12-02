@@ -42,7 +42,8 @@ def _(p):
 @scene("choice", f"Click a line, and the smallest part that holds it is selected. A click on this choice line selects the "
        f"view's choice, deep inside the protocol: page through a project, load a protocol, or close.\n\n"
        f"Only that choice is drawn, with only the roles it uses, and its lines are highlighted. The breadcrumb names the "
-       f"path down to it. This is diagram {num('choice')}.", chapter="A click on a line")
+       f"path down to it. This is diagram {num('choice')}. The small circles in the margin mark messages no requirement "
+       f"names yet: possible, but not yet said to be handled.", chapter="A click on a line")
 def _(p):
     screen(p, "2 · a choice", "A click on its line", f"{CAP['choice']}: the view's choice in Browse", "choice")
 
