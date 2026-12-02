@@ -3,7 +3,7 @@ tools/call openspec_check
 {"dir":"examples/openspec-orders/openspec","file":"examples/sessions/PlaceOrder.leanfm"}
 
 answer
-LeanFM examples/openspec-orders/openspec: 4 requirements, 1 open change (0 archived); over PlaceOrder: 6 scenarios, 3 proved; 4 findings
+LeanFM examples/openspec-orders/openspec: 4 requirements, 1 open change (0 archived); over PlaceOrder: 6 scenarios, 3 proved; 4 findings; possible, named by no scenario: Declined, PaymentDeclined
 checkout 1.1 (Quote every order; WHEN/THEN): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder -> SoldOut (and stays there)
 checkout 2.1 (Charge every payment; WHEN/THEN): proved (leadsTo (on Pay) (on Charge))
 checkout 3.1 (No charge when sold out; WHEN/THEN NOT): proved (weaklyImplies (on SoldOut) (never (on Charge)))

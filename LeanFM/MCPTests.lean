@@ -424,6 +424,8 @@ def projectViewTests : IO Unit := do
      ownSpec.contains "decide-scenarios 1.1 (Draw the decided scenarios; WHEN/THEN): proved" &&
      ownSpec.contains "is ticked, but scenario openspec-check 2.1 of requirement Translate scenarios by their words is sorry" && !ownSpec.contains "no LeanFM requirement named")
   let orders ← osCall "{\"dir\":\"examples/openspec-orders/openspec\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"
+  expect "openspec_check names the orders' messages no scenario names, a warning that leaves the findings as they are"
+    (orders.contains "possible, named by no scenario: " && orders.contains "\"unhandled\":[" && orders.contains "Declined")
   expect "openspec_check over the planted orders: disproved scenarios with paths, a proved guarantee, a change's unknown message and the ticked task over it"
     (orders.contains "over PlaceOrder: 6 scenarios, 3 proved; 4 findings" &&
      orders.contains "checkout: scenario 4.1 (Receipts / Paid) is disproved: counterexample: CreateOrder -> Quote -> Pay" &&
