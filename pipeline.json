@@ -33,18 +33,6 @@
       "after": [
         "LeanFM's own Kiro and OpenSpec specifications"
       ]
-    },
-    {
-      "name": "the episodes' captures of them",
-      "files": [
-        "video/kiro/data/capture.json",
-        "video/kiro-vs-leanfm/data/capture.json",
-        "video/openspec/data/capture.json"
-      ],
-      "after": [
-        "the examples' Kiro and OpenSpec specifications",
-        "the LeanFM protocol the examples are checked against"
-      ]
     }
   ]
 }
