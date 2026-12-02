@@ -277,7 +277,7 @@ function runPanel(run) {
     box.appendChild(el("div", "loadhead", dl.reading || ""));
     for (const x of dl.pairs) {
       const lat = x.latency ? " · median " + x.latency.median + " ms, p95 " + x.latency.p95 + " ms" : "";
-      const dead = x.deadline ? " · deadline " + x.deadline + " · " + x.lateCount + " late" : "";
+      const dead = x.deadline ? " · deadline " + x.deadline + " · " + x.lateCount + " late" : x.proposed ? " · " + x.proposed : "";
       const un = x.unmeasured ? " · " + x.unmeasured + " unmeasured" : "";
       const named = x.requirement ? "requirement “" + x.requirement + "”: " : "";
       const row = el("div", "loadrow" + (x.lateCount ? " late" : ""), named + x.cause + " → " + x.answer + ": " + x.count + lat + dead + un + " (" + x.deadlineFrom + ")");

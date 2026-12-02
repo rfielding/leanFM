@@ -53,9 +53,11 @@ def _(p):
 @scene("run", "Switch from possible to simulated, and give each message a service time. The view runs a hundred "
        "conversations through queues.\n\n"
        "It says the capacity and the role that limits it. Every message that names a cause is an eventually, and every "
-       "eventually gets a deadline; the occurrences past it are listed in red.", chapter="A run, and its deadlines")
+       "eventually gets a deadline. Here none is declared, so each is proposed from the run itself, and a run is never late "
+       "by its own measure. Declare an obligation, or check the running system's log, and the occurrences past it are "
+       "listed in red.", chapter="A run, and its deadlines")
 def _(p):
-    screen(p, "4 · simulated", "A run under service times", "capacity, utilization, and every eventually's deadline", "run")
+    screen(p, "4 · simulated", "A run under service times", "capacity, utilization, and every eventually's proposed deadline", "run")
 
 LIST = [l for l in CAP["list"]["text"].splitlines() if l.strip()][:9]
 LOOK = CAP["lookup"]["text"].splitlines()[0]

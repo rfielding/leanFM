@@ -327,7 +327,10 @@ def fastPair : Json := ((((runOf fastRun).getObjValD "deadlines").getObjValD "pa
 #guard (fastPair.getObjValAs? String "deadline").toOption == some "5.0 ms" && (fastPair.getObjValAs? Nat "lateCount").toOption.any (· > 0)
 #guard (((((runOf rideLoad).getObjValD "deadlines").getObjValD "pairs").getArr?.toOption.getD #[]).find? fun x =>
     (x.getObjValAs? String "cause").toOption == some "Offer" && (x.getObjValAs? String "answer").toOption == some "Accept").any fun x =>
-  ((x.getObjValAs? String "deadlineFrom").toOption.getD "").startsWith "expected: the 95th percentile of 100 simulated sessions"
+  ((x.getObjValAs? String "deadlineFrom").toOption.getD "").startsWith "proposed: the 95th percentile of this run (100 simulated sessions" &&
+  (x.getObjVal? "proposed").isOk && !(x.getObjVal? "lateCount").isOk && !(x.getObjVal? "deadline").isOk
+-- never late by its own measure: a simulated run with no obligation counts nothing late
+#guard (((runOf rideLoad).getObjValD "deadlines").getObjValAs? String "reading").toOption.any (·.endsWith "; 0 occurrences past their deadline")
 
 -- a requirement's leads-to is an eventually too: read from its s-expression, answered by the first
 -- answer after it in the same session

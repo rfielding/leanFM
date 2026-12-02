@@ -3009,12 +3009,18 @@ def deadlinesOf (p : Protocol) (parsed : Text.Parsed) (lines : List (String × N
       | _ => none
     | .error _ => []
   let reqPairs := reqs.map fun (key, a, bs) => (key, Session.Deadlines.follows runEvs a bs, Session.Deadlines.follows simEvs a bs)
+  -- a simulated run's own percentile is proposed, never checked against that run (selfhost.session.deadlines)
+  let ownRun := source == "simulated"
   let rowOf (x : Session.Deadlines.Pair) (dec : Option Session.Deadlines.Declared) (expected : Option Float) (extra : List (String × Json)) : Json :=
     let (deadline, from_) : Option Float × String := match dec, expected with
       | some d, _ => (some d.withinMs.toFloat, s!"declared by obligation {d.name}")
-      | none, some e => if e > 0 then (some e, s!"expected: the 95th percentile of {at_}")
-          else (none, "no expected deadline: nothing on its path takes time in the simulated run; give service times")
+      | none, some e => if e <= 0 then (none, "no expected deadline: nothing on its path takes time in the simulated run; give service times")
+          else if ownRun then (none, s!"proposed: the 95th percentile of this run ({at_}); declare an obligation to check against one")
+          else (some e, s!"expected: the 95th percentile of {at_}")
       | none, none => (none, "no occurrence in a simulated run to expect a deadline from")
+    let proposed : List (String × Json) := match dec, expected with
+      | none, some e => if ownRun && e > 0 then [("proposed", Json.str s!"{m e} ms")] else []
+      | _, _ => []
     let st := Session.Deadlines.stats x
     let lateOnes := match deadline with | some d => Session.Deadlines.late x d | none => #[]
     Json.mkObj (extra ++
@@ -3026,7 +3032,7 @@ def deadlinesOf (p : Protocol) (parsed : Text.Parsed) (lines : List (String × N
         | some d, some _ => [("deadline", Json.str s!"{m d} ms"), ("lateCount", toJson lateOnes.size),
             ("late", Json.arr ((lateOnes.toList.take 50).map fun o => Json.mkObj [("cause", toJson o.causeAt), ("answer", toJson o.answerAt), ("ms", Json.str (m o.ms))]).toArray)]
         | _, _ => []) ++
-      [("deadlineFrom", Json.str from_)])
+      proposed ++ [("deadlineFrom", Json.str from_)])
   let reqRows := reqPairs.map fun (key, x, sx) => rowOf x none ((Session.Deadlines.stats sx).map (·.p95)) [("requirement", Json.str key)]
   let rows := pairs.toList.map fun x =>
     let dec := declared.find? fun d => d.cause == x.cause && d.answer == x.answer

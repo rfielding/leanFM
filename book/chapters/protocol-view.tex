@@ -89,7 +89,7 @@ A message that names a cause says that once the cause is sent, the answer eventu
 eventually comes with a deadline expectation. LeanFM measures each cause pair's latency in the run,
 from the cause's send to the answer's send, and gives it a deadline: the one an obligation declares,
 when the protocol has one, and otherwise the 95th percentile of a simulated run with the same
-parameters. A requirement written as \texttt{(leadsTo (on A) (on B))} is an eventually too, each
+parameters. In a simulated run with no obligation, that percentile is the run's own, so it is offered as a proposed deadline and nothing is counted late against it: a run is never late by its own measure. A requirement written as \texttt{(leadsTo (on A) (on B))} is an eventually too, each
 \texttt{A} answered by the first \texttt{B} after it in its session. Occurrences past the deadline
 are listed, and a click marks both events on the text.
 
