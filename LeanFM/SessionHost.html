@@ -210,7 +210,8 @@ async function openFirst() {
         args.service = {};
         for (const part of service.split(",").filter(Boolean)) { const [label, d] = part.split(":"); args.service[label] = d.replace(/(ms|s)$/, " $1"); }
       }
-      if (args.source === "actual") Object.assign(args, { serverLog: !args.project || args.project === "LeanFM" ? "serve" : args.project + "/events", lastLines: 2000, allowIncomplete: true });
+      if (query.get("measured") === "1" && !args.example) args.measured = true;
+      if (args.source === "actual" || args.measured) Object.assign(args, { serverLog: !args.project || args.project === "LeanFM" ? "serve" : args.project + "/events", lastLines: 2000, allowIncomplete: true });
       toView({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: args } });
       const answer = await mcp("tools/call", { name: "protocol_view", arguments: Object.assign({ theme }, args) }, open);
       await shownOrFailed(answer, open);

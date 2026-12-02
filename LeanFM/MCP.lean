@@ -405,6 +405,7 @@ def toolDefinitions : Array Json := #[
       ("capacity", anyJson "with source simulated, a run's parameter: the waiting messages each role's queue holds, role to whole number (default the inbox size the protocol writes, else 0)"),
       ("rate", Json.mkObj [("type", "number"), ("description", Json.str "with source simulated: sessions started per second (default 4/5 of the derived capacity)")]),
       ("sessions", Json.mkObj [("type", "integer"), ("description", Json.str "with source simulated: sessions to generate (default 100 when a run parameter is given, else 1; at most 200)")]),
+      ("measured", Json.mkObj [("type", "boolean"), ("description", Json.str "with serverLog: measure each label's service time from the log (the median time its receiver takes to answer it); labels given in service keep theirs")]),
       ("theme", stringSchema "dark (default) or light")] []),
   tool "session_skeleton" "Generate code to implement a session type"
     "Write a self-contained Python or TypeScript module from a protocol: every role's typestate as classes, one per state (in TypeScript a step the state does not allow does not type-check). A method sends only what its state allows, fills in the cause the protocol names, logs the event in session_conform's format and returns the next state; receive accepts only what the state allows; a state used twice raises. Implement the roles by writing only the decisions (which branch, what each message carries) and the transport."
@@ -684,6 +685,27 @@ def keptSuggestionCount : Nat := 64
 
 /-- Suggesting session_ctl answers by their arguments (model left out), the oldest dropped beyond 64. -/
 initialize keptSuggestions : IO.Ref (Array (String × Json)) ← IO.mkRef #[]
+
+/-- Runs kept for protocol_view, at most 8, keyed by a hash of every argument but node, outline and
+theme; a recorded log's text is among the arguments, so a log that grew is a new run
+(selfhost.session.load). -/
+initialize keptRuns : IO.Ref (Array (UInt64 × LeanFM.SessionTools.RunCtx)) ← IO.mkRef #[]
+def keptRunCount : Nat := 8
+
+def protocolViewCached (args : Json) : IO (Except String Json) := do
+  if (args.getObjValAs? String "source").toOption.getD "possible" == "possible" then
+    return toolResult "protocol_view" args
+  let key := hash (LeanFM.SessionTools.runKey args).compress
+  let held := ((← keptRuns.get).find? (·.1 == key)).map (·.2)
+  match LeanFM.SessionTools.protocolViewWith args held with
+  | .ok (j, made) =>
+    if held.isNone then
+      if let some c := made then
+        keptRuns.modify fun ks =>
+          let ks := ks.push (key, c)
+          if ks.size > keptRunCount then ks.extract (ks.size - keptRunCount) ks.size else ks
+    return .ok (logicResult "protocol_view" (.ok j))
+  | .error e => return .ok (logicResult "protocol_view" (.error e))
 
 /-- session_ctl with the model token (selfhost.mcp.model-token): a token held for exactly this call's
 text and arguments reuses its state graph (hit); otherwise the graph is built once, kept under a new
@@ -1055,7 +1077,7 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
                   match ← (if name == "session_conform" || (name == "protocol_view" && names "serverLog") then
                       (if names "serverLog" then Trace.disk trace "ReadLog" "LogLines" (LeanFM.ServerLogs.logArgs args) else LeanFM.ServerLogs.logArgs args)
                     else pure (.ok args)) with
-                  | .ok args => if name == "session_ctl" then ctlCached args else pure (toolResult name args)
+                  | .ok args => if name == "session_ctl" then ctlCached args else if name == "protocol_view" then protocolViewCached args else pure (toolResult name args)
                   | .error e => pure (.ok (logicResult name (.error e)))
                 | .error r => pure (.ok (refusedResult name r))
               -- check_signal may also name a server log (selfhost.mcp.logic.signal)

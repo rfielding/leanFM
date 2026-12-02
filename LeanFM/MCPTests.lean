@@ -953,11 +953,20 @@ def main : IO Unit := do
   expect "the protocol view switches between possible, simulated and actual, by button and by 1 2 3, and steps a run with n and p"
     (["data-source=\"possible\"", "data-source=\"simulated\"", "data-source=\"actual\"", "e.key === \"1\"", "e.key === \"n\"", "e.key === \"p\""].all (fun k : String => pv.contains k))
   expect "the protocol view shows an answer only while its source, seed, theme and node hold" (pv.contains "if (selected === id && d.node === id && keyOf(id) === key) showDrawing(d);")
-  expect "the protocol view forwards a run's parameters and shows its load" (pv.contains "\"service\", \"capacity\", \"rate\", \"sessions\"]" && pv.contains "load.reading")
+  expect "the protocol view forwards a run's parameters and shows its load" (pv.contains "\"service\", \"capacity\", \"rate\", \"sessions\", \"measured\"]" && pv.contains "load.reading")
   expect "the protocol view lists each eventually's deadline and marks a late pair" (pv.contains "const dl = run.deadlines;" && pv.contains "markPair(o.cause, o.answer)")
   expect "the protocol view shows LeanFM's SVG as a data: image" (pv.contains "img.src = \"data:image/svg+xml;charset=utf-8,\" + encodeURIComponent(d.svg);")
   let protoList ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 91), ("method", "tools/list")]).compress
-  expect "protocol_view takes a run's parameters" (["\"service\"", "\"capacity\"", "\"rate\"", "\"sessions\""].all fun k : String => LeanFM.MCP.tools.any fun t => (t.getObjValAs? String "name").toOption == some "protocol_view" && t.compress.contains k)
+  expect "protocol_view takes a run's parameters" (["\"service\"", "\"capacity\"", "\"rate\"", "\"sessions\"", "\"measured\""].all fun k : String => LeanFM.MCP.tools.any fun t => (t.getObjValAs? String "name").toOption == some "protocol_view" && t.compress.contains k)
+  -- a run is kept: the second node of the same simulated run reads it (selfhost.session.load)
+  let runCall (node : Nat) : IO String := do
+    let r ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 94), ("method", "tools/call"), ("params", Json.mkObj [("name", "protocol_view"),
+      ("arguments", Json.mkObj [("example", "ride"), ("source", "simulated"), ("outline", Json.bool false), ("node", toJson node),
+        ("service", Json.mkObj [("Request", "7 ms")])])])]).compress
+    pure r.body
+  let first ← runCall 0
+  let second ← runCall 4
+  expect "the same simulated run asked for another node is kept" (first.contains "\"cache\":\"new\"" && second.contains "\"cache\":\"kept\"")
   expect "protocol_view is listed with the versioned protocol view" (protoList.body.contains LeanFM.MCP.protocolViewUri && protoList.body.contains "\"protocol_view\"")
   for uri in [LeanFM.MCP.protocolViewUri, LeanFM.MCP.protocolViewBareUri] do
     let r ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 92), ("method", "resources/read"), ("params", Json.mkObj [("uri", Json.str uri)])]).compress

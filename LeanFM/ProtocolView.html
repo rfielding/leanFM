@@ -322,6 +322,11 @@ async function select(id, redraw) {
   if (!redraw && drawings.has(key)) { showDrawing(drawings.get(key)); return; }
   const args = Object.assign({}, source, { node: id, theme, outline: false, source: sourceKind });
   if (sourceKind === "simulated") args.seed = seed;
+  // measured service times are read from the project's log, for a simulated run as for the actual one
+  if (args.measured === true && sourceKind === "simulated") {
+    const log = logOf();
+    if (log) Object.assign(args, { serverLog: log, lastLines: 2000, allowIncomplete: true }); else delete args.measured;
+  }
   if (sourceKind === "actual") {
     const log = logOf();
     if (!log) { setReading("A recorded log belongs to a project's protocol file; text and examples have none. Pick Possible or Simulated.", false); return; }
@@ -366,7 +371,7 @@ document.addEventListener("keydown", (e) => {
 
 // ---- a result: protocol_view (outline and a drawing) or session_explore's outline ----
 // the protocol and, for a simulated run, its parameters (selfhost.session.load), forwarded with every selection
-const SOURCE_KEYS = ["lean", "example", "project", "file", "protocolName", "proto", "overlay", "service", "capacity", "rate", "sessions"];
+const SOURCE_KEYS = ["lean", "example", "project", "file", "protocolName", "proto", "overlay", "service", "capacity", "rate", "sessions", "measured"];
 function show(result) {
   const sc = result && result.structuredContent;
   if (!sc) { setReading("LeanFM sent no structured answer.", true); return; }

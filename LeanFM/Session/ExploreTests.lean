@@ -320,7 +320,7 @@ def fastText : String := "protocol P (A, B) {
   | .ok parsed => Deadlines.declared parsed.body == [{ name := "Fast", cause := "Req", answer := "Resp", withinMs := 5 }]
   | .error _ => false
 def fastRun : Json := match protocolView (Json.mkObj [("lean", Json.str fastText), ("node", toJson (0 : Nat)), ("source", "simulated"), ("outline", Json.bool false),
-    ("service", Json.mkObj [("Resp", "20 ms")]), ("sessions", toJson (50 : Nat))]) with
+    ("service", Json.mkObj [("Req", "20 ms")]), ("sessions", toJson (50 : Nat))]) with
   | .ok j => j | .error e => Json.str e
 def fastPair : Json := ((((runOf fastRun).getObjValD "deadlines").getObjValD "pairs").getArrVal? 0).toOption.getD Json.null
 #guard (fastPair.getObjValAs? String "deadlineFrom").toOption == some "declared by obligation Fast"
@@ -368,5 +368,19 @@ def sessOf (e : Json) : String := (e.getObjValD "session").compress
 def idleRun : Json := rideRun 0 [("sessions", toJson (20 : Nat))]
 #guard ((((runOf idleRun).getObjValD "deadlines").getObjValD "pairs").getArr?.toOption.getD #[]).all fun x =>
   (x.getObjValAs? String "deadline").toOption != some "0.0 ms"
+
+-- service times measured from a log: the receiver's answer after its cause, on one writer's clock
+def logEv (id : Nat) (label src dst : String) (cause : Option Nat) (ns : Nat) (writer : String := "w") : Json :=
+  Json.mkObj ([("id", toJson id), ("label", Json.str label), ("src", Json.str src), ("dst", Json.str dst), ("session", "s"),
+    ("sentAt", Json.str (toString ns)), ("writer", Json.str writer)] ++ (cause.map fun c => [("cause", toJson c)]).getD [])
+def measuredLog : List Json := [
+  logEv 1 "Read" "Server" "Disk" none 0, logEv 2 "Got" "Disk" "Server" (some 1) 10000000,
+  logEv 3 "Read" "Server" "Disk" none 50000000, logEv 4 "Got" "Disk" "Server" (some 3) 80000000,
+  logEv 5 "Read" "Server" "Disk" none 100000000, logEv 6 "Got" "Disk" "Server" (some 5) 120000000,
+  logEv 7 "Read" "Server" "Disk" none 200000000, logEv 8 "Got" "Disk" "Server" (some 7) 900000000 "other",
+  logEv 9 "Ask" "A" "Server" none 0, logEv 10 "Note" "Disk" "A" (some 9) 5000000]
+#guard measureService measuredLog == [("Read", 20, 3)]
+#guard match protocolView (Json.mkObj [("example", "ride"), ("source", "simulated"), ("measured", Json.bool true)]) with
+  | .error e => e.contains "serverLog" | .ok _ => false
 
 end LeanFM.Session.ExploreTests
