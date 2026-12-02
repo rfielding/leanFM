@@ -62,6 +62,11 @@ def by_kind(changed):
     # the outputs CI checks are current, written again when their sources change
     if "LeanFM/LLMGenerated/SelfHosting.lean" in changed:
         runs.append(("SELF_HOSTING_REVIEW.md written again", ["lake", "env", "lean", "--run", "ReviewSelfHosting.lean"]))
+    # a library module's imports keep the graph's shape and layers: an import the wrong way, or a tangle,
+    # fails here rather than first in CI (make shape-check, of the long tier); namespaces likewise
+    if any((c.startswith("LeanFM/") or "/" not in c) and c.endswith(".lean") for c in changed):
+        runs.append(("the module graph's shape and layers", ["make", "--no-print-directory", "shape-check"]))
+        runs.append(("namespaces follow packages", ["python3", "-I", "scripts/namespace_check.py"]))
     # the book's generators import the library, and make book is the only other thing that runs them
     if any(c.startswith(("LeanFM/", "book/lean/")) and c.endswith(".lean") for c in changed):
         runs.append(("the book's Lean generators elaborate", ["python3", "-I", "scripts/book_lean_check.py"]))

@@ -38,7 +38,7 @@ import LeanFM.Session.Outline
 import LeanFM.Session.Derived
 import LeanFM.Session.Layout
 import LeanFM.Session.Load
-import LeanFM.Reduce
+import LeanFM.Drawing.Chart
 import LeanFM.Session.Deadlines
 import LeanFM.Logic
 
@@ -3129,7 +3129,7 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
                       ("label", Json.str b.label), ("ready", Json.mkObj [("value", toJson b.ready)]), ("start", Json.mkObj [("value", toJson b.start)]), ("end", Json.mkObj [("value", toJson b.finish)])]))]
                   Json.mkObj [("sessions", toJson shown), ("bars", toJson bars.size),
                     ("reading", Json.str s!"the first {shown} of {r.sessions} sessions, {bars.size} messages served: a row per role, a bar from each message's start to its finish, a thin line while it waited"),
-                    ("svg", Json.str (Reduce.svg spec (match themeOf args with | .dark => true | _ => false)))])
+                    ("svg", Json.str (Drawing.Chart.svg spec (match themeOf args with | .dark => true | _ => false)))])
               , ("reading", Json.str s!"{r.sessions} sessions{if r.sessions < sessionsWanted then s!" (of {sessionsWanted} asked)" else ""} at {Session.Load.sig3 r.rate} per second: throughput {Session.Load.sig3 r.throughput} per second, latency median {m r.latencyMedian} ms, 95th percentile {m r.latency95} ms; capacity {if r.capacity > 0 then s!"{Session.Load.sig3 r.capacity} per second, limited by {r.limiting}" else "unbounded"}")
               , ("provenance", Json.mkObj
                   [ ("question", "How fast does this protocol run with these queue capacities, choice probabilities and service times?")
