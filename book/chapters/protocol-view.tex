@@ -22,17 +22,15 @@ choice and not its first branch. The selected part's lines are highlighted, and 
 above names the path down to it, such as
 \texttt{Ride > loop Dispatch > Driver decides: choice of 2}.
 
-A small circle in the margin marks a
-message no requirement names yet: the protocol allows it, but nothing says it is handled.
-Selecting one shows, under its drawing, the question to put to the person: what must follow it.
-The key u selects the next such message, and U the one before, so the gaps can be gone through
-one by one. The keys + and - make the whole view larger or smaller, 0 restores it, and h switches
-high contrast on and off.
-With a run, the circle is filled when the run took that message: a possibility the system
-exercises, with nothing said about what follows.
+A small circle in the margin marks a message no requirement names yet: the protocol allows it, but
+nothing says it is handled. With a run, the circle is filled when the run took that message, a
+possibility the system exercises with nothing said about what follows. Selecting one shows, under
+its drawing, the question to put to the person: what must follow it? The key u selects the next
+such message, and U the one before, so the gaps can be gone through one by one.
 
 The view is laid out for the frame a host gives it inline in the conversation, which is where it is
-used most; under 560 pixels the text goes above the drawing. The tool \texttt{protocol\_view} opens
+used most; under 560 pixels the text goes above the drawing. The keys + and - make the whole view
+larger or smaller, 0 restores it, and h switches high contrast on and off. The tool \texttt{protocol\_view} opens
 it, with a protocol named by \texttt{example}, by \texttt{project} and \texttt{file}, or sent as
 \texttt{lean}. For a session where views do not draw inline, \texttt{make serve} opens the same view
 in a browser window:
@@ -89,13 +87,16 @@ queue blocks its sender until there is room. From that, LeanFM derives each role
 session, the capacity of the system and the role that limits it, each role's utilization, waits,
 longest queue and blocked time, and the sessions' latency and throughput.
 
-Under these numbers the view shows the run's timeline, which LeanFM draws as a Gantt chart: a row per role, and a bar for each message from the start of its service to its finish, after a thin line while it waited. Where time goes, and which role the others queue for, can then be seen as well as counted. A run
-that is mostly waiting, as a ride with minutes between its messages is, has its long idle stretches
-drawn shortened, each with a break on the axis, and the title says how many. Beside it
-is the load curve: the same sessions run again at 20 to 120 percent of the capacity, with the 95th
-percentile latency drawn against the offered rate, so the knee where waiting begins is seen before
-anything is built. When messages carry amounts, the run also says what each role makes per session:
-in the ride, the rider pays, the driver is paid, and the platform keeps the difference.
+Under these numbers the view shows the run's timeline, which LeanFM draws as a Gantt chart: a row
+per role, and a bar for each message from the start of its service to its finish, after a thin line
+while it waited. Where time goes, and which role the others queue for, can then be seen as well as
+counted. A run that is mostly waiting, as a ride with minutes between its messages is, has its long
+idle stretches drawn shortened, each with a break on the axis, and the title says how many. Beside
+the timeline is the load curve: the same sessions run again at 20 to 120 percent of the
+capacity, with the 95th percentile latency drawn against the offered rate, so the knee where
+waiting begins is seen before anything is built. When messages carry amounts, the run also says
+what each role makes per session: in the ride, the rider pays, the driver is paid, and the platform
+keeps the difference.
 
 Service times can be measured instead of assumed. With \texttt{measured} and a server log, a label's
 service time is the median time its receiver takes to answer it, on one writer's clock, and the rate
@@ -111,7 +112,9 @@ A message that names a cause says that once the cause is sent, the answer eventu
 eventually comes with a deadline expectation. LeanFM measures each cause pair's latency in the run,
 from the cause's send to the answer's send, and gives it a deadline: the one an obligation declares,
 when the protocol has one, and otherwise the 95th percentile of a simulated run with the same
-parameters. In a simulated run with no obligation, that percentile is the run's own, so it is offered as a proposed deadline and nothing is counted late against it: a run is never late by its own measure. A requirement written as \texttt{(leadsTo (on A) (on B))} is an eventually too, each
+parameters. In a simulated run with no obligation, that percentile is the run's own, so it is
+offered as a proposed deadline and nothing is counted late against it: a run is never late by its
+own measure. A requirement written as \texttt{(leadsTo (on A) (on B))} is an eventually too, each
 \texttt{A} answered by the first \texttt{B} after it in its session. Occurrences past the deadline
 are listed, and a click marks both events on the text.
 
@@ -126,6 +129,7 @@ A specification can be shown before any code exists, as a prompt for the code ra
 description of it. \texttt{make spec-video FILE=F} opens the protocol view of F's main protocol and
 records it: the protocol whole, its blocks one by one, its requirements with LeanFM's verdicts, the
 messages no requirement names with their questions, and a simulated run. Every screen and number is
-the one the view showed, and the narration is made from them. The video is written under the project's own root, in \texttt{.cache/spec-video}, and is never
-published: it is for the person and the agent about to write the code. A project names itself with
+the one the view showed, and the narration is made from them. The video is written under the
+project's own root, in \texttt{.cache/spec-video}, and is never published: it is for the person and
+the agent about to write the code. A project names itself with
 \texttt{PROJECT}, as in \texttt{make spec-video FILE=spec/GoServer.leanfm PROJECT=GoServer}.
