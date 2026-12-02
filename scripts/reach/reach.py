@@ -58,6 +58,11 @@ def load(files):
     return rows
 
 
+def is_test(module):
+    """A test module: its name, or the name of a package it sits in, ends in Tests or Test."""
+    return any(part.endswith(("Tests", "Test")) for part in module.split("."))
+
+
 def main():
     os.makedirs(WORK, exist_ok=True)
     keep = set()
@@ -71,8 +76,9 @@ def main():
         keep |= set(re.findall(r"LeanFM\.[A-Za-z0-9_.]+", open(f, errors="replace").read()))
     # a test is mostly #guard lines and examples, which declare nothing the walk could follow, so every
     # name a test file mentions is a root too
+    # a test module ends in Tests or Test, or sits in a directory that does (SessionToolsTests/Part1.lean)
     tests = [os.path.relpath(f, ROOT) for f in glob.glob(os.path.join(ROOT, "LeanFM/**/*.lean"), recursive=True)
-             if f.endswith(("Tests.lean", "Test.lean"))]
+             if is_test(os.path.relpath(f, ROOT)[:-len(".lean")].replace(os.sep, "."))]
     keep_toks = tokens(CHECKS + tests, keep)
     book_files = [os.path.relpath(f, ROOT) for f in glob.glob(os.path.join(ROOT, "book/lean/**/*.lean"), recursive=True)]
     for r in PRODUCT:
@@ -85,7 +91,7 @@ def main():
         return r["end"] - r["start"] + 1
 
     def test(r):
-        return r["module"].endswith(("Tests", "Test"))
+        return is_test(r["module"])
 
     book_only = [r for k, r in book.items() if r["reached"] and not product.get(k, {}).get("reached") and not test(r)]
     nobody = [r for k, r in book.items() if not r["reached"] and not product.get(k, {}).get("reached") and not test(r)]
