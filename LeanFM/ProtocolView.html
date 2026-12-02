@@ -57,7 +57,7 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 <body>
 <div id="app">
   <div id="bar"><span id="name">LeanFM protocol</span><nav id="crumbs" aria-label="Selection"></nav>
-    <span id="keys">↑ ↓ sibling · → into · ← out · 1 2 3 source · n p event · u unhandled</span>
+    <span id="keys">↑ ↓ sibling · → into · ← out · 1 2 3 source · n p event · u unhandled · + − size</span>
     <div id="sources" role="group" aria-label="What to show"><button data-source="possible" aria-pressed="true">Possible</button><button data-source="simulated" aria-pressed="false">Simulated</button><button data-source="actual" aria-pressed="false">Actual</button></div></div>
   <div id="panes">
     <div id="text" class="pane" tabindex="0" role="tree" aria-label="Protocol text"></div>
@@ -389,6 +389,7 @@ async function select(id, redraw) {
 }
 
 // ---- keys: up and down a sibling, right into the first child, left out to the parent ----
+let zoom = 1;
 document.addEventListener("keydown", (e) => {
   if (!tree.length || e.altKey || e.ctrlKey || e.metaKey) return;
   const sib = siblings(selected), at = sib.indexOf(selected), n = byId.get(selected);
@@ -400,6 +401,12 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Home") to = sib[0];
   else if (e.key === "End") to = sib[sib.length - 1];
   else if (e.key === "1" || e.key === "2" || e.key === "3") { setSource(["possible", "simulated", "actual"][Number(e.key) - 1]); e.preventDefault(); return; }
+  else if (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "0") {
+    // the whole view larger or smaller, text and drawings together (selfhost.mcp.protocol-view)
+    zoom = e.key === "0" ? 1 : Math.min(2, Math.max(0.7, Math.round((zoom + (e.key === "-" ? -0.1 : 0.1)) * 10) / 10));
+    document.body.style.zoom = String(zoom);
+    e.preventDefault(); return;
+  }
   else if (e.key === "u" || e.key === "U") {
     // the next (previous) message no requirement names, wrapping (selfhost.mcp.protocol-view)
     const ls = (unhandled && Array.isArray(unhandled.lines) ? unhandled.lines : []).slice().sort((a, b) => a - b);
