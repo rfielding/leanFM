@@ -59,6 +59,9 @@ def by_kind(changed):
     # the outputs CI checks are current, written again when their sources change
     if "LeanFM/LLMGenerated/SelfHosting.lean" in changed:
         runs.append(("SELF_HOSTING_REVIEW.md written again", ["lake", "env", "lean", "--run", "ReviewSelfHosting.lean"]))
+    # the book's generators import the library, and make book is the only other thing that runs them
+    if any(c.startswith(("LeanFM/", "book/lean/")) and c.endswith(".lean") for c in changed):
+        runs.append(("the book's Lean generators elaborate", ["python3", "-I", "scripts/book_lean_check.py"]))
     # ProofCheck also walks what the pure and read-only entry points reach, which any library change can break
     if any(c.endswith(".leanfm") or (c.startswith("LeanFM/") and c.endswith(".lean")) or c == "ProofCheck.lean" for c in changed):
         runs.append(("proofs.json written again, purity and read-only reach checked", ["lake", "env", "lean", "--run", "ProofCheck.lean"]))
@@ -303,6 +306,7 @@ def self_test():
     assert ("SELF_HOSTING_REVIEW.md written again", ["lake", "env", "lean", "--run", "ReviewSelfHosting.lean"]) in runs
     assert any(label.startswith("proofs.json written again") for label, _ in runs), "a requirements map's change writes proofs.json again"
     runs2, _ = by_kind(["LeanFM/MCP.lean"])
+    assert any(label == "the book's Lean generators elaborate" for label, _ in runs2), "a library change elaborates the book's generators"
     assert any(label.startswith("proofs.json written again") for label, _ in runs2), "a library change checks read-only reach again"
     assert serial(["python3", "-I", "scripts/keepalive_check.py"]), "a test that starts leanfm-server runs in the serial lane"
     assert not serial(["python3", "-I", "scripts/graph_shape.py", "--self-test"]), "a test that only reads runs in the pool"

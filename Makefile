@@ -121,7 +121,7 @@ stop:
 
 # The long tier (clause selfhost.build.changed-tests): CI runs its steps on every push with
 # make check-steps, which skips only the tool check, since CI installs just what the steps use.
-CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check ci-fingerprint-check include-str-check
+CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check ci-fingerprint-check include-str-check
 check: needs-check $(CHECK_STEPS)
 .PHONY: check-steps
 check-steps: $(CHECK_STEPS)
@@ -161,6 +161,11 @@ shape-check:
 namespace-check:
 	python3 -I scripts/namespace_check.py --self-test
 	python3 -I scripts/namespace_check.py
+
+# The book's Lean generators elaborate against the library, without TeX (selfhost.build.changed-tests)
+.PHONY: book-lean-check
+book-lean-check:
+	python3 -I scripts/book_lean_check.py
 
 # The philosophy calculator, a worked example of Lean outside LeanFM's library, checked where it lives
 philosophy-check:
