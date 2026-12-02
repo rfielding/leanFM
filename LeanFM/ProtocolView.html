@@ -43,6 +43,8 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 #run .evrow { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 4px; border-radius: 3px; cursor: pointer; overflow-wrap: anywhere; }
 #run .loadhead { font-weight: 600; font-size: 13px; }
 #run .loadrow { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); overflow-wrap: anywhere; }
+#run .loadrow.late { color: #f87171; }
+#run .lateocc { color: #f87171; }
 #run .evrow.ev { background: var(--sel); color: var(--head); }
 </style>
 </head>
@@ -231,13 +233,24 @@ function logOf() {
 function markEvent(i) {
   for (const r of rows) r.classList.remove("ev");
   for (const r of document.querySelectorAll("#run .evrow")) r.classList.remove("ev");
+  const evRows = document.querySelectorAll("#run .evrow:not(.lateocc)");
   evAt = i;
   const e = runEvents[i];
   if (!e) return;
-  const rowEl = document.querySelectorAll("#run .evrow")[i];
+  const rowEl = evRows[i];
   if (rowEl) { rowEl.classList.add("ev"); const top = rowEl.offsetTop; if (top < drawPane.scrollTop || top > drawPane.scrollTop + drawPane.clientHeight - 20) drawPane.scrollTop = top - drawPane.clientHeight / 2; }
   const line = rows[e.line - 1];
   if (line) { line.classList.add("ev"); const top = line.offsetTop; if (top < textPane.scrollTop || top > textPane.scrollTop + textPane.clientHeight - 20) textPane.scrollTop = top - textPane.clientHeight / 2; }
+}
+// a late occurrence: its cause and its answer marked together, in the list and the text
+function markPair(causeAt, answerAt) {
+  markEvent(-1);
+  const evRows = document.querySelectorAll("#run .evrow:not(.lateocc)");
+  runEvents.forEach((e, i) => {
+    if (e.index !== causeAt && e.index !== answerAt) return;
+    if (evRows[i]) evRows[i].classList.add("ev");
+    if (rows[e.line - 1]) rows[e.line - 1].classList.add("ev");
+  });
 }
 function runPanel(run) {
   const box = el("div"); box.id = "run";
@@ -256,6 +269,23 @@ function runPanel(run) {
     if (load.capacity) box.appendChild(el("div", "runhead", "capacity: " + load.capacity));
     for (const x of Array.isArray(load.roles) ? load.roles : [])
       box.appendChild(el("div", "loadrow", x.role + ": demand " + x.demand + " · utilization " + x.utilization + " · mean wait " + x.meanWait + " · longest queue " + x.longestQueue + " · senders blocked " + x.blocked));
+  }
+  // each eventually's latency against its deadline (selfhost.session.deadlines)
+  const dl = run.deadlines;
+  if (dl && typeof dl === "object" && Array.isArray(dl.pairs) && dl.pairs.length) {
+    box.appendChild(el("div", "loadhead", dl.reading || ""));
+    for (const x of dl.pairs) {
+      const lat = x.latency ? " · median " + x.latency.median + " ms, p95 " + x.latency.p95 + " ms" : "";
+      const dead = x.deadline ? " · deadline " + x.deadline + " · " + x.lateCount + " late" : "";
+      const un = x.unmeasured ? " · " + x.unmeasured + " unmeasured" : "";
+      const row = el("div", "loadrow" + (x.lateCount ? " late" : ""), x.cause + " → " + x.answer + ": " + x.count + lat + dead + un + " (" + x.deadlineFrom + ")");
+      box.appendChild(row);
+      for (const o of Array.isArray(x.late) ? x.late : []) {
+        const lr = el("div", "evrow lateocc", "  late: #" + o.cause + " → #" + o.answer + " took " + o.ms + " ms");
+        lr.addEventListener("click", () => { markPair(o.cause, o.answer); textPane.focus({ preventScroll: true }); });
+        box.appendChild(lr);
+      }
+    }
   }
   runEvents = Array.isArray(run.events) ? run.events : [];
   runEvents.forEach((e, i) => {

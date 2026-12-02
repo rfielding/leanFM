@@ -438,6 +438,7 @@ constructors-check:
 # The short tier: test what changed (clause selfhost.build.changed-tests); make check is the long tier.
 .PHONY: test
 test:
+	@python3 scripts/invalidate_include_str.py
 	python3 -I scripts/changed_tests.py --self-test
 	python3 -I scripts/changed_tests.py
 

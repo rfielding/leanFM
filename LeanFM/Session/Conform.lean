@@ -68,6 +68,9 @@ structure LogEvent where
   nanoseconds (selfhost.session.timelines); each is compared only with readings of its own clock -/
   sentAt  : Option Nat := none
   receivedAt : Option Nat := none
+  /-- the envelope's ts: the writer's clock when it wrote the event, in nanoseconds; latencies are
+  measured on it when sentAt is absent, one writer's clock at a time (selfhost.session.deadlines) -/
+  ts : Option Nat := none
   /-- the protocol and version the event names (selfhost.session.versions) -/
   protocolName : Option String := none
   version : Option Nat := none

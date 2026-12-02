@@ -2,6 +2,7 @@ import LeanFM.Session.ActorView
 import LeanFM.Session.Dataset
 import LeanFM.SessionTools
 import LeanFM.Session.Load
+import LeanFM.Session.Deadlines
 
 /-! Tests for selfhost.session.actor and selfhost.session.dataset (decision session-explorer): one
 role's view keeps exactly that role's steps and the whole protocol's payload numbers; a dataset's
@@ -295,5 +296,37 @@ def rideLoad : Json := rideRun 0 [("service", Json.mkObj [("Request", "400 ms"),
 #guard [("service", Json.mkObj [("Nope", "1 ms")]), ("service", Json.mkObj [("Request", "-1 ms")]), ("capacity", Json.mkObj [("Ghost", toJson (1 : Nat))]), ("rate", toJson (0 : Nat))].all fun kv =>
   match protocolView (Json.mkObj [("example", "ride"), ("source", "simulated"), ("outline", Json.bool false), kv]) with
   | .error _ => true | .ok _ => false
+
+/-! Deadline expectations (selfhost.session.deadlines). -/
+def dEvs : Array Deadlines.Ev := #[
+  { index := 1, id := 1, label := "Req", cause := none, time := some 0, writer := "w" },
+  { index := 2, id := 2, label := "Resp", cause := some 1, time := some 30, writer := "w" },
+  { index := 3, id := 3, label := "Req", cause := none, time := some 100, writer := "w" },
+  { index := 4, id := 4, label := "Resp", cause := some 3, time := some 150, writer := "other" }]
+#guard (Deadlines.pairs dEvs).size == 1 && (Deadlines.pairs dEvs)[0]!.occs.size == 1 && (Deadlines.pairs dEvs)[0]!.unmeasured == 1
+#guard ((Deadlines.pairs dEvs)[0]!.occs[0]!).ms == 30 && (Deadlines.stats (Deadlines.pairs dEvs)[0]!).any (·.p95 == 30)
+#guard (Deadlines.late (Deadlines.pairs dEvs)[0]! 20).size == 1 && (Deadlines.late (Deadlines.pairs dEvs)[0]! 30).size == 0
+def fastText : String := "protocol P (A, B) {
+  r: Req from A to B;
+  clock c = time(r);
+  obligation Fast on B {
+    trigger c;
+    require Resp within 5 ms;
+    on breach record Slow;
+  }
+  Resp from B to A cause r;
+}"
+#guard match Text.parse fastText none with
+  | .ok parsed => Deadlines.declared parsed.body == [{ name := "Fast", cause := "Req", answer := "Resp", withinMs := 5 }]
+  | .error _ => false
+def fastRun : Json := match protocolView (Json.mkObj [("lean", Json.str fastText), ("node", toJson (0 : Nat)), ("source", "simulated"), ("outline", Json.bool false),
+    ("service", Json.mkObj [("Resp", "20 ms")]), ("sessions", toJson (50 : Nat))]) with
+  | .ok j => j | .error e => Json.str e
+def fastPair : Json := ((((runOf fastRun).getObjValD "deadlines").getObjValD "pairs").getArrVal? 0).toOption.getD Json.null
+#guard (fastPair.getObjValAs? String "deadlineFrom").toOption == some "declared by obligation Fast"
+#guard (fastPair.getObjValAs? String "deadline").toOption == some "5.0 ms" && (fastPair.getObjValAs? Nat "lateCount").toOption.any (· > 0)
+#guard (((((runOf rideLoad).getObjValD "deadlines").getObjValD "pairs").getArr?.toOption.getD #[]).find? fun x =>
+    (x.getObjValAs? String "cause").toOption == some "Offer" && (x.getObjValAs? String "answer").toOption == some "Accept").any fun x =>
+  ((x.getObjValAs? String "deadlineFrom").toOption.getD "").startsWith "expected: the 95th percentile of 100 simulated sessions"
 
 end LeanFM.Session.ExploreTests

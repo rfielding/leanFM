@@ -249,7 +249,11 @@ def stream (evs : Array LogEvent) (r : Result) (named : Bool) : Array Json :=
       ("srcActor", Json.str (if e.srcActor.isEmpty then e.src else e.srcActor)),
       ("dstActor", Json.str (if e.dstActor.isEmpty then e.dst else e.dstActor)),
       ("prior", Json.arr ((e.prev.bind pos).toList.map toJson).toArray), ("cause", toJson (e.cause.bind pos)),
-      ("src", Json.str e.src), ("dst", Json.str e.dst), ("label", Json.str e.label), ("act", Json.bool e.isAct)]
+      ("src", Json.str e.src), ("dst", Json.str e.dst), ("label", Json.str e.label), ("act", Json.bool e.isAct)] |>
+      -- the send time on its writer's clock, for latencies measured on one clock (selfhost.session.deadlines)
+      fun j => match e.sentAt.orElse fun _ => e.ts with
+        | some t => (j.setObjVal! "sentAt" (Json.str (toString t))).setObjVal! "writer" (Json.str e.writer)
+        | none => j
 
 /-- derivedSessions in session_simulate's shape. -/
 def Result.json (r : Result) (named : Bool) : Json :=
