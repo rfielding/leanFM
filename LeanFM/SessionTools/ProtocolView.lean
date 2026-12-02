@@ -228,6 +228,24 @@ def deadlinesOf (p : Protocol) (parsed : Text.Parsed) (lines : List (String × N
         , ("unit", "ms; occurrences")
         , ("boundary", "cause pairs whose answer is a message or event of the selected part, and the requirements map's leads-tos over the main protocol touching it") ]) ]
 
+/-- The load curve's answer (selfhost.session.load): the same sessions at 20 to 120 percent of the
+capacity, the points, a reading and the 95th percentile drawn against the offered rate; null when
+nothing takes time. -/
+def curveJson (args : Json) (roles : List String) (r : Session.Load.Result) (service : List (String × Float))
+    (capacity : List (String × Nat)) : Json := Id.run do
+  let m := Session.Load.ms
+  let pts := Session.Load.curve r.evs roles { capacity, service, rate := none, seed := (args.getObjValAs? Nat "seed").toOption.getD 1 } r.capacity
+  if pts.isEmpty then return Json.null
+  let spec := Json.mkObj [("kind", "xy"), ("title", Json.str "95th percentile latency against the offered rate"),
+    ("xunit", "sessions per second offered"), ("yunit", "ms, 95th percentile"),
+    ("data", Json.arr (pts.toArray.map fun (x, _, y) => Json.mkObj [("x", Json.mkObj [("value", toJson x)]), ("y", Json.mkObj [("value", toJson y)])]))]
+  let lo := (pts.head?.map (·.2.2)).getD 0
+  let hi := (pts.getLast?.map (·.2.2)).getD 0
+  return Json.mkObj [("points", Json.arr (pts.toArray.map fun (x, t, y) => Json.mkObj
+      [("rate", Json.str (Session.Load.sig3 x)), ("throughput", Json.str (Session.Load.sig3 t)), ("p95", Json.str s!"{m y} ms")])),
+    ("reading", Json.str s!"the same {r.sessions} sessions at 20 to 120 percent of the capacity ({Session.Load.sig3 r.capacity} per second): 95th percentile {m lo} ms at the lowest rate, {m hi} ms at the highest"),
+    ("svg", Json.str (Drawing.Chart.svg spec (match themeOf args with | .dark => true | _ => false)))]
+
 /-- protocol_view (selfhost.mcp.protocol-view): session_explore's outline with the drawing of one
 node (default the main protocol), so the view opens on the text beside a drawing in one answer. -/
 def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json × Option RunCtx) := do
@@ -302,6 +320,7 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
               , ("roles", Json.arr (r.roles.map fun x => Json.mkObj
                   [ ("role", Json.str x.role), ("demand", Json.str s!"{m x.demand} ms per session"), ("utilization", Json.str s!"{m (x.utilization * 100)}%")
                   , ("meanWait", Json.str s!"{m x.meanWait} ms"), ("longestQueue", toJson x.longestQueue), ("blocked", Json.str s!"{m x.blocked} ms"), ("served", toJson x.served) ]).toArray)
+              , ("curve", curveJson args p.roles r service capacity)
               , ("timeline", let (bars, shown) := Session.Load.timeline r.evs r.done
                   let spec := Json.mkObj [("kind", "gantt"), ("unit", "ms from the first session's start"),
                     ("title", Json.str s!"Timeline: the first {shown} of {r.sessions} sessions, a row per role"),

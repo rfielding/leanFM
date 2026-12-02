@@ -207,6 +207,15 @@ def timeline (evs : Array Ev) (done : Array Done) (most : Nat := 200) : Array Ba
     shown := shown + 1
   return (bars, shown)
 
+/-- The load curve (clause selfhost.session.load): the same sessions through the same queues at
+fractions of the capacity, each point (offered rate, throughput, 95th percentile latency); none
+when nothing takes time. -/
+def curve (evs : Array Ev) (roles : List String) (p : Params) (capacity : Float) : List (Float × Float × Float) :=
+  if capacity <= 0 then [] else
+  [0.2, 0.4, 0.6, 0.8, 0.9, 1.0, 1.1, 1.2].map fun f =>
+    let r := run evs roles { p with rate := some (f * capacity) }
+    (f * capacity, r.throughput, r.latency95)
+
 /-- A non-negative duration in ms: a number (digits, at most one point) and a unit. -/
 def durationMs? (text : String) : Option Float :=
   match (text.trimAscii.toString.splitOn " ").filter (· != "") with

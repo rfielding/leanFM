@@ -284,6 +284,14 @@ function runPanel(run) {
     if (load.capacity) box.appendChild(el("div", "runhead", "capacity: " + load.capacity));
     for (const x of Array.isArray(load.roles) ? load.roles : [])
       box.appendChild(el("div", "loadrow", x.role + ": demand " + x.demand + " · utilization " + x.utilization + " · mean wait " + x.meanWait + " · longest queue " + x.longestQueue + " · senders blocked " + x.blocked));
+    // the load curve, drawn by LeanFM: the 95th percentile against the offered rate
+    const cv = load.curve;
+    if (cv && typeof cv.svg === "string") {
+      box.appendChild(el("div", "runhead", "load curve: " + (cv.reading || "")));
+      const img = document.createElement("img"); img.className = "timeline"; img.alt = cv.reading || "load curve";
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(cv.svg);
+      box.appendChild(img);
+    }
     // the run's timeline, drawn by LeanFM: a row per role, a bar per message served
     const tl = load.timeline;
     if (tl && typeof tl.svg === "string") {

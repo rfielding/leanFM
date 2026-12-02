@@ -86,7 +86,10 @@ service time of each message, the time its receiver takes to handle it. Everythi
 Each role serves what it receives one at a time, first come first served; a message sent to a full
 queue blocks its sender until there is room. From that, LeanFM derives each role's demand per
 session, the capacity of the system and the role that limits it, each role's utilization, waits,
-longest queue and blocked time, and the sessions' latency and throughput. Under these numbers the view shows the run's timeline, which LeanFM draws as a Gantt chart: a row per role, and a bar for each message from the start of its service to its finish, after a thin line while it waited. Where time goes, and which role the others queue for, can then be seen as well as counted.
+longest queue and blocked time, and the sessions' latency and throughput. Under these numbers the view shows the run's timeline, which LeanFM draws as a Gantt chart: a row per role, and a bar for each message from the start of its service to its finish, after a thin line while it waited. Where time goes, and which role the others queue for, can then be seen as well as counted. Beside it
+is the load curve: the same sessions run again at 20 to 120 percent of the capacity, with the 95th
+percentile latency drawn against the offered rate, so the knee where waiting begins is seen before
+anything is built.
 
 Service times can be measured instead of assumed. With \texttt{measured} and a server log, a label's
 service time is the median time its receiver takes to answer it, on one writer's clock, and the rate

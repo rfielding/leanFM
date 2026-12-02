@@ -319,6 +319,9 @@ def twoRun (cap : Nat) (rate : Option Float) : Load.Result :=
 -- both arrive at once: with capacity 0 the second sender is blocked, with 1 it waits in the queue
 #guard ((twoRun 0 (some 1e9)).done.any fun d => d.blocked > 0) && ((twoRun 0 (some 1e9)).done.all fun d => d.wait == 0)
 #guard ((twoRun 1 (some 1e9)).done.any fun d => d.wait > 0) && ((twoRun 1 (some 1e9)).done.all fun d => d.blocked == 0)
+-- the load curve: 8 points, latency climbing past the capacity; none when nothing takes time
+#guard let pts := Load.curve twoEvs ["S"] { capacity := [("S", 1)], service := [("A", 100)], rate := none, seed := 7 } 10
+  pts.length == 8 && (pts.getLast?.map (·.2.2)).getD 0 ≥ (pts.head?.map (·.2.2)).getD 0
 -- the timeline: a bar per served event, each finishing after it starts, whole sessions up to a bound
 #guard (Load.timeline twoEvs (twoRun 1 (some 1e9)).done).1.size == 2 && (Load.timeline twoEvs (twoRun 1 (some 1e9)).done).2 == 2
 #guard (Load.timeline twoEvs (twoRun 1 (some 1e9)).done).1.all fun b => b.finish ≥ b.start && b.start ≥ b.ready
@@ -348,6 +351,10 @@ def weightedCount (w : List (String × Nat)) (l : String) : Nat := ((abG.simulat
 -- the measured run says so
 #guard ((((runOf rideLoad).getObjValD "load").getObjValD "parameters").getObjValAs? String "probabilities").toOption == some "each branch of a choice equally likely"
 
+-- the load curve of the ride under service times
+#guard (((((runOf rideLoad).getObjValD "load").getObjValD "curve").getObjValD "points").getArr?.toOption.map (·.size)) == some 8
+#guard ((((runOf rideLoad).getObjValD "load").getObjValD "curve").getObjValAs? String "svg").toOption.any (·.startsWith "<svg")
+#guard (((runOf (rideRun 0 [("sessions", toJson (20 : Nat))])).getObjValD "load").getObjValD "curve") == Json.null
 /-! Deadline expectations (selfhost.session.deadlines). -/
 def dEvs : Array Deadlines.Ev := #[
   { index := 1, id := 1, label := "Req", cause := none, time := some 0, writer := "w" },
