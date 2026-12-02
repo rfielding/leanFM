@@ -100,8 +100,17 @@ def lean_lists(text, start):
             out.append(json.loads(text[i:j + 1]))
         except json.JSONDecodeError:
             out.append([])
-        # the description string sits between the files and the tests
         i = j + 1
+        # the description string sits between the files and the tests, and may hold brackets of its
+        # own (an inbox Api[8], an example list): skip it whole before looking for the tests
+        if len(out) == 2:
+            q = text.find('"', i)
+            nxt = text.find("[", i)
+            if 0 <= q < (nxt if nxt >= 0 else len(text)):
+                k = q + 1
+                while k < len(text) and text[k] != '"':
+                    k += 2 if text[k] == "\\" else 1
+                i = k + 1
     return out
 
 
@@ -114,7 +123,13 @@ def decisions():
 def decisions_in(paths):
     found = []
     for path in paths:
-        text = open(path).read()
+        found += decisions_in_text(open(path).read())
+    return found
+
+
+def decisions_in_text(text):
+    found = []
+    if True:
         for m in re.finditer(r'decision "([^"]+)"', text):
             lists = lean_lists(text, m.end())
             if len(lists) < 3:
@@ -240,7 +255,9 @@ def command(path):
         return ["node", path]
     if path.endswith(".lean"):
         has_main = re.search(r"^def main\b", open(os.path.join(ROOT, path)).read(), re.M)
-        return ["lake", "env", "lean", "--run", path] if has_main else ["lake", "env", "lean", path]
+        # a file of the book's own Lean package is checked in that package (lake -d book/lean)
+        lake = ["lake", "-d", "book/lean"] if path.startswith("book/lean/") else ["lake"]
+        return lake + (["env", "lean", "--run", path] if has_main else ["env", "lean", path])
     if path.endswith(".py"):
         args = ARGS.get(path, [])
         # the runner never runs itself as a whole run, which would recurse
@@ -275,6 +292,10 @@ def self_test():
         assert select(["v.js"], [("e", [], ["M.lean and v.js: drives v"])])[0] == {"M.lean": {"e"}}
     finally:
         ROOT = old
+    assert command("book/lean/SessionExample.lean")[:5] == ["lake", "-d", "book/lean", "env", "lean"], \
+        "a file of the book's own Lean package is checked in that package"
+    bracketed = 'decision "d"\n  ["clause:x"]\n  ["a.lean"]\n  "an inbox Api[8] and [a list]"\n  ["t.py: checks"]'
+    assert decisions_in_text(bracketed) == [("d", ["a.lean"], ["t.py: checks"])], "a description holding brackets hides no tests"
     runs, _ = by_kind(["LeanFM/LLMGenerated/SelfHosting.lean", "x/Y.leanfm"])
     assert ("SELF_HOSTING_REVIEW.md written again", ["lake", "env", "lean", "--run", "ReviewSelfHosting.lean"]) in runs
     assert any(label == "proofs.json written again" for label, _ in runs), "a requirements map's change writes proofs.json again"
@@ -282,7 +303,7 @@ def self_test():
     assert not serial(["python3", "-I", "scripts/graph_shape.py", "--self-test"]), "a test that only reads runs in the pool"
     assert not serial(["lake", "env", "lean", "x.lean"]), "a Lean file runs in the pool"
     print("ok: changed_tests selects by file and by test, reports the uncovered, ignores planned entries, "
-          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, runs a test through the test that drives it, never runs itself whole, reads failed modules from lake's output and runs .js with node")
+          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files in their own package, runs a test through the test that drives it, never runs itself whole, reads failed modules from lake's output and runs .js with node")
 
 
 SAY = threading.Lock()

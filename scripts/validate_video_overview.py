@@ -17,13 +17,15 @@ assert [scene["id"] for scene in narration] == [
     "thesis", "alphabet", "grammar", "transition_system", "ctl_coordinates",
     "requirements", "duality", "diffie_hellman", "modal_reading", "conclusion"
 ]
-for constructor in ["| ef :", "| af :", "| eg :", "| ag :"]:
-    assert constructor in ctl, constructor
-# the dualities the video states: AG is computed as the negation of EF of the negation (the
-# checker's label for ag), and AF against the negation of EG of the negation is checked in CTLTests,
-# beside the exhaustive comparison with the earlier checker (selfhost.mcp.logic.checker)
+# the four words the video names are definitions over the checker's six constructors, and the
+# dualities it states are their definitions: AG p is not EF not p, EG p is not AF not p (so AF p is
+# not EG not p); CTLTests checks them beside the exhaustive comparison with the earlier checker
+# (selfhost.mcp.logic.checker)
+for word in ["def ef ", "def af ", "def eg ", "def ag "]:
+    assert word in ctl, word
+assert "def ag {S : Type} (p : CTL S) : CTL S := .neg (ef (.neg p))" in ctl
+assert "def eg {S : Type} (p : CTL S) : CTL S := .neg (af (.neg p))" in ctl
 tests = (root / "LeanFM/CTLTests.lean").read_text()
-assert "| .ag p =>" in ctl and "fun z s => !mem a s || (succ s).any z" in ctl
 assert "CTL.holds weakBranches .start (CTL.neg (CTL.ef (CTL.neg weakP)))" in tests
 assert "CTL.holds weakBranches .start (CTL.neg (CTL.eg (CTL.neg weakQ)))" in tests
 assert "example : disagreements = 0" in tests

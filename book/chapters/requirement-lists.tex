@@ -290,12 +290,15 @@ holds in every model: when the trigger can never happen, \texttt{(stronglyImplie
 every state and \texttt{(always (implies a b))} is true at every state.
 
 The rule is proved of the checker LeanFM runs, too. The checker finds the reachable states, then
-labels each subformula once with the states where it holds. For every finite model, Lean proves that
-each fixpoint iteration ends at a fixpoint, and that all 14 operators are exact.
+labels each subformula once with the states where it holds. Its formulas have six constructors:
+atoms, \textsf{not}, \textsf{and}, \textsf{someNext}, \textsf{someUntil} and \textsf{allUntil}. Every
+other word is a definition over them, so the labelling is one least fixpoint per until and nothing
+else. For every finite model, Lean proves that each fixpoint iteration ends at a fixpoint, and that
+all 14 operators are exact.
 
 The \textsf{possibly} words and \textsf{allUntil} are exact over paths that reach their target within
-finitely many steps. \textsf{someAlways} and the \textsf{unless} words are exact as the largest set of
-states that can keep going. A deadlock ends a path. Exploring the states is not proved; instead \texttt{holds} checks, on
+finitely many steps. \textsf{someAlways} and the \textsf{unless} words are exact as their definitions
+read: \textsf{someAlways p} holds where not every path reaches \textsf{not p}. A deadlock ends a path. Exploring the states is not proved; instead \texttt{holds} checks, on
 every call, that the explored states include every successor, so each theorem is a theorem of
 \texttt{holds}. On every model of up to three states, the checker also agrees with the earlier depth-first
 checker for 879,200 formula and state pairs.

@@ -1,22 +1,28 @@
 namespace LeanFM
 
+/-- CTL with six constructors: atoms, negation, conjunction, and the three temporal operators every
+other one is built from (clause selfhost.mcp.logic.checker). -/
 inductive CTL (S : Type) where
   | atom : (S -> Bool) -> CTL S
   | neg : CTL S -> CTL S
   | and : CTL S -> CTL S -> CTL S
-  | or : CTL S -> CTL S -> CTL S
   | ex : CTL S -> CTL S
-  | ax : CTL S -> CTL S
-  | ef : CTL S -> CTL S
-  | af : CTL S -> CTL S
-  | eg : CTL S -> CTL S
-  | ag : CTL S -> CTL S
   | eu : CTL S -> CTL S -> CTL S
   | au : CTL S -> CTL S -> CTL S
-  | ew : CTL S -> CTL S -> CTL S
-  | aw : CTL S -> CTL S -> CTL S
 
 namespace CTL
+
+/-! The derived operators, each a definition over the six that keeps LeanFM's meaning for paths that
+end at a deadlock: AF and AU need a successor to make progress, EG and the weak untils hold there. -/
+def tt {S : Type} : CTL S := .atom fun _ => true
+def or {S : Type} (p q : CTL S) : CTL S := .neg (.and (.neg p) (.neg q))
+def ax {S : Type} (p : CTL S) : CTL S := .neg (.ex (.neg p))
+def ef {S : Type} (p : CTL S) : CTL S := .eu tt p
+def af {S : Type} (p : CTL S) : CTL S := .au tt p
+def ag {S : Type} (p : CTL S) : CTL S := .neg (ef (.neg p))
+def eg {S : Type} (p : CTL S) : CTL S := .neg (af (.neg p))
+def ew {S : Type} (p q : CTL S) : CTL S := .neg (.au (.neg q) (.and (.neg p) (.neg q)))
+def aw {S : Type} (p q : CTL S) : CTL S := .neg (.eu (.neg q) (.and (.neg p) (.neg q)))
 
 infixr:45 " AU " => CTL.au
 infixr:45 " EU " => CTL.eu
@@ -74,35 +80,16 @@ def iter [DecidableEq S] (states : List S) (f : (S → Bool) → S → Bool) : N
 def lfp [DecidableEq S] (states : List S) (f : (S → Bool) → S → Bool) : List S :=
   iter states f (states.length + 1) []
 
-/-- The greatest fixpoint: from every state. -/
-def gfp [DecidableEq S] (states : List S) (f : (S → Bool) → S → Bool) : List S :=
-  iter states f (states.length + 1) states
-
-/-- The labels of one formula over `states`. -/
+/-- The labels of one formula over `states`: one least fixpoint per until, nothing else. -/
 def label [DecidableEq S] (states : List S) (succ : S → List S) : CTL S → List S
   | .atom p => states.filter p
   | .neg p => let a := label states succ p; states.filter fun s => !mem a s
   | .and p q => let a := label states succ p; let b := label states succ q; states.filter fun s => mem a s && mem b s
-  | .or p q => let a := label states succ p; let b := label states succ q; states.filter fun s => mem a s || mem b s
   | .ex p => let a := label states succ p; states.filter fun s => (succ s).any (mem a)
-  | .ax p => let a := label states succ p; states.filter fun s => (succ s).all (mem a)
-  | .ef p => let a := label states succ p
-      lfp states (fun z s => mem a s || (succ s).any z)
-  | .ag p => let a := label states succ p
-      let e := lfp states (fun z s => !mem a s || (succ s).any z)
-      states.filter fun s => !mem e s
-  | .af p => let a := label states succ p
-      lfp states (fun z s => mem a s || (!(succ s).isEmpty && (succ s).all z))
-  | .eg p => let a := label states succ p
-      gfp states (fun z s => mem a s && ((succ s).isEmpty || (succ s).any z))
   | .eu p q => let a := label states succ p; let b := label states succ q
       lfp states (fun z s => mem b s || (mem a s && (succ s).any z))
   | .au p q => let a := label states succ p; let b := label states succ q
       lfp states (fun z s => mem b s || (mem a s && !(succ s).isEmpty && (succ s).all z))
-  | .ew p q => let a := label states succ p; let b := label states succ q
-      gfp states (fun z s => mem b s || (mem a s && ((succ s).isEmpty || (succ s).any z)))
-  | .aw p q => let a := label states succ p; let b := label states succ q
-      gfp states (fun z s => mem b s || (mem a s && (succ s).all z))
 
 /-- The states reachable from `seen`, breadth first; `frontier` are the ones not yet expanded. -/
 partial def explore [DecidableEq S] (succ : S → List S) (seen frontier : List S) : List S :=

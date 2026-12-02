@@ -121,7 +121,7 @@ stop:
 
 # The long tier (clause selfhost.build.changed-tests): CI runs its steps on every push with
 # make check-steps, which skips only the tool check, since CI installs just what the steps use.
-CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check ci-fingerprint-check include-str-check
+CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check ci-fingerprint-check include-str-check
 check: needs-check $(CHECK_STEPS)
 .PHONY: check-steps
 check-steps: $(CHECK_STEPS)
@@ -373,6 +373,12 @@ clean:
 .PHONY: sandbox-check
 sandbox-check:
 	python3 scripts/sandbox_check.py
+
+# A second CTL checker of the six constructors, in Python, against LeanFM.CTL.label
+# (clause selfhost.mcp.logic.checker).
+.PHONY: ctl-oracle-check
+ctl-oracle-check:
+	python3 -I scripts/ctl_tiny.py --against-lean
 
 # CTL in a page of Lean, printed in the book's Chapter 4: it compiles, and its guards hold.
 .PHONY: ctl-tiny-check

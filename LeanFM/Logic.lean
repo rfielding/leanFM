@@ -1473,14 +1473,6 @@ def lfp (m : Model) (step : Array Bool → Array Bool) : Array Bool := Id.run do
     z := z'
   return z
 
-def gfp (m : Model) (step : Array Bool → Array Bool) : Array Bool := Id.run do
-  let mut z := m.all true
-  for _ in [0:m.size + 2] do
-    let z' := step z
-    if z' == z then return z
-    z := z'
-  return z
-
 def existsSucc (m : Model) (z : Array Bool) (i : Nat) : Bool := (m.succ[i]?.getD #[]).any (get z ·)
 def allSucc (m : Model) (z : Array Bool) (i : Nat) : Bool := (m.succ[i]?.getD #[]).all (get z ·)
 
@@ -1513,10 +1505,10 @@ partial def satTree (m : Model) : Formula → Array Bool
   | f@(.follows ..) | f@(.leadsTo ..) | f@(.precedes ..) | f@(.word ..) => satTree m f.expand
   | .never f => satTree m (.ag (.not f))
   | .ex f => let s := satTree m f; m.mapI (m.existsSucc s)
-  | .ax f => let s := satTree m f; m.mapI (m.allSucc s)
+  | .ax f => satTree m (.not (.ex (.not f)))
   | .ef f => satTree m (.eu .tt f)
   | .af f => satTree m (.au .tt f)
-  | .eg f => let s := satTree m f; m.gfp fun z => m.mapI fun i => get s i && m.existsSucc z i
+  | .eg f => satTree m (.not (.au .tt (.not f)))
   | .ag f => (satTree m (.ef (.not f))).map (!·)
   | .eu a b =>
     let sa := satTree m a; let sb := satTree m b
@@ -1531,8 +1523,9 @@ partial def satTree (m : Model) : Formula → Array Bool
 
 /-! ### Shared evaluation (selfhost.session.ctl-scale) -/
 
-/-- The core operators every formula is rewritten into. -/
-inductive COp | tt | ff | atom | not | and | or | ex | ax | eu | au | eg
+/-- The core operators every formula is rewritten into: true, atoms, not, and, and the three temporal
+operators every other one is built from (selfhost.session.ctl-scale). -/
+inductive COp | tt | atom | not | and | ex | eu | au
 deriving BEq, Hashable, Repr, Inhabited
 
 structure CKey where
@@ -1568,28 +1561,39 @@ def Core.ofDag (d : Dag) : Core × Nat := Id.run do
     let k0 := ks[0]?.getD 0
     let k1 := ks[1]?.getD 0
     let mk := fun (c : Core) (op : COp) (kids : Array Nat) => c.mk' op kids
+    -- the derived operators, each over the core: false is not true, or by De Morgan, AX as not EX
+    -- not, EG as not A[true U not]
+    let ffOf := fun (c : Core) => let (c, t) := mk c .tt #[]; mk c .not #[t]
+    let orOf := fun (c : Core) (ks : Array Nat) =>
+      if ks.isEmpty then ffOf c else
+      let (c, ns) := ks.foldl (fun (acc : Core × Array Nat) k => let (c, n) := mk acc.1 .not #[k]; (c, acc.2.push n)) (c, #[])
+      let (c, a) := mk c .and ns
+      mk c .not #[a]
+    let axOf := fun (c : Core) (k : Nat) => let (c, n) := mk c .not #[k]; let (c, e) := mk c .ex #[n]; mk c .not #[e]
+    let egOf := fun (c : Core) (k : Nat) =>
+      let (c, t) := mk c .tt #[]; let (c, n) := mk c .not #[k]; let (c, a) := mk c .au #[t, n]; mk c .not #[a]
     let (c', r) := match (match d.ops[i]! with | "transition" | "final" => "follows" | o => Word.coreOf o) with
       | "true" => mk c .tt #[]
-      | "false" => mk c .ff #[]
+      | "false" => ffOf c
       | "atom" => c.mk' .atom #[] i
       | "not" => mk c .not #[k0]
       | "and" => if ks.isEmpty then mk c .tt #[] else mk c .and ks
-      | "or" => if ks.isEmpty then mk c .ff #[] else mk c .or ks
+      | "or" => orOf c ks
       | "EX" => mk c .ex #[k0]
-      | "AX" => mk c .ax #[k0]
+      | "AX" => axOf c k0
       | "EU" => mk c .eu #[k0, k1]
       | "AU" => mk c .au #[k0, k1]
-      | "EG" => mk c .eg #[k0]
+      | "EG" => egOf c k0
       | "EF" => let (c, t) := mk c .tt #[]; mk c .eu #[t, k0]
       | "AF" => let (c, t) := mk c .tt #[]; mk c .au #[t, k0]
       | "AG" => let (c, t) := mk c .tt #[]; let (c, n) := mk c .not #[k0]; let (c, e) := mk c .eu #[t, n]; mk c .not #[e]
       | "never" => let (c, t) := mk c .tt #[]; let (c, e) := mk c .eu #[t, k0]; mk c .not #[e]
-      | "implies" | "ifEver" => let (c, n) := mk c .not #[k0]; mk c .or #[n, k1]
+      | "implies" | "ifEver" => let (c, n) := mk c .not #[k0]; orOf c #[n, k1]
       | "stronglyImplies" =>
         let (c, t) := mk c .tt #[]
         let (c, ef) := mk c .eu #[t, k0]
         let (c, na) := mk c .not #[k0]
-        let (c, imp) := mk c .or #[na, k1]
+        let (c, imp) := orOf c #[na, k1]
         let (c, nimp) := mk c .not #[imp]
         let (c, e) := mk c .eu #[t, nimp]
         let (c, ag) := mk c .not #[e]
@@ -1597,18 +1601,18 @@ def Core.ofDag (d : Dag) : Core × Nat := Id.run do
       | "outcomes" =>
         let (c, t) := mk c .tt #[]
         let (c, efs) := ks.foldl (fun (acc : Core × Array Nat) k => let (c, e) := mk acc.1 .eu #[t, k]; (c, acc.2.push e)) (c, #[])
-        let (c, any) := mk c .or ks
+        let (c, any) := orOf c ks
         let (c, af) := mk c .au #[t, any]
         mk c .and (efs.push af)
       | "follows" =>
         let rest := ks.extract 1 ks.size
         let (c, t) := mk c .tt #[]
         let (c, exs) := rest.foldl (fun (acc : Core × Array Nat) k => let (c, e) := mk acc.1 .ex #[k]; (c, acc.2.push e)) (c, #[])
-        let (c, any) := mk c .or rest
-        let (c, ax) := mk c .ax #[any]
+        let (c, any) := orOf c rest
+        let (c, ax) := axOf c any
         let (c, body) := mk c .and (exs.push ax)
         let (c, na) := mk c .not #[k0]
-        let (c, imp) := mk c .or #[na, body]
+        let (c, imp) := orOf c #[na, body]
         let (c, nimp) := mk c .not #[imp]
         let (c, e) := mk c .eu #[t, nimp]
         mk c .not #[e]
@@ -1617,7 +1621,7 @@ def Core.ofDag (d : Dag) : Core × Nat := Id.run do
         let (c, ef) := mk c .eu #[t, k0]
         let (c, af) := mk c .au #[t, k1]
         let (c, na) := mk c .not #[k0]
-        let (c, imp) := mk c .or #[na, af]
+        let (c, imp) := orOf c #[na, af]
         let (c, nimp) := mk c .not #[imp]
         let (c, e) := mk c .eu #[t, nimp]
         let (c, ag) := mk c .not #[e]
@@ -1626,14 +1630,14 @@ def Core.ofDag (d : Dag) : Core × Nat := Id.run do
         let (c, na) := mk c .not #[k0]
         let (c, e) := mk c .eu #[na, k1]
         mk c .not #[e]
-      | "EW" => let (c, u) := mk c .eu #[k0, k1]; let (c, g) := mk c .eg #[k0]; mk c .or #[u, g]
+      | "EW" => let (c, u) := mk c .eu #[k0, k1]; let (c, g) := egOf c k0; orOf c #[u, g]
       | "AW" =>
         let (c, nb) := mk c .not #[k1]
         let (c, na) := mk c .not #[k0]
         let (c, both) := mk c .and #[na, nb]
         let (c, e) := mk c .eu #[nb, both]
         mk c .not #[e]
-      | _ => mk c .ff #[]
+      | _ => ffOf c
     c := c'
     ids := ids.push r
     root := r
@@ -1699,8 +1703,8 @@ def Csr.preds (succ : Array (Array Nat)) : Csr := Id.run do
       fill := fill.modify j (· + 1)
   return { off, tgt }
 
-/-- Evaluate a formula once over the shared DAG: each distinct subformula once, EX and AX in one pass
-over the steps, EU, AU and EG in one backward worklist pass each, every truth set freed once all
+/-- Evaluate a formula once over the shared DAG: each distinct subformula once, EX in one pass over
+the steps, EU and AU in one backward worklist pass each, every truth set freed once all
 its readers are done, and at most `b.maxTruthBytes` held at once. -/
 def satE (m : Model) (f : Formula) (b : Bounds := bounds) : Except String (Array Bool) := do
   let n := m.size
@@ -1721,11 +1725,9 @@ def satE (m : Model) (f : Formula) (b : Bounds := bounds) : Except String (Array
     let get := fun (k : Nat) => sets[k]!
     let r : Bits := match c.ops[i]! with
       | .tt => bitsNew n true
-      | .ff => bitsNew n false
       | .atom => bitsOf (satTree m ((d.atoms[c.atom[i]!]!).getD .ff))
       | .not => bitsNot (get ks[0]!) n
       | .and => ks.foldl (fun acc k => bitsZip acc (get k) (· &&& ·)) (bitsNew n true)
-      | .or => ks.foldl (fun acc k => bitsZip acc (get k) (· ||| ·)) (bitsNew n false)
       | .ex => Id.run do
         let s := get ks[0]!
         let mut r := bitsNew n false
@@ -1734,15 +1736,6 @@ def satE (m : Model) (f : Formula) (b : Bounds := bounds) : Except String (Array
           for e in [fwd.off[v]!:fwd.off[v+1]!] do
             if !hit && bitGet s (fwd.tgt[e]!) then hit := true
           if hit then r := bitSet r v
-        return r
-      | .ax => Id.run do
-        let s := get ks[0]!
-        let mut r := bitsNew n false
-        for v in [0:n] do
-          let mut all := true
-          for e in [fwd.off[v]!:fwd.off[v+1]!] do
-            if all && !bitGet s (fwd.tgt[e]!) then all := false
-          if all then r := bitSet r v
         return r
       | .eu => Id.run do
         -- backward from the b-nodes through a-nodes
@@ -1775,28 +1768,6 @@ def satE (m : Model) (f : Formula) (b : Bounds := bounds) : Except String (Array
                 r := bitSet r p
                 work := work.push p
         return r
-      | .eg => Id.run do
-        -- the a-nodes, removing each one left with no successor inside
-        let mut r := get ks[0]!
-        let mut inside : Array Nat := Array.replicate n 0
-        for v in [0:n] do
-          if bitGet r v then
-            for e in [fwd.off[v]!:fwd.off[v+1]!] do
-              if bitGet r (fwd.tgt[e]!) then inside := inside.modify v (· + 1)
-        let mut work : Array Nat := (Array.range n).filter fun v => bitGet r v && inside[v]! == 0
-        let mut gone := bitsNew n false
-        for v in work do gone := bitSet gone v
-        while !work.isEmpty do
-          let j := work.back!
-          work := work.pop
-          for e in [bwd.off[j]!:bwd.off[j+1]!] do
-            let p := bwd.tgt[e]!
-            if bitGet r p && !bitGet gone p then
-              inside := inside.modify p (· - 1)
-              if inside[p]! == 0 then
-                gone := bitSet gone p
-                work := work.push p
-        return bitsZip r gone (fun x g => x &&& ~~~ g)
     live := live + nb
     if live > b.maxTruthBytes then
       throw s!"the check would hold more than {b.maxTruthBytes} bytes of truth sets at once ({c.ops.size} distinct subformulas over {n} nodes); nothing was proved{b.hint "truth"}"
