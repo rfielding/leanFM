@@ -66,13 +66,14 @@ def _(p):
 
 @scene("run", f"Switch from possible to simulated, with service times measured from LeanFM's own log, at {CAP['rate']} "
        f"sessions a second. The view runs a hundred conversations through queues.\n\n"
-       f"It says the capacity and the role that limits it, here the {LIMITING}, and draws the run's timeline: a row per role, a bar for each "
-       f"message it serves. Every message that names a cause is an eventually, and every "
+       f"It says the capacity and the role that limits it, here the {LIMITING}. It draws the load curve: the same sessions at 20 "
+       f"to 120 percent of the capacity, where latency climbs past the knee. And it draws the run's timeline: a row per role, a "
+       f"bar for each message it serves.\n\nEvery message that names a cause is an eventually, and every "
        f"eventually gets a deadline. Here none is declared, so each is proposed from the run itself, and a run is never late "
        f"by its own measure. Declare an obligation, or check the running system's log, and the occurrences past it are "
        f"listed in red.", chapter="A run, and its deadlines")
 def _(p):
-    screen(p, "5 · simulated", f"Measured service times, {CAP['rate']} sessions a second", "capacity, utilization, and every eventually's proposed deadline", "run")
+    screen(p, "5 · simulated", f"Measured service times, {CAP['rate']} sessions a second", "capacity, the load curve, and every eventually's proposed deadline", "run")
 
 LIST = [l for l in CAP["list"]["text"].splitlines() if l.strip()][:9]
 LOOK = CAP["lookup"]["text"].splitlines()[0]
