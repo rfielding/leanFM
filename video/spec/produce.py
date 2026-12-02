@@ -50,8 +50,9 @@ for k, b in enumerate(BLOCKS):
     scenes.append((f"block{k}", f"{spoken(b['label'])}, lines {b['first']} to {b['last']}. Diagram {num(b)}.", draw))
     if k == 0: chapter_names[f"block{k}"] = "Its blocks"
 
-@scene("requirements", f"{len(REQS)} requirements of the file, decided by LeanFM: {len(met)} met, {len(failing)} failing, "
-       f"and {len(sorry)} still sorry, Lean's word for not shown yet.", chapter="Its requirements")
+@scene("requirements", (f"{len(REQS)} requirements of the file, decided by LeanFM: {len(met)} met, {len(failing)} failing, "
+       f"and {len(sorry)} still sorry, Lean's word for not shown yet.") if REQS else
+       f"The file has no requirements yet. Until it does, nothing says what {NAME} must do beyond what it allows.", chapter="Its requirements")
 def _(p):
     img, d = base("requirements", f"{len(met)} met · {len(failing)} failing · {len(sorry)} sorry", "as LeanFM decides them")
     say = lambda r: ("met     " if r["met"] else "FAILING " if r["failing"] else "sorry   ") + (f"{r['short']}: " if r.get("short") else "") + (r["id"] or "")
@@ -64,18 +65,22 @@ def _(p):
     tool_out(d, 80, 240, W - 160, H - 270, f"project_view requirements of {CAP['file']}", lines, size=size)
     img.save(p)
 
-@scene("gaps", f"{len(QS)} messages the protocol allows that no requirement names. Each is a question to put to the person "
-       f"before the code is written: what must follow it?" if QS else "Every message of the protocol is named by a requirement.",
+@scene("gaps", (f"{len(QS)} messages the protocol allows that no requirement names. Each is a question to put to the person "
+       f"before the code is written: what must follow it?") if QS else
+       ("Every message of the protocol is named by a requirement." if REQS else
+        "With no requirements, every message the protocol allows is still a question: what must follow it?"),
        chapter="What nothing says is handled")
 def _(p):
-    img, d = base("gaps", f"{len(QS)} messages no requirement names", "each a question, not a guess")
-    tool_out(d, 80, 240, W - 160, H - 300, "protocol_view unhandled", [f"line {q.get('line')}: {q['question']}" for q in QS] or ["none"], size=22)
+    img, d = base("gaps", f"{len(QS)} messages no requirement names" if REQS else "No requirements yet", "each a question, not a guess")
+    tool_out(d, 80, 240, W - 160, H - 300, "protocol_view unhandled", [f"line {q.get('line')}: {q['question']}" for q in QS]
+             or (["none: every message is named"] if REQS else ["no requirement speaks of this protocol yet"]), size=22)
     img.save(p)
 
 CAPACITY = CAP["capacity"].replace("capacity: ", "")
 @scene("run", f"A simulated run of a hundred sessions. Capacity: {spoken(CAPACITY)}. "
        + ("Give the messages service times, or measure them from a running system, and the timeline shows where the time goes."
-          if "nothing takes time" in CAPACITY else "The timeline shows where the time goes."), chapter="A simulated run")
+          if "nothing takes time" in CAPACITY else "The timeline shows where the time goes.")
+       + (f" And the money: {spoken(CAP['money'])}." if CAP.get("money") else ""), chapter="A simulated run")
 def _(p):
     screen(p, "simulated", "A hundred sessions", CAP["capacity"], "run")
 

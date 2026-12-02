@@ -110,6 +110,8 @@ def main():
             head.wait_for(timeout=180000)
             cap["capacity"] = frame().locator("#run .runhead", has_text="capacity: ").first.inner_text()
             cap["load"] = head.inner_text()
+            money = frame().locator("#run .loadrow", has_text="money per session")
+            cap["money"] = money.first.inner_text() if money.count() else ""
             img = frame().locator("img.timeline").first
             img.wait_for(timeout=60000)
             img.evaluate("i => { const pane = i.closest('.pane'); pane.scrollTop = Math.max(0, i.offsetTop - 160); }")
