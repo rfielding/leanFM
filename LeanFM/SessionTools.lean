@@ -2767,8 +2767,12 @@ def explore (args : Json) : Except String Json := do
     let lines := match n.first, n.last with
       | some f, some l => s!" (lines {f} to {l})"
       | _, _ => ""
+    -- the labels from the main protocol down to the part, and the text's hash: what a diagram's
+    -- number is resolved by after an edit renumbers the tree (selfhost.mcp.diagrams)
+    let path := Outline.labelPath nodes k
     return fit <| Json.mkObj
       [ ("tool", "session_explore"), ("verdict", "drawn"), ("node", toJson k), ("kind", Json.str n.kind), ("label", Json.str n.label)
+      , ("path", Json.arr (path.map Json.str).toArray), ("textHash", Json.str (toString (hash text)))
       , ("reading", if used.isEmpty then s!"{n.label}: no messages or events to draw{lines}"
           else s!"{n.label}: {msgs} message{if msgs == 1 then "" else "s"} across {roles.length} lifeline{if roles.length == 1 then "" else "s"}{lines}")
       , ("name", p.name), ("roles", Json.arr (roles.map Json.str).toArray)
@@ -2814,6 +2818,32 @@ def explore (args : Json) : Except String Json := do
           , ("reducer", "Text.parse into the main protocol's global type, walked by Outline.walk (an include as its protocol's node); Outline.defs for each definition's lines; ActorView.rows for each role's messages")
           , ("unit", "nodes: protocols, frames, branches, messages and events; lines of the text")
           , ("boundary", s!"the main protocol {p.name} with every protocol it includes, the protocols defined, and the roles; at most {Outline.maxNodes} nodes") ]) ]
+
+/-- What a numbered diagram is now (selfhost.mcp.diagrams): the part its label path names in the text
+as it is, drawn again, with whether the text changed since the diagram was drawn. `entry` is the
+registry's line: number, node, path, first, last, textHash. -/
+def diagramAt (args : Json) (entry : Json) : Except String Json := do
+  let p ← parseProtocol args
+  let n := (entry.getObjValAs? Nat "n").toOption.getD 0
+  let path := ((entry.getObjValD "path").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)
+  let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, ""))
+  let changed := (entry.getObjValAs? String "textHash").toOption != some (toString (hash p.lean))
+  let some k := Outline.atPath nodes path
+    | throw (s!"diagram {n} drew {" › ".intercalate path}, which the text as it is now no longer has" ++
+        (if changed then " (the text changed since it was drawn)" else ""))
+  let drawing ← explore (args.setObjVal! "node" (toJson k))
+  let then_ := match (entry.getObjValAs? Nat "first").toOption, (entry.getObjValAs? Nat "last").toOption with
+    | some f, some l => s!"lines {f} to {l} then"
+    | _, _ => "no lines then"
+  let now := match (drawing.getObjValAs? Nat "first").toOption, (drawing.getObjValAs? Nat "last").toOption with
+    | some f, some l => s!"lines {f} to {l} now"
+    | _, _ => "no lines now"
+  let unchanged := if changed then "; the text changed since it was drawn" else "; the text is unchanged"
+  return Json.mkObj
+    [ ("tool", "diagram"), ("verdict", "found"), ("diagram", toJson n)
+    , ("reading", Json.str s!"Diagram {n}: {" › ".intercalate path} ({then_}, {now}){unchanged}")
+    , ("path", Json.arr (path.map Json.str).toArray), ("node", toJson k), ("nodeThen", entry.getObjValD "node")
+    , ("changed", Json.bool changed), ("source", entry.getObjValD "args"), ("drawing", drawing) ]
 
 /-- A run through the roles as queues (selfhost.session.load): the run's parameters checked against
 the protocol, then Load.run over the generated events. Answers the result, the service times, the

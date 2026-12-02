@@ -36,7 +36,7 @@
 "use strict";
 const VIEW_TOOLS = ["session_check", "session_diagram", "session_mdp", "session_simulate", "session_conform", "session_ctl",
   "session_compat", "session_actor", "session_dataset", "session_openapi", "session_types", "session_explore", "session_review",
-  "session_sla", "session_instances", "session_skeleton", "session_next", "project_view", "kiro_diagram", "openspec_diagram", "protocol_view"];
+  "session_sla", "session_instances", "session_skeleton", "session_next", "project_view", "kiro_diagram", "openspec_diagram", "protocol_view", "diagram"];
 const STAGES = ["book", "requirements", "impl", "code"];
 // the view's own policy (sessionAppPolicy), carried into the frame's document with it
 const APP_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'";
@@ -212,6 +212,16 @@ async function openFirst() {
       }
       if (query.get("measured") === "1" && !args.example) args.measured = true;
       if (args.source === "actual" || args.measured) Object.assign(args, { serverLog: !args.project || args.project === "LeanFM" ? "serve" : args.project + "/events", lastLines: 2000, allowIncomplete: true });
+      // at a part (node=N) or at a numbered diagram (diagram=N): its source and its part now (selfhost.mcp.diagrams)
+      const node = query.get("node"), dnum = query.get("diagram");
+      if (node && /^[0-9]{1,6}$/.test(node)) args.node = Number(node);
+      if (dnum && /^[0-9]{1,6}$/.test(dnum)) {
+        const found = await mcp("tools/call", { name: "diagram", arguments: { n: Number(dnum) } }, open);
+        const sc = found && found.structuredContent;
+        if (!sc || found.isError) { say(String((sc && sc.reason) || "LeanFM has no such diagram.")); firstShown(); return; }
+        for (const k of ["example", "project", "file"]) { delete args[k]; if (sc.source && typeof sc.source[k] === "string") args[k] = sc.source[k]; }
+        args.node = sc.node;
+      }
       toView({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: args } });
       const answer = await mcp("tools/call", { name: "protocol_view", arguments: Object.assign({ theme }, args) }, open);
       await shownOrFailed(answer, open);

@@ -383,4 +383,27 @@ def measuredLog : List Json := [
 #guard match protocolView (Json.mkObj [("example", "ride"), ("source", "simulated"), ("measured", Json.bool true)]) with
   | .error e => e.contains "serverLog" | .ok _ => false
 
+/-! Numbered diagrams (selfhost.mcp.diagrams): a part's label path finds it again after an edit. -/
+def rideText : String := match explore (Json.mkObj [("example", "ride")]) with
+  | .ok j => (j.getObjValAs? String "lean").toOption.getD "" | .error _ => ""
+def rideEntry : Json := match explore (Json.mkObj [("example", "ride"), ("node", toJson (4 : Nat))]) with
+  | .ok j => Json.mkObj [("n", toJson (22 : Nat)), ("node", toJson (4 : Nat)), ("path", j.getObjValD "path"),
+      ("first", j.getObjValD "first"), ("last", j.getObjValD "last"), ("textHash", j.getObjValD "textHash")]
+  | .error _ => Json.null
+#guard (rideEntry.getObjValD "path") == Json.arr #["Ride", "loop Dispatch", "Driver decides: choice of 2"]
+-- the same text: found where it was, unchanged
+#guard match diagramAt (Json.mkObj [("lean", Json.str rideText)]) rideEntry with
+  | .ok j => j.getObjValD "changed" == Json.bool false && j.getObjValD "node" == toJson (4 : Nat)
+  | .error _ => false
+-- two lines added above the protocol: found again by its path, two lines lower, the change said
+#guard match diagramAt (Json.mkObj [("lean", Json.str ("-- a note\n-- another\n" ++ rideText))]) rideEntry with
+  | .ok j => j.getObjValD "changed" == Json.bool true &&
+      ((j.getObjValD "drawing").getObjValAs? Nat "first").toOption == some 15 &&
+      ((j.getObjValAs? String "reading").toOption.getD "").contains "lines 13 to 43 then, lines 15 to 45 now"
+  | .error _ => false
+-- the choice taken out: said, naming the path
+#guard match diagramAt (Json.mkObj [("lean", Json.str "protocol Ride (Rider, Platform, Driver) {\n  loop Dispatch {\n    Offer from Platform to Driver;\n    continue Dispatch;\n  }\n}\n")]) rideEntry with
+  | .error e => e.contains "Ride › loop Dispatch › Driver decides: choice of 2" && e.contains "no longer has"
+  | .ok _ => false
+
 end LeanFM.Session.ExploreTests

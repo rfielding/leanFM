@@ -306,6 +306,25 @@ def labelLines (nodes : Array Node) (k : Nat) : List (String × Nat) := Id.run d
         if let some l := n.first then out := out ++ [(label, l)]
   return out
 
+/-- The labels from the root down to node `k`, the root's first (selfhost.mcp.diagrams). -/
+partial def labelPath (nodes : Array Node) (k : Nat) : List String :=
+  match nodes[k]? with
+  | none => []
+  | some n => match n.parent with
+    | some p => labelPath nodes p ++ [n.label]
+    | none => [n.label]
+
+/-- The node a label path names: from the root, each step the first child with the next label. -/
+def atPath (nodes : Array Node) (path : List String) : Option Nat :=
+  match path with
+  | [] => none
+  | first :: rest =>
+    match nodes[0]? with
+    | some r => if r.label != first then none else
+      rest.foldl (fun cur l => cur.bind fun c =>
+        (nodes.find? fun n => n.parent == some c && n.label == l).map (·.id)) (some 0)
+    | none => none
+
 /-- The whole tree: the main protocol (its structure), every protocol the text defines, and the
 roles with their typestate. `typestates` gives each role's typestate text or why it has none. -/
 def tree (text : String) (main : String) (g : Global String) (typestates : List (String × String)) : Array Node × Nat × List Def :=

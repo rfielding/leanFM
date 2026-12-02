@@ -34,7 +34,7 @@ def sessionAppPolicy : String :=
 def sessionViewTools : List String := ["session_check", "session_diagram", "session_mdp", "session_simulate", "session_conform", "session_ctl", "session_compat", "session_actor", "session_dataset", "session_openapi", "session_types", "session_explore", "session_review", "session_sla", "session_instances", "session_skeleton", "project_view", "kiro_diagram", "openspec_diagram"]
 
 /-- The tools the standalone host page forwards: the ones the view draws, and session_next. -/
-def sessionHostTools : List String := sessionViewTools ++ ["session_next", "protocol_view"]
+def sessionHostTools : List String := sessionViewTools ++ ["session_next", "protocol_view", "diagram"]
 
 def sessionViewToolMeta : Json :=
   Json.mkObj [("ui", Json.mkObj [("resourceUri", sessionViewUri)])]

@@ -236,7 +236,7 @@ def module(path):
 
 
 def has_main(path):
-    return bool(re.search(r"^def main\b", open(os.path.join(ROOT, path)).read(), re.M))
+    return bool(re.search(r"^def main\b[^\n]*:\s*IO\b", open(os.path.join(ROOT, path)).read(), re.M))
 
 
 def failed_modules(output, modules):
@@ -254,7 +254,7 @@ def command(path):
     if path.endswith(".js"):
         return ["node", path]
     if path.endswith(".lean"):
-        has_main = re.search(r"^def main\b", open(os.path.join(ROOT, path)).read(), re.M)
+        has_main = re.search(r"^def main\b[^\n]*:\s*IO\b", open(os.path.join(ROOT, path)).read(), re.M)
         # a file of the book's own Lean package is checked in that package (lake -d book/lean)
         lake = ["lake", "-d", "book/lean"] if path.startswith("book/lean/") else ["lake"]
         return lake + (["env", "lean", "--run", path] if has_main else ["env", "lean", path])
@@ -292,6 +292,8 @@ def self_test():
         assert select(["v.js"], [("e", [], ["M.lean and v.js: drives v"])])[0] == {"M.lean": {"e"}}
     finally:
         ROOT = old
+    assert not has_main("LeanFM/OpenSpecTests.lean"), "a value named main is not a program's main"
+    assert has_main("LeanFM/MCPTests.lean"), "MCPTests' main IO Unit is"
     assert command("book/lean/SessionExample.lean")[:5] == ["lake", "-d", "book/lean", "env", "lean"], \
         "a file of the book's own Lean package is checked in that package"
     bracketed = 'decision "d"\n  ["clause:x"]\n  ["a.lean"]\n  "an inbox Api[8] and [a list]"\n  ["t.py: checks"]'
@@ -303,7 +305,7 @@ def self_test():
     assert not serial(["python3", "-I", "scripts/graph_shape.py", "--self-test"]), "a test that only reads runs in the pool"
     assert not serial(["lake", "env", "lean", "x.lean"]), "a Lean file runs in the pool"
     print("ok: changed_tests selects by file and by test, reports the uncovered, ignores planned entries, "
-          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files in their own package, runs a test through the test that drives it, never runs itself whole, reads failed modules from lake's output and runs .js with node")
+          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files in their own package, runs only a main that returns IO, runs a test through the test that drives it, never runs itself whole, reads failed modules from lake's output and runs .js with node")
 
 
 SAY = threading.Lock()

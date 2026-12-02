@@ -7,6 +7,7 @@ import LeanFM.LLMGenerated.Implementation
 import LeanFM.Logic
 import LeanFM.MCPView
 import LeanFM.ProtocolView
+import LeanFM.DiagramRegistry
 import LeanFM.SessionView
 import LeanFM.SessionTools
 import LeanFM.CheckMetrics
@@ -407,6 +408,10 @@ def toolDefinitions : Array Json := #[
       ("sessions", Json.mkObj [("type", "integer"), ("description", Json.str "with source simulated: sessions to generate (default 100 when a run parameter is given, else 1; at most 200)")]),
       ("measured", Json.mkObj [("type", "boolean"), ("description", Json.str "with serverLog: measure each label's service time from the log (the median time its receiver takes to answer it); labels given in service keep theirs")]),
       ("theme", stringSchema "dark (default) or light")] []),
+  tool "diagram" "What a numbered diagram is"
+    "Every drawing protocol_view (or session_explore with node) shows is Diagram N. Answer what Diagram N is: its file, the part of the protocol (the path of labels down to it) and its lines, drawn again from the text as it is now, with whether the text changed since it was drawn. Use it when a person says \"go back to diagram 22\": the answer names the lines to edit."
+    (schema [("n", Json.mkObj [("type", "integer"), ("description", Json.str "the diagram's number")]),
+      ("lean", stringSchema "only for a diagram drawn from text sent inline: the same text again")] ["n"]),
   tool "session_skeleton" "Generate code to implement a session type"
     "Write a self-contained Python or TypeScript module from a protocol: every role's typestate as classes, one per state (in TypeScript a step the state does not allow does not type-check). A method sends only what its state allows, fills in the cause the protocol names, logs the event in session_conform's format and returns the next state; receive accepts only what the state allows; a state used twice raises. Implement the roles by writing only the decisions (which branch, what each message carries) and the transport."
     (schema [("lean", stringSchema "LeanFM protocol text"), ("proto", stringSchema "optional: the text of the proto3 file that declares the message types"), ("protocol", anyJson "alternative to lean: the JSON form"),
@@ -685,6 +690,41 @@ def keptSuggestionCount : Nat := 64
 
 /-- Suggesting session_ctl answers by their arguments (model left out), the oldest dropped beyond 64. -/
 initialize keptSuggestions : IO.Ref (Array (String × Json)) ← IO.mkRef #[]
+
+/-- Each drawing an answer carries gets its number (selfhost.mcp.diagrams): protocol_view's drawing, or
+session_explore's node drawing; the number goes into the drawing and into the text a model reads. -/
+def numberDrawing (name : String) (args : Json) (result : Json) : IO Json := do
+  let sc := result.getObjValD "structuredContent"
+  let (drawing, put) : Json × (Json → Json) := match name with
+    | "protocol_view" => (sc.getObjValD "drawing", fun d => sc.setObjVal! "drawing" d)
+    | _ => (sc, fun d => d)
+  if (drawing.getObjValAs? String "verdict").toOption != some "drawn" || !(drawing.getObjVal? "node").isOk then return result
+  let n ← LeanFM.DiagramRegistry.number args drawing
+  let path := ((drawing.getObjValD "path").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)
+  let lines := match (drawing.getObjValAs? Nat "first").toOption, (drawing.getObjValAs? Nat "last").toOption with
+    | some f, some l => s!", lines {f} to {l}" | _, _ => ""
+  let line := Json.mkObj [("type", "text"), ("text", Json.str s!"Diagram {n}: {" › ".intercalate path}{lines}")]
+  let content := match result.getObjValD "content" with | .arr cs => Json.arr (#[line] ++ cs) | _ => Json.arr #[line]
+  return (result.setObjVal! "structuredContent" (put (drawing.setObjVal! "diagram" (toJson n)))).setObjVal! "content" content
+
+/-- diagram {n} (selfhost.mcp.diagrams): what Diagram N is now, drawn from the text as it is. -/
+def diagramTool (args : Json) : IO (Except String Json) := do
+  let some n := (args.getObjValAs? Nat "n").toOption
+    | return .ok (logicResult "diagram" (.error "n must be a diagram's number, a whole number"))
+  let some e ← LeanFM.DiagramRegistry.lookup n
+    | return .ok (logicResult "diagram" (.error s!"there is no diagram {n}: {← LeanFM.DiagramRegistry.count} have been drawn"))
+  let src := e.getObjValD "args"
+  let mut a := src.setObjVal! "part" Json.null
+  if let .ok h := src.getObjValAs? String "leanHash" then
+    let t := (args.getObjValAs? String "lean").toOption.getD ""
+    if t.isEmpty then
+      return .ok (logicResult "diagram" (.error s!"diagram {n} was drawn from text sent inline; send the same text as lean"))
+    if toString (hash t) != h then
+      return .ok (logicResult "diagram" (.error s!"diagram {n} was drawn from text sent inline, and this text is not that text"))
+    a := a.setObjVal! "lean" (Json.str t)
+  match ← LeanFM.ProjectView.protocolArgs a false with
+  | .ok loaded => return .ok (logicResult "diagram" (LeanFM.SessionTools.diagramAt loaded e))
+  | .error r => return .ok (refusedResult "diagram" r)
 
 /-- Runs kept for protocol_view, at most 8, keyed by a hash of every argument but node, outline and
 theme; a recorded log's text is among the arguments, so a log that grew is a new run
@@ -1091,7 +1131,12 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
                 match ← LeanFM.ServerLogs.logArgs args with
                 | .ok args => pure (.ok (logicResult name (LeanFM.Reduce.check args budget)))
                 | .error e => pure (.ok (logicResult name (.error e)))
+              else if name == "diagram" then diagramTool args
               else pure (toolResult name args)
+            -- each drawing gets its number (selfhost.mcp.diagrams)
+            let r ← match r with
+              | .ok j => if name == "protocol_view" || name == "session_explore" then .ok <$> numberDrawing name args j else pure (.ok j)
+              | e => pure e
             pure (r.map (withLimitsReport applied))
         let t1 ← IO.monoNanosNow
         -- recorded after the answer is computed, so it can neither change nor fail it (selfhost.mcp.metrics)

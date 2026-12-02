@@ -30,6 +30,7 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 .ln.head .tx { font-weight: 700; }
 #draw { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 #reading { color: var(--dim); font-size: 12px; }
+.dnum { font-weight: 700; font-size: 15px; color: var(--head); }
 #draw img { display: block; max-width: 100%; height: auto; }
 .err { color: #f87171; }
 #sources { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
@@ -300,7 +301,10 @@ function runPanel(run) {
 }
 function showDrawing(d) {
   const r = el("div", "", d.reading || ""); r.id = "reading";
-  const parts = [r];
+  const parts = [];
+  // the drawing's number, to say back while arguing about it (selfhost.mcp.diagrams)
+  if (Number.isInteger(d.diagram)) parts.push(el("div", "dnum", "Diagram " + d.diagram));
+  parts.push(r);
   if (typeof d.svg === "string" && d.svg.startsWith("<svg")) {
     const img = el("img");
     img.alt = String(d.reading || "sequence diagram");

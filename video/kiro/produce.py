@@ -26,9 +26,12 @@ nfind = len([l for l in shop if l.startswith("- ")])
        "the book is linked below.")
 def _(p):
     img, d = base("a walkthrough", "Kiro, checked by LeanFM", "and requirements as a game")
-    y = wrap(d, 80, 300, "1. EARS criteria translated by their pattern.   2. Decided over a protocol, and drawn.   3. Requirements, "
-             "criteria and tasks.   4. The game: who could fix it, who defeats it.   5. The game, drawn.   6. LeanFM's own spec.   "
-             "7. Kiro set up in a new project.   8. The evidence that checking is linear.", F(R, 34), W - 160, TEXT, 18)
+    # the contents, one item to a line
+    y = 280
+    for k, item in enumerate(["EARS criteria translated by their pattern", "Decided over a protocol, and drawn",
+                              "Requirements, criteria and tasks", "The game: who could fix it, who defeats it", "The game, drawn",
+                              "LeanFM's own spec", "Kiro set up in a new project", "The evidence that checking is linear"]):
+        d.text((80, y), f"{k + 1}.", font=F(B, 32), fill=AMBER); d.text((140, y), item, font=F(R, 32), fill=TEXT); y += 48
     links(d, max(y + 40, 760)); img.save(p)
 
 @scene("ears", f"A WHEN criterion is a feature, so it becomes leads to: strong implication, its trigger must be able to happen. "

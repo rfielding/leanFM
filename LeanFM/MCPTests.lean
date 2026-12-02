@@ -967,6 +967,27 @@ def main : IO Unit := do
   let first ← runCall 0
   let second ← runCall 4
   expect "the same simulated run asked for another node is kept" (first.contains "\"cache\":\"new\"" && second.contains "\"cache\":\"kept\"")
+  -- numbered diagrams (selfhost.mcp.diagrams), in a registry of the test's own
+  LeanFM.DiagramRegistry.registryPath.set (System.FilePath.mk ".cache" / "tests" / "diagrams.jsonl")
+  if ← (System.FilePath.mk ".cache" / "tests" / "diagrams.jsonl").pathExists then IO.FS.removeFile (System.FilePath.mk ".cache" / "tests" / "diagrams.jsonl")
+  LeanFM.DiagramRegistry.entries.set none
+  let drawAt (node : Nat) (theme : String) : IO String := do
+    let r ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 95), ("method", "tools/call"), ("params", Json.mkObj [("name", "protocol_view"),
+      ("arguments", Json.mkObj [("example", "ride"), ("outline", Json.bool false), ("node", toJson node), ("theme", Json.str theme)])])]).compress
+    pure r.body
+  let d1 ← drawAt 4 "dark"
+  let d1again ← drawAt 4 "light"
+  let d2 ← drawAt 5 "dark"
+  expect "a drawing is Diagram 1, the same drawing in another theme keeps it, the next part is Diagram 2"
+    (d1.contains "\"diagram\":1" && d1.contains "Diagram 1: Ride › loop Dispatch › Driver decides: choice of 2" &&
+     d1again.contains "\"diagram\":1" && d2.contains "\"diagram\":2")
+  let found ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 96), ("method", "tools/call"), ("params", Json.mkObj [("name", "diagram"), ("arguments", Json.mkObj [("n", toJson (1 : Nat))])])]).compress
+  let missing ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 97), ("method", "tools/call"), ("params", Json.mkObj [("name", "diagram"), ("arguments", Json.mkObj [("n", toJson (9 : Nat))])])]).compress
+  expect "diagram 1 is found where it was drawn, unchanged; diagram 9 is refused naming how many there are"
+    (found.body.contains "the text is unchanged" && missing.body.contains "there is no diagram 9: 2 have been drawn")
+  let kept := (← IO.FS.readFile (System.FilePath.mk ".cache" / "tests" / "diagrams.jsonl")).splitOn "\n" |>.filter (· != "")
+  expect "the registry keeps one line per diagram, under the project's .cache" (kept.length == 2)
+  expect "the protocol view names each drawing's number" (pv.contains "\"Diagram \" + d.diagram")
   expect "protocol_view is listed with the versioned protocol view" (protoList.body.contains LeanFM.MCP.protocolViewUri && protoList.body.contains "\"protocol_view\"")
   for uri in [LeanFM.MCP.protocolViewUri, LeanFM.MCP.protocolViewBareUri] do
     let r ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 92), ("method", "resources/read"), ("params", Json.mkObj [("uri", Json.str uri)])]).compress
