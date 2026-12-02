@@ -278,7 +278,8 @@ function runPanel(run) {
       const lat = x.latency ? " · median " + x.latency.median + " ms, p95 " + x.latency.p95 + " ms" : "";
       const dead = x.deadline ? " · deadline " + x.deadline + " · " + x.lateCount + " late" : "";
       const un = x.unmeasured ? " · " + x.unmeasured + " unmeasured" : "";
-      const row = el("div", "loadrow" + (x.lateCount ? " late" : ""), x.cause + " → " + x.answer + ": " + x.count + lat + dead + un + " (" + x.deadlineFrom + ")");
+      const named = x.requirement ? "requirement “" + x.requirement + "”: " : "";
+      const row = el("div", "loadrow" + (x.lateCount ? " late" : ""), named + x.cause + " → " + x.answer + ": " + x.count + lat + dead + un + " (" + x.deadlineFrom + ")");
       box.appendChild(row);
       for (const o of Array.isArray(x.late) ? x.late : []) {
         const lr = el("div", "evrow lateocc", "  late: #" + o.cause + " → #" + o.answer + " took " + o.ms + " ms");

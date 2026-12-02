@@ -228,6 +228,20 @@ partial def run [DecidableEq R] [ToString R] (instances spread maxEvents : Nat) 
 
 end Sim
 
+/-- `g` with every sessions block run once, inline, where it is reached (selfhost.session.load): a
+conversation's reads then follow the request that reached them, in its own session. -/
+partial def Global.inlineSessions : Global R → Global R
+  | .msg i k => .msg i k.inlineSessions
+  | .act r l k => .act r l k.inlineSessions
+  | .choice bs => .choice (bs.map Global.inlineSessions)
+  | .par bs k => .par (bs.map Global.inlineSessions) k.inlineSessions
+  | .join n bs k => .join n (bs.map Global.inlineSessions) k.inlineSessions
+  | .loop n b => .loop n b.inlineSessions
+  | .var n => .var n
+  | .sessions b k => Global.andThen b.inlineSessions k.inlineSessions
+  | .box n b k => .box n b.inlineSessions k.inlineSessions
+  | .done => .done
+
 /-- An event stream of `g`. `instances` is how many sessions each `sessions` block starts, `spread`
 how many steps their starts are spread over, `loops` how many times each loop may repeat each time
 it is entered. -/

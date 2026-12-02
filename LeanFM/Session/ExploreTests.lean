@@ -329,4 +329,44 @@ def fastPair : Json := ((((runOf fastRun).getObjValD "deadlines").getObjValD "pa
     (x.getObjValAs? String "cause").toOption == some "Offer" && (x.getObjValAs? String "answer").toOption == some "Accept").any fun x =>
   ((x.getObjValAs? String "deadlineFrom").toOption.getD "").startsWith "expected: the 95th percentile of 100 simulated sessions"
 
+-- a requirement's leads-to is an eventually too: read from its s-expression, answered by the first
+-- answer after it in the same session
+#guard Deadlines.leadsTo? "(leadsTo (on Load) (or (on Drawn) (on Refused)))" == some ("Load", ["Drawn", "Refused"])
+#guard Deadlines.leadsTo? "(leadsTo (on Pay) (on Charge))" == some ("Pay", ["Charge"])
+#guard Deadlines.leadsTo? "(always (on Pay))" == none && Deadlines.leadsTo? "(leadsTo (on Pay) (and (on A) (on B)))" == none
+def fEvs : Array Deadlines.Ev := #[
+  { index := 1, id := 1, label := "Load", cause := none, time := some 0, session := "1" },
+  { index := 2, id := 2, label := "Load", cause := none, time := some 5, session := "2" },
+  { index := 3, id := 3, label := "Drawn", cause := none, time := some 40, session := "2" },
+  { index := 4, id := 4, label := "Refused", cause := none, time := some 70, session := "1" }]
+#guard (Deadlines.follows fEvs "Load" ["Drawn", "Refused"]).occs.toList.map (fun o => (o.causeAt, o.answerAt, o.ms)) == [(1, 4, 70), (2, 3, 35)]
+def reqText : String := fastText ++ "
+requirements {
+  Answered \"Every request is answered\" => P satisfies (leadsTo (on Req) (on Resp));
+}"
+def reqRun : Json := match protocolView (Json.mkObj [("lean", Json.str reqText), ("node", toJson (0 : Nat)), ("source", "simulated"), ("outline", Json.bool false),
+    ("service", Json.mkObj [("Resp", "20 ms")]), ("sessions", toJson (50 : Nat))]) with
+  | .ok j => j | .error e => Json.str e
+#guard ((((runOf reqRun).getObjValD "deadlines").getObjValD "pairs").getArr?.toOption.getD #[]).any fun x =>
+  (x.getObjVal? "requirement").isOk && (x.getObjValAs? String "answer").toOption == some "Resp" && (x.getObjValAs? Nat "count").toOption == some 50
+
+-- a run under load: N conversations, a sessions block inside each run once, inline, in its own
+-- conversation (selfhost.session.load)
+def innerText : String := "protocol Q (A, B, D) {
+  r: Req from A to B;
+  sessions { x: Read from B to D; Got from D to B cause x; }
+  Resp from B to A cause r;
+}"
+def innerEvs : List Json := match simulateFull (Json.mkObj [("lean", Json.str innerText), ("instances", toJson (5 : Nat)), ("conversations", Json.bool true)]) with
+  | .ok j => ((j.getObjValD "events").getArr?.toOption.getD #[]).toList
+  | .error _ => []
+def sessOf (e : Json) : String := (e.getObjValD "session").compress
+#guard (innerEvs.map sessOf).eraseDups.length == 5 && innerEvs.length == 20
+#guard (innerEvs.map sessOf).eraseDups.all fun s => ((innerEvs.filter (sessOf · == s)).map fun e => (e.getObjValAs? String "label").toOption.getD "") == ["Req", "Read", "Got", "Resp"]
+
+-- nothing takes time: a 0 ms expectation is no deadline, and nothing is late
+def idleRun : Json := rideRun 0 [("sessions", toJson (20 : Nat))]
+#guard ((((runOf idleRun).getObjValD "deadlines").getObjValD "pairs").getArr?.toOption.getD #[]).all fun x =>
+  (x.getObjValAs? String "deadline").toOption != some "0.0 ms"
+
 end LeanFM.Session.ExploreTests

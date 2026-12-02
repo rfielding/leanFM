@@ -1344,8 +1344,13 @@ def simulateFull (args : Json) : Except String Json := do
        ("tsUnit", "ns"), ("events", Json.arr (stampNs (generated.events.map eventJson))), ("deadlineReports", toJson generated.reports),
        ("derivedSessions", derivedJson p (generated.events.map eventJson)),
        ("diagram", diagramJson p)]
-  -- a protocol without a sessions block runs as `instances` concurrent copies of itself
-  let g := if hasSessions p.global then p.global else .sessions p.global .done
+  -- a protocol without a sessions block runs as `instances` concurrent copies of itself; a run
+  -- under load (conversations) always does, each sessions block inside run once, inline
+  -- (selfhost.session.load), and up to the datasetEvents limit
+  let conversations := args.getObjValD "conversations" == Json.bool true
+  let g := if conversations then .sessions p.global.inlineSessions .done
+    else if hasSessions p.global then p.global else .sessions p.global .done
+  let maxEvents := if conversations then CallLimits.get args "datasetEvents" else maxEvents
   let evs := g.simulate seed instances spread loops maxEvents
   let sessions := (evs.toList.map (·.session)).eraseDups.length
   -- each message with example contents that satisfy its where clause, when they can be made so
@@ -2813,7 +2818,7 @@ def explore (args : Json) : Except String Json := do
 /-- A run through the roles as queues (selfhost.session.load): the run's parameters checked against
 the protocol, then Load.run over the generated events. Answers the result, the service times, the
 capacities and whether the rate is the default. -/
-def loadOf (args : Json) (p : Protocol) (parsed : Text.Parsed) (nodes : Array Outline.Node) (evs : List Json) :
+def loadOf (args : Json) (p : Protocol) (parsed : Text.Parsed) (nodes : Array Outline.Node) (evs : List Json) (msTimes : Bool := true) :
     Except String (Session.Load.Result × List (String × Float) × List (String × Nat) × Bool) := do
   let str (e : Json) (f : String) : String := match e.getObjValD f with
     | .str t => t | .null => "" | j => j.compress
@@ -2843,7 +2848,8 @@ def loadOf (args : Json) (p : Protocol) (parsed : Text.Parsed) (nodes : Array Ou
     let act := (e.getObjValAs? Bool "act").toOption.getD false
     { id := (e.getObjValAs? Nat "id").toOption.getD 0, session := (e.getObjValAs? Nat "session").toOption.getD 0
       prior := ((e.getObjValD "prior").getArr?.toOption.getD #[]).toList.filterMap (·.getNat?.toOption)
-      time := ((e.getObjValAs? Nat "time").toOption.getD 0).toFloat
+      -- generated times are ms only with a probability or time layer; otherwise they are steps
+      time := if msTimes then ((e.getObjValAs? Nat "time").toOption.getD 0).toFloat else 0
       role := if act then str e "src" else str e "dst", label := str e "label" }
   return (Session.Load.run lev p.roles { capacity, service, rate, seed }, service, capacity, rate.isNone)
 
@@ -2857,7 +2863,8 @@ def deadlineEvents (evs : List Json) (load : Option Session.Load.Result) : Array
       | none => ((e.getObjValAs? String "sentAt").toOption.bind String.toNat?).map fun ns => ns.toFloat / 1000000
     { index := i + 1, id, label := (e.getObjValAs? String "label").toOption.getD ""
       cause := (e.getObjValAs? Nat "cause").toOption, time
-      writer := (e.getObjValAs? String "writer").toOption.getD "" }
+      writer := (e.getObjValAs? String "writer").toOption.getD ""
+      session := match e.getObjValD "session" with | .str t => t | j => j.compress }
 
 /-- Each cause pair answered in the part, with its latency, its deadline (declared by an obligation,
 or expected: the 95th percentile of a simulated run with the same parameters) and its late
@@ -2867,26 +2874,35 @@ def deadlinesOf (args : Json) (p : Protocol) (parsed : Text.Parsed) (nodes : Arr
   let m := Session.Load.ms
   let pairs := (Session.Deadlines.pairs (deadlineEvents evs load)).filter fun x => (lines.lookup x.answer).isSome
   let declared := Session.Deadlines.declared parsed.body
+  let runEvs := deadlineEvents evs load
   -- the expected deadlines come from a simulated run: this one, or one made for a recorded log
-  let (expectedFrom, simLoad) ← if source == "simulated" then pure (pairs, load) else do
+  let (simEvs, simLoad) ← if source == "simulated" then pure (runEvs, load) else do
     let sessions := (args.getObjValAs? Nat "sessions").toOption.getD 100
-    let sim ← simulateFull ((args.setObjVal! "instances" (toJson sessions)).setObjVal! "seed" ((args.getObjVal? "seed").toOption.getD (toJson (1 : Nat))))
+    let sim ← simulateFull (((args.setObjVal! "instances" (toJson sessions)).setObjVal! "seed" ((args.getObjVal? "seed").toOption.getD (toJson (1 : Nat)))).setObjVal! "conversations" (Json.bool true))
     let sevs := ((sim.getObjValD "events").getArr?.toOption.getD #[]).toList
-    let (r, _, _, _) ← loadOf args p parsed nodes sevs
-    pure (Session.Deadlines.pairs (deadlineEvents sevs (some r)), some r)
+    let (r, _, _, _) ← loadOf args p parsed nodes sevs (sim.getObjValD "timeUnit" == Json.str "ms")
+    pure (deadlineEvents sevs (some r), some r)
+  let expectedFrom := if source == "simulated" then pairs else Session.Deadlines.pairs simEvs
   let at_ := match simLoad with
     | some r => s!"{r.sessions} simulated sessions at {Session.Load.sig3 r.rate} per second"
     | none => "a simulated run"
-  let rows := pairs.toList.map fun x =>
-    let dec := declared.find? fun d => d.cause == x.cause && d.answer == x.answer
-    let expected := (expectedFrom.find? fun y => y.cause == x.cause && y.answer == x.answer).bind Session.Deadlines.stats |>.map (·.p95)
+  -- the requirements map's leads-tos over the main protocol, when A or an answer is in the part
+  let reqs : List (String × String × List String) := match Text.readMaps p.lean with
+    | .ok (_, acc) => (acc.reqMap.getD #[]).toList.filterMap fun (key, ptr) => match ptr with
+      | .formula name sx => if name != p.name then none else (Session.Deadlines.leadsTo? sx).bind fun (a, bs) =>
+          if (a :: bs).any (fun l => (lines.lookup l).isSome) then some (key, a, bs) else none
+      | _ => none
+    | .error _ => []
+  let reqPairs := reqs.map fun (key, a, bs) => (key, Session.Deadlines.follows runEvs a bs, Session.Deadlines.follows simEvs a bs)
+  let rowOf (x : Session.Deadlines.Pair) (dec : Option Session.Deadlines.Declared) (expected : Option Float) (extra : List (String × Json)) : Json :=
     let (deadline, from_) : Option Float × String := match dec, expected with
       | some d, _ => (some d.withinMs.toFloat, s!"declared by obligation {d.name}")
-      | none, some e => (some e, s!"expected: the 95th percentile of {at_}")
+      | none, some e => if e > 0 then (some e, s!"expected: the 95th percentile of {at_}")
+          else (none, "no expected deadline: nothing on its path takes time in the simulated run; give service times")
       | none, none => (none, "no occurrence in a simulated run to expect a deadline from")
     let st := Session.Deadlines.stats x
     let lateOnes := match deadline with | some d => Session.Deadlines.late x d | none => #[]
-    Json.mkObj (
+    Json.mkObj (extra ++
       [ ("cause", Json.str x.cause), ("answer", Json.str x.answer), ("count", toJson x.occs.size), ("unmeasured", toJson x.unmeasured) ] ++
       (match st with
         | some s => [("latency", Json.mkObj [("mean", Json.str (m s.mean)), ("median", Json.str (m s.median)), ("p95", Json.str (m s.p95)), ("max", Json.str (m s.max)), ("unit", "ms")])]
@@ -2896,6 +2912,12 @@ def deadlinesOf (args : Json) (p : Protocol) (parsed : Text.Parsed) (nodes : Arr
             ("late", Json.arr ((lateOnes.toList.take 50).map fun o => Json.mkObj [("cause", toJson o.causeAt), ("answer", toJson o.answerAt), ("ms", Json.str (m o.ms))]).toArray)]
         | _, _ => []) ++
       [("deadlineFrom", Json.str from_)])
+  let reqRows := reqPairs.map fun (key, x, sx) => rowOf x none ((Session.Deadlines.stats sx).map (·.p95)) [("requirement", Json.str key)]
+  let rows := pairs.toList.map fun x =>
+    let dec := declared.find? fun d => d.cause == x.cause && d.answer == x.answer
+    let expected := (expectedFrom.find? fun y => y.cause == x.cause && y.answer == x.answer).bind Session.Deadlines.stats |>.map (·.p95)
+    rowOf x dec expected []
+  let rows := rows ++ reqRows
   let lateTotal := rows.foldl (fun a r => a + ((r.getObjValAs? Nat "lateCount").toOption.getD 0)) 0
   return Json.mkObj
     [ ("pairs", Json.arr rows.toArray)
@@ -2905,7 +2927,7 @@ def deadlinesOf (args : Json) (p : Protocol) (parsed : Text.Parsed) (nodes : Arr
         , ("eventSource", Json.str (if source == "simulated" then "the simulated run under its parameters" else "the recorded log's send times, one process's clock at a time"))
         , ("reducer", "Deadlines.pairs: each event naming a cause, its time minus its cause's; Deadlines.declared from the obligations; expected deadlines from the 95th percentile of a simulated run")
         , ("unit", "ms; occurrences")
-        , ("boundary", "cause pairs whose answer is a message or event of the selected part") ]) ]
+        , ("boundary", "cause pairs whose answer is a message or event of the selected part, and the requirements map's leads-tos over the main protocol touching it") ]) ]
 
 /-- protocol_view (selfhost.mcp.protocol-view): session_explore's outline with the drawing of one
 node (default the main protocol), so the view opens on the text beside a drawing in one answer. -/
@@ -2923,7 +2945,7 @@ def protocolView (args : Json) : Except String Json := do
     let loadGiven := loadKeys.any fun key => (args.getObjVal? key).isOk
     let sessionsWanted := (args.getObjValAs? Nat "sessions").toOption.getD (if loadGiven then 100 else 1)
     let run ← if source == "simulated" then
-        simulateFull ((args.setObjVal! "instances" (toJson sessionsWanted)).setObjVal! "seed" ((args.getObjVal? "seed").toOption.getD (toJson (1 : Nat))))
+        simulateFull (((args.setObjVal! "instances" (toJson sessionsWanted)).setObjVal! "seed" ((args.getObjVal? "seed").toOption.getD (toJson (1 : Nat)))).setObjVal! "conversations" (Json.bool true))
       else do
         if !(args.getObjVal? "log").isOk then throw "a recorded log is read from a project's server log: name it with serverLog, such as serve for LeanFM's own protocol"
         conform args
@@ -2935,7 +2957,7 @@ def protocolView (args : Json) : Except String Json := do
       | .str t => t | .null => "" | j => j.compress
     let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes")
     -- the simulated sessions through the roles as queues (selfhost.session.load)
-    let load ← if source != "simulated" then pure none else some <$> loadOf args p parsed nodes evs
+    let load ← if source != "simulated" then pure none else some <$> loadOf args p parsed nodes evs (run.getObjValD "timeUnit" == Json.str "ms")
     -- each eventually's deadline expectation (selfhost.session.deadlines)
     let deadlines ← deadlinesOf args p parsed nodes lines source evs (load.map (·.1))
     let timesOf (id : Json) : List (String × Json) := match load, id.getNat? with

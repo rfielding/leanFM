@@ -18,6 +18,8 @@ structure Ev where
   cause : Option Nat
   time : Option Float
   writer : String := ""
+  /-- its session, for a leads-to's answer, which follows in the same session -/
+  session : String := ""
   deriving Inhabited
 
 /-- One occurrence of a pair: the places of the cause and the answer, and the latency in ms. -/
@@ -103,5 +105,61 @@ def declared (body : List Text.Stmt) : List Declared :=
 
 /-- The occurrences over a deadline. -/
 def late (p : Pair) (deadline : Float) : Array Occ := p.occs.filter (·.ms > deadline)
+
+/-- A requirement's s-expression as a tree. -/
+inductive Sx where
+  | atom (s : String)
+  | list (xs : List Sx)
+  deriving Inhabited
+
+/-- Read the first s-expression of a token list, with what is left. -/
+partial def readSx : List String → Option (Sx × List String)
+  | "(" :: rest =>
+    let rec go (acc : List Sx) : List String → Option (Sx × List String)
+      | ")" :: r => some (.list acc.reverse, r)
+      | [] => none
+      | ts => match readSx ts with
+        | some (x, r) => go (x :: acc) r
+        | none => none
+    go [] rest
+  | ")" :: _ => none
+  | t :: rest => some (.atom t, rest)
+  | [] => none
+
+def tokens (s : String) : List String :=
+  ((s.replace "(" " ( ").replace ")" " ) ").splitOn " " |>.filter (· != "")
+
+/-- (leadsTo (on A) (on B)) or (leadsTo (on A) (or (on B) (on C) ...)): A and its answers. -/
+def leadsTo? (sexpr : String) : Option (String × List String) :=
+  let on : Sx → Option String
+    | .list [.atom "on", .atom l] => some l
+    | _ => none
+  match readSx (tokens sexpr) with
+  | some (.list [.atom "leadsTo", a, b], []) =>
+    match on a, b with
+    | some x, .list (.atom "or" :: ys) => (ys.mapM on).map (x, ·)
+    | some x, y => (on y).map fun l => (x, [l])
+    | _, _ => none
+  | _ => none
+
+/-- A leads-to over a run: each event labelled `a` is answered by the first later event of the same
+session labelled one of `bs`; one without an answer is not an occurrence. -/
+def follows (evs : Array Ev) (a : String) (bs : List String) : Pair := Id.run do
+  let mut p : Pair := { cause := a, answer := " or ".intercalate bs }
+  for i in [0:evs.size] do
+    let e := evs[i]!
+    if e.label != a then continue
+    let mut j := i + 1
+    while j < evs.size do
+      let f := evs[j]!
+      if f.session == e.session && bs.contains f.label then
+        match e.time, f.time with
+        | some u, some t =>
+          if e.writer == f.writer then p := { p with occs := p.occs.push { causeAt := e.index, answerAt := f.index, ms := t - u } }
+          else p := { p with unmeasured := p.unmeasured + 1 }
+        | _, _ => p := { p with unmeasured := p.unmeasured + 1 }
+        break
+      j := j + 1
+  return p
 
 end LeanFM.Session.Deadlines
