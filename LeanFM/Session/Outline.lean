@@ -183,7 +183,11 @@ def blockLines (ds : List Def) (lines : Array String) (inDef : String) (at_ : Op
     let e := blockEnd lines l d.last
     let starts := l :: branchStarts lines l e
     let ends := (starts.drop 1).map (· - 1) ++ [e]
-    let rs := (starts.zip ends).map fun (a, b) => (some a, some b)
+    -- the keyword line, each separator and the closing brace are the block's own, not a branch's
+    -- (selfhost.mcp.protocol-view); a block on one line keeps that line for its branches
+    let rs := (starts.zip ends).map fun (a, b) =>
+      let close := if b == e then b - 1 else b
+      if a + 1 ≤ close then (some (a + 1), some close) else (some a, some b)
     (some e, if rs.length == n then rs else List.replicate n (none, none))
   | _, _ => (none, List.replicate n (none, none))
 

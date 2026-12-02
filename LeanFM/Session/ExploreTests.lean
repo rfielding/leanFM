@@ -217,8 +217,11 @@ def linesNodes : List (String × Option Nat × Option Nat) :=
   | .error _ => []
 def linesOf (label : String) : List (Option Nat × Option Nat) := (linesNodes.filter (·.1 == label)).map (·.2)
 #guard linesOf "Shop decides: choice of 2" == [(some 3, some 22)]
-#guard (linesNodes.filter (·.1 == "branch 1")).head?.map (·.2) == some (some 3, some 11)
-#guard (linesNodes.filter (·.1 == "branch 2")).head?.map (·.2) == some (some 8, some 11)
+-- a block's keyword line, separators and closing brace are its own: branch 1 starts after choice {,
+-- branch 2 after } or {, and the closing } is no branch's (selfhost.mcp.protocol-view)
+#guard (linesNodes.filter (·.1 == "branch 1")).head?.map (·.2) == some (some 4, some 11)
+#guard (linesNodes.filter (·.1 == "branch 2")).head?.map (·.2) == some (some 9, some 10)
+#guard (linesNodes.filter (·.1 == "branch 2")).map (·.2) == [(some 9, some 10), (some 13, some 21), (some 19, some 19)]
 #guard linesOf "Bank decides: choice of 2" == [(some 5, some 11)]
 #guard linesOf "loop Wait" == [(some 13, some 21)]
 #guard linesOf "Order: Client -> Shop" == [(some 2, some 2)]

@@ -940,6 +940,8 @@ def main : IO Unit := do
   expect "the view's outer grid has one column of minmax(0, 1fr), so it is never wider than its window" (LeanFM.MCP.sessionViewHtml.contains "main { padding: 14px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr);")
   expect "long text breaks rather than widen the page, and the code grid is one column when narrow" (LeanFM.MCP.sessionViewHtml.contains "main { overflow-wrap: anywhere; }" && LeanFM.MCP.sessionViewHtml.contains "@media (max-width: 700px) { .codegrid { grid-template-columns: minmax(0, 1fr); } }")
   expect "a long tree row wraps in its panel" (LeanFM.MCP.sessionViewHtml.contains ".frow .fname { min-width: 0; overflow-wrap: anywhere; }" && !LeanFM.MCP.sessionViewHtml.contains "padding: 1px 10px; white-space: nowrap;")
+  expect "the standalone page passes a rate from the address only when it is a positive number of at most 4 digits and 3 decimals"
+    (host.contains "if (rate && /^[0-9]{1,4}(\\.[0-9]{1,3})?$/.test(rate) && Number(rate) > 0) args.rate = Number(rate);")
   expect "the standalone page frames the view with scripts only, as the frame's own document" (host.contains "sandbox=\"allow-scripts\"></iframe>" && host.contains "const APP_PATH = PROTOCOL_VIEW ? \"/view/protocol\" : \"/view/app\";" && host.contains "fetch(APP_PATH" && host.contains "frame.srcdoc")
   expect "the view keeps its own policy inside the standalone page's frame" (host.contains ("const APP_POLICY = \"" ++ LeanFM.MCP.sessionAppPolicy ++ "\""))
   expect "the standalone page offers no chat stage" (!host.contains "\"chat\"")

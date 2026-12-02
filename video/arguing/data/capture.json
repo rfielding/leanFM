@@ -1,13 +1,141 @@
 {
- "whole": "Diagram 7",
- "choice": "Diagram 11",
- "choiceCrumbs": "Ride\n\u203a\nloop Dispatch\n\u203a\nDriver decides: choice of 2",
- "branch": "Diagram 12",
- "branchCrumbs": "Ride\n\u203a\nloop Dispatch\n\u203a\nDriver decides: choice of 2\n\u203a\nbranch 1",
+ "whole": "Diagram 14",
+ "choice": "Diagram 20",
+ "choiceCrumbs": "LeanFMMcp\n\u203a\nloop Ask\n\u203a\nAgent decides: choice of 2\n\u203a\nbranch 1\n\u203a\nServer decides: choice of 2\n\u203a\nbranch 1\n\u203a\nsessions: any number at once\n\u203a\nloop Browse\n\u203a\nView decides: choice of 3",
+ "branch": "Diagram 21",
+ "branchCrumbs": "LeanFMMcp\n\u203a\nloop Ask\n\u203a\nAgent decides: choice of 2\n\u203a\nbranch 1\n\u203a\nServer decides: choice of 2\n\u203a\nbranch 1\n\u203a\nsessions: any number at once\n\u203a\nloop Browse\n\u203a\nView decides: choice of 3\n\u203a\nbranch 2",
+ "rate": 7,
+ "capacity": "capacity: 9.27 sessions per second, limited by Disk",
  "list": {
-  "text": "diagram listed: 13 diagrams drawn so far\n\nDiagram 13: example ride: Ride\nDiagram 12: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 11: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 10: example ride: Ride \u203a loop Dispatch \u203a Offer: Platform -> Driver\nDiagram 9: example ride: Ride \u203a loop Dispatch\nDiagram 8: example ride: Ride \u203a Request: Rider -> Platform\nDiagram 7: example ride: Ride\nDiagram 6: examples/sessions/TicTacToe.leanfm: TicTacToe\nDiagram 5: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 4: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 3: example ride: Ride\nDiagram 2: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 1: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2",
+  "text": "diagram listed: 23 diagrams drawn so far\n\nDiagram 23: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 22: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 21: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 2\nDiagram 20: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3\nDiagram 19: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 18: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 17: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 1 \u203a ProjectView: Host -> Server\nDiagram 16: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 1 \u203a Page: View -> Host\nDiagram 15: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 1\nDiagram 14: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 13: example ride: Ride\nDiagram 12: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 11: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 10: example ride: Ride \u203a loop Dispatch \u203a Offer: Platform -> Driver\nDiagram 9: example ride: Ride \u203a loop Dispatch\nDiagram 8: example ride: Ride \u203a Request: Rider -> Platform\nDiagram 7: example ride: Ride\nDiagram 6: examples/sessions/TicTacToe.leanfm: TicTacToe\nDiagram 5: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 4: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 3: example ride: Ride\nDiagram 2: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 1: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2",
   "body": {
    "diagrams": [
+    {
+     "diagram": 23,
+     "line": "Diagram 23: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp",
+     "path": [
+      "LeanFMMcp"
+     ],
+     "protocol": "LeanFM/LLMGenerated/LeanFM.leanfm"
+    },
+    {
+     "diagram": 22,
+     "line": "Diagram 22: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp",
+     "path": [
+      "LeanFMMcp"
+     ],
+     "protocol": "LeanFM/LLMGenerated/LeanFM.leanfm"
+    },
+    {
+     "diagram": 21,
+     "line": "Diagram 21: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 2",
+     "path": [
+      "LeanFMMcp",
+      "loop Ask",
+      "Agent decides: choice of 2",
+      "branch 1",
+      "Server decides: choice of 2",
+      "branch 1",
+      "sessions: any number at once",
+      "loop Browse",
+      "View decides: choice of 3",
+      "branch 2"
+     ],
+     "protocol": "LeanFM/LLMGenerated/LeanFM.leanfm"
+    },
+    {
+     "diagram": 20,
+     "line": "Diagram 20: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3",
+     "path": [
+      "LeanFMMcp",
+      "loop Ask",
+      "Agent decides: choice of 2",
+      "branch 1",
+      "Server decides: choice of 2",
+      "branch 1",
+      "sessions: any number at once",
+      "loop Browse",
+      "View decides: choice of 3"
+     ],
+     "protocol": "LeanFM/LLMGenerated/LeanFM.leanfm"
+    },
+    {
+     "diagram": 19,
+     "line": "Diagram 19: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp",
+     "path": [
+      "LeanFMMcp"
+     ],
+     "protocol": "LeanFM/LLMGenerated/LeanFM.leanfm"
+    },
+    {
+     "diagram": 18,
+     "line": "Diagram 18: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp",
+     "path": [
+      "LeanFMMcp"
+     ],
+     "protocol": "LeanFM/LLMGenerated/LeanFM.leanfm"
+    },
+    {
+     "diagram": 17,
+     "line": "Diagram 17: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 1 \u203a ProjectView: Host -> Server",
+     "path": [
+      "LeanFMMcp",
+      "loop Ask",
+      "Agent decides: choice of 2",
+      "branch 1",
+      "Server decides: choice of 2",
+      "branch 1",
+      "sessions: any number at once",
+      "loop Browse",
+      "View decides: choice of 3",
+      "branch 1",
+      "ProjectView: Host -> Server"
+     ],
+     "protocol": "LeanFM/LLMGenerated/LeanFM.leanfm"
+    },
+    {
+     "diagram": 16,
+     "line": "Diagram 16: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 1 \u203a Page: View -> Host",
+     "path": [
+      "LeanFMMcp",
+      "loop Ask",
+      "Agent decides: choice of 2",
+      "branch 1",
+      "Server decides: choice of 2",
+      "branch 1",
+      "sessions: any number at once",
+      "loop Browse",
+      "View decides: choice of 3",
+      "branch 1",
+      "Page: View -> Host"
+     ],
+     "protocol": "LeanFM/LLMGenerated/LeanFM.leanfm"
+    },
+    {
+     "diagram": 15,
+     "line": "Diagram 15: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 1",
+     "path": [
+      "LeanFMMcp",
+      "loop Ask",
+      "Agent decides: choice of 2",
+      "branch 1",
+      "Server decides: choice of 2",
+      "branch 1",
+      "sessions: any number at once",
+      "loop Browse",
+      "View decides: choice of 3",
+      "branch 1"
+     ],
+     "protocol": "LeanFM/LLMGenerated/LeanFM.leanfm"
+    },
+    {
+     "diagram": 14,
+     "line": "Diagram 14: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp",
+     "path": [
+      "LeanFMMcp"
+     ],
+     "protocol": "LeanFM/LLMGenerated/LeanFM.leanfm"
+    },
     {
      "diagram": 13,
      "line": "Diagram 13: example ride: Ride",
@@ -129,54 +257,74 @@
      "protocol": "example ride"
     }
    ],
-   "reading": "13 diagrams drawn so far",
-   "report": "Diagram 13: example ride: Ride\nDiagram 12: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 11: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 10: example ride: Ride \u203a loop Dispatch \u203a Offer: Platform -> Driver\nDiagram 9: example ride: Ride \u203a loop Dispatch\nDiagram 8: example ride: Ride \u203a Request: Rider -> Platform\nDiagram 7: example ride: Ride\nDiagram 6: examples/sessions/TicTacToe.leanfm: TicTacToe\nDiagram 5: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 4: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 3: example ride: Ride\nDiagram 2: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 1: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2",
+   "reading": "23 diagrams drawn so far",
+   "report": "Diagram 23: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 22: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 21: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 2\nDiagram 20: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3\nDiagram 19: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 18: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 17: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 1 \u203a ProjectView: Host -> Server\nDiagram 16: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 1 \u203a Page: View -> Host\nDiagram 15: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 \u203a branch 1\nDiagram 14: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 13: example ride: Ride\nDiagram 12: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 11: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 10: example ride: Ride \u203a loop Dispatch \u203a Offer: Platform -> Driver\nDiagram 9: example ride: Ride \u203a loop Dispatch\nDiagram 8: example ride: Ride \u203a Request: Rider -> Platform\nDiagram 7: example ride: Ride\nDiagram 6: examples/sessions/TicTacToe.leanfm: TicTacToe\nDiagram 5: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 4: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 3: example ride: Ride\nDiagram 2: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 1: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2",
    "tool": "diagram",
    "verdict": "listed"
   }
  },
  "lookup": {
-  "text": "diagram found: Diagram 11: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 (lines 13 to 43 then, lines 13 to 43 now); the text is unchanged",
+  "text": "diagram found: Diagram 20: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 (lines 84 to 113 then, lines 84 to 113 now); the text is unchanged",
   "body": {
    "changed": false,
-   "diagram": 11,
+   "diagram": 20,
    "drawing": {
-    "first": 13,
+    "first": 84,
     "kind": "choice",
-    "label": "Driver decides: choice of 2",
-    "last": 43,
-    "name": "Ride",
-    "node": 4,
+    "label": "View decides: choice of 3",
+    "last": 113,
+    "name": "LeanFMMcp",
+    "node": 19,
     "path": [
-     "Ride",
-     "loop Dispatch",
-     "Driver decides: choice of 2"
+     "LeanFMMcp",
+     "loop Ask",
+     "Agent decides: choice of 2",
+     "branch 1",
+     "Server decides: choice of 2",
+     "branch 1",
+     "sessions: any number at once",
+     "loop Browse",
+     "View decides: choice of 3"
     ],
-    "reading": "Driver decides: choice of 2: 13 messages across 3 lifelines (lines 13 to 43)",
+    "reading": "View decides: choice of 3: 19 messages across 4 lifelines (lines 84 to 113)",
     "roles": [
-     "Rider",
-     "Platform",
-     "Driver"
+     "Host",
+     "View",
+     "Server",
+     "Disk"
     ],
-    "textHash": "4441214298224775705",
+    "textHash": "12153503727214192032",
     "tool": "session_explore",
     "verdict": "drawn"
    },
-   "node": 4,
-   "nodeThen": 4,
+   "node": 19,
+   "nodeThen": 19,
    "path": [
-    "Ride",
-    "loop Dispatch",
-    "Driver decides: choice of 2"
+    "LeanFMMcp",
+    "loop Ask",
+    "Agent decides: choice of 2",
+    "branch 1",
+    "Server decides: choice of 2",
+    "branch 1",
+    "sessions: any number at once",
+    "loop Browse",
+    "View decides: choice of 3"
    ],
-   "reading": "Diagram 11: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 (lines 13 to 43 then, lines 13 to 43 now); the text is unchanged",
+   "reading": "Diagram 20: LeanFMMcp \u203a loop Ask \u203a Agent decides: choice of 2 \u203a branch 1 \u203a Server decides: choice of 2 \u203a branch 1 \u203a sessions: any number at once \u203a loop Browse \u203a View decides: choice of 3 (lines 84 to 113 then, lines 84 to 113 now); the text is unchanged",
    "source": {
-    "example": "ride",
+    "file": "LeanFM/LLMGenerated/LeanFM.leanfm",
     "part": [
-     "Ride",
-     "loop Dispatch",
-     "Driver decides: choice of 2"
+     "LeanFMMcp",
+     "loop Ask",
+     "Agent decides: choice of 2",
+     "branch 1",
+     "Server decides: choice of 2",
+     "branch 1",
+     "sessions: any number at once",
+     "loop Browse",
+     "View decides: choice of 3"
     ],
+    "project": "LeanFM",
     "source": "possible"
    },
    "tool": "diagram",

@@ -12,6 +12,7 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(D, "arguing.mp4")
 CAP = json.load(open(os.path.join(DATA, "capture.json")))
 def shot(k): return os.path.join(DATA, f"{k}.png")
 def num(k): return CAP[k].split()[-1]
+LIMITING = CAP["capacity"].split(" limited by ")[-1].strip()
 def crumbs(k): return " > ".join(p.strip() for p in CAP[k + "Crumbs"].split("›") if p.strip())
 
 def screen(p, tag, title, sub, k):
@@ -32,37 +33,40 @@ def _(p):
     links(d, max(y + 30, 760)); img.save(p)
 
 @scene("whole", f"The protocol view puts the protocol's text on the left and LeanFM's sequence diagram on the right. "
-       f"This is a ride: a rider, a platform and drivers.\n\n"
+       f"This is LeanFM's own protocol: the agent, the host, the view, the M C P server and the disk.\n\n"
        f"The drawing has a number, diagram {num('whole')}. It is above the drawing, and in the text the agent reads.",
        chapter="The protocol view")
 def _(p):
-    screen(p, "1 · the view", "Text on the left, the drawing on the right", f"{CAP['whole']}: the ride, whole", "whole")
+    screen(p, "1 · the view", "Text on the left, the drawing on the right", f"{CAP['whole']}: LeanFM's own protocol, whole", "whole")
 
-@scene("choice", f"The keyboard moves through the protocol's structure. Right goes into a part, down to the next one, left "
-       f"back out.\n\nInto the loop, down to the driver's choice. Only that choice is drawn, with only the roles it uses, "
-       f"and its lines are highlighted. This is diagram {num('choice')}.", chapter="Moving with the keyboard")
+@scene("choice", f"Click a line, and the smallest part that holds it is selected. A click on this choice line selects the "
+       f"view's choice, deep inside the protocol: page through a project, load a protocol, or close.\n\n"
+       f"Only that choice is drawn, with only the roles it uses, and its lines are highlighted. The breadcrumb names the "
+       f"path down to it. This is diagram {num('choice')}.", chapter="A click on a line")
 def _(p):
-    screen(p, "2 · a choice", "Right, down, right, down", f"{CAP['choice']}: {crumbs('choice')}", "choice")
+    screen(p, "2 · a choice", "A click on its line", f"{CAP['choice']}: the view's choice in Browse", "choice")
 
-@scene("branch", f"Right again, into the choice's first branch: the driver accepts. Diagram {num('branch')}.\n\n"
-       f"The breadcrumb names the path down to it. That path, not a position, is how the number finds its part again "
-       f"after the text is edited.", chapter="One branch")
+@scene("branch", f"The keyboard moves through the structure: right goes into a part, down to the next one, left back "
+       f"out. Right, into the first branch, then down to the second: the view loads a protocol, and the server reads the "
+       f"file and the log from the disk. Diagram {num('branch')}.\n\n"
+       f"The path of labels down to a part, not its position, is how its number finds it again after the text is edited.",
+       chapter="Moving with the keyboard")
 def _(p):
-    screen(p, "3 · a branch", "Into the first branch", f"{CAP['branch']}: {crumbs('branch')}", "branch")
+    screen(p, "3 · a branch", "Right, then down", f"{CAP['branch']}: the view loads a protocol", "branch")
 
-@scene("run", "Switch from possible to simulated, and give each message a service time. The view runs a hundred "
-       "conversations through queues.\n\n"
-       "It says the capacity and the role that limits it, and draws the run's timeline: a row per role, a bar for each "
-       "message it serves. Every message that names a cause is an eventually, and every "
-       "eventually gets a deadline. Here none is declared, so each is proposed from the run itself, and a run is never late "
-       "by its own measure. Declare an obligation, or check the running system's log, and the occurrences past it are "
-       "listed in red.", chapter="A run, and its deadlines")
+@scene("run", f"Switch from possible to simulated, with service times measured from LeanFM's own log, at {CAP['rate']} "
+       f"sessions a second. The view runs a hundred conversations through queues.\n\n"
+       f"It says the capacity and the role that limits it, here the {LIMITING}, and draws the run's timeline: a row per role, a bar for each "
+       f"message it serves. Every message that names a cause is an eventually, and every "
+       f"eventually gets a deadline. Here none is declared, so each is proposed from the run itself, and a run is never late "
+       f"by its own measure. Declare an obligation, or check the running system's log, and the occurrences past it are "
+       f"listed in red.", chapter="A run, and its deadlines")
 def _(p):
-    screen(p, "4 · simulated", "A run under service times", "capacity, utilization, and every eventually's proposed deadline", "run")
+    screen(p, "4 · simulated", f"Measured service times, {CAP['rate']} sessions a second", "capacity, utilization, and every eventually's proposed deadline", "run")
 
 LIST = [l for l in CAP["list"]["text"].splitlines() if l.strip()][:9]
 LOOK = CAP["lookup"]["text"].splitlines()[0]
-@scene("back", f"Now the argument. You say: go back to diagram {num('choice')}, the driver needs a way to time out.\n\n"
+@scene("back", f"Now the argument. You say: go back to diagram {num('choice')}, the view needs a way to cancel a load.\n\n"
        f"The diagram tool lists every diagram so far, and looks one up: its file, its path, its lines then and now, and "
        f"whether the text changed since. The agent edits exactly those lines, checks, and draws it again.",
        chapter="Go back to diagram N")

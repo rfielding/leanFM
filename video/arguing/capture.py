@@ -1,10 +1,12 @@
 """Capture the Arguing in Diagrams episode, for real (clause selfhost.video.arguing).
 
-leanfm-server is started on a spare port and its protocol view is opened in headless Chrome as a host
-shows it full screen: the ride protocol whole, then moved through with the keyboard (right, down, right,
-down to the Driver's choice, right into its first branch), each state saved as a screenshot; then the
-same view with a simulated run under service times, its run panel and deadlines; and the diagram
-tool's real answers: the list of diagrams so far and one diagram looked up. Writes data/capture.json
+leanfm-server is started on a spare port and its protocol view of LeanFM's own protocol
+(LeanFM/LLMGenerated/LeanFM.leanfm) is opened in headless Chrome as a host shows it full screen: the
+protocol whole; a click on the line of the view's choice in Browse; right into its first branch and
+down to the second, where the view loads a protocol; each saved as a screenshot; then a simulated run
+with service times measured from LeanFM's own log at RATE sessions per second, its load lines,
+timeline and deadlines; and the diagram tool's real answers: the list of diagrams so far and one
+diagram looked up. Writes data/capture.json
 and data/*.png. Usage: capture.py
 """
 import json
@@ -19,6 +21,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from capturelib import ROOT, save, fail  # noqa: E402
 
 D = os.path.dirname(os.path.abspath(__file__))
+PROTOCOL = os.path.join(ROOT, "LeanFM", "LLMGenerated", "LeanFM.leanfm")
+# the run: service times measured from LeanFM's own log, at a rate near the capacity they allow
+RATE = 7
+# the line of Browse's choice, found in the text as it is, never written by hand
+BROWSE_CHOICE_LINE = next(i + 1 for i, l in enumerate(open(PROTOCOL).read().splitlines()) if l.strip() == "loop Browse {") + 1
 DATA = os.path.join(D, "data")
 
 
@@ -43,7 +50,7 @@ def main():
         while not srv.stdout.readline().startswith("LeanFM server listening"):
             if srv.poll() is not None or time.monotonic() - t0 > 60:
                 fail("leanfm-server did not start listening")
-        base = f"http://127.0.0.1:{port}/view?view=protocol&example=ride"
+        base = f"http://127.0.0.1:{port}/view?view=protocol&project=LeanFM&file=LeanFM/LLMGenerated/LeanFM.leanfm"
         with sync_playwright() as p:
             b = p.chromium.launch(executable_path="/usr/bin/google-chrome")
             pg = b.new_page(viewport={"width": 1600, "height": 900})
@@ -63,22 +70,27 @@ def main():
 
             pg.goto(base)
             out["whole"] = settle("whole"); shot("whole")
-            view().locator("#text").click(position={"x": 10, "y": 10})
-            for key in ["ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowLeft"]:
-                pg.keyboard.press(key)
-            for key, name in [("ArrowRight", None), ("ArrowDown", None), ("ArrowRight", None), ("ArrowDown", "choice"), ("ArrowRight", "branch")]:
+            def step(do, name=None):
                 before = view().locator(".dnum").first.inner_text()
-                pg.keyboard.press(key)
+                do()
                 view().locator(".dnum", has_not_text=before).first.wait_for(timeout=60000)
                 if name:
                     out[name] = settle(name); out[name + "Crumbs"] = view().locator("#crumbs").inner_text(); shot(name)
-            pg.goto(base + "&source=simulated&service=Request:400ms,Wait:300ms,Fare:200ms")
+            # a click on a line selects the smallest part holding it: the view's choice in Browse
+            line = view().locator(".ln").nth(BROWSE_CHOICE_LINE - 1)
+            step(lambda: line.click(), "choice")
+            # down to the choice's next branch: the view loads a protocol
+            step(lambda: pg.keyboard.press("ArrowRight"))
+            step(lambda: pg.keyboard.press("ArrowDown"), "branch")
+            pg.goto(base + f"&source=simulated&measured=1&rate={RATE}")
+            out["rate"] = RATE
             settle("run")
             view().locator("#run").first.wait_for(timeout=120000)
             head = view().locator("#run .loadhead").first
             head.wait_for(timeout=120000)
             head.evaluate("h => { const pane = h.closest('.pane'); pane.scrollTop = h.offsetTop - 8; }")
             pg.wait_for_function("() => new Promise(r => requestAnimationFrame(() => r(true)))")
+            out["capacity"] = view().locator("#run .runhead", has_text="capacity: ").first.inner_text()
             shot("run")
             b.close()
         out["list"] = mcp(port, "diagram", {})
@@ -90,6 +102,8 @@ def main():
     for k in ["whole", "choice", "branch"]:
         if not out.get(k, "").startswith("Diagram "):
             fail(f"the view showed no diagram number for {k}")
+    if " limited by " not in out.get("capacity", ""):
+        fail(f"the run named no role limiting its capacity: {out.get('capacity')!r}")
     if "drawn so far" not in out["list"]["text"]:
         fail("the diagram tool did not list the diagrams so far")
     if "the text is unchanged" not in out["lookup"]["text"]:
