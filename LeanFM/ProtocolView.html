@@ -7,6 +7,11 @@
 <style>
 :root { color-scheme: dark; --bg: #0f1115; --fg: #e6e8ee; --dim: #8b93a7; --line: #2a2f3a; --sel: #1d3b66; --head: #e8c547; --panel: #151922; --edge: #3b82f6; }
 :root[data-theme="light"] { color-scheme: light; --bg: #ffffff; --fg: #15181e; --dim: #5b6375; --line: #d5d9e2; --sel: #cfe0ff; --head: #7a5b00; --panel: #f6f7f9; --edge: #1d4ed8; }
+/* high contrast (key h): no dimmed grey, a black or white ground, a stronger selection */
+:root[data-contrast="high"] { --bg: #000; --panel: #000; --fg: #fff; --dim: #fff; --line: #9aa4b8; --sel: #0b4fd6; --head: #ffd60a; --edge: #60a5fa; }
+:root[data-theme="light"][data-contrast="high"] { --bg: #fff; --panel: #fff; --fg: #000; --dim: #000; --line: #333; --sel: #9ec5ff; --head: #5c3d00; --edge: #0b3ea8; }
+:root[data-contrast="high"] .pane { border-width: 2px; }
+:root[data-contrast="high"] #draw img { filter: contrast(1.35); }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; }
 #app { padding: 8px 10px 10px; }
@@ -57,7 +62,7 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 <body>
 <div id="app">
   <div id="bar"><span id="name">LeanFM protocol</span><nav id="crumbs" aria-label="Selection"></nav>
-    <span id="keys">↑ ↓ sibling · → into · ← out · 1 2 3 source · n p event · u unhandled · + − size</span>
+    <span id="keys">↑ ↓ sibling · → into · ← out · 1 2 3 source · n p event · u unhandled · + − size · h contrast</span>
     <div id="sources" role="group" aria-label="What to show"><button data-source="possible" aria-pressed="true">Possible</button><button data-source="simulated" aria-pressed="false">Simulated</button><button data-source="actual" aria-pressed="false">Actual</button></div></div>
   <div id="panes">
     <div id="text" class="pane" tabindex="0" role="tree" aria-label="Protocol text"></div>
@@ -405,6 +410,11 @@ document.addEventListener("keydown", (e) => {
     // the whole view larger or smaller, text and drawings together (selfhost.mcp.protocol-view)
     zoom = e.key === "0" ? 1 : Math.min(2, Math.max(0.7, Math.round((zoom + (e.key === "-" ? -0.1 : 0.1)) * 10) / 10));
     document.body.style.zoom = String(zoom);
+    e.preventDefault(); return;
+  }
+  else if (e.key === "h") {
+    const root = document.documentElement;
+    if (root.dataset.contrast === "high") delete root.dataset.contrast; else root.dataset.contrast = "high";
     e.preventDefault(); return;
   }
   else if (e.key === "u" || e.key === "U") {
