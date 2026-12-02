@@ -5,6 +5,7 @@ import LeanFM.KiroView
 import LeanFM.ProjectInit
 import LeanFM.KiroDiagram
 import LeanFM.OpenSpecDecide
+import LeanFM.Session.Coverage
 
 /-!
 Generates the listings, diagram and tables of the book's chapter on requirement and implementation
@@ -237,6 +238,14 @@ def main : IO Unit := do
     , "unit: entries; verdicts proved, ok, sorry, true, tested, conforms; statuses met, specified, tested, sorry, failing"
     , "boundary: the two example files; LeanFM's specification directory"
     , "generator: RequirementListsExample.lean, then scripts/svg_to_pdf.py book/generated/req-*.svg" ] ++ "\n"
+  -- possible should mean handled (selfhost.requirements.handled): the gate's warnings over LeanFM's own file
+  let own := "LeanFM/LLMGenerated/LeanFM.leanfm"
+  match LeanFM.Session.Coverage.ofText (← IO.FS.readFile own) with
+  | .ok rows =>
+    write "req-handled.tex" (listing ("the requirements gate, its coverage of " ++ own ++ "\n\n" ++ "\n".intercalate (rows.map fun r =>
+      if r.unnamed.isEmpty then s!"{r.name}: requirements name all {r.labels.length} of its labels"
+      else s!"warning: {r.name}: requirements name {r.named.length} of its {r.labels.length} labels; possible, named by none: {", ".intercalate r.unnamed}")))
+  | .error e => throw <| IO.userError s!"coverage of {own}: {e}"
   IO.println s!"wrote {out}req-*: orders {rrows.size} requirements, {irows.size} implementation entries"
 
 end RequirementListsExample
