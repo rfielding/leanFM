@@ -47,7 +47,7 @@ def registry : List Limit :=
   , ⟨"signalWords", 256, "words", "words of one check_signal claim"⟩
   , ⟨"signalPoints", 2000, "points", "points of each series check_signal returns or draws"⟩
   , ⟨"reduceEvents", 100000, "events", "events of the run one reduce_run reads"⟩
-  , ⟨"answerChars", 70000, "characters", "one project_view answer, text and structured content together (set under what a host accepts in one reply)"⟩
+  , ⟨"answerChars", 8589934592, "characters", "one project_view answer, text and structured content together (by default the machine's total memory, read at startup; this is the fallback)"⟩
   , ⟨"fileChars", 40000, "characters", "a protocol file project_view opens whole in the view, or a tool loads whole by file"⟩ ]
 
 def names : List String := registry.map (·.name)
@@ -74,6 +74,13 @@ def get (args : Json) (name : String) : Nat :=
   match ((args.getObjValD "limits").getObjValD name).getNat? with
   | .ok n => if n ≥ 1 then n else defaultOf name
   | .error _ => defaultOf name
+
+/-- MemTotal from /proc/meminfo's text, in bytes (its kB times 1024). -/
+def memTotalBytes (meminfo : String) : Option Nat :=
+  (meminfo.splitOn "\n").findSome? fun l =>
+    if !l.startsWith "MemTotal:" then none else
+    let words := ((l.drop "MemTotal:".length).toString.splitOn " ").filter (· != "")
+    (words.head?.bind (·.toNat?)).map (· * 1024)
 
 def known : String := ", ".intercalate (registry.map fun l => s!"{l.name} ({l.default})")
 

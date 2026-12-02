@@ -366,7 +366,7 @@
 <title>LeanFM.MCP</title>
 <path fill="#052e16" stroke="#e5e7eb" stroke-width="1.4" d="M501.5,-618C501.5,-618 417.5,-618 417.5,-618 411.5,-618 405.5,-612 405.5,-606 405.5,-606 405.5,-588 405.5,-588 405.5,-582 411.5,-576 417.5,-576 417.5,-576 501.5,-576 501.5,-576 507.5,-576 513.5,-582 513.5,-588 513.5,-588 513.5,-606 513.5,-606 513.5,-612 507.5,-618 501.5,-618"/>
 <text text-anchor="middle" x="459.5" y="-602" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">MCP</text>
-<text text-anchor="middle" x="459.5" y="-585" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈1200 lines</text>
+<text text-anchor="middle" x="459.5" y="-585" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈1300 lines</text>
 </g>
 <!-- LeanFM.MCP&#45;&gt;LeanFM.ProjectView -->
 <g id="edge16" class="edge">

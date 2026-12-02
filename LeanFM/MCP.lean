@@ -1133,6 +1133,11 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
         | .error e => pure <| rpcRefusal id (LeanFM.Refusal.mk .other e)
         | .ok applied =>
         let pvArgs := LeanFM.CallLimits.rewrite raw applied
+        -- no answerChars named: the machine's total memory, read at startup
+        let memDefault ← LeanFM.CallLimits.answerCharsDefault.get
+        let pvArgs := if ((pvArgs.getObjValD "limits").getObjVal? "answerChars").isOk then pvArgs else
+          pvArgs.setObjVal! "limits" ((match pvArgs.getObjValD "limits" with | .obj _ => pvArgs.getObjValD "limits" | _ => Json.mkObj []).setObjVal!
+            "answerChars" (toJson memDefault))
         match ← Trace.disk trace (if page then "ReadPage" else "ReadRoot") (if page then "Items" else "Listing")
             (LeanFM.ProjectView.query pvArgs) with
         | .ok (text, body) =>

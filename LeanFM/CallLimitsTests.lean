@@ -105,4 +105,9 @@ def limitsOf (m : Json) : Json := ((m.getObjValD "params").getObjValD "arguments
 #guard refused (SessionTools.parseProtocol (args ("{\"lean\":\"" ++ String.ofList (List.replicate 70000 'x') ++ "\"}"))) "LeanFM-Limits: argumentBytes="
 #guard refused (SessionTools.parseProtocol (args ("{\"lean\":\"" ++ String.ofList (List.replicate 70000 'x') ++ "\"}"))) "serverLog"
 
+-- project_view's answer bound defaults to the machine's total memory, read from /proc/meminfo
+#guard CallLimits.memTotalBytes "MemTotal:       32269444 kB\nMemFree:  5818332 kB\n" == some (32269444 * 1024)
+#guard CallLimits.memTotalBytes "MemFree: 1 kB\n" == none
+#guard CallLimits.defaultOf "answerChars" == 8589934592
+
 end LeanFM.CallLimitsTests
