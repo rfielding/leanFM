@@ -105,7 +105,7 @@ open Lean LeanFM.SessionTools
 #guard ((field (ctlOver "(leadsTo (on Pay) (on Charge))") "readingIndented").getStr?.toOption.getD "").startsWith "it is possible that eventually:"
 
 -- hidden state per message name (selfhost.session.bits)
-#guard (List.range 6 |>.drop 1 |>.map LeanFM.Session.Faithful.bitsFor) == [0, 1, 2, 2, 3]
+#guard (List.range 6 |>.drop 1 |>.map LeanFM.SessionCtl.Faithful.bitsFor) == [0, 1, 2, 2, 3]
 #guard (bitsRows retryText).contains ("Ask", 3, 2) && (bitsRows retryText).contains ("Busy", 3, 2)
 #guard (bitsRows retryText).all fun (n, _, b) => n == "Ask" || n == "Busy" || b == 0
 #guard (bitsRows retryText).any (·.1 == "start") && (bitsRows retryText).any (·.1 == "GiveUp") && (bitsRows retryText).any (·.1 == "Ok")

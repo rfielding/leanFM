@@ -17,26 +17,25 @@ Assumptions such as fair delivery are stated on the spec but not yet used by the
 property that needs one is reported disproved, with the path that breaks it.
 -/
 
-namespace LeanFM.Session
+namespace LeanFM.SessionCtl
+open LeanFM.Session
 open Lean
 
-namespace Prop'
 
 /-- The formula as the logic tools read it. -/
-def toJson : Prop' → Json
-  | sent l => Json.mkObj [("on", Json.str l)]
-  | terminal => Json.str "stop"
-  | not p => Json.mkObj [("not", toJson p)]
-  | and p q => Json.mkObj [("and", Json.arr #[toJson p, toJson q])]
-  | or p q => Json.mkObj [("or", Json.arr #[toJson p, toJson q])]
-  | AG p => Json.mkObj [("always", toJson p)]
-  | AF p => Json.mkObj [("inevitably", toJson p)]
-  | EF p => Json.mkObj [("possibly", toJson p)]
-  | EG p => Json.mkObj [("someAlways", toJson p)]
-  | allUntil p q => Json.mkObj [("allUntil", Json.arr #[toJson p, toJson q])]
-  | someUntil p q => Json.mkObj [("someUntil", Json.arr #[toJson p, toJson q])]
+def _root_.LeanFM.Session.Prop'.toJson : Prop' → Json
+  | .sent l => Json.mkObj [("on", Json.str l)]
+  | .terminal => Json.str "stop"
+  | .not p => Json.mkObj [("not", p.toJson)]
+  | .and p q => Json.mkObj [("and", Json.arr #[p.toJson, q.toJson])]
+  | .or p q => Json.mkObj [("or", Json.arr #[p.toJson, q.toJson])]
+  | .AG p => Json.mkObj [("always", p.toJson)]
+  | .AF p => Json.mkObj [("inevitably", p.toJson)]
+  | .EF p => Json.mkObj [("possibly", p.toJson)]
+  | .EG p => Json.mkObj [("someAlways", p.toJson)]
+  | .allUntil p q => Json.mkObj [("allUntil", Json.arr #[p.toJson, q.toJson])]
+  | .someUntil p q => Json.mkObj [("someUntil", Json.arr #[p.toJson, q.toJson])]
 
-end Prop'
 
 /-- The checker's bounds for a protocol's own state graph: Global.stateGraph already stopped at
 Conform.graphMaxStates states, so the draft and its model may be as large as that graph. The public
@@ -87,7 +86,7 @@ def checkDraft (name : String) (draft formula : Json) (b : LeanFM.Logic.Bounds :
 /-- One session of a protocol as the logic tools' inline task (their draft form): one transition per
 step of Global.stateGraph, with its message, roles and the secret field paths `secretsOf` gives its
 label (none unless asked: the secret atom is a question a project's tests ask, not a rule). -/
-def Global.draft (g : Global String) (name : String) (secretsOf : String → List String := fun _ => [])
+def _root_.LeanFM.Session.Global.draft (g : Global String) (name : String) (secretsOf : String → List String := fun _ => [])
     (maxStates : Nat := Conform.graphMaxStates) : Except String (Json × Nat) := do
   let graph ← g.stateGraph maxStates
   let transition (e : String × String × Conform.NextStep) : Json :=
@@ -109,7 +108,7 @@ def checkFormulaOn (name : String) (draft : Json) (states : Nat) (formula : Json
 
 /-- A CTL formula (the logic tools' JSON) decided over one session of a protocol: the checker's
 answer, with `report` naming the path's messages in order and `states` the graph's size. -/
-def Global.checkFormula (g : Global String) (name : String) (formula : Json)
+def _root_.LeanFM.Session.Global.checkFormula (g : Global String) (name : String) (formula : Json)
     (secretsOf : String → List String := fun _ => []) (b : LeanFM.Logic.Bounds := sessionBounds) : Except String Json := do
   let (draft, states) ← g.draft name secretsOf b.maxDraftStates
   checkFormulaOn name draft states formula b
@@ -118,17 +117,16 @@ def Global.checkFormula (g : Global String) (name : String) (formula : Json)
 
 /-- Several formulas over one session, the state graph built once; each answer as checkFormula's,
 or the error that formula gave. -/
-def Global.checkFormulas (g : Global String) (name : String) (formulas : List Json)
+def _root_.LeanFM.Session.Global.checkFormulas (g : Global String) (name : String) (formulas : List Json)
     (secretsOf : String → List String := fun _ => []) (b : LeanFM.Logic.Bounds := sessionBounds) : Except String (List (Except String Json)) := do
   let (draft, states) ← g.draft name secretsOf b.maxDraftStates
   return formulas.map fun f => (checkDraft name draft f b).map (·.setObjVal! "states" (toJson states))
 
-namespace Spec
 variable {R : Type} [DecidableEq R] [ToString R]
 
 /-- Each property with its verdict: `proved`, `disproved` (with the path in `report`), or the reason
 it was not checked. -/
-def verdicts (s : Spec R) (name : String := "the protocol") : List (Prop' × String × String) :=
+def _root_.LeanFM.Session.Spec.verdicts (s : Spec R) (name : String := "the protocol") : List (Prop' × String × String) :=
   let g := s.global.mapRoles toString
   s.properties.map fun p =>
     match g.checkFormula name p.toJson with
@@ -140,11 +138,10 @@ def verdicts (s : Spec R) (name : String := "the protocol") : List (Prop' × Str
     | .error e => (p, "not checked", e)
 
 /-- Everything wrong with the spec: the structural issues, and every property that is not proved. -/
-def check (s : Spec R) (name : String := "the protocol") : List String :=
+def _root_.LeanFM.Session.Spec.check (s : Spec R) (name : String := "the protocol") : List String :=
   s.issues ++ (s.verdicts name).filterMap fun (_, verdict, why) =>
     if verdict == "proved" then none
     else if verdict == "disproved" then some s!"property disproved: {why}"
     else some s!"property not checked ({verdict}): {why}"
 
-end Spec
-end LeanFM.Session
+end LeanFM.SessionCtl

@@ -1,4 +1,5 @@
 import LeanFM.SessionTools
+import LeanFM.LLMGenerated.Catalog
 open Lean LeanFM
 
 /-- dump <file.leanfm> <out.json>: the protocol's state graph as the checker's inline task.
@@ -20,7 +21,7 @@ def main (args : List String) : IO UInt32 := do
       let mut rows := #[]
       for f in forms do
         let s ← IO.monoMsNow
-        let v := match LeanFM.Session.checkDraft n d f with
+        let v := match LeanFM.SessionCtl.checkDraft n d f with
           | .ok a => (a.getObjValAs? String "verdict").toOption.getD "?" ++ (match (a.getObjValAs? String "report").toOption with | some r => if r.isEmpty then "" else " | " ++ r | none => "")
           | .error e => "error: " ++ e
         let e ← IO.monoMsNow
@@ -32,9 +33,9 @@ def main (args : List String) : IO UInt32 := do
     let some dj := (Json.parse (← IO.FS.readFile dfile)).toOption | IO.eprintln "bad draft"; pure 1
     let d := (dj.getObjVal? "draft").toOption.getD dj
     let some (.arr forms) := (Json.parse (← IO.FS.readFile fs)).toOption | IO.eprintln "bad formulas"; pure 1
-    let big : LeanFM.Logic.Bounds := { LeanFM.Session.sessionBounds with maxFormulaNodes := 100000000, maxDepth := 100000, maxArgumentBytes := 1000000000 }
+    let big : LeanFM.Logic.Bounds := { LeanFM.SessionCtl.sessionBounds with maxFormulaNodes := 100000000, maxDepth := 100000, maxArgumentBytes := 1000000000 }
     let t0 ← IO.monoMsNow
-    let .ok t := LeanFM.Logic.resolveTask d big | IO.eprintln "bad task"; pure 1
+    let .ok t := LeanFM.Logic.resolveTask LeanFM.LLMGenerated.Catalog.canonical d big | IO.eprintln "bad task"; pure 1
     let some m := LeanFM.Logic.buildModel t big | IO.eprintln "model too big"; pure 1
     let t1 ← IO.monoMsNow
     let mut rows := #[]
@@ -51,11 +52,11 @@ def main (args : List String) : IO UInt32 := do
   | ["mutants", mfile, fs, out] =>
     let some (.arr ds) := (Json.parse (← IO.FS.readFile mfile)).toOption | IO.eprintln "bad mutants"; pure 1
     let some (.arr forms) := (Json.parse (← IO.FS.readFile fs)).toOption | IO.eprintln "bad formulas"; pure 1
-    let big : LeanFM.Logic.Bounds := { LeanFM.Session.sessionBounds with maxFormulaNodes := 100000000, maxDepth := 100000, maxArgumentBytes := 1000000000 }
+    let big : LeanFM.Logic.Bounds := { LeanFM.SessionCtl.sessionBounds with maxFormulaNodes := 100000000, maxDepth := 100000, maxArgumentBytes := 1000000000 }
     let fsP := forms.toList.filterMap fun fj => (LeanFM.Logic.parseFormula fj).toOption
     let mut rows := #[]
     for d in ds do
-      let r : Json := match LeanFM.Logic.resolveTask d big with
+      let r : Json := match LeanFM.Logic.resolveTask LeanFM.LLMGenerated.Catalog.canonical d big with
         | .error e => Json.str ("error: " ++ e)
         | .ok t => match LeanFM.Logic.buildModel t big with
           | none => Json.str "too big"

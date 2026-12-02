@@ -44,7 +44,7 @@ Pull in only what you use:
 * `LeanFM.Session.Evolution` which roles of a changed protocol can upgrade on their own
 * `LeanFM.Session.Spec`     properties, assumptions and handled conditions
 * `LeanFM.Session.System`   systems: shared instances and the protocols accepted against them
-* `LeanFM.Session.Instances` instances interleaved: deadlocks, isolation, per-instance properties
+* `LeanFM.SessionCtl.Instances` instances interleaved: deadlocks, isolation, per-instance properties
 * `LeanFM.Session.Deployment` a protocol's roles placed in a deployment tree: links, conditions, view
 
 This module brings in all of them.

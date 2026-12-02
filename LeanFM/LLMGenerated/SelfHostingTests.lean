@@ -3,6 +3,8 @@ import LeanFM.LLMGenerated.McpLogicImplementation
 import LeanFM.LLMGenerated.SessionImplementation
 import LeanFM.LLMGenerated.Hazards
 
+namespace LeanFM.LLMGenerated.SelfHostingTests
+
 open LeanFM.LLMGenerated.SelfHosting
 
 -- Structural regression tests; these do not prove the proposed clause predicates.
@@ -48,3 +50,5 @@ example : ["/etc/x.leanfm", "a/../b.leanfm", "a//b.leanfm", "./a.leanfm", "x.lea
 example : LeanFM.LLMGenerated.Hazards.errors = [] := by native_decide
 example : LeanFM.LLMGenerated.Hazards.hazards.length = 14 := by native_decide
 example : LeanFM.LLMGenerated.Hazards.openHazards.length = 1 := by native_decide
+
+end LeanFM.LLMGenerated.SelfHostingTests

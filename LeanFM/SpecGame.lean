@@ -53,7 +53,7 @@ def play (protoArgs : Json) (players : List String) (maxStrategies : Nat) (crite
   for r in players do
     unless p.roles.contains r do throw s!"system role {r} is no role of {p.name}; its roles are {", ".intercalate p.roles}"
   let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
-  let b := Session.sessionBoundsOf protoArgs
+  let b := SessionCtl.sessionBoundsOf protoArgs
   let (draft, _) ← p.global.draft p.name secretsOf b.maxDraftStates
   let ts := ((draft.getObjValD "transitions").getArr?).toOption.getD #[]
   let states := (ts.toList.map (get · "src")).eraseDups
@@ -97,7 +97,7 @@ def play (protoArgs : Json) (players : List String) (maxStrategies : Nat) (crite
     let draft' := (draft.setObjVal! "transitions" (Json.arr ts'.toArray)).setObjVal! "states" (Json.arr (sts.push (Json.str unreachable)))
     let mut proves : Array Bool := #[]
     for (_, f) in criteria do
-      match Session.checkDraft p.name draft' (Json.str f) b with
+      match SessionCtl.checkDraft p.name draft' (Json.str f) b with
       | .ok a => proves := proves.push (get a "verdict" == "proved")
       | .error e => throw s!"a strategy's model could not decide {f}: {e}"
     table := table.push (dropped, proves)

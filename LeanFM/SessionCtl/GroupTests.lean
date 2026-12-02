@@ -4,7 +4,8 @@ import LeanFM.SessionCtl.Faithful
 /-! Tests for groups (selfhost.session.group): a bracket for people that no answer sees, drawn as a
 group frame, foldable only where nothing interleaves with it. -/
 
-namespace LeanFM.Session.GroupTests
+namespace LeanFM.SessionCtl.GroupTests
+open LeanFM.Session
 open Lean LeanFM LeanFM.SessionTools LeanFM.Session
 
 def plain := "protocol Upload (Client, Server, Log) {
@@ -108,4 +109,4 @@ def refused (text : String) (part : String) : Bool := match parseProtocol (Json.
 -- the explorer's tree has a node for the group with its steps under it
 #guard ((call explore grouped).compress.splitOn "\"group Request\"").length > 1
 
-end LeanFM.Session.GroupTests
+end LeanFM.SessionCtl.GroupTests

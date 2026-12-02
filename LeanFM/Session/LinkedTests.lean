@@ -1,6 +1,8 @@
 import LeanFM.Session.Linked
 import LeanFM.SessionTools
 
+namespace LeanFM.Session.LinkedTests
+
 /-! Tests for linked logs (every prev and cause names an event) and for the HTTP shape of a
 protocol (a status answers a request; a route is never a response). -/
 
@@ -62,3 +64,5 @@ def issuesOf (t : String) : List String := match check (Json.mkObj [("lean", Jso
   ["R has route GET /y, so it is a request, but its cause chain makes it a response to Q"]
 -- an answered request needs no route: a call over another transport
 #guard issuesOf "protocol P (A, S) { s: SendCode from A to S; Queued from S to A cause s status 202; }" == []
+
+end LeanFM.Session.LinkedTests

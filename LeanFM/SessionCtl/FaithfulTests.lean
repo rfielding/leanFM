@@ -7,8 +7,9 @@ decided by the walk exactly as the CTL checker decides the faithful rules over t
 copy caught and no equivalent copy flagged. Built with the library, so `lake build` runs every
 `#guard`. -/
 
-namespace LeanFM.Session.FaithfulTests
-open Lean LeanFM LeanFM.Logic LeanFM.Session.Faithful
+namespace LeanFM.SessionCtl.FaithfulTests
+open LeanFM.Session
+open Lean LeanFM LeanFM.Logic LeanFM.SessionCtl.Faithful
 
 def leanfmText : String := include_str "../LLMGenerated/LeanFM.leanfm"
 
@@ -48,7 +49,7 @@ def ts : Typestates := typestates spec
 /-- The faithful rules decided by the CTL checker over a draft: the reference the walk must agree with. -/
 def rulesHold (d : Json) : Bool :=
   (rules ts).all fun (_, f) =>
-    match checkCtl {} (Json.mkObj [("task", d), ("formula", Json.str (Dag.ofFormula f).toSexpr)]) LeanFM.Session.sessionBounds with
+    match checkCtl {} (Json.mkObj [("task", d), ("formula", Json.str (Dag.ofFormula f).toSexpr)]) LeanFM.SessionCtl.sessionBounds with
     | .ok j => (j.getObjValAs? String "verdict").toOption == some "proved"
     | .error _ => false
 
@@ -112,4 +113,4 @@ def g (s : String) : LGraph := (modelOfDraft ((Json.parse s).toOption.getD Json.
 #guard !(compare (g twoBranches) (g oneBranch)).faithful
 #guard !(compare (g oneBranch) (g twoBranches)).faithful
 
-end LeanFM.Session.FaithfulTests
+end LeanFM.SessionCtl.FaithfulTests

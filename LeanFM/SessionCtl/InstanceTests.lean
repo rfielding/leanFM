@@ -6,8 +6,9 @@ import LeanFM.SessionTools
 instances interleave; a serial instance serves one session at a time, so two code paths that take
 two of them in opposite orders deadlock, with the path; isolation holds over every step; properties
 are checked per instance and for the system; a log of a system follows its actors. -/
-namespace LeanFM.Session.InstanceTests
-open Lean LeanFM LeanFM.Session LeanFM.Session.Instances
+namespace LeanFM.SessionCtl.InstanceTests
+open LeanFM.Session
+open Lean LeanFM LeanFM.Session LeanFM.SessionCtl.Instances
 
 /-! ## A system in Lean -/
 
@@ -249,4 +250,4 @@ def conformed (evs : List Json) : Except String Json := SessionTools.conform (co
 #guard (field (conformed (refreshLog "1" "Client/c1" |>.map fun e => if (e.getObjValAs? String "to").toOption == some "Db/db" then e.setObjVal! "to" (Json.str "Db/backup") else e)) "reading").endsWith
   "Db/backup: Db is never fresh in system Shop; it is played by db"
 
-end LeanFM.Session.InstanceTests
+end LeanFM.SessionCtl.InstanceTests

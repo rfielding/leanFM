@@ -54,7 +54,7 @@ and every size is bounded. Errors name the step that caused them.
 
 namespace LeanFM.SessionTools
 open Lean
-open LeanFM.Session
+open LeanFM.Session LeanFM.SessionCtl
 
 /-! ## Bounds -/
 
@@ -1983,14 +1983,14 @@ def deployment (args : Json) : Except String Json := do
 and one rule per typestate; a task (an inline draft) or lean (another protocol text) answers
 whether that model is faithful to this protocol, decided as one walk or one refinement. -/
 def faithful (p : Protocol) (fa : Json) (args : Json := Json.mkObj []) : Except String Json := do
-  let b := Session.sessionBoundsOf args
+  let b := SessionCtl.sessionBoundsOf args
   let maxRules := CallLimits.get args "faithfulRules"
   -- each thread its own machine (selfhost.session.threads): a protocol with no parallel or join
   -- block is one thread, and everything below reads as it did
-  let threads := Session.Threads.threads p.name p.global
+  let threads := SessionCtl.Threads.threads p.name p.global
   let perThread ← threads.mapM fun th => do pure (th, ← th.typestates b)
   let many := threads.length > 1
-  let named := fun (th : Session.Threads.Thread) (n : String) => if many then s!"{th.name}: {n}" else n
+  let named := fun (th : SessionCtl.Threads.Thread) (n : String) => if many then s!"{th.name}: {n}" else n
   let count := perThread.foldl (fun n (_, t) => n + t.count) 0
   let lookahead := perThread.foldl (fun n (_, t) => max n t.lookahead) 0
   let deterministic := perThread.all fun (_, t) => t.deterministic
@@ -2000,7 +2000,7 @@ def faithful (p : Protocol) (fa : Json) (args : Json := Json.mkObj []) : Except 
   -- the interleaved product, counted for comparison when it fits the bounds (it is never needed)
   let product : Option Nat := if !many then some count else
     match p.global.draft p.name (maxStates := b.maxDraftStates) with
-    | .ok (d, _) => (Session.Faithful.modelOfDraft d b).toOption.map fun g => (Session.Faithful.typestates g).count
+    | .ok (d, _) => (SessionCtl.Faithful.modelOfDraft d b).toOption.map fun g => (SessionCtl.Faithful.typestates g).count
     | .error _ => none
   let base : List (String × Json) :=
     [("tool", Json.str "session_ctl"), ("name", Json.str p.name), ("nodes", toJson nodes), ("typestates", toJson count),
@@ -2009,9 +2009,9 @@ def faithful (p : Protocol) (fa : Json) (args : Json := Json.mkObj []) : Except 
                    ("interleavedTypestates", match product with | some n => toJson n | none => Json.null)] else [])
   match fa with
   | .str "rules" =>
-    let rs := perThread.flatMap fun (th, t) => (Session.Faithful.rules t).map fun (n, f) => (named th n, f)
+    let rs := perThread.flatMap fun (th, t) => (SessionCtl.Faithful.rules t).map fun (n, f) => (named th n, f)
     let shown := rs.take maxRules
-    let bits := perThread.flatMap fun (th, t) => (Session.Faithful.bitsOf t).map fun (n, k, bb) => (named th n, k, bb)
+    let bits := perThread.flatMap fun (th, t) => (SessionCtl.Faithful.bitsOf t).map fun (n, k, bb) => (named th n, k, bb)
     let hidden := bits.foldl (fun m (_, _, b) => max m b) 0
     let needing := bits.filter (fun (_, _, b) => b > 0)
     let bitsReading := if hidden == 0 then " Every message name labels one typestate, so the name alone is the state: no hidden state."
@@ -2035,16 +2035,16 @@ def faithful (p : Protocol) (fa : Json) (args : Json := Json.mkObj []) : Except 
   | .obj _ =>
     -- a candidate is one flat machine, so it is compared with the protocol's interleaved model
     let (draft, _) ← p.global.draft p.name (maxStates := b.maxDraftStates)
-    let spec ← Session.Faithful.modelOfDraft draft b
-    let t := Session.Faithful.typestates spec
+    let spec ← SessionCtl.Faithful.modelOfDraft draft b
+    let t := SessionCtl.Faithful.typestates spec
     let cand ← match fa.getObjVal? "task", fa.getObjVal? "lean" with
-      | .ok d, _ => Session.Faithful.modelOfDraft d b
+      | .ok d, _ => SessionCtl.Faithful.modelOfDraft d b
       | _, .ok (.str text) => do
         let q ← parseProtocol (Json.mkObj [("lean", Json.str text)])
         let (d, _) ← q.global.draft q.name (maxStates := b.maxDraftStates)
-        Session.Faithful.modelOfDraft d b
+        SessionCtl.Faithful.modelOfDraft d b
       | _, _ => throw "faithful is \"rules\", {task: an inline draft as check_ctl takes} or {lean: another protocol text}"
-    let v := Session.Faithful.compare spec cand
+    let v := SessionCtl.Faithful.compare spec cand
     let whereAt := if v.path.isEmpty then "at the start" else s!"after {" -> ".intercalate v.path}"
     let why := if v.faithful then "" else
       s!": {whereAt}, the protocol allows {if v.protocolNext.isEmpty then "nothing" else ", ".intercalate v.protocolNext} and the candidate {if v.candidateNext.isEmpty then "nothing" else ", ".intercalate v.candidateNext}" ++
@@ -2070,9 +2070,9 @@ def ctl (args : Json) : Except String Json := do
     return ← faithful p fa args
   match args.getObjVal? "formula" with
   | .ok formula =>
-    let b := Session.sessionBoundsOf args
-    let threads := Session.Threads.threads p.name p.global
-    match Session.Threads.ownerOf threads formula b with
+    let b := SessionCtl.sessionBoundsOf args
+    let threads := SessionCtl.Threads.threads p.name p.global
+    match SessionCtl.Threads.ownerOf threads formula b with
     | some th =>
       -- every message the formula names is one thread's: decided over that thread's own machine
       -- (selfhost.session.threads), on(M) its last message and stop where it may end
@@ -2094,7 +2094,7 @@ def ctl (args : Json) : Except String Json := do
         |>.setObjVal! "reading" (Json.str s!"{reading} (decided over the interleavings of the protocol's {threads.length} threads: an order between threads is an order of interleavings no participant observes; ask a question across threads of their causes)")
   | .error _ =>
     -- no formula: properties built from this protocol, each decided (selfhost.session.properties)
-    let ss ← p.global.suggestions p.name p.roles secretsOf (Session.sessionBoundsOf args)
+    let ss ← p.global.suggestions p.name p.roles secretsOf (SessionCtl.sessionBoundsOf args)
     let rows := ss.map fun (n, f, a) => match a with
       | .ok ans =>
         let get := fun (k : String) => (ans.getObjValAs? String k).toOption.getD ""
@@ -2114,10 +2114,10 @@ def ctlDraft (args : Json) : Except String (Option (Json × Nat)) := do
   let p ← parseProtocol args
   -- a formula one thread owns is decided over that thread's machine, not this graph
   if let some formula := (args.getObjVal? "formula").toOption then
-    if (Session.Threads.ownerOf (Session.Threads.threads p.name p.global) formula (Session.sessionBoundsOf args)).isSome then
+    if (SessionCtl.Threads.ownerOf (SessionCtl.Threads.threads p.name p.global) formula (SessionCtl.sessionBoundsOf args)).isSome then
       return none
   let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
-  return some (← p.global.draft p.name secretsOf (Session.sessionBoundsOf args).maxDraftStates)
+  return some (← p.global.draft p.name secretsOf (SessionCtl.sessionBoundsOf args).maxDraftStates)
 
 /-- session_ctl over a state graph already built for this call's protocol, or computed afresh. -/
 def ctlWith (args : Json) (pre : Option (Json × Nat)) : Except String Json := do
@@ -2125,8 +2125,8 @@ def ctlWith (args : Json) (pre : Option (Json × Nat)) : Except String Json := d
   | some (d, n), some formula =>
     let p ← parseProtocol args
     -- a protocol of several threads routes its formulas by thread (selfhost.session.threads)
-    if (Session.Threads.threads p.name p.global).length > 1 then return ← ctl args
-    let answer ← Session.checkFormulaOn p.name d n formula (Session.sessionBoundsOf args)
+    if (SessionCtl.Threads.threads p.name p.global).length > 1 then return ← ctl args
+    let answer ← SessionCtl.checkFormulaOn p.name d n formula (SessionCtl.sessionBoundsOf args)
     return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
   | _, _ => ctl args
 

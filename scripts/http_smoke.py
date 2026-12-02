@@ -9,7 +9,27 @@ import sys
 import urllib.error
 import urllib.request
 
-BASE = sys.argv[1].rstrip("/")
+import os
+import socket
+import subprocess
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SERVER = None
+if len(sys.argv) > 1:
+    BASE = sys.argv[1].rstrip("/")  # a running server (make http-check)
+else:
+    # no address: a leanfm-server of its own on a spare port, stopped at the end (make test)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+    SERVER = subprocess.Popen([os.path.join(ROOT, ".lake", "build", "bin", "leanfm-server")], cwd=ROOT,
+                              env={**os.environ, "LEANFM_PORT": str(port)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    BASE = f"http://127.0.0.1:{port}"
+    # ready when it says so: its own listening line, not a poll
+    t0 = time.monotonic()
+    while not SERVER.stdout.readline().startswith("LeanFM server listening"):
+        if SERVER.poll() is not None or time.monotonic() - t0 > 60:
+            sys.exit("http_smoke: leanfm-server did not start listening")
 
 
 def request(path, payload=None):
@@ -48,3 +68,5 @@ book = base64.b64decode(json.loads(body)["result"]["contents"][0]["blob"], valid
 assert book.startswith(b"%PDF") and b"%%EOF" in book[-1024:]
 assert request("/health") == (200, "ok\n"), "MCP book read stopped the service"
 print("ok: live health, live language references and read-only MCP validation; / is not served")
+if SERVER:
+    SERVER.kill(); SERVER.wait()

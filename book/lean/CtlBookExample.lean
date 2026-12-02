@@ -21,7 +21,7 @@ Run from the LeanFM root (compiled: interpreted, the checker runs for a minute):
 -/
 
 namespace CtlBookExample
-open Lean LeanFM LeanFM.SessionTools LeanFM.Session.Faithful
+open Lean LeanFM LeanFM.SessionTools LeanFM.SessionCtl.Faithful
 
 def out := "book/generated/"
 
@@ -96,7 +96,7 @@ def dotOf (t : Typestates) (theme : String) : String := Id.run do
 /-- Each thread's typestates for Graphviz, each thread in its own box (selfhost.session.threads):
 the boxes are separate machines, each with its own position, never one machine of their positions.
 A fork step in a thread is drawn as a dashed arrow to the start of each branch it forks. -/
-def dotOfThreads (ts : List (LeanFM.Session.Threads.Thread × Typestates)) (theme : String) : String := Id.run do
+def dotOfThreads (ts : List (LeanFM.SessionCtl.Threads.Thread × Typestates)) (theme : String) : String := Id.run do
   let (ink, fill, bg) := match theme with
     | "dark" => ("#e8e8eb", "#22242a", "#121214")
     | "cover" => ("#e2b94b", "#1e3a5e", "#1e3a5e")
@@ -405,8 +405,8 @@ def main : IO Unit := do
     if name != "choice" then write s!"ctl-construct-{name.replace " " "-"}.tex" (listing text)
     -- each thread its own machine (selfhost.session.threads): the counts add up over the threads
     let p ← IO.ofExcept (parseProtocol (Json.mkObj [("lean", Json.str text)]))
-    let threads := LeanFM.Session.Threads.threads p.name p.global
-    let per ← threads.mapM fun th => do pure (th, ← IO.ofExcept (th.typestates LeanFM.Session.sessionBounds))
+    let threads := LeanFM.SessionCtl.Threads.threads p.name p.global
+    let per ← threads.mapM fun th => do pure (th, ← IO.ofExcept (th.typestates LeanFM.SessionCtl.sessionBounds))
     let count := per.foldl (fun n (_, x) => n + x.count) 0
     let look := per.foldl (fun n (_, x) => max n x.lookahead) 0
     let nodes := per.foldl (fun n (_, x) => n + x.graph.size) 0
@@ -443,8 +443,8 @@ def main : IO Unit := do
     -- each thread its own machine (selfhost.session.threads), as session_ctl counts them; the last
     -- column is what the interleaved product of every thread would have
     let p ← IO.ofExcept (parseProtocol (Json.mkObj [("lean", Json.str text)]))
-    let threads := LeanFM.Session.Threads.threads p.name p.global
-    let per ← threads.mapM fun th => do pure (← IO.ofExcept (th.typestates LeanFM.Session.sessionBounds))
+    let threads := LeanFM.SessionCtl.Threads.threads p.name p.global
+    let per ← threads.mapM fun th => do pure (← IO.ofExcept (th.typestates LeanFM.SessionCtl.sessionBounds))
     let nodes := per.foldl (fun n x => n + x.graph.size) 0
     let count := per.foldl (fun n x => n + x.count) 0
     let look := per.foldl (fun n x => max n x.lookahead) 0
@@ -530,7 +530,7 @@ def main : IO Unit := do
     [ "prompt: completely rewrite the book: a much deeper focus on multiparty session types, reducing them to pure CTL, easily diagrammed, with proofs; less repetition; deep on the protocol language, how it reduces to CTL and fits with where clauses; detailed examples of the MCP server."
     , "question: what does a LeanFM protocol say, what CTL does it reduce to, and how does an agent use the MCP server to ask?"
     , "eventSource: examples/sessions/*.leanfm, LeanFM/LLMGenerated/LeanFM.leanfm, projects/GoServer (protocol and events/two-persons.json), reports/ctl-translation/faithful/islanduploads.leanfm, projects/Maqam/spec/Maqam.leanfm, and the small protocols and logs written in CtlBookExample.lean"
-    , "reducer: LeanFM.SessionTools (check, diagram, conform, ctl with formula and faithful, next, openapi), LeanFM.Logic (check_ctl), LeanFM.Session.Faithful (typestates, rules, compare)"
+    , "reducer: LeanFM.SessionTools (check, diagram, conform, ctl with formula and faithful, next, openapi), LeanFM.Logic (check_ctl), LeanFM.SessionCtl.Faithful (typestates, rules, compare)"
     , "unit: checker nodes, typestates (bisimulation classes), rounds of refinement (lookahead), rules, events"
     , "boundary: one session of each protocol"
     , "generator: CtlBookExample.lean, then scripts/svg_to_pdf.py for the diagrams" ] ++ "\n"

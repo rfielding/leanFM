@@ -10,7 +10,6 @@ import LeanFM.RunCheckTests
 import LeanFM.ReduceTests
 -- the session-type library and its tests (clauses selfhost.session.*)
 -- the philosophy calculator example and its tests
-import LeanFM.Philosophy.ExistenceTests
 -- the MCP session tools and their tests (clauses selfhost.mcp.session.*)
 import LeanFM.SessionToolsTests
 import LeanFM.Session.GenerativeTests

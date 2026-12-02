@@ -36,7 +36,8 @@ Negative requirements: more than 4 instances, or more than 2000 states, is refus
 explored in part; a property is never reported proved unless the checker proved it.
 -/
 
-namespace LeanFM.Session
+namespace LeanFM.SessionCtl
+open LeanFM.Session
 namespace Instances
 open Lean Conform
 
@@ -424,4 +425,4 @@ def checkActors (sys : System) (evs : List LogEvent) : List (Prod String String)
   return out
 
 end Instances
-end LeanFM.Session
+end LeanFM.SessionCtl

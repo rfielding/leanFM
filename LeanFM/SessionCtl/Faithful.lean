@@ -13,7 +13,8 @@ by one signature refinement over both models otherwise. The rules themselves are
 read, with their typestate formulas shared.
 -/
 
-namespace LeanFM.Session.Faithful
+namespace LeanFM.SessionCtl.Faithful
+open LeanFM.Session
 open Lean LeanFM.Logic
 
 /-- A checker model as a graph whose nodes carry their last message and whether the session may end
@@ -258,10 +259,10 @@ def bitsOf (t : Typestates) : List (String × Nat × Nat) :=
   names.eraseDups.map fun n => let k := names.count n; (n, k, bitsFor k)
 
 /-- The checker model of a draft (the logic tools' inline task form). -/
-def modelOfDraft (draft : Json) (b : Bounds := LeanFM.Session.sessionBounds) : Except String LGraph := do
+def modelOfDraft (draft : Json) (b : Bounds := LeanFM.SessionCtl.sessionBounds) : Except String LGraph := do
   let t ← parseDraft draft b
   match buildModel t b with
   | some m => return LGraph.ofModel m
   | none => throw s!"the model exceeds {b.maxModelNodes} nodes; nothing was decided"
 
-end LeanFM.Session.Faithful
+end LeanFM.SessionCtl.Faithful

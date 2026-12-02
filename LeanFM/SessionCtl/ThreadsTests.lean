@@ -6,7 +6,8 @@ of the protocol, so typestates and faithful rules add up over the threads instea
 and a claim about one thread's messages is decided over that thread's own machine. Built with the
 library, so `lake build` runs every `#guard`. -/
 
-namespace LeanFM.Session.ThreadsTests
+namespace LeanFM.SessionCtl.ThreadsTests
+open LeanFM.Session
 open Lean LeanFM
 
 def ctl (lean : String) (args : List (String × Json)) : Json :=
@@ -46,12 +47,12 @@ def across := ctl both [("formula", "(AG (implies (on Ask) (AX (on Answer2))))")
 def nested := "protocol N (A, B) {\n  h: Hello from A to B;\n  sessions {\n    q: Ask from A to B;\n    Answer from B to A cause q;\n  }\n  Bye from A to B;\n}"
 #guard str (ctl nested [("formula", "(possibly (on Answer))")]) "thread" == "N / sessions"
 def threadsOf (lean : String) : List String := match LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str lean)]) with
-  | .ok p => (Session.Threads.threads p.name p.global).map (·.name)
+  | .ok p => (SessionCtl.Threads.threads p.name p.global).map (·.name)
   | .error _ => []
 #guard threadsOf nested == ["N", "N / sessions"]
 #guard threadsOf both == ["Both", "Both / branch 1", "Both / branch 2"]
 #guard match LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str nested)]) with
-  | .ok p => (Session.Threads.threads p.name p.global).all (·.started Session.sessionBounds)
+  | .ok p => (SessionCtl.Threads.threads p.name p.global).all (·.started SessionCtl.sessionBounds)
   | .error _ => false
 
-end LeanFM.Session.ThreadsTests
+end LeanFM.SessionCtl.ThreadsTests

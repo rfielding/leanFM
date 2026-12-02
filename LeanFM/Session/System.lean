@@ -23,7 +23,7 @@ that session's protocol no longer mentions its role, other sessions wait for it.
 is not serial serves its callers concurrently, one session each.
 
 This module is only the data, so that a Lean file declaring a system pays for nothing else;
-`Session.Instances` explores and checks it.
+`SessionCtl.Instances` explores and checks it.
 -/
 
 namespace LeanFM.Session

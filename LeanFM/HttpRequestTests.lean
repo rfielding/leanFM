@@ -1,5 +1,7 @@
 import LeanFM.HttpRequest
 
+namespace LeanFM.HttpRequestTests
+
 open LeanFM.HttpRequest
 
 -- Requirement ref: http_dispatch_requires_complete_frame.
@@ -33,3 +35,5 @@ def req (method host : String) (extra : String := "") : String :=
 #guard !admitted "8080" "" "POST" (req "POST" "127.0.0.1:8080" "Origin: https://evil.example\r\n")
 #guard admitted "8080" "" "POST" (req "POST" "127.0.0.1:8080" "Origin: http://127.0.0.1:8080\r\n")
 #guard headerValue? (req "GET" "x" "content-type: a:b\r\n") "Content-Type" == some "a:b"
+
+end LeanFM.HttpRequestTests

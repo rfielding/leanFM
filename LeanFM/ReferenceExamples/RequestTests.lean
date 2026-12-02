@@ -1,5 +1,7 @@
 import LeanFM.ReferenceExamples.Request
 
+namespace LeanFM.ReferenceExamples.RequestTests
+
 open LeanFM LeanFM.ReferenceExamples.Request
 
 -- Refs: property:web_ui_replaces_external_coding_session;
@@ -17,3 +19,5 @@ example : spec.desiredOutputs.isEmpty = false := by native_decide
 -- Keep the live reference and the module that is actually checked identical.
 example : leanFMRequirementsReference.endsWith
     ((include_str "Request.lean") ++ "\n```\n") = true := by native_decide
+
+end LeanFM.ReferenceExamples.RequestTests

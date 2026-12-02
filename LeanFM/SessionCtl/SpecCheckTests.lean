@@ -3,7 +3,8 @@ import LeanFM.SessionTools
 
 /-! Tests for selfhost.session.properties (decision session-properties): properties stated in Lean
 are proved over the protocol's state graph, with the checker session_ctl uses. -/
-namespace LeanFM.Session.SpecCheckTests
+namespace LeanFM.SessionCtl.SpecCheckTests
+open LeanFM.Session
 open Lean LeanFM LeanFM.Session
 
 inductive Role | client | shop | bank deriving DecidableEq, Repr
@@ -127,4 +128,4 @@ def suggested (text : String) : List (String × String × String) :=
 #guard (suggested orderSecret).any (· == ("No secret is ever sent", "always ¬secret", "disproved"))
 #guard (suggested orderSecret).any (· == ("No secret ever reaches Client", "always ¬secret →Client", "proved"))
 
-end LeanFM.Session.SpecCheckTests
+end LeanFM.SessionCtl.SpecCheckTests

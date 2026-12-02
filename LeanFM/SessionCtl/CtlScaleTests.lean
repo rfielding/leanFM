@@ -8,7 +8,8 @@ operator, a formula far larger as a tree than as a DAG is checked as its DAG, th
 apply, and s-expressions read as the JSON form does. Built with the library, so `lake build` runs
 every `#guard`. -/
 
-namespace LeanFM.Session.CtlScaleTests
+namespace LeanFM.SessionCtl.CtlScaleTests
+open LeanFM.Session
 open Lean LeanFM.Logic
 
 def parse! (s : String) : Json := (Json.parse s).toOption.getD Json.null
@@ -119,4 +120,4 @@ def verdictPath (formula : Json) : Option (String × String) :=
 #guard verdictPath (Json.str "(AF (on d))") == verdictPath (parse! "{\"AF\": {\"on\": \"d\"}}")
 #guard (verdictPath (Json.str "(AG (EF stop))")).map (·.1) == some "disproved"
 
-end LeanFM.Session.CtlScaleTests
+end LeanFM.SessionCtl.CtlScaleTests

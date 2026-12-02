@@ -6,7 +6,7 @@ draws, as LeanFM's own `Faithful.typestates` computes them (the book's `typestat
 colours nodes by these classes; nothing about them is drawn by hand.
 Usage: lake env lean --run video/ctl-where/Typestates.lean <out.json> <name>=<file.leanfm> ... -/
 
-open Lean LeanFM.Session LeanFM.Session.Faithful LeanFM.SessionTools
+open Lean LeanFM.Session LeanFM.SessionCtl.Faithful LeanFM.SessionTools
 
 def modelOf (text : String) : IO Typestates := do
   let p ← IO.ofExcept (parseProtocol (Json.mkObj [("lean", Json.str text)]))

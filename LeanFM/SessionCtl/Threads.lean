@@ -11,7 +11,8 @@ faithful rules and the questions about its own messages are decided over that th
 the sizes add up, they never multiply.
 -/
 
-namespace LeanFM.Session.Threads
+namespace LeanFM.SessionCtl.Threads
+open LeanFM.Session
 open Lean LeanFM.Session
 
 /-- One thread: its name and its own steps, each block it forks one step. -/
@@ -124,4 +125,4 @@ def ownerOf (ts : List Thread) (formula : Json) (b : LeanFM.Logic.Bounds) : Opti
   | [t] => if ls.all t.labels.contains && t.started b then some t else none
   | _ => none
 
-end LeanFM.Session.Threads
+end LeanFM.SessionCtl.Threads
