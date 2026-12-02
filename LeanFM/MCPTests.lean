@@ -940,6 +940,8 @@ def main : IO Unit := do
   expect "the view asks for no chat stage, and a project picked first opens on its spec"
     (!LeanFM.MCP.sessionViewHtml.contains "\"chat\"" && LeanFM.MCP.sessionViewHtml.contains "openStage(nav.stage || \"requirements\", {})")
   expect "the standalone page forwards tool calls to this server's /mcp" (host.contains "fetch(\"/mcp\"")
+  expect "a .leanfm file opens in the protocol view unless view=session asks for the session view"
+    (host.contains "const PROTOCOL_VIEW = query.get(\"view\") === \"protocol\" || (!!query.get(\"file\") && query.get(\"view\") !== \"session\");")
   expect "the standalone page offers only full screen, except the protocol view asked to show inline"
     (host.contains "availableDisplayModes: [MODE]" && host.contains "const MODE = PROTOCOL_VIEW && query.get(\"mode\") === \"inline\" ? \"inline\" : \"fullscreen\";")
   -- the protocol view (clause selfhost.mcp.protocol-view)

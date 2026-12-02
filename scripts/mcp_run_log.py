@@ -96,7 +96,7 @@ def leanfm_mcp_run():
         with sync_playwright() as p:
             b = p.chromium.launch(executable_path="/usr/bin/google-chrome")
             pg = b.new_page()
-            pg.goto(f"http://127.0.0.1:{port}/view?project=LeanFM&file=examples/sessions/TicTacToe.leanfm")
+            pg.goto(f"http://127.0.0.1:{port}/view?project=LeanFM&file=examples/sessions/TicTacToe.leanfm&view=session")
             # the host page writes Drawn when the named file's answer is shown: wait for that event line
             end = time.time() + 90
             while '"label":"Drawn"' not in open(out.name).read():

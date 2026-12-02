@@ -46,7 +46,8 @@ const query = new URLSearchParams(window.location.search);
 const theme = query.get("theme") === "light" ? "light" : "dark";
 // view=protocol: the protocol view (selfhost.mcp.protocol-view) instead of the session view, shown as
 // a host shows it inline in the conversation when mode=inline
-const PROTOCOL_VIEW = query.get("view") === "protocol";
+// a .leanfm file opens in the protocol view, its default view; view=session keeps the session view
+const PROTOCOL_VIEW = query.get("view") === "protocol" || (!!query.get("file") && query.get("view") !== "session");
 const MODE = PROTOCOL_VIEW && query.get("mode") === "inline" ? "inline" : "fullscreen";
 // the protocol view shows no events, so the switch is not on screen and the frame fills the window
 if (PROTOCOL_VIEW) { document.getElementById("switch").style.display = "none"; frame.style.marginTop = "0"; frame.style.height = "100vh"; frame.title = "LeanFM protocol view"; }
