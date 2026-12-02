@@ -1,0 +1,9 @@
+{
+  "video": "openspec-checked.mp4",
+  "title": "OpenSpec, checked by LeanFM",
+  "summary": "OpenSpec specs, checked deterministically: no model judges anything. LeanFM reads the structure from the files alone, decides each scenario over a protocol with CTL, draws the scenarios and an open change on the protocol's sequence diagram, judges the requirements as a game with the Shop as the system, checks LeanFM's own openspec/, starts a new project that passes make check, and measures that checking is linear in the formula. Every answer shown is the real one.",
+  "book": ["ch:specs"],
+  "code": ["LeanFM/OpenSpec.lean", "LeanFM/OpenSpecDecide.lean", "LeanFM/OpenSpecView.lean", "LeanFM/CTL.lean", "examples/sessions/PlaceOrder.leanfm"],
+  "bibliography": ["clarke1986automatic", "kroger2008temporal", "honda2008multiparty", "leanfmrepo"],
+  "tags": ["LeanFM", "OpenSpec", "CTL", "model checking", "session types", "formal methods", "requirements", "spec-driven development"]
+}

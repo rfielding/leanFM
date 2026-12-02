@@ -118,4 +118,8 @@ def _(p):
     links(d, 760)
     img.save(p)
 
+# the chapters the description lists (selfhost.video.channel)
+chapter_names.update({"structure": "From the files alone", "scenarios": "Scenarios over the protocol", "cx": "Scenarios on the protocol",
+    "change": "An open change, traced", "game": "The Shop as the system", "own": "LeanFM checks its own openspec/",
+    "init": "A new project", "linear": "Checking is linear", "close": "Summary"})
 assemble(OUT, WORK)
