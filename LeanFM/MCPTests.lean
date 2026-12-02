@@ -526,6 +526,13 @@ def projectViewTests : IO Unit := do
   let second ← IO.Process.output { cmd := "bash", args := #[scriptPath, tmpInit.toString] }
   expect "project_init's script writes every file the first time"
     (first.exitCode == 0 && first.stdout.contains "wrote manifest.json" && first.stdout.contains "wrote .kiro/steering/leanfm.md" && !first.stdout.contains "kept ")
+  -- the pipeline's order (selfhost.build.pipeline): the specifications are written before the protocol
+  let wroteAt (f : String) : Nat := ((first.stdout.splitOn ("wrote " ++ f)).headD "").length
+  expect "project_init writes the Kiro and OpenSpec specifications before the protocol, and the project's pipeline.json"
+    (wroteAt ".kiro/specs/Fresh/requirements.md" < wroteAt "spec/Fresh.leanfm" && wroteAt "openspec/specs/Fresh/spec.md" < wroteAt "spec/Fresh.leanfm" &&
+     first.stdout.contains "wrote pipeline.json")
+  let pipe ← IO.Process.output { cmd := "python3", args := #["-I", "scripts/pipeline_order_check.py", "--root", tmpInit.toString] }
+  expect "a fresh project's pipeline is in order" (pipe.exitCode == 0 && pipe.stdout.contains "2 pipeline stages in order")
   expect "project_init's script run again changes nothing: every file kept"
     (second.exitCode == 0 && !second.stdout.contains "wrote " && second.stdout.contains "kept manifest.json" && second.stdout.contains "kept AGENTS.md")
   let claudeCfg ← IO.FS.readFile (tmpInit / ".mcp.json")

@@ -152,9 +152,19 @@ clause naming the response says NOT or never is a guarantee. A deadline, a count
 {protocolFile name}: every scenario is decided over the protocol, and a disproved one comes back with the
 path that breaks it. Do not tick a task until the scenarios of the requirement it names are proved.
 "
-  [("manifest.json", manifest), ("Makefile", makefile), ("book/main.tex", book), (protocolFile name, protocol),
+  -- the pipeline's order (selfhost.build.pipeline): the specifications first, the protocol checked against them after
+  let pipeline := s!"\{
+  \"about\": \"The order {name}'s pipeline runs in: the Kiro and OpenSpec specifications first, then the protocol they are checked against. make check checks it.\",
+  \"stages\": [
+    \{\"name\": \"the specifications\", \"files\": [\".kiro/specs\", \"openspec/specs\"]},
+    \{\"name\": \"the protocol\", \"files\": [\"{protocolFile name}\"], \"after\": [\"the specifications\"]}
+  ]
+}
+"
+  [("manifest.json", manifest), ("Makefile", makefile), ("book/main.tex", book),
    (s!".kiro/specs/{name}/requirements.md", reqs), (s!".kiro/specs/{name}/tasks.md", tasks),
    (s!"openspec/specs/{name}/spec.md", openspecSpec), ("openspec/AGENTS.md", openspecAgents),
+   (protocolFile name, protocol), ("pipeline.json", pipeline),
    (".gitignore", "logs/\n.cache/\nbook/main.aux\nbook/main.log\n")] ++
   (if agents.contains "claude" then [(".mcp.json", mcpConfig checkout true)] else []) ++
   (if agents.contains "kiro" then [(".kiro/settings/mcp.json", mcpConfig checkout false), (".kiro/steering/leanfm.md", steering)] else []) ++

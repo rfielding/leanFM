@@ -64,6 +64,14 @@ def main():
         print(text.strip())
         if res.get("isError") or verdict not in ("ok", "consistent"):
             fail(f"{tool} found problems (verdict {verdict}); fix them before anything else")
+    # the pipeline's order, when the project declares one (selfhost.build.pipeline)
+    if os.path.exists("pipeline.json"):
+        r = subprocess.run([sys.executable, "-I", os.path.join(leanfm, "scripts", "pipeline_order_check.py"), "--root", "."],
+                           capture_output=True, text=True)
+        print((r.stdout + r.stderr).strip())
+        if r.returncode != 0:
+            fail("the pipeline's order is broken: revisit the later stage's files")
+        calls = calls + [("pipeline_order_check", None)]
     print(f"make check: {name} passes {', '.join(t for t, _ in calls)}")
 
 
