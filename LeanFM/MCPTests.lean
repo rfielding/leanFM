@@ -972,7 +972,8 @@ def main : IO Unit := do
   expect "the protocol view marks the lines of possibilities no requirement names, from LeanFM's answer"
     (pv.contains "unhandled = sc.unhandled && typeof sc.unhandled === \"object\"" && pv.contains "rows[l - 1].title = \"possible, named by no requirement\"" &&
      pv.contains "if (q && typeof q.question === \"string\") parts.push(el(\"div\", \"question\", q.question));" &&
-     pv.contains "rows[l - 1].title = \"possible, taken in this run, named by no requirement\"")
+     pv.contains "rows[l - 1].title = \"possible, taken in this run, named by no requirement\"" &&
+     pv.contains "else if (e.key === \"u\" || e.key === \"U\") {" && pv.contains "n p event · u unhandled")
   expect "the protocol view lists each eventually's deadline and marks a late pair" (pv.contains "const dl = run.deadlines;" && pv.contains "markPair(o.cause, o.answer)")
   expect "the protocol view shows LeanFM's SVG as a data: image" (pv.contains "img.src = \"data:image/svg+xml;charset=utf-8,\" + encodeURIComponent(d.svg);")
   let protoList ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 91), ("method", "tools/list")]).compress

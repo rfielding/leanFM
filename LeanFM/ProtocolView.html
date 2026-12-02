@@ -57,7 +57,7 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 <body>
 <div id="app">
   <div id="bar"><span id="name">LeanFM protocol</span><nav id="crumbs" aria-label="Selection"></nav>
-    <span id="keys">↑ ↓ sibling · → into · ← out · 1 2 3 source · n p event</span>
+    <span id="keys">↑ ↓ sibling · → into · ← out · 1 2 3 source · n p event · u unhandled</span>
     <div id="sources" role="group" aria-label="What to show"><button data-source="possible" aria-pressed="true">Possible</button><button data-source="simulated" aria-pressed="false">Simulated</button><button data-source="actual" aria-pressed="false">Actual</button></div></div>
   <div id="panes">
     <div id="text" class="pane" tabindex="0" role="tree" aria-label="Protocol text"></div>
@@ -391,6 +391,14 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Home") to = sib[0];
   else if (e.key === "End") to = sib[sib.length - 1];
   else if (e.key === "1" || e.key === "2" || e.key === "3") { setSource(["possible", "simulated", "actual"][Number(e.key) - 1]); e.preventDefault(); return; }
+  else if (e.key === "u" || e.key === "U") {
+    // the next (previous) message no requirement names, wrapping (selfhost.mcp.protocol-view)
+    const ls = (unhandled && Array.isArray(unhandled.lines) ? unhandled.lines : []).slice().sort((a, b) => a - b);
+    const here = n && typeof n.first === "number" ? n.first : 0;
+    const line = e.key === "u" ? (ls.find((l) => l > here) ?? ls[0]) : ([...ls].reverse().find((l) => l < here) ?? ls[ls.length - 1]);
+    const m = line === undefined ? null : nodeAtLine(line);
+    if (m) to = m.id;
+  }
   else if (e.key === "n" || e.key === "p") {
     if (runEvents.length) markEvent(e.key === "n" ? Math.min(runEvents.length - 1, evAt + 1) : Math.max(0, evAt - 1));
     e.preventDefault(); return;
