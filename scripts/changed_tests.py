@@ -56,6 +56,9 @@ def by_kind(changed):
     for p in books:
         if os.path.exists(os.path.join(ROOT, "projects", p, "book", "Makefile")):
             runs.append((f"{p}'s book", ["make", "-C", f"projects/{p}/book"]))
+    # a change to a pipeline stage's file, or to the stages, checks the pipeline's order
+    if any(c == "pipeline.json" or "/.kiro/" in "/" + c or c.startswith("openspec/") or "/openspec/" in c or c.endswith(".leanfm") for c in changed):
+        runs.append(("the pipeline's order", ["python3", "-I", "scripts/pipeline_order_check.py"]))
     # the outputs CI checks are current, written again when their sources change
     if "LeanFM/LLMGenerated/SelfHosting.lean" in changed:
         runs.append(("SELF_HOSTING_REVIEW.md written again", ["lake", "env", "lean", "--run", "ReviewSelfHosting.lean"]))

@@ -98,13 +98,12 @@ steps are held as offset and target arrays in both directions.
 \item \texttt{(allUntil a b)} keeps, per node, the number of its steps not yet known to
   lead into the set; when that reaches zero at a node where a holds, the node joins.
 \end{itemize}
-The checker the proofs speak of, \texttt{LeanFM.CTL}, has the same six constructors, and Lean proves
-every one of the fourteen words exact through them. A second checker of the six, written apart from
-LeanFM in a few dozen lines of Python, labels the same random models the same way.
-
 Each truth set is freed as soon as every node that reads it has been evaluated, and the
 bytes held at once are bounded; a check that would exceed the bound stops and says so,
-and proves nothing.
+and proves nothing. The checker the proofs speak of, \texttt{LeanFM.CTL}, has the same six
+constructors, and Lean proves every one of the fourteen words exact through them. A second checker of
+the six, written apart from LeanFM in a few dozen lines of Python, labels the same random models the
+same way.
 
 \paragraph{What evaluation costs.}\label{thm:eval} Each distinct subformula is
 evaluated once, and each evaluation is one pass over the model: in the worklists a node

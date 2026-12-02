@@ -15,7 +15,10 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
+      # the whole history: make pipeline-check orders files by their last commits (selfhost.build.pipeline)
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Install test dependencies
         run: |
           sudo apt-get update

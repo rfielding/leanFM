@@ -1,5 +1,10 @@
 import LeanFM.Session.Syntax
 
+-- The shop's checkout, as the protocol the specifications are checked against. They come first in the
+-- pipeline and this file after them (pipeline.json, make pipeline-check): the Kiro specs
+-- examples/kiro-shop/.kiro/specs/checkout (failures planted) and examples/kiro-game/.kiro/specs/stock
+-- (judged as a game), and the OpenSpec examples/openspec-orders/openspec.
+
 /-- What the client orders. -/
 structure CreateOrder where
   item : String
