@@ -25,6 +25,7 @@ PROTOCOL = os.path.join(ROOT, "LeanFM", "LLMGenerated", "LeanFM.leanfm")
 # the run: service times measured from LeanFM's own log, at a rate near the capacity they allow
 RATE = 7
 # the line of Browse's choice, found in the text as it is, never written by hand
+CLOSE_LINE = next(i + 1 for i, l in enumerate(open(PROTOCOL).read().splitlines()) if l.strip() == "Close from View to Host;")
 BROWSE_CHOICE_LINE = next(i + 1 for i, l in enumerate(open(PROTOCOL).read().splitlines()) if l.strip() == "loop Browse {") + 1
 DATA = os.path.join(D, "data")
 
@@ -82,6 +83,10 @@ def main():
             # down to the choice's next branch: the view loads a protocol
             step(lambda: pg.keyboard.press("ArrowRight"))
             step(lambda: pg.keyboard.press("ArrowDown"), "branch")
+            # a click on a message no requirement names: the view asks what must follow it
+            close = view().locator(".ln").nth(CLOSE_LINE - 1)
+            step(lambda: close.click(), "unhandled")
+            out["question"] = view().locator(".question").first.inner_text()
             pg.goto(base + f"&source=simulated&measured=1&rate={RATE}")
             out["rate"] = RATE
             settle("run")
@@ -99,7 +104,9 @@ def main():
         out["lookup"]["body"].get("drawing", {}).pop("svg", None)
     finally:
         srv.kill(); srv.wait()
-    for k in ["whole", "choice", "branch"]:
+    if not out.get("question", "").startswith("The protocol allows Close"):
+        fail(f"selecting Close showed no question: {out.get('question')!r}")
+    for k in ["whole", "choice", "branch", "unhandled"]:
         if not out.get(k, "").startswith("Diagram "):
             fail(f"the view showed no diagram number for {k}")
     if " limited by " not in out.get("capacity", ""):
@@ -110,7 +117,7 @@ def main():
     if not out["lookup"]["text"].startswith("diagram found:"):
         fail(f"looking up {out['choice']} did not find it: {out['lookup']['text'][:200]}")
     save(os.path.join(DATA, "capture.json"), out)
-    print(f"captured the protocol view in 4 states and the diagram tool's answers into {DATA}")
+    print(f"captured the protocol view in 5 states and the diagram tool's answers into {DATA}")
 
 
 if __name__ == "__main__":
