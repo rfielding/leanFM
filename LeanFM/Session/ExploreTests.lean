@@ -1,6 +1,7 @@
 import LeanFM.Session.ActorView
 import LeanFM.Session.Dataset
 import LeanFM.SessionTools
+import LeanFM.Session.Load
 
 /-! Tests for selfhost.session.actor and selfhost.session.dataset (decision session-explorer): one
 role's view keeps exactly that role's steps and the whole protocol's payload numbers; a dataset's
@@ -270,5 +271,29 @@ def runLabels (j : Json) : List (String × Nat) :=
   | .error e => e.contains "possible, simulated or actual" | .ok _ => false
 #guard match protocolView (Json.mkObj [("example", "ride"), ("source", "actual")]) with
   | .error e => e.contains "serverLog" | .ok _ => false
+
+/-! A run's performance (selfhost.session.load): two sessions of one message each, served by S in
+100 ms on average. -/
+def twoEvs : Array Load.Ev := #[{ id := 1, session := 1, prior := [], time := 0, role := "S", label := "A" },
+  { id := 2, session := 2, prior := [], time := 0, role := "S", label := "A" }]
+def twoRun (cap : Nat) (rate : Option Float) : Load.Result :=
+  Load.run twoEvs ["S"] { capacity := [("S", cap)], service := [("A", 100)], rate, seed := 7 }
+#guard (twoRun 0 none).capacity == 10 && (twoRun 0 none).limiting == "S" && (twoRun 0 none).rate == 8
+#guard (twoRun 0 none).done.size == 2 && (twoRun 0 none).done.all fun d => d.finish ≥ d.ready
+-- both arrive at once: with capacity 0 the second sender is blocked, with 1 it waits in the queue
+#guard ((twoRun 0 (some 1e9)).done.any fun d => d.blocked > 0) && ((twoRun 0 (some 1e9)).done.all fun d => d.wait == 0)
+#guard ((twoRun 1 (some 1e9)).done.any fun d => d.wait > 0) && ((twoRun 1 (some 1e9)).done.all fun d => d.blocked == 0)
+#guard Load.durationMs? "20 ms" == some 20 && Load.durationMs? "1.5 seconds" == some 1500 && Load.durationMs? "2 minutes" == some 120000
+#guard Load.durationMs? "-1 ms" == none && Load.durationMs? "ms" == none && Load.durationMs? "1.2.3 ms" == none
+#guard Load.sig3 0.0603 == "0.0603" && Load.sig3 1.18 == "1.18" && Load.sig3 947 == "947"
+-- ride with service times: 100 sessions, Platform limits, the parameters echoed, events timed
+def rideLoad : Json := rideRun 0 [("service", Json.mkObj [("Request", "400 ms"), ("Wait", "300 ms"), ("Fare", "200 ms")])]
+#guard (((runOf rideLoad).getObjValD "load").getObjValAs? String "reading").toOption.any (·.startsWith "100 sessions")
+#guard (((runOf rideLoad).getObjValD "load").getObjValAs? String "capacity").toOption.any (·.endsWith "limited by Platform")
+#guard ((((((runOf rideLoad).getObjValD "load").getObjValD "parameters").getObjValD "service").getObjValAs? String "Request").toOption == some "400.0 ms")
+#guard (((runOf rideLoad).getObjValD "events").getArrVal? 0).toOption.any fun e => (e.getObjVal? "at").isOk && (e.getObjVal? "blocked").isOk
+#guard [("service", Json.mkObj [("Nope", "1 ms")]), ("service", Json.mkObj [("Request", "-1 ms")]), ("capacity", Json.mkObj [("Ghost", toJson (1 : Nat))]), ("rate", toJson (0 : Nat))].all fun kv =>
+  match protocolView (Json.mkObj [("example", "ride"), ("source", "simulated"), ("outline", Json.bool false), kv]) with
+  | .error _ => true | .ok _ => false
 
 end LeanFM.Session.ExploreTests

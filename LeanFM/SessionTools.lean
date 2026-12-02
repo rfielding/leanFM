@@ -37,6 +37,7 @@ import LeanFM.Session.Dataset
 import LeanFM.Session.Outline
 import LeanFM.Session.Derived
 import LeanFM.Session.Layout
+import LeanFM.Session.Load
 import LeanFM.Logic
 
 /-!
@@ -1299,7 +1300,9 @@ def derivedJson (p : Protocol) (events : Array Json) : Json :=
 def simulatedSource (p : Protocol) (seed sessions : Nat) : Json :=
   Json.mkObj [("kind", "simulated"), ("protocol", Json.str p.name), ("seed", toJson seed), ("sessions", toJson sessions)]
 
-def simulate (args : Json) : Except String Json := do
+/-- session_simulate's whole answer, every event kept; `simulate` fits it to the host's limit, and a
+run through queues (selfhost.session.load) reads it whole. -/
+def simulateFull (args : Json) : Except String Json := do
   let p ← parseProtocol args
   let seed ← natArg args "seed" 1 4294967295
   let instances ← natArg args "instances" 8 limits.maxInstances
@@ -1316,7 +1319,7 @@ def simulate (args : Json) : Except String Json := do
         (eventJson e).setObjVal! "amounts" (toJson (ms.map fun (f, t, u, q) =>
           Json.mkObj [("from", f), ("to", t), ("unit", u), ("quantity", toJson q.num.toNat)]))
       let endedCount := (g.ended.filter (·.2)).length
-      return fit <| Json.mkObj
+      return Json.mkObj
         [("tool", "session_simulate"), ("verdict", "generated"),
          ("reading", s!"{p.name}: {g.events.size} events in {instances} sessions generated from the chain (seed {seed}); {endedCount} ended; ms relative to each session; each event carries the amounts it moved"),
          ("name", p.name), ("roles", toJson p.roles), ("lean", p.lean), ("protocol", args.getObjValD "protocol"),
@@ -1330,7 +1333,7 @@ def simulate (args : Json) : Except String Json := do
     if (args.getObjVal? "spread").isOk || (args.getObjVal? "loops").isOk then
       throw "timed generation uses session-relative clocks; spread and loops are unsupported"
     let generated ← Generative.generate layer p.roles seed instances maxEvents
-    return fit <| Json.mkObj
+    return Json.mkObj
       [("tool", "session_simulate"), ("verdict", "generated"),
        ("reading", s!"{p.name}: {generated.events.size} timed events in {instances} sessions; ms relative to each session; deadlines reported separately"),
        ("name", p.name), ("roles", toJson p.roles), ("lean", p.lean), ("protocol", args.getObjValD "protocol"),
@@ -1352,7 +1355,7 @@ def simulate (args : Json) : Except String Json := do
   let contents := match filled with
     | some _ => "; each message carries example fields (sessionId names one of three people) that satisfy its where clause"
     | none => ""
-  return fit <| Json.mkObj
+  return Json.mkObj
     [ ("tool", "session_simulate"), ("verdict", "generated")
     , ("reading", Json.str (s!"{p.name}: {evs.size} events from {sessions} session{if sessions == 1 then "" else "s"} (seed {seed})" ++ contents))
     , ("name", p.name), ("roles", Json.arr (p.roles.map Json.str).toArray)
@@ -1365,6 +1368,9 @@ def simulate (args : Json) : Except String Json := do
 
 /-- A logged event: the fields session_simulate writes (src, dst, act) or from/to; ids, sessions and
 causes may be strings or numbers. -/
+
+def simulate (args : Json) : Except String Json := fit <$> simulateFull args
+
 def maxFields : Nat := 64
 
 /-- A logged event's fields: nested objects flattened to dotted keys, numbers as exact rationals,
@@ -2813,8 +2819,12 @@ def protocolView (args : Json) : Except String Json := do
   -- a run, simulated or recorded, and the events of it that fall in the selected part
   let drawing ← if source == "possible" then pure drawing else do
     let k := (drawing.getObjValAs? Nat "node").toOption.getD 0
+    -- a run's parameters (selfhost.session.load): any of them asks for many sessions through queues
+    let loadKeys := ["service", "capacity", "rate", "sessions"]
+    let loadGiven := loadKeys.any fun key => (args.getObjVal? key).isOk
+    let sessionsWanted := (args.getObjValAs? Nat "sessions").toOption.getD (if loadGiven then 100 else 1)
     let run ← if source == "simulated" then
-        simulate ((args.setObjVal! "instances" (toJson (1 : Nat))).setObjVal! "seed" ((args.getObjVal? "seed").toOption.getD (toJson (1 : Nat))))
+        simulateFull ((args.setObjVal! "instances" (toJson sessionsWanted)).setObjVal! "seed" ((args.getObjVal? "seed").toOption.getD (toJson (1 : Nat))))
       else do
         if !(args.getObjVal? "log").isOk then throw "a recorded log is read from a project's server log: name it with serverLog, such as serve for LeanFM's own protocol"
         conform args
@@ -2824,10 +2834,47 @@ def protocolView (args : Json) : Except String Json := do
     let evs := ((run.getObjValD "events").getArr?.toOption.getD #[]).toList
     let str (e : Json) (f : String) : String := match e.getObjValD f with
       | .str t => t | .null => "" | j => j.compress
+    -- the simulated sessions through the roles as queues
+    let load ← if source != "simulated" then pure none else do
+      let labels := (Outline.labelLines nodes 0).map (·.1)
+      let service ← match args.getObjVal? "service" with
+        | .error _ => pure []
+        | .ok (.obj kvs) => kvs.toList.mapM fun (label, v) => do
+            if !labels.contains label then throw s!"service names {label}, which is not a message or event of {p.name}; its labels are {", ".intercalate labels}"
+            let some t := (match v with | .str t => Session.Load.durationMs? t | _ => none)
+              | throw s!"the service time of {label} must be a duration such as \"20 ms\" or \"1.5 seconds\", not {v.compress}"
+            pure (label, t)
+        | .ok v => throw s!"service must be an object of label to duration, such as {"{"}\"Request\": \"20 ms\"}, not {v.compress}"
+      let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes")
+      let given ← match args.getObjVal? "capacity" with
+        | .error _ => pure []
+        | .ok (.obj kvs) => kvs.toList.mapM fun (role, v) => do
+            if !p.roles.contains role then throw s!"capacity names {role}, which is not a role of {p.name}; its roles are {", ".intercalate p.roles}"
+            let .ok (n : Nat) := fromJson? v | throw s!"the capacity of {role} must be a whole number of waiting messages, not {v.compress}"
+            pure (role, n)
+        | .ok v => throw s!"capacity must be an object of role to whole number, not {v.compress}"
+      let capacity := p.roles.map fun r => (r, (given.lookup r).getD ((parsed.buffers.lookup r).getD 0))
+      let rate ← match args.getObjVal? "rate" with
+        | .error _ => pure none
+        | .ok (.num n) => if n.toFloat > 0 then pure (some n.toFloat) else throw s!"rate must be a positive number of sessions per second, not {n}"
+        | .ok v => throw s!"rate must be a positive number of sessions per second, not {v.compress}"
+      let seed := (args.getObjValAs? Nat "seed").toOption.getD 1
+      let lev : Array Session.Load.Ev := evs.toArray.map fun e =>
+        let act := (e.getObjValAs? Bool "act").toOption.getD false
+        { id := (e.getObjValAs? Nat "id").toOption.getD 0, session := (e.getObjValAs? Nat "session").toOption.getD 0
+          prior := ((e.getObjValD "prior").getArr?.toOption.getD #[]).toList.filterMap (·.getNat?.toOption)
+          time := ((e.getObjValAs? Nat "time").toOption.getD 0).toFloat
+          role := if act then str e "src" else str e "dst", label := str e "label" }
+      pure (some (Session.Load.run lev p.roles { capacity, service, rate, seed }, service, capacity, rate.isNone))
+    let timesOf (id : Json) : List (String × Json) := match load, id.getNat? with
+      | some (r, _, _, _), .ok n => match r.done.find? (·.id == n) with
+        | some d => [("at", Json.str (Session.Load.ms d.finish)), ("wait", Json.str (Session.Load.ms d.wait)), ("blocked", Json.str (Session.Load.ms d.blocked))]
+        | none => []
+      | _, _ => []
     let mine := evs.zipIdx.filterMap fun (e, i) =>
-      (lines.lookup (str e "label")).map fun l => Json.mkObj
+      (lines.lookup (str e "label")).map fun l => Json.mkObj (
         [ ("index", toJson (i + 1)), ("id", e.getObjValD "id"), ("session", Json.str (str e "session"))
-        , ("label", Json.str (str e "label")), ("src", Json.str (str e "src")), ("dst", Json.str (str e "dst")), ("line", toJson l) ]
+        , ("label", Json.str (str e "label")), ("src", Json.str (str e "src")), ("dst", Json.str (str e "dst")), ("line", toJson l) ] ++ timesOf (e.getObjValD "id"))
     let sessions := (mine.map fun e => (e.getObjValAs? String "session").toOption.getD "").eraseDups.length
     let label := (drawing.getObjValAs? String "label").toOption.getD ""
     let partReading := s!"{mine.length} of {evs.length} events of the {source} run fall in {label}, in {sessions} session{if sessions == 1 then "" else "s"}"
@@ -2835,13 +2882,37 @@ def protocolView (args : Json) : Except String Json := do
       [ ("source", Json.str source), ("seed", (args.getObjVal? "seed").toOption.getD (toJson (1 : Nat)))
       , ("reading", Json.str partReading), ("runReading", run.getObjValD "reading")
       , ("total", toJson evs.length), ("inPart", toJson mine.length), ("sessions", toJson sessions)
-      , ("events", Json.arr (mine.take 500).toArray), ("listed", toJson (min 500 mine.length))
+      , ("events", Json.arr (mine.take 200).toArray), ("listed", toJson (min 200 mine.length))
+      , ("load", match load with
+          | none => Json.null
+          | some (r, service, capacity, defaultRate) =>
+            let m := Session.Load.ms
+            Json.mkObj
+              [ ("parameters", Json.mkObj
+                  [ ("sessions", toJson r.sessions), ("seed", toJson ((args.getObjValAs? Nat "seed").toOption.getD 1))
+                  , ("rate", Json.str s!"{Session.Load.sig3 r.rate} sessions per second{if defaultRate then (if r.capacity > 0 then " (4/5 of capacity, the default)" else " (nothing takes time: 1 per second, the default)") else ""}")
+                  , ("capacity", Json.mkObj (capacity.map fun (k, n) => (k, toJson n)))
+                  , ("service", Json.mkObj (service.map fun (k, t) => (k, Json.str s!"{m t} ms")))
+                  , ("serviceDefault", "a label given no service time takes none") ])
+              , ("capacity", Json.str (if r.capacity > 0 then s!"{Session.Load.sig3 r.capacity} sessions per second, limited by {r.limiting}" else "unbounded: nothing takes time"))
+              , ("throughput", Json.str s!"{Session.Load.sig3 r.throughput} sessions per second, from the first start to the last finish")
+              , ("latency", Json.mkObj [("mean", Json.str (m r.latencyMean)), ("median", Json.str (m r.latencyMedian)), ("p95", Json.str (m r.latency95)), ("max", Json.str (m r.latencyMax)), ("unit", "ms")])
+              , ("roles", Json.arr (r.roles.map fun x => Json.mkObj
+                  [ ("role", Json.str x.role), ("demand", Json.str s!"{m x.demand} ms per session"), ("utilization", Json.str s!"{m (x.utilization * 100)}%")
+                  , ("meanWait", Json.str s!"{m x.meanWait} ms"), ("longestQueue", toJson x.longestQueue), ("blocked", Json.str s!"{m x.blocked} ms"), ("served", toJson x.served) ]).toArray)
+              , ("reading", Json.str s!"{r.sessions} sessions{if r.sessions < sessionsWanted then s!" (of {sessionsWanted} asked)" else ""} at {Session.Load.sig3 r.rate} per second: throughput {Session.Load.sig3 r.throughput} per second, latency median {m r.latencyMedian} ms, 95th percentile {m r.latency95} ms; capacity {if r.capacity > 0 then s!"{Session.Load.sig3 r.capacity} per second, limited by {r.limiting}" else "unbounded"}")
+              , ("provenance", Json.mkObj
+                  [ ("question", "How fast does this protocol run with these queue capacities, choice probabilities and service times?")
+                  , ("eventSource", Json.str s!"session_simulate: {r.sessions} sessions generated from the protocol")
+                  , ("reducer", "Load.run: each role a single-server FIFO queue, exponential service times with the given means, exponential session arrivals at the rate, a full queue blocking its sender")
+                  , ("unit", "ms; sessions per second; messages waiting")
+                  , ("boundary", "the main protocol's generated sessions; declared delays kept, service time only where given") ]) ])
       , ("provenance", Json.mkObj
           [ ("question", Json.str s!"Which events of the {source} run fall in {label}, and where is each in the text?")
           , ("eventSource", Json.str (if source == "simulated" then "session_simulate: one session generated from the protocol" else "session_conform over the named server log"))
           , ("reducer", "the run's events whose label is a message or event of the part (Outline.labelLines), each at its first statement's line")
           , ("unit", "events; sessions; lines of the text")
-          , ("boundary", "the selected part of the main protocol; at most 500 events listed") ]) ])
+          , ("boundary", "the selected part of the main protocol; at most 200 events listed") ]) ])
   if args.getObjValD "outline" == Json.bool false then
     return Json.mkObj [("tool", "protocol_view"), ("verdict", drawing.getObjValD "verdict"), ("reading", drawing.getObjValD "reading"), ("drawing", drawing)]
   let outline ← explore (args.setObjVal! "node" Json.null)

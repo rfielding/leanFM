@@ -202,6 +202,15 @@ async function openFirst() {
       const file = query.get("file"), example = query.get("example");
       const args = example && /^[a-z]{1,20}$/.test(example) ? { example }
         : { project: firstArguments().project || "LeanFM", file: file && file.length <= 300 ? file : "LeanFM/LLMGenerated/LeanFM.leanfm" };
+      // a run's source and parameters from the address, each validated (selfhost.session.load)
+      const src = query.get("source"), sessions = query.get("sessions"), service = query.get("service");
+      if (["possible", "simulated", "actual"].includes(src)) args.source = src;
+      if (sessions && /^[0-9]{1,3}$/.test(sessions)) args.sessions = Number(sessions);
+      if (service && service.length <= 400 && /^([A-Za-z_][A-Za-z0-9_]{0,63}:[0-9]{1,6}(\.[0-9]{1,3})?(ms|s)(,|$))+$/.test(service)) {
+        args.service = {};
+        for (const part of service.split(",").filter(Boolean)) { const [label, d] = part.split(":"); args.service[label] = d.replace(/(ms|s)$/, " $1"); }
+      }
+      if (args.source === "actual") Object.assign(args, { serverLog: !args.project || args.project === "LeanFM" ? "serve" : args.project + "/events", lastLines: 2000, allowIncomplete: true });
       toView({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: args } });
       const answer = await mcp("tools/call", { name: "protocol_view", arguments: Object.assign({ theme }, args) }, open);
       await shownOrFailed(answer, open);

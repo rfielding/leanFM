@@ -41,6 +41,8 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 #run .runhead { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; color: var(--dim); font-size: 12px; }
 #run .runhead button { font: inherit; font-size: 12px; background: none; color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; cursor: pointer; }
 #run .evrow { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 4px; border-radius: 3px; cursor: pointer; overflow-wrap: anywhere; }
+#run .loadhead { font-weight: 600; font-size: 13px; }
+#run .loadrow { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); overflow-wrap: anywhere; }
 #run .evrow.ev { background: var(--sel); color: var(--head); }
 </style>
 </head>
@@ -248,9 +250,17 @@ function runPanel(run) {
   }
   box.appendChild(head);
   if (run.runReading) box.appendChild(el("div", "runhead", run.runReading));
+  const load = run.load;
+  if (load && typeof load === "object") {
+    box.appendChild(el("div", "loadhead", load.reading || ""));
+    if (load.capacity) box.appendChild(el("div", "runhead", "capacity: " + load.capacity));
+    for (const x of Array.isArray(load.roles) ? load.roles : [])
+      box.appendChild(el("div", "loadrow", x.role + ": demand " + x.demand + " · utilization " + x.utilization + " · mean wait " + x.meanWait + " · longest queue " + x.longestQueue + " · senders blocked " + x.blocked));
+  }
   runEvents = Array.isArray(run.events) ? run.events : [];
   runEvents.forEach((e, i) => {
-    const r = el("div", "evrow", "#" + e.index + " " + e.label + " " + e.src + (e.dst ? " → " + e.dst : "") + " · session " + e.session + " · line " + e.line);
+    const times = e.at !== undefined ? " · at " + e.at + " ms, waited " + e.wait + ", blocked " + e.blocked : "";
+    const r = el("div", "evrow", "#" + e.index + " " + e.label + " " + e.src + (e.dst ? " → " + e.dst : "") + " · session " + e.session + " · line " + e.line + times);
     r.addEventListener("click", () => { markEvent(i); textPane.focus({ preventScroll: true }); });
     box.appendChild(r);
   });
@@ -324,7 +334,8 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---- a result: protocol_view (outline and a drawing) or session_explore's outline ----
-const SOURCE_KEYS = ["lean", "example", "project", "file", "protocolName", "proto"];
+// the protocol and, for a simulated run, its parameters (selfhost.session.load), forwarded with every selection
+const SOURCE_KEYS = ["lean", "example", "project", "file", "protocolName", "proto", "overlay", "service", "capacity", "rate", "sessions"];
 function show(result) {
   const sc = result && result.structuredContent;
   if (!sc) { setReading("LeanFM sent no structured answer.", true); return; }
@@ -333,14 +344,26 @@ function show(result) {
   source = {};
   const given = toolInput || {};
   for (const k of SOURCE_KEYS) if (given[k] !== undefined && k !== "lean") source[k] = given[k];
-  if (!source.example && !source.file && typeof sc.lean === "string") source.lean = sc.lean;
+  if (!source.example && !source.file) { const t = typeof sc.lean === "string" ? sc.lean : given.lean; if (typeof t === "string") source.lean = t; }
   if (given.protocolName) source.protocolName = given.protocolName;
   nameEl.textContent = "";
+  // the call may open on a run: its source and seed are where the view starts
+  if (["possible", "simulated", "actual"].includes(given.source)) {
+    sourceKind = given.source;
+    for (const b of document.querySelectorAll("#sources button")) b.setAttribute("aria-pressed", String(b.dataset.source === sourceKind));
+  }
+  if (Number.isInteger(given.seed) && given.seed > 0) seed = given.seed;
   buildTree(sc.tree); showText(sc.lean);
+  // an answer over the host's size leaves the text out: ask for the outline alone, which carries it
+  if (typeof sc.lean !== "string") {
+    rpc("tools/call", { name: "protocol_view", arguments: Object.assign({}, source, { source: "possible", node: 0, theme }) }, 60000)
+      .then((r) => { const t = r && r.structuredContent && r.structuredContent.lean; if (typeof t === "string") { showText(t); markText(byId.get(selected)); } })
+      .catch(() => {});
+  }
   drawings.clear();
   const first = sc.drawing && typeof sc.drawing.node === "number" ? sc.drawing.node : 0;
   // the first drawing came in the answer, drawn in the theme the call asked for
-  if (sc.drawing && typeof sc.drawing.node === "number") drawings.set("possible:1:" + (given.theme === "light" ? "light" : "dark") + ":" + first, sc.drawing);
+  if (sc.drawing && typeof sc.drawing.node === "number") drawings.set(sourceKind + ":" + seed + ":" + (given.theme === "light" ? "light" : "dark") + ":" + first, sc.drawing);
   select(byId.has(first) ? first : (tree[0] ? tree[0].id : 0));
   textPane.focus({ preventScroll: true });
 }

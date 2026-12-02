@@ -401,6 +401,10 @@ def toolDefinitions : Array Json := #[
       ("serverLog", stringSchema "with source actual: the log to read, serve for LeanFM's own protocol or Project/events for a project's"),
       ("seed", Json.mkObj [("type", "integer"), ("description", Json.str "with source simulated: the run's seed (default 1)")]),
       ("outline", Json.mkObj [("type", "boolean"), ("description", Json.str "optional: false answers the drawing alone, without the tree (default true)")]),
+      ("service", anyJson "with source simulated, a run's parameter: the expected service time of each message, label to duration, such as {\"Request\": \"20 ms\"}; a label given none takes none"),
+      ("capacity", anyJson "with source simulated, a run's parameter: the waiting messages each role's queue holds, role to whole number (default the inbox size the protocol writes, else 0)"),
+      ("rate", Json.mkObj [("type", "number"), ("description", Json.str "with source simulated: sessions started per second (default 4/5 of the derived capacity)")]),
+      ("sessions", Json.mkObj [("type", "integer"), ("description", Json.str "with source simulated: sessions to generate (default 100 when a run parameter is given, else 1; at most 200)")]),
       ("theme", stringSchema "dark (default) or light")] []),
   tool "session_skeleton" "Generate code to implement a session type"
     "Write a self-contained Python or TypeScript module from a protocol: every role's typestate as classes, one per state (in TypeScript a step the state does not allow does not type-check). A method sends only what its state allows, fills in the cause the protocol names, logs the event in session_conform's format and returns the next state; receive accepts only what the state allows; a state used twice raises. Implement the roles by writing only the decisions (which branch, what each message carries) and the transport."
