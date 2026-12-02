@@ -1,6 +1,6 @@
 ---
 description: LeanFM tasks while arguing about a specification - view a .leanfm file, go back to a numbered diagram, check, build a video
-argument-hint: view FILE [PART] | diagram [N] [what to change] | check | video NAME
+argument-hint: view FILE [PART] | diagram [N] [what to change] | gaps FILE | check | video NAME
 ---
 
 Do the LeanFM task `$ARGUMENTS` (clause selfhost.mcp.diagrams), with the LeanFM MCP server (`make serve`
@@ -23,6 +23,11 @@ or `make serve-dev` running; start it in the background if it is not).
   Open `http://127.0.0.1:8080/view?view=protocol&diagram=N&mode=inline` in the browser pane to show it.
 - `diagram` with no number: call `diagram {}` and show its list (each diagram's number, protocol and part, newest
   first), so the person can pick the one they mean.
+- `gaps FILE`: call `protocol_view` with `project` and `file` and read `unhandled`: the messages the
+  protocol allows that no requirement names. List them as a short table (label, line), then for the
+  first three call `protocol_view` with `node` set to that message's node (from the tree, the message
+  node whose `first` is the line) so each has a diagram number, and ask its question. Write
+  requirements only from the person's answers. The same list comes from `make requirements-check`.
 - `check`: run `make test` (the short tier) and report what passed; CI runs `make check`.
 - `video NAME`: run `make video-episode TARGET=NAME` and send the built mp4 to the person to watch.
   Never run `make video-publish`: the person publishes after watching, typing yes themselves.
