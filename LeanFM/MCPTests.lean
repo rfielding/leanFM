@@ -950,7 +950,9 @@ def main : IO Unit := do
   expect "the protocol view moves with the four arrow keys and Home and End"
     (["\"ArrowDown\"", "\"ArrowUp\"", "\"ArrowRight\"", "\"ArrowLeft\"", "\"Home\"", "\"End\""].all (fun k : String => pv.contains k))
   expect "the protocol view stacks text above drawing under 560 pixels" (pv.contains "@media (max-width: 560px) { #panes { grid-template-columns: minmax(0, 1fr); }")
-  expect "the protocol view shows an answer only for the node still selected" (pv.contains "if (selected === id && d.node === id) showDrawing(d);")
+  expect "the protocol view switches between possible, simulated and actual, by button and by 1 2 3, and steps a run with n and p"
+    (["data-source=\"possible\"", "data-source=\"simulated\"", "data-source=\"actual\"", "e.key === \"1\"", "e.key === \"n\"", "e.key === \"p\""].all (fun k : String => pv.contains k))
+  expect "the protocol view shows an answer only while its source, seed, theme and node hold" (pv.contains "if (selected === id && d.node === id && keyOf(id) === key) showDrawing(d);")
   expect "the protocol view shows LeanFM's SVG as a data: image" (pv.contains "img.src = \"data:image/svg+xml;charset=utf-8,\" + encodeURIComponent(d.svg);")
   let protoList ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 91), ("method", "tools/list")]).compress
   expect "protocol_view is listed with the versioned protocol view" (protoList.body.contains LeanFM.MCP.protocolViewUri && protoList.body.contains "\"protocol_view\"")

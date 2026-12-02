@@ -32,12 +32,23 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 #reading { color: var(--dim); font-size: 12px; }
 #draw img { display: block; max-width: 100%; height: auto; }
 .err { color: #f87171; }
+#sources { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+#sources button { background: none; border: 0; padding: 2px 10px; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
+#sources button[aria-pressed="true"] { background: var(--sel); color: var(--fg); font-weight: 600; }
+.ln.ev { box-shadow: inset 4px 0 0 var(--head); }
+.ln.ev .tx { color: var(--head); }
+#run { border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+#run .runhead { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; color: var(--dim); font-size: 12px; }
+#run .runhead button { font: inherit; font-size: 12px; background: none; color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; cursor: pointer; }
+#run .evrow { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 4px; border-radius: 3px; cursor: pointer; overflow-wrap: anywhere; }
+#run .evrow.ev { background: var(--sel); color: var(--head); }
 </style>
 </head>
 <body>
 <div id="app">
   <div id="bar"><span id="name">LeanFM protocol</span><nav id="crumbs" aria-label="Selection"></nav>
-    <span id="keys">↑ ↓ sibling · → into · ← out</span></div>
+    <span id="keys">↑ ↓ sibling · → into · ← out · 1 2 3 source · n p event</span>
+    <div id="sources" role="group" aria-label="What to show"><button data-source="possible" aria-pressed="true">Possible</button><button data-source="simulated" aria-pressed="false">Simulated</button><button data-source="actual" aria-pressed="false">Actual</button></div></div>
   <div id="panes">
     <div id="text" class="pane" tabindex="0" role="tree" aria-label="Protocol text"></div>
     <div id="draw" class="pane" aria-live="polite"><div id="reading">Waiting for LeanFM.</div></div>
@@ -46,8 +57,9 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 <script>
 "use strict";
 // The protocol view (clause selfhost.mcp.protocol-view, decision protocol-view): the protocol's text
-// beside LeanFM's drawing of the part selected. It draws nothing itself: every picture is LeanFM's
-// SVG, shown as a data: image. Text is set with textContent only.
+// beside LeanFM's drawing of the part selected, and of a simulated or recorded run the events that
+// fall in it. It draws and counts nothing itself: every picture is LeanFM's SVG, shown as a data:
+// image, and every event list LeanFM's. Text is set with textContent only.
 const app = document.getElementById("app"), textPane = document.getElementById("text"),
   drawPane = document.getElementById("draw"), crumbs = document.getElementById("crumbs"), nameEl = document.getElementById("name");
 
@@ -196,9 +208,55 @@ function showCrumbs(id) {
   });
 }
 
-// ---- drawings: LeanFM's answer for the selected node, never one for a node no longer selected ----
+// ---- drawings: LeanFM's answer for the selected node and source, never one that no longer holds ----
+// possible: the drawing alone; simulated: one generated run (seed); actual: the recorded log. The
+// events of a run that fall in the part, and their lines, come from LeanFM (protocol_view's run).
 const drawings = new Map();
-let asked = 0;
+let sourceKind = "possible", seed = 1, asked = 0, runEvents = [], evAt = -1;
+function keyOf(id) { return sourceKind + ":" + seed + ":" + theme + ":" + id; }
+function setSource(kind) {
+  if (!["possible", "simulated", "actual"].includes(kind) || kind === sourceKind) return;
+  sourceKind = kind;
+  for (const b of document.querySelectorAll("#sources button")) b.setAttribute("aria-pressed", String(b.dataset.source === kind));
+  if (tree.length) select(selected);
+}
+for (const b of document.querySelectorAll("#sources button")) b.addEventListener("click", () => { setSource(b.dataset.source); textPane.focus({ preventScroll: true }); });
+// a recorded log is a project's: LeanFM's own protocol logs to serve, a project's file to Project/events
+function logOf() {
+  if (!source.file) return null;
+  return !source.project || source.project === "LeanFM" ? "serve" : source.project + "/events";
+}
+function markEvent(i) {
+  for (const r of rows) r.classList.remove("ev");
+  for (const r of document.querySelectorAll("#run .evrow")) r.classList.remove("ev");
+  evAt = i;
+  const e = runEvents[i];
+  if (!e) return;
+  const rowEl = document.querySelectorAll("#run .evrow")[i];
+  if (rowEl) { rowEl.classList.add("ev"); const top = rowEl.offsetTop; if (top < drawPane.scrollTop || top > drawPane.scrollTop + drawPane.clientHeight - 20) drawPane.scrollTop = top - drawPane.clientHeight / 2; }
+  const line = rows[e.line - 1];
+  if (line) { line.classList.add("ev"); const top = line.offsetTop; if (top < textPane.scrollTop || top > textPane.scrollTop + textPane.clientHeight - 20) textPane.scrollTop = top - textPane.clientHeight / 2; }
+}
+function runPanel(run) {
+  const box = el("div"); box.id = "run";
+  const head = el("div", "runhead");
+  head.appendChild(el("span", "", run.reading || ""));
+  if (run.source === "simulated") {
+    const again = el("button", "", "Another run");
+    again.addEventListener("click", () => { seed += 1; select(selected); textPane.focus({ preventScroll: true }); });
+    head.appendChild(again);
+  }
+  box.appendChild(head);
+  if (run.runReading) box.appendChild(el("div", "runhead", run.runReading));
+  runEvents = Array.isArray(run.events) ? run.events : [];
+  runEvents.forEach((e, i) => {
+    const r = el("div", "evrow", "#" + e.index + " " + e.label + " " + e.src + (e.dst ? " → " + e.dst : "") + " · session " + e.session + " · line " + e.line);
+    r.addEventListener("click", () => { markEvent(i); textPane.focus({ preventScroll: true }); });
+    box.appendChild(r);
+  });
+  if (run.inPart > runEvents.length) box.appendChild(el("div", "runhead", (run.inPart - runEvents.length) + " more not listed"));
+  return box;
+}
 function showDrawing(d) {
   const r = el("div", "", d.reading || ""); r.id = "reading";
   const parts = [r];
@@ -208,6 +266,9 @@ function showDrawing(d) {
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(d.svg);
     parts.push(img);
   }
+  runEvents = []; evAt = -1;
+  for (const row of rows) row.classList.remove("ev");
+  if (d.run) parts.push(runPanel(d.run));
   drawPane.replaceChildren(...parts); reportSize();
 }
 async function select(id, redraw) {
@@ -216,21 +277,29 @@ async function select(id, redraw) {
   const n = byId.get(id);
   markText(n); showCrumbs(id);
   textPane.setAttribute("aria-label", "Protocol text, selected: " + n.label);
-  const key = theme + ":" + id;
+  const key = keyOf(id);
   if (!redraw && drawings.has(key)) { showDrawing(drawings.get(key)); return; }
+  const args = Object.assign({}, source, { node: id, theme, outline: false, source: sourceKind });
+  if (sourceKind === "simulated") args.seed = seed;
+  if (sourceKind === "actual") {
+    const log = logOf();
+    if (!log) { setReading("A recorded log belongs to a project's protocol file; text and examples have none. Pick Possible or Simulated.", false); return; }
+    Object.assign(args, { serverLog: log, lastLines: 2000, allowIncomplete: true });
+  }
   const mine = ++asked;
   setReading("Drawing " + n.label + "…");
   let d;
   try {
-    const r = await rpc("tools/call", { name: "session_explore", arguments: Object.assign({}, source, { node: id, theme }) }, 30000);
-    d = r && r.structuredContent;
-    if (!d || r.isError) throw new Error((d && d.reason) || "LeanFM refused the drawing");
+    const r = await rpc("tools/call", { name: "protocol_view", arguments: args }, 60000);
+    const sc = r && r.structuredContent;
+    if (!sc || r.isError || !sc.drawing) throw new Error((sc && sc.reason) || "LeanFM refused the drawing");
+    d = sc.drawing;
   } catch (e) {
-    if (mine === asked && selected === id) setReading(String((e && e.message) || e), true);
+    if (mine === asked && selected === id && keyOf(id) === key) setReading(String((e && e.message) || e), true);
     return;
   }
   drawings.set(key, d);
-  if (selected === id && d.node === id) showDrawing(d);
+  if (selected === id && d.node === id && keyOf(id) === key) showDrawing(d);
 }
 
 // ---- keys: up and down a sibling, right into the first child, left out to the parent ----
@@ -244,6 +313,11 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "ArrowLeft") to = n && byId.has(n.parent) ? n.parent : null;
   else if (e.key === "Home") to = sib[0];
   else if (e.key === "End") to = sib[sib.length - 1];
+  else if (e.key === "1" || e.key === "2" || e.key === "3") { setSource(["possible", "simulated", "actual"][Number(e.key) - 1]); e.preventDefault(); return; }
+  else if (e.key === "n" || e.key === "p") {
+    if (runEvents.length) markEvent(e.key === "n" ? Math.min(runEvents.length - 1, evAt + 1) : Math.max(0, evAt - 1));
+    e.preventDefault(); return;
+  }
   else return;
   e.preventDefault();
   if (to !== null && to !== undefined && to !== selected) select(to);
@@ -266,7 +340,7 @@ function show(result) {
   drawings.clear();
   const first = sc.drawing && typeof sc.drawing.node === "number" ? sc.drawing.node : 0;
   // the first drawing came in the answer, drawn in the theme the call asked for
-  if (sc.drawing && typeof sc.drawing.node === "number") drawings.set((given.theme === "light" ? "light" : "dark") + ":" + first, sc.drawing);
+  if (sc.drawing && typeof sc.drawing.node === "number") drawings.set("possible:1:" + (given.theme === "light" ? "light" : "dark") + ":" + first, sc.drawing);
   select(byId.has(first) ? first : (tree[0] ? tree[0].id : 0));
   textPane.focus({ preventScroll: true });
 }

@@ -289,6 +289,23 @@ partial def partRoles : Global String → List String
   | .loop _ b => partRoles b
   | .sessions b k | .box _ b k => (partRoles b ++ partRoles k).eraseDups
 
+/-- The labels a node's part sends or acts, each with the line of its first statement: the node and
+its descendants in id order, a message node by its message, an event node by its label
+(selfhost.mcp.protocol-view). -/
+def labelLines (nodes : Array Node) (k : Nat) : List (String × Nat) := Id.run do
+  let mut inside : Array Bool := nodes.map fun _ => false
+  let mut out : List (String × Nat) := []
+  for n in nodes do
+    -- a parent always comes before its children, so one pass marks every descendant
+    let mine := n.id == k || (match n.parent with | some p => inside[p]?.getD false | none => false)
+    inside := inside.set! n.id mine
+    if mine then
+      let label := if n.kind == "message" then n.message
+        else if n.kind == "event" then ((n.label.splitOn " at ").headD "") else ""
+      if label != "" && !(out.any (·.1 == label)) then
+        if let some l := n.first then out := out ++ [(label, l)]
+  return out
+
 /-- The whole tree: the main protocol (its structure), every protocol the text defines, and the
 roles with their typestate. `typestates` gives each role's typestate text or why it has none. -/
 def tree (text : String) (main : String) (g : Global String) (typestates : List (String × String)) : Array Node × Nat × List Def :=

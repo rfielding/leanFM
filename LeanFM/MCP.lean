@@ -397,6 +397,10 @@ def toolDefinitions : Array Json := #[
     "Show a protocol in the protocol view: its text on the left and, on the right, LeanFM's sequence diagram of the part selected alone (a choice alone, a branch, a message, a loop, an included protocol, or the whole). The person moves with the arrow keys: up and down a sibling, right into a more specific part, left back out. Answers session_explore's outline of the protocol and the drawing of node (default 0, the main protocol); the view asks session_explore with node for each later selection. Use example: \"goserver\" or project and file for a project's protocol."
     (schema [("lean", stringSchema "LeanFM protocol text"), ("proto", stringSchema "optional: the text of the proto3 file that declares the message types"),
       ("node", Json.mkObj [("type", "integer"), ("description", Json.str "optional: the id of the tree node to draw first (default 0, the main protocol)")]),
+      ("source", stringSchema "optional: possible (default, the drawing alone), simulated (one generated run) or actual (a recorded log, named with serverLog); with a run, the events that fall in the part are listed with their lines"),
+      ("serverLog", stringSchema "with source actual: the log to read, serve for LeanFM's own protocol or Project/events for a project's"),
+      ("seed", Json.mkObj [("type", "integer"), ("description", Json.str "with source simulated: the run's seed (default 1)")]),
+      ("outline", Json.mkObj [("type", "boolean"), ("description", Json.str "optional: false answers the drawing alone, without the tree (default true)")]),
       ("theme", stringSchema "dark (default) or light")] []),
   tool "session_skeleton" "Generate code to implement a session type"
     "Write a self-contained Python or TypeScript module from a protocol: every role's typestate as classes, one per state (in TypeScript a step the state does not allow does not type-check). A method sends only what its state allows, fills in the cause the protocol names, logs the event in session_conform's format and returns the next state; receive accepts only what the state allows; a state used twice raises. Implement the roles by writing only the decisions (which branch, what each message carries) and the transport."
@@ -1044,7 +1048,7 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
                     else LeanFM.ProjectView.protocolArgs args wants) with
                 | .ok args =>
                   -- session_conform may name a server log instead of carrying it (selfhost.session.event-log)
-                  match ← (if name == "session_conform" then
+                  match ← (if name == "session_conform" || (name == "protocol_view" && names "serverLog") then
                       (if names "serverLog" then Trace.disk trace "ReadLog" "LogLines" (LeanFM.ServerLogs.logArgs args) else LeanFM.ServerLogs.logArgs args)
                     else pure (.ok args)) with
                   | .ok args => if name == "session_ctl" then ctlCached args else pure (toolResult name args)

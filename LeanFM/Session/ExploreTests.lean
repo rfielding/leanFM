@@ -250,4 +250,25 @@ def rideRoles (k : Nat) : List String := match rideNode k with
       ((j.getObjValD "drawing").getObjValAs? Nat "node").toOption == some 0
   | .error _ => false
 
+-- a simulated run: only the Driver choice's events, each at its statement's line (Accept on 15,
+-- Decline on 40), fewer than the run's; outline false answers no tree
+def rideRun (k : Nat) (extra : List (String × Json) := []) : Json :=
+  match protocolView (Json.mkObj (([("example", Json.str "ride"), ("node", toJson k), ("source", Json.str "simulated"), ("outline", Json.bool false)] : List (String × Json)) ++ extra)) with
+  | .ok j => j | .error e => Json.str e
+def runOf (j : Json) : Json := (j.getObjValD "drawing").getObjValD "run"
+def runLabels (j : Json) : List (String × Nat) :=
+  (((runOf j).getObjValD "events").getArr?.toOption.getD #[]).toList.filterMap fun e =>
+    match e.getObjValAs? String "label", e.getObjValAs? Nat "line" with
+    | .ok l, .ok n => some (l, n) | _, _ => none
+#guard (rideRun 4).getObjValD "tree" == Json.null
+#guard (runLabels (rideRun 4)).all fun (l, n) => (l, n) ∈ [("Accept", 15), ("Assigned", 16), ("Wait", 19), ("Go", 20), ("Pickup", 21),
+  ("Short", 24), ("Fare", 25), ("Payout", 26), ("Long", 29), ("Cancel", 35), ("CancelFee", 36), ("Decline", 40), ("Searching", 41)]
+#guard !(runLabels (rideRun 4)).isEmpty && !((runLabels (rideRun 4)).any (·.1 == "Request"))
+#guard ((runOf (rideRun 4)).getObjValAs? Nat "inPart").toOption.getD 0 < ((runOf (rideRun 4)).getObjValAs? Nat "total").toOption.getD 0
+#guard (runLabels (rideRun 1)) == [("Request", 10)]
+#guard match protocolView (Json.mkObj [("example", "ride"), ("source", "dreamt")]) with
+  | .error e => e.contains "possible, simulated or actual" | .ok _ => false
+#guard match protocolView (Json.mkObj [("example", "ride"), ("source", "actual")]) with
+  | .error e => e.contains "serverLog" | .ok _ => false
+
 end LeanFM.Session.ExploreTests

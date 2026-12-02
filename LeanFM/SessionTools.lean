@@ -2806,8 +2806,45 @@ def explore (args : Json) : Except String Json := do
 node (default the main protocol), so the view opens on the text beside a drawing in one answer. -/
 def protocolView (args : Json) : Except String Json := do
   let node := (args.getObjVal? "node").toOption.getD (toJson (0 : Nat))
-  let outline ← explore (args.setObjVal! "node" Json.null)
+  let source := (args.getObjValAs? String "source").toOption.getD "possible"
+  if !["possible", "simulated", "actual"].contains source then
+    throw s!"source must be possible, simulated or actual, not {source}"
   let drawing ← explore (args.setObjVal! "node" node)
+  -- a run, simulated or recorded, and the events of it that fall in the selected part
+  let drawing ← if source == "possible" then pure drawing else do
+    let k := (drawing.getObjValAs? Nat "node").toOption.getD 0
+    let run ← if source == "simulated" then
+        simulate ((args.setObjVal! "instances" (toJson (1 : Nat))).setObjVal! "seed" ((args.getObjVal? "seed").toOption.getD (toJson (1 : Nat))))
+      else do
+        if !(args.getObjVal? "log").isOk then throw "a recorded log is read from a project's server log: name it with serverLog, such as serve for LeanFM's own protocol"
+        conform args
+    let p ← parseProtocol args
+    let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, ""))
+    let lines := Outline.labelLines nodes k
+    let evs := ((run.getObjValD "events").getArr?.toOption.getD #[]).toList
+    let str (e : Json) (f : String) : String := match e.getObjValD f with
+      | .str t => t | .null => "" | j => j.compress
+    let mine := evs.zipIdx.filterMap fun (e, i) =>
+      (lines.lookup (str e "label")).map fun l => Json.mkObj
+        [ ("index", toJson (i + 1)), ("id", e.getObjValD "id"), ("session", Json.str (str e "session"))
+        , ("label", Json.str (str e "label")), ("src", Json.str (str e "src")), ("dst", Json.str (str e "dst")), ("line", toJson l) ]
+    let sessions := (mine.map fun e => (e.getObjValAs? String "session").toOption.getD "").eraseDups.length
+    let label := (drawing.getObjValAs? String "label").toOption.getD ""
+    let partReading := s!"{mine.length} of {evs.length} events of the {source} run fall in {label}, in {sessions} session{if sessions == 1 then "" else "s"}"
+    pure <| drawing.setObjVal! "run" (Json.mkObj
+      [ ("source", Json.str source), ("seed", (args.getObjVal? "seed").toOption.getD (toJson (1 : Nat)))
+      , ("reading", Json.str partReading), ("runReading", run.getObjValD "reading")
+      , ("total", toJson evs.length), ("inPart", toJson mine.length), ("sessions", toJson sessions)
+      , ("events", Json.arr (mine.take 500).toArray), ("listed", toJson (min 500 mine.length))
+      , ("provenance", Json.mkObj
+          [ ("question", Json.str s!"Which events of the {source} run fall in {label}, and where is each in the text?")
+          , ("eventSource", Json.str (if source == "simulated" then "session_simulate: one session generated from the protocol" else "session_conform over the named server log"))
+          , ("reducer", "the run's events whose label is a message or event of the part (Outline.labelLines), each at its first statement's line")
+          , ("unit", "events; sessions; lines of the text")
+          , ("boundary", "the selected part of the main protocol; at most 500 events listed") ]) ])
+  if args.getObjValD "outline" == Json.bool false then
+    return Json.mkObj [("tool", "protocol_view"), ("verdict", drawing.getObjValD "verdict"), ("reading", drawing.getObjValD "reading"), ("drawing", drawing)]
+  let outline ← explore (args.setObjVal! "node" Json.null)
   return (outline.setObjVal! "tool" (Json.str "protocol_view")).setObjVal! "drawing" drawing
 
 def run (name : String) (args : Json) : Option (Except String Json) :=
