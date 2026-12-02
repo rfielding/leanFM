@@ -107,7 +107,7 @@ def dotOfThreads (ts : List (LeanFM.SessionCtl.Threads.Thread × Typestates)) (t
     s!"  edge [color=\"{ink}\", arrowsize=0.7, penwidth=1.2];\n"
   -- the start node of each thread, for the fork arrows
   let mut starts : List (String × String) := []
-  for ((th, t), k) in ts.zipIdx do
+  for ((th, _), k) in ts.zipIdx do
     starts := starts ++ [(th.name, s!"k{k}s")]
   for ((th, t), k) in ts.zipIdx do
     out := out ++ s!"  subgraph cluster_{k} \{\n    label=\"{esc th.name}\"; fontcolor=\"{ink}\"; color=\"{ink}\"; fontname=\"Helvetica\"; fontsize=10; style=dashed;\n" ++
@@ -229,7 +229,6 @@ def pastedProtocol : String := "protocol Site (Customer, Store) {
 def main : IO Unit := do
   IO.FS.createDirAll out
   let order ← IO.FS.readFile "examples/sessions/PlaceOrder.leanfm"
-  let leanfm ← IO.FS.readFile "LeanFM/LLMGenerated/LeanFM.leanfm"
   let goserver ← IO.FS.readFile "projects/GoServer/source/cmd/demo/static/session/goserver.leanfm"
 
   /- Start here: designing TicTacToe with LeanFM (book chapter start). The first draft lets the
@@ -401,7 +400,7 @@ def main : IO Unit := do
     , ("parallel", "two independent requests", "protocol Both (A, B, C) {\n  parallel {\n    q: Ask from A to B;\n    Answer from B to A cause q;\n  } and {\n    r: Ask2 from A to C;\n    Answer2 from C to A cause r;\n  }\n}") ]
   let mut crow : Array String := #[]
   for (name, what, text) in constructs do
-    let (g, t) ← typestatesOf text
+    let (_, t) ← typestatesOf text
     if name != "choice" then write s!"ctl-construct-{name.replace " " "-"}.tex" (listing text)
     -- each thread its own machine (selfhost.session.threads): the counts add up over the threads
     let p ← IO.ofExcept (parseProtocol (Json.mkObj [("lean", Json.str text)]))
