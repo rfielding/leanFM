@@ -1427,8 +1427,9 @@ deriving Inhabited
 /-- A node's identity as a string, for the index: equal exactly when the nodes are equal. -/
 def nodeKey (n : Node) : String :=
   -- most models track no knowledge and no claims: then a node is its state and last message
-  if n.knowledge.all (·.isEmpty) && n.claims.isEmpty && n.secrets.isEmpty && n.wheres.isEmpty then
-    s!"{n.knowledge.length}\u0001{n.state}\u0001{n.message.getD "\u0002"}"
+  -- the where conjuncts a step kept join the cheap key, so protocols with where clauses stay fast
+  if n.knowledge.all (·.isEmpty) && n.claims.isEmpty && n.secrets.isEmpty then
+    s!"{n.knowledge.length}\u0001{n.state}\u0001{n.message.getD "\u0002"}\u0001{"\u0003".intercalate n.wheres}"
   else reprStr n
 
 /-- Breadth-first construction; `none` when the node bound is exceeded. Transitions are indexed by

@@ -333,7 +333,9 @@ def serveStdio (root : Option String) (projects : List String) : IO UInt32 := do
   -- the view's first look as quick as its second (selfhost.requirements.tree); never delays a request
   let _ ← IO.asTask (do LeanFM.ProjectView.warmVerdicts; LeanFM.MCP.warmSuggestions) Task.Priority.dedicated
   stdioLoop (← IO.getStdin) (← IO.getStdout) stderr
-  return 0
+  -- standard input ended: end now, not after the warming task, whose verdicts nobody is left to read
+  (← IO.getStdout).flush
+  IO.Process.exit 0
 
 def serveHttp (projects : List String) : IO Unit := do
   LeanFM.ProjectRoots.configure projects
