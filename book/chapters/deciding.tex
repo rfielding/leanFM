@@ -69,25 +69,39 @@ every hash match, so a collision costs a comparison and never merges two differe
 subformulas. A formula whose parts are already shared in memory, as the s-expression
 reader builds them from labels, is walked once per shared part, so building the DAG is
 linear in the DAG, not in the tree. Every word and function is rewritten with its one-line
-definition (Chapter~\ref{ch:checker}) into the two steps, $\mathsf{someUntil}$,
-$\mathsf{allUntil}$ and $\mathsf{someAlways}$; an unless is rewritten as
-\texttt{(someUnless a b)} $=$ \texttt{(or (someUntil a b) (someAlways a))}
-and \texttt{(allUnless a b)} $=$ \texttt{(not (someUntil (not b) (and (not a) (not b))))}.
+definition (Chapter~\ref{ch:checker}) into three temporal steps, $\mathsf{someNext}$,
+$\mathsf{someUntil}$ and $\mathsf{allUntil}$, with \texttt{not} and \texttt{and}; every other word is
+a definition over these, and keeps LeanFM's meaning for a run that ends at a deadlock. Once the two
+untils are written, everything else is a line:
+\begin{center}
+\begin{tabular}{ll}
+\texttt{(or a b)} & \texttt{(not (and (not a) (not b)))}\\
+\texttt{(allNext a)} & \texttt{(not (someNext (not a)))}\\
+\texttt{(possibly a)} & \texttt{(someUntil true a)}\\
+\texttt{(inevitably a)} & \texttt{(allUntil true a)}\\
+\texttt{(always a)} & \texttt{(not (possibly (not a)))}\\
+\texttt{(someAlways a)} & \texttt{(not (inevitably (not a)))}\\
+\texttt{(someUnless a b)} & \texttt{(not (allUntil (not b) (and (not a) (not b))))}\\
+\texttt{(allUnless a b)} & \texttt{(not (someUntil (not b) (and (not a) (not b))))}\\
+\end{tabular}
+\end{center}
 
 \paragraph{Evaluation.} The DAG's nodes are numbered children first, and evaluated in
 that order. Each truth set is a packed bitset over the model's nodes, and the model's
 steps are held as offset and target arrays in both directions.
 \begin{itemize}
-\item \texttt{not}, \texttt{and}, \texttt{or} are word operations on bitsets.
-\item \texttt{(someNext a)} and \texttt{(allNext a)} are one pass over the steps.
+\item \texttt{not} and \texttt{and} are word operations on bitsets.
+\item \texttt{(someNext a)} is one pass over the steps.
 \item \texttt{(someUntil a b)} starts from the nodes where b holds and works
   backwards: a node before one in the set, where a holds and not yet in the set, joins it
   and is pushed on a worklist.
 \item \texttt{(allUntil a b)} keeps, per node, the number of its steps not yet known to
   lead into the set; when that reaches zero at a node where a holds, the node joins.
-\item \texttt{(someAlways a)} starts from the nodes where a holds and removes, by
-  worklist, every node left with no step that stays inside.
 \end{itemize}
+The checker the proofs speak of, \texttt{LeanFM.CTL}, has the same six constructors, and Lean proves
+every one of the fourteen words exact through them. A second checker of the six, written apart from
+LeanFM in a few dozen lines of Python, labels the same random models the same way.
+
 Each truth set is freed as soon as every node that reads it has been evaluated, and the
 bytes held at once are bounded; a check that would exceed the bound stops and says so,
 and proves nothing.
