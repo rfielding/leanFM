@@ -1,0 +1,9 @@
+{
+  "video": "arguing.mp4",
+  "title": "Arguing in Diagrams: numbered pictures of a protocol, and its runs",
+  "summary": "A specification is settled in an argument, and pointing needs pictures with names. LeanFM's protocol view puts a protocol's text beside its sequence diagram; the keyboard moves into loops, choices and branches, and every drawing gets a number the person can say back: go back to diagram 11. The same view runs the protocol under service times and gives every eventually a deadline. Every screen and answer shown is the real one.",
+  "book": ["ch:protocol-view"],
+  "code": ["LeanFM/ProtocolView.html", "LeanFM/DiagramRegistry.lean", "LeanFM/Session/Outline.lean", "LeanFM/Session/Load.lean", "LeanFM/Session/Deadlines.lean"],
+  "bibliography": ["honda2008multiparty", "gunther2007guerrilla", "clarke1986automatic", "leanfmrepo"],
+  "tags": ["LeanFM", "session types", "sequence diagrams", "formal methods", "requirements", "queueing", "Claude Code", "MCP"]
+}

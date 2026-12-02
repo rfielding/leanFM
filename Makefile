@@ -256,6 +256,13 @@ video-kiro: needs-videos build
 	python3 video/kiro/capture.py
 	python3 video/kiro/produce.py
 
+# Arguing in Diagrams (video/arguing): the protocol view, its numbered diagrams, a simulated run and the
+# diagram tool, captured from the real view and narrated (selfhost.video.arguing).
+.PHONY: video-arguing
+video-arguing: needs-videos build
+	python3 video/arguing/capture.py
+	$(VIDEO_PYTHON) video/arguing/produce.py
+
 # Vibecoding to Kiro, and to LeanFM (video/kiro-vs-leanfm): the same shop both ways, CTL underneath Kiro,
 # captured from the real tools and narrated (selfhost.video.kiro-vs-leanfm).
 .PHONY: video-kiro-vs-leanfm

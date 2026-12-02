@@ -1,0 +1,186 @@
+{
+ "whole": "Diagram 7",
+ "choice": "Diagram 11",
+ "choiceCrumbs": "Ride\n\u203a\nloop Dispatch\n\u203a\nDriver decides: choice of 2",
+ "branch": "Diagram 12",
+ "branchCrumbs": "Ride\n\u203a\nloop Dispatch\n\u203a\nDriver decides: choice of 2\n\u203a\nbranch 1",
+ "list": {
+  "text": "diagram listed: 13 diagrams drawn so far\n\nDiagram 13: example ride: Ride\nDiagram 12: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 11: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 10: example ride: Ride \u203a loop Dispatch \u203a Offer: Platform -> Driver\nDiagram 9: example ride: Ride \u203a loop Dispatch\nDiagram 8: example ride: Ride \u203a Request: Rider -> Platform\nDiagram 7: example ride: Ride\nDiagram 6: examples/sessions/TicTacToe.leanfm: TicTacToe\nDiagram 5: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 4: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 3: example ride: Ride\nDiagram 2: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 1: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2",
+  "body": {
+   "diagrams": [
+    {
+     "diagram": 13,
+     "line": "Diagram 13: example ride: Ride",
+     "path": [
+      "Ride"
+     ],
+     "protocol": "example ride"
+    },
+    {
+     "diagram": 12,
+     "line": "Diagram 12: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1",
+     "path": [
+      "Ride",
+      "loop Dispatch",
+      "Driver decides: choice of 2",
+      "branch 1"
+     ],
+     "protocol": "example ride"
+    },
+    {
+     "diagram": 11,
+     "line": "Diagram 11: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2",
+     "path": [
+      "Ride",
+      "loop Dispatch",
+      "Driver decides: choice of 2"
+     ],
+     "protocol": "example ride"
+    },
+    {
+     "diagram": 10,
+     "line": "Diagram 10: example ride: Ride \u203a loop Dispatch \u203a Offer: Platform -> Driver",
+     "path": [
+      "Ride",
+      "loop Dispatch",
+      "Offer: Platform -> Driver"
+     ],
+     "protocol": "example ride"
+    },
+    {
+     "diagram": 9,
+     "line": "Diagram 9: example ride: Ride \u203a loop Dispatch",
+     "path": [
+      "Ride",
+      "loop Dispatch"
+     ],
+     "protocol": "example ride"
+    },
+    {
+     "diagram": 8,
+     "line": "Diagram 8: example ride: Ride \u203a Request: Rider -> Platform",
+     "path": [
+      "Ride",
+      "Request: Rider -> Platform"
+     ],
+     "protocol": "example ride"
+    },
+    {
+     "diagram": 7,
+     "line": "Diagram 7: example ride: Ride",
+     "path": [
+      "Ride"
+     ],
+     "protocol": "example ride"
+    },
+    {
+     "diagram": 6,
+     "line": "Diagram 6: examples/sessions/TicTacToe.leanfm: TicTacToe",
+     "path": [
+      "TicTacToe"
+     ],
+     "protocol": "examples/sessions/TicTacToe.leanfm"
+    },
+    {
+     "diagram": 5,
+     "line": "Diagram 5: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp",
+     "path": [
+      "LeanFMMcp"
+     ],
+     "protocol": "LeanFM/LLMGenerated/LeanFM.leanfm"
+    },
+    {
+     "diagram": 4,
+     "line": "Diagram 4: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2",
+     "path": [
+      "Ride",
+      "loop Dispatch",
+      "Driver decides: choice of 2"
+     ],
+     "protocol": "example ride"
+    },
+    {
+     "diagram": 3,
+     "line": "Diagram 3: example ride: Ride",
+     "path": [
+      "Ride"
+     ],
+     "protocol": "example ride"
+    },
+    {
+     "diagram": 2,
+     "line": "Diagram 2: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1",
+     "path": [
+      "Ride",
+      "loop Dispatch",
+      "Driver decides: choice of 2",
+      "branch 1"
+     ],
+     "protocol": "example ride"
+    },
+    {
+     "diagram": 1,
+     "line": "Diagram 1: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2",
+     "path": [
+      "Ride",
+      "loop Dispatch",
+      "Driver decides: choice of 2"
+     ],
+     "protocol": "example ride"
+    }
+   ],
+   "reading": "13 diagrams drawn so far",
+   "report": "Diagram 13: example ride: Ride\nDiagram 12: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 11: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 10: example ride: Ride \u203a loop Dispatch \u203a Offer: Platform -> Driver\nDiagram 9: example ride: Ride \u203a loop Dispatch\nDiagram 8: example ride: Ride \u203a Request: Rider -> Platform\nDiagram 7: example ride: Ride\nDiagram 6: examples/sessions/TicTacToe.leanfm: TicTacToe\nDiagram 5: LeanFM/LLMGenerated/LeanFM.leanfm: LeanFMMcp\nDiagram 4: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2\nDiagram 3: example ride: Ride\nDiagram 2: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 \u203a branch 1\nDiagram 1: example ride: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2",
+   "tool": "diagram",
+   "verdict": "listed"
+  }
+ },
+ "lookup": {
+  "text": "diagram found: Diagram 11: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 (lines 13 to 43 then, lines 13 to 43 now); the text is unchanged",
+  "body": {
+   "changed": false,
+   "diagram": 11,
+   "drawing": {
+    "first": 13,
+    "kind": "choice",
+    "label": "Driver decides: choice of 2",
+    "last": 43,
+    "name": "Ride",
+    "node": 4,
+    "path": [
+     "Ride",
+     "loop Dispatch",
+     "Driver decides: choice of 2"
+    ],
+    "reading": "Driver decides: choice of 2: 13 messages across 3 lifelines (lines 13 to 43)",
+    "roles": [
+     "Rider",
+     "Platform",
+     "Driver"
+    ],
+    "textHash": "4441214298224775705",
+    "tool": "session_explore",
+    "verdict": "drawn"
+   },
+   "node": 4,
+   "nodeThen": 4,
+   "path": [
+    "Ride",
+    "loop Dispatch",
+    "Driver decides: choice of 2"
+   ],
+   "reading": "Diagram 11: Ride \u203a loop Dispatch \u203a Driver decides: choice of 2 (lines 13 to 43 then, lines 13 to 43 now); the text is unchanged",
+   "source": {
+    "example": "ride",
+    "part": [
+     "Ride",
+     "loop Dispatch",
+     "Driver decides: choice of 2"
+    ],
+    "source": "possible"
+   },
+   "tool": "diagram",
+   "verdict": "found"
+  }
+ }
+}
