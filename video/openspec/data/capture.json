@@ -995,7 +995,7 @@
  },
  "init": {
   "tool": "project_init",
-  "text": "Save as leanfm-init.sh and run: bash leanfm-init.sh DIR (the new project's root; the current directory unless given).\nIt writes only files that do not exist, so running it again changes nothing. Then open DIR in claude.\n\n#!/usr/bin/env bash\n# LeanFM project_init for Fresh (clause selfhost.project.init): writes only files that do not exist.\nset -euo pipefail\nroot=\"${1:-.}\"\nmkdir -p \"$root\"\ncd \"$root\"\nhere=\"$(pwd -P)\"\ncheckout='<LeanFM checkout>'\ncase \"$here/\" in\n  \"$checkout\"/*) echo \"refused: $here is inside the LeanFM checkout $checkout; initialize a project outside it\" >&2; exit 1;;\nesac\nif [ ! -e .git ] && command -v git >/dev/null 2>&1; then git init -q && echo \"git init $here\"; fi\nif [ -e 'manifest.json' ]; then echo \"kept manifest.json\"; else\n  cat > 'manifest.json' <<'end-of-leanfm-file'\n{\"source\": \"source/\",\n \"root\": \".\",\n \"protocol\": \"spec/Fresh.leanfm\",\n \"display_name\": \"Fresh\",\n \"book_source\": \"book/main.tex\",\n \"book\": \"book/main.pdf\"}\nend-of-leanfm-file\n  echo \"wrote manifest.json\"\nfi\nif [ -e 'Makefile' ]; then echo \"kept Makefile\"; else\n  cat > 'Makefile' <<'end-of-leanfm-file'\n# Fresh: a LeanFM project. Its targets are the ones every LeanFM project answers (make help);\n# each checks the programs it needs before it starts (mk/project.mk in the LeanFM checkout).\nLEANFM := <LeanFM checkout>\nifeq ($(wildcard $(LEANFM)/mk/project.mk),)\n$(error LeanFM is not at $(LEANFM): set LEANFM in this Makefile to your LeanFM checkout)\nendif\ninclude $(LEANFM)/mk/project.mk\n\ncheck: need-check\n\tpython3 $(LEANFM)/scripts/project_check.py $(LEANFM)\n\nbook: need-book\n\tcd book && pdflatex -interaction=nonstopmode -halt-on-error main.tex >/dev/null && echo \"wrote book/main.pdf\"\n\nclean:\n\trm -f book/main.aux book/main.log book/main.pdf\nend-of-leanfm-file\n  echo \"wrote Makefile\"\nfi\nif [ -e 'book/main.tex' ]; then echo \"kept book/main.tex\"; else\n  mkdir -p 'book'\n  cat > 'book/main.tex' <<'end-of-leanfm-file'\n\\documentclass{article}\n\\title{Fresh}\n\\begin{document}\n\\maketitle\n\\section{What Fresh is for}\nWrite here, in plain words, what Fresh must do and must never do. The requirements come from this\nbook; the code comes from the requirements.\n\\end{document}\nend-of-leanfm-file\n  echo \"wrote book/main.tex\"\nfi\nif [ -e 'spec/Fresh.leanfm' ]; then echo \"kept spec/Fresh.leanfm\"; else\n  mkdir -p 'spec'\n  cat > 'spec/Fresh.leanfm' <<'end-of-leanfm-file'\nimport LeanFM.Session.Syntax\n\n/-- Fresh's first protocol: a client's request, answered. Replace it with the project's own. -/\nprotocol Requests (Client, Service) {\n  sessions {\n    r: Request from Client to Service;\n    Reply from Service to Client cause r;\n  }\n}\nend-of-leanfm-file\n  echo \"wrote spec/Fresh.leanfm\"\nfi\nif [ -e '.kiro/specs/Fresh/requirements.md' ]; then echo \"kept .kiro/specs/Fresh/requirements.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/requirements.md' <<'end-of-leanfm-file'\n# Requirements Document\n\n## Introduction\n\nFresh's requirements, in EARS, over the protocol in spec/Fresh.leanfm. Messages are named in backquotes.\n\n## Requirements\n\n### Requirement 1\n\n**User Story:** As a client, I want every request answered, so that I never wait forever.\n\n#### Acceptance Criteria\n\n1. WHEN a client sends a `Request` THE SYSTEM SHALL send a `Reply`\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/requirements.md\"\nfi\nif [ -e '.kiro/specs/Fresh/tasks.md' ]; then echo \"kept .kiro/specs/Fresh/tasks.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/tasks.md' <<'end-of-leanfm-file'\n# Implementation Plan\n\n- [ ] 1. Answer every request\n  - _Requirements: 1.1_\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/tasks.md\"\nfi\nif [ -e 'openspec/specs/Fresh/spec.md' ]; then echo \"kept openspec/specs/Fresh/spec.md\"; else\n  mkdir -p 'openspec/specs/Fresh'\n  cat > 'openspec/specs/Fresh/spec.md' <<'end-of-leanfm-file'\n# Fresh Specification\n\n## Purpose\nFresh's requirements as OpenSpec scenarios over the protocol in spec/Fresh.leanfm. Messages are named\nin backquotes.\n\n## Requirements\n\n### Requirement: Answer every request\nThe service SHALL answer every request.\n\n#### Scenario: A request is answered\n- **WHEN** a client sends a `Request`\n- **THEN** the service sends a `Reply`\nend-of-leanfm-file\n  echo \"wrote openspec/specs/Fresh/spec.md\"\nfi\nif [ -e 'openspec/AGENTS.md' ]; then echo \"kept openspec/AGENTS.md\"; else\n  mkdir -p 'openspec'\n  cat > 'openspec/AGENTS.md' <<'end-of-leanfm-file'\n# OpenSpec in Fresh\n\nWrite each requirement with SHALL or MUST and at least one scenario. In a scenario, name the messages of\nspec/Fresh.leanfm in backquotes: WHEN `Trigger` ... THEN `Response` is a feature, and a THEN that says\nNOT or never is a guarantee. After changing a spec or a change, call `openspec_check` with file\nspec/Fresh.leanfm: every scenario is decided over the protocol, and a disproved one comes back with the\npath that breaks it. Do not tick a task until the scenarios of the requirement it names are proved.\nend-of-leanfm-file\n  echo \"wrote openspec/AGENTS.md\"\nfi\nif [ -e '.gitignore' ]; then echo \"kept .gitignore\"; else\n  cat > '.gitignore' <<'end-of-leanfm-file'\nlogs/\n.cache/\nbook/main.aux\nbook/main.log\nend-of-leanfm-file\n  echo \"wrote .gitignore\"\nfi\nif [ -e '.mcp.json' ]; then echo \"kept .mcp.json\"; else\n  cat > '.mcp.json' <<'end-of-leanfm-file'\n{\"mcpServers\":\n {\"leanfm\":\n  {\"type\": \"stdio\",\n   \"command\": \"<LeanFM checkout>/.lake/build/bin/leanfm-mcp\",\n   \"args\":\n   [\"--stdio\", \"--root\", \"<LeanFM checkout>\", \"--project\", \".\"]}}}\nend-of-leanfm-file\n  echo \"wrote .mcp.json\"\nfi\n[ -x '<LeanFM checkout>/.lake/build/bin/leanfm-mcp' ] || echo \"note: <LeanFM checkout>/.lake/build/bin/leanfm-mcp is not built yet; run make build in <LeanFM checkout>\"\n",
+  "text": "Save as leanfm-init.sh and run: bash leanfm-init.sh DIR (the new project's root; the current directory unless given).\nIt writes only files that do not exist, so running it again changes nothing. Then open DIR in claude.\n\n#!/usr/bin/env bash\n# LeanFM project_init for Fresh (clause selfhost.project.init): writes only files that do not exist.\nset -euo pipefail\nroot=\"${1:-.}\"\nmkdir -p \"$root\"\ncd \"$root\"\nhere=\"$(pwd -P)\"\ncheckout='<LeanFM checkout>'\ncase \"$here/\" in\n  \"$checkout\"/*) echo \"refused: $here is inside the LeanFM checkout $checkout; initialize a project outside it\" >&2; exit 1;;\nesac\nif [ ! -e .git ] && command -v git >/dev/null 2>&1; then git init -q && echo \"git init $here\"; fi\nif [ -e 'manifest.json' ]; then echo \"kept manifest.json\"; else\n  cat > 'manifest.json' <<'end-of-leanfm-file'\n{\"source\": \"source/\",\n \"root\": \".\",\n \"protocol\": \"spec/Fresh.leanfm\",\n \"display_name\": \"Fresh\",\n \"book_source\": \"book/main.tex\",\n \"book\": \"book/main.pdf\"}\nend-of-leanfm-file\n  echo \"wrote manifest.json\"\nfi\nif [ -e 'Makefile' ]; then echo \"kept Makefile\"; else\n  cat > 'Makefile' <<'end-of-leanfm-file'\n# Fresh: a LeanFM project. Its targets are the ones every LeanFM project answers (make help);\n# each checks the programs it needs before it starts (mk/project.mk in the LeanFM checkout).\nLEANFM := <LeanFM checkout>\nifeq ($(wildcard $(LEANFM)/mk/project.mk),)\n$(error LeanFM is not at $(LEANFM): set LEANFM in this Makefile to your LeanFM checkout)\nendif\ninclude $(LEANFM)/mk/project.mk\n\ncheck: need-check\n\tpython3 $(LEANFM)/scripts/project_check.py $(LEANFM)\n\nbook: need-book\n\tcd book && pdflatex -interaction=nonstopmode -halt-on-error main.tex >/dev/null && echo \"wrote book/main.pdf\"\n\nclean:\n\trm -f book/main.aux book/main.log book/main.pdf\nend-of-leanfm-file\n  echo \"wrote Makefile\"\nfi\nif [ -e 'book/main.tex' ]; then echo \"kept book/main.tex\"; else\n  mkdir -p 'book'\n  cat > 'book/main.tex' <<'end-of-leanfm-file'\n\\documentclass{article}\n\\title{Fresh}\n\\begin{document}\n\\maketitle\n\\section{What Fresh is for}\nWrite here, in plain words, what Fresh must do and must never do. The requirements come from this\nbook; the code comes from the requirements.\n\\end{document}\nend-of-leanfm-file\n  echo \"wrote book/main.tex\"\nfi\nif [ -e 'spec/Fresh.leanfm' ]; then echo \"kept spec/Fresh.leanfm\"; else\n  mkdir -p 'spec'\n  cat > 'spec/Fresh.leanfm' <<'end-of-leanfm-file'\nimport LeanFM.Session.Syntax\n\n/-- Fresh's first protocol: a client's request, answered. Replace it with the project's own. -/\nprotocol Requests (Client, Service) {\n  sessions {\n    r: Request from Client to Service;\n    Reply from Service to Client cause r;\n  }\n}\nend-of-leanfm-file\n  echo \"wrote spec/Fresh.leanfm\"\nfi\nif [ -e '.kiro/specs/Fresh/requirements.md' ]; then echo \"kept .kiro/specs/Fresh/requirements.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/requirements.md' <<'end-of-leanfm-file'\n# Requirements Document\n\n## Introduction\n\nFresh's requirements, in EARS, over the protocol in spec/Fresh.leanfm. Messages are named in backquotes.\n\n## Requirements\n\n### Requirement 1\n\n**User Story:** As a client, I want every request answered, so that I never wait forever.\n\n#### Acceptance Criteria\n\n1. WHEN a client sends a `Request` THE SYSTEM SHALL send a `Reply`\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/requirements.md\"\nfi\nif [ -e '.kiro/specs/Fresh/tasks.md' ]; then echo \"kept .kiro/specs/Fresh/tasks.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/tasks.md' <<'end-of-leanfm-file'\n# Implementation Plan\n\n- [ ] 1. Answer every request\n  - _Requirements: 1.1_\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/tasks.md\"\nfi\nif [ -e 'openspec/specs/Fresh/spec.md' ]; then echo \"kept openspec/specs/Fresh/spec.md\"; else\n  mkdir -p 'openspec/specs/Fresh'\n  cat > 'openspec/specs/Fresh/spec.md' <<'end-of-leanfm-file'\n# Fresh Specification\n\n## Purpose\nFresh's requirements as OpenSpec scenarios over the protocol in spec/Fresh.leanfm. Messages are named\nin backquotes.\n\n## Requirements\n\n### Requirement: Answer every request\nThe service SHALL answer every request.\n\n#### Scenario: A request is answered\n- **WHEN** a client sends a `Request`\n- **THEN** the service sends a `Reply`\nend-of-leanfm-file\n  echo \"wrote openspec/specs/Fresh/spec.md\"\nfi\nif [ -e 'openspec/AGENTS.md' ]; then echo \"kept openspec/AGENTS.md\"; else\n  mkdir -p 'openspec'\n  cat > 'openspec/AGENTS.md' <<'end-of-leanfm-file'\n# OpenSpec in Fresh\n\nWrite each requirement with SHALL or MUST and at least one scenario. In a scenario, name the messages of\nspec/Fresh.leanfm in backquotes: WHEN `Trigger` ... THEN `Response` is a feature, and a THEN whose\nclause naming the response says NOT or never is a guarantee. A deadline, a count or an exception\n(within 2 seconds, 3 times, unless) is not translated yet: such a scenario stays unproved. After changing a spec or a change, call `openspec_check` with file\nspec/Fresh.leanfm: every scenario is decided over the protocol, and a disproved one comes back with the\npath that breaks it. Do not tick a task until the scenarios of the requirement it names are proved.\nend-of-leanfm-file\n  echo \"wrote openspec/AGENTS.md\"\nfi\nif [ -e '.gitignore' ]; then echo \"kept .gitignore\"; else\n  cat > '.gitignore' <<'end-of-leanfm-file'\nlogs/\n.cache/\nbook/main.aux\nbook/main.log\nend-of-leanfm-file\n  echo \"wrote .gitignore\"\nfi\nif [ -e '.mcp.json' ]; then echo \"kept .mcp.json\"; else\n  cat > '.mcp.json' <<'end-of-leanfm-file'\n{\"mcpServers\":\n {\"leanfm\":\n  {\"type\": \"stdio\",\n   \"command\": \"<LeanFM checkout>/.lake/build/bin/leanfm-mcp\",\n   \"args\":\n   [\"--stdio\", \"--root\", \"<LeanFM checkout>\", \"--project\", \".\"]}}}\nend-of-leanfm-file\n  echo \"wrote .mcp.json\"\nfi\n[ -x '<LeanFM checkout>/.lake/build/bin/leanfm-mcp' ] || echo \"note: <LeanFM checkout>/.lake/build/bin/leanfm-mcp is not built yet; run make build in <LeanFM checkout>\"\n",
   "body": {
    "agents": [
     "claude"
@@ -1016,112 +1016,112 @@
    "protocol": "spec/Fresh.leanfm",
    "tool": "project_init"
   },
-  "made": "git init /tmp/leanfm-video-rxzpfnc_/Fresh\nwrote manifest.json\nwrote Makefile\nwrote book/main.tex\nwrote spec/Fresh.leanfm\nwrote .kiro/specs/Fresh/requirements.md\nwrote .kiro/specs/Fresh/tasks.md\nwrote openspec/specs/Fresh/spec.md\nwrote openspec/AGENTS.md\nwrote .gitignore\nwrote .mcp.json\n",
+  "made": "git init /tmp/leanfm-video-gjcesw_z/Fresh\nwrote manifest.json\nwrote Makefile\nwrote book/main.tex\nwrote spec/Fresh.leanfm\nwrote .kiro/specs/Fresh/requirements.md\nwrote .kiro/specs/Fresh/tasks.md\nwrote openspec/specs/Fresh/spec.md\nwrote openspec/AGENTS.md\nwrote .gitignore\nwrote .mcp.json\n",
   "check": "python3 <LeanFM checkout>/scripts/project_check.py <LeanFM checkout>\nsession_check ok: Requests: no issues; 2 roles, 2 messages, 1 top-level call\nFresh .kiro/specs over Requests: 1 spec, 1 criterion, 1 proved; 0 findings\nFresh 1.1 (event-driven): proved (leadsTo (on Request) (on Reply))\nFresh openspec: 1 requirement, 0 open changes (0 archived); over Requests: 1 scenario, 1 proved; 0 findings\nFresh 1.1 (Answer every request; WHEN/THEN): proved (leadsTo (on Request) (on Reply))\nmake check: Fresh passes session_check, kiro_check, openspec_check\n",
   "files": {}
  },
  "ratio": {
-  "text": "|f| = 82 (asked 100): average 2.410 ms over 5 formulas\n|f| = 246 (asked 300): average 7.580 ms over 5 formulas\n|f| = 810 (asked 1000): average 24.070 ms over 5 formulas\n|f| = 2439 (asked 3000): average 74.698 ms over 5 formulas\n|f| = 8088 (asked 10000): average 242.806 ms over 5 formulas\n|f| = 24175 (asked 30000): average 742.042 ms over 5 formulas\n  1: spread 23.0654, slope 1, climbs: grows too slowly\n  lg n: spread 16.9228, slope 0.86, climbs: grows too slowly\n  n: spread 0.0019, slope 0, flat\n  n lg n: spread 0.4555, slope -0.14, flat\n  n^2: spread 22.6878, slope -1, falls toward 0: grows too fast\norder found: n (model of 2878 nodes; checksum 0)\n",
+  "text": "|f| = 82 (asked 100): average 2.992 ms over 5 formulas\n|f| = 246 (asked 300): average 8.628 ms over 5 formulas\n|f| = 810 (asked 1000): average 27.987 ms over 5 formulas\n|f| = 2439 (asked 3000): average 85.120 ms over 5 formulas\n|f| = 8088 (asked 10000): average 271.550 ms over 5 formulas\n|f| = 24175 (asked 30000): average 841.633 ms over 5 formulas\n  1: spread 22.4705, slope 0.99, climbs: grows too slowly\n  lg n: spread 16.4205, slope 0.85, climbs: grows too slowly\n  n: spread 0.0036, slope -0.01, flat\n  n lg n: spread 0.5498, slope -0.15, flat\n  n^2: spread 23.2862, slope -1.01, falls toward 0: grows too fast\norder found: n (model of 2878 nodes; checksum 0)\n",
   "body": {
    "points": [
     {
      "size": 82,
-     "ms": "2.4102",
+     "ms": "2.9916",
      "asked": 100
     },
     {
      "size": 246,
-     "ms": "7.5801",
+     "ms": "8.6280",
      "asked": 300
     },
     {
      "size": 810,
-     "ms": "24.0696",
+     "ms": "27.9873",
      "asked": 1000
     },
     {
      "size": 2439,
-     "ms": "74.6978",
+     "ms": "85.1197",
      "asked": 3000
     },
     {
      "size": 8088,
-     "ms": "242.8059",
+     "ms": "271.5499",
      "asked": 10000
     },
     {
      "size": 24175,
-     "ms": "742.0416",
+     "ms": "841.6332",
      "asked": 30000
     }
    ],
    "perSize": 5,
    "orders": [
     {
-     "spread": "23.06542",
-     "slope": "1.004",
+     "spread": "22.47045",
+     "slope": "0.991",
      "reading": "climbs: grows too slowly",
      "ratios": [
-      "2.410178",
-      "7.580055",
-      "24.069604",
-      "74.697771",
-      "242.805907",
-      "742.041616"
+      "2.991606",
+      "8.628040",
+      "27.987254",
+      "85.119710",
+      "271.549917",
+      "841.633190"
      ],
      "order": "1"
     },
     {
-     "spread": "16.92282",
-     "slope": "0.860",
+     "spread": "16.42047",
+     "slope": "0.847",
      "reading": "climbs: grows too slowly",
      "ratios": [
-      "0.379105",
-      "0.954365",
-      "2.491219",
-      "6.638578",
-      "18.703898",
-      "50.960098"
+      "0.470559",
+      "1.086311",
+      "2.896698",
+      "7.564802",
+      "20.918115",
+      "57.799601"
      ],
      "order": "lg n"
     },
     {
-     "spread": "0.00190",
-     "slope": "0.004",
+     "spread": "0.00360",
+     "slope": "-0.009",
      "reading": "flat",
      "ratios": [
-      "0.029392",
-      "0.030813",
-      "0.029716",
-      "0.030626",
-      "0.030021",
-      "0.030695"
+      "0.036483",
+      "0.035073",
+      "0.034552",
+      "0.034899",
+      "0.033574",
+      "0.034814"
      ],
      "order": "n"
     },
     {
-     "spread": "0.45549",
-     "slope": "-0.140",
+     "spread": "0.54981",
+     "slope": "-0.153",
      "reading": "flat",
      "ratios": [
-      "0.004623",
-      "0.003880",
-      "0.003076",
-      "0.002722",
-      "0.002313",
-      "0.002108"
+      "0.005739",
+      "0.004416",
+      "0.003576",
+      "0.003102",
+      "0.002586",
+      "0.002391"
      ],
      "order": "n lg n"
     },
     {
-     "spread": "22.68781",
-     "slope": "-0.996",
+     "spread": "23.28618",
+     "slope": "-1.009",
      "reading": "falls toward 0: grows too fast",
      "ratios": [
-      "0.000358",
-      "0.000125",
-      "0.000037",
-      "0.000013",
+      "0.000445",
+      "0.000143",
+      "0.000043",
+      "0.000014",
       "0.000004",
       "0.000001"
      ],

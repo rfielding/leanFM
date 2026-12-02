@@ -1,15 +1,50 @@
 {
   "about": "The order the pipeline runs in (clause selfhost.build.pipeline): every file of a stage is last modified no earlier than every file of the stages it follows. Checked by make pipeline-check.",
   "stages": [
-    {"name": "the examples' Kiro and OpenSpec specifications",
-     "files": ["examples/kiro-shop/.kiro/specs", "examples/kiro-game/.kiro/specs", "examples/openspec-orders/openspec"]},
-    {"name": "the LeanFM protocol the examples are checked against",
-     "files": ["examples/sessions/PlaceOrder.leanfm"],
-     "after": ["the examples' Kiro and OpenSpec specifications"]},
-    {"name": "LeanFM's own Kiro and OpenSpec specifications",
-     "files": [".kiro/specs", "openspec"]},
-    {"name": "LeanFM's own protocol",
-     "files": ["LeanFM/LLMGenerated/LeanFM.leanfm"],
-     "after": ["LeanFM's own Kiro and OpenSpec specifications"]}
+    {
+      "name": "the examples' Kiro and OpenSpec specifications",
+      "files": [
+        "examples/kiro-shop/.kiro/specs",
+        "examples/kiro-game/.kiro/specs",
+        "examples/openspec-orders/openspec"
+      ]
+    },
+    {
+      "name": "the LeanFM protocol the examples are checked against",
+      "files": [
+        "examples/sessions/PlaceOrder.leanfm"
+      ],
+      "after": [
+        "the examples' Kiro and OpenSpec specifications"
+      ]
+    },
+    {
+      "name": "LeanFM's own Kiro and OpenSpec specifications",
+      "files": [
+        ".kiro/specs",
+        "openspec"
+      ]
+    },
+    {
+      "name": "LeanFM's own protocol",
+      "files": [
+        "LeanFM/LLMGenerated/LeanFM.leanfm"
+      ],
+      "after": [
+        "LeanFM's own Kiro and OpenSpec specifications"
+      ]
+    },
+    {
+      "name": "the episodes' captures of them",
+      "files": [
+        "video/kiro/data/capture.json",
+        "video/kiro-vs-leanfm/data/capture.json",
+        "video/openspec/data/capture.json"
+      ],
+      "after": [
+        "the examples' Kiro and OpenSpec specifications",
+        "the LeanFM protocol the examples are checked against"
+      ]
+    }
   ]
 }

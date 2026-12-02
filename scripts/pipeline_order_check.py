@@ -5,7 +5,11 @@ than a Kiro or OpenSpec specification it answers. A file's last modification is 
 time, or its own time on disk when it has uncommitted changes: a clone's file times are checkout
 times, so only git's history gives every clone the same order.
 
-    python3 scripts/pipeline_order_check.py [--self-test]
+    python3 scripts/pipeline_order_check.py [--root DIR] [--self-test]
+
+With --root, the pipeline.json of that project (every project's make check runs it when the project
+has one). A project that is not a git repository yet has no history, so its files are ordered by their
+own times, which the order project_init writes them in makes right.
 """
 import json
 import os
@@ -13,6 +17,12 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if "--root" in sys.argv:
+    ROOT = os.path.abspath(sys.argv[sys.argv.index("--root") + 1])
+
+
+def in_git():
+    return subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=ROOT, capture_output=True, text=True).stdout.strip() == "true"
 
 
 def git(*args):
@@ -20,20 +30,26 @@ def git(*args):
 
 
 def files_of(paths):
-    """The tracked and new files under each path (a file or a directory)."""
+    """The tracked and new files under each path (a file or a directory); every file, outside git."""
     out = set()
     for p in paths:
-        out |= {l for l in git("ls-files", "--cached", "--others", "--exclude-standard", "--", p).splitlines() if l}
+        if in_git():
+            out |= {l for l in git("ls-files", "--cached", "--others", "--exclude-standard", "--", p).splitlines() if l}
+        elif os.path.isdir(os.path.join(ROOT, p)):
+            for dp, _, fs in os.walk(os.path.join(ROOT, p)):
+                out |= {os.path.relpath(os.path.join(dp, f), ROOT) for f in fs}
+        elif os.path.exists(os.path.join(ROOT, p)):
+            out.add(p)
     return sorted(out)
 
 
 def changed():
-    return {l[3:] for l in git("status", "--porcelain").splitlines() if l}
+    return {l[3:] for l in git("status", "--porcelain").splitlines() if l} if in_git() else None
 
 
 def modified(path, dirty):
     """Seconds since the epoch: its own time when changed and not committed, else its last commit's."""
-    if path in dirty:
+    if dirty is None or path in dirty:
         return os.path.getmtime(os.path.join(ROOT, path))
     t = git("log", "-1", "--format=%ct", "--", path).strip()
     return float(t) if t else os.path.getmtime(os.path.join(ROOT, path))
