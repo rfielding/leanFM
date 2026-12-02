@@ -22,7 +22,7 @@ ties them together, so it is the session's key.
 \begin{figure}[htbp]
 \centering
 \AccessibleFigure{Sequence diagram of SignIn between Browser App and Idp. The browser starts at the app and is redirected to the provider. The provider either shows its login page or refuses a bad authorization request with a redirect to the callback. After the login the provider either redirects back with a code which the browser brings to the app's callback and the app exchanges at the token endpoint or redirects back with an error to the same callback. An error callback ends in a failed sign-in or in a refusal when its state does not match.}{%
-\ThemedDiagram{width=.8\textwidth}{oauth-signin}}
+\ThemedDiagram{width=.8\textwidth,height=0.8\textheight,keepaspectratio}{oauth-signin}}
 \caption{\texttt{SignIn} as LeanFM draws it. Each condition is drawn where it
 applies. The provider decides between its login page and a refused request, then
 between the code and the error; the token endpoint decides between tokens and a

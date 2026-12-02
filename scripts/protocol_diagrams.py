@@ -111,7 +111,7 @@ def figure_tex(fig, args, svg):
     w = min(1.0, (float(m.group(1)) if m else 700) / 720)
     name = args["protocolName"]
     return ("\\begin{figure}[ht]\n\\centering\n"
-            f"\\AccessibleFigure{{{alt_text(args['lean'], name)}}}{{\\ThemedDiagram{{width={w:.2f}\\textwidth}}{{{fig}}}}}\n"
+            f"\\AccessibleFigure{{{alt_text(args['lean'], name)}}}{{\\ThemedDiagram{{width={w:.2f}\\textwidth,height=0.8\\textheight,keepaspectratio}}{{{fig}}}}}\n"
             f"\\caption{{{name} as an interaction diagram, drawn by \\texttt{{session\\_diagram}} from the listing above.}}\n"
             "\\end{figure}\n")
 
@@ -171,6 +171,9 @@ def self_test():
     assert [f[3] for f in found] == [["P"]], found
     assert figure_name(p, "P") == "pd-c-P"
     assert source_of("-- from nowhere/x.leanfm\nprotocol P (A) {") .startswith("-- from")
+    # a tall drawing is shrunk to its page, keeping its proportions
+    tall = figure_tex("pd-c-P", {"lean": "protocol P (A, B) {\n  M from A to B;\n}", "protocolName": "P"}, '<svg width="300" height="2122">')
+    assert "width=0.42\\textwidth,height=0.8\\textheight,keepaspectratio" in tall, tall
     print("ok: protocol_diagrams self-test")
     return 0
 
