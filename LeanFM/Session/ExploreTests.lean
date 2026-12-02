@@ -351,6 +351,12 @@ def weightedCount (w : List (String × Nat)) (l : String) : Nat := ((abG.simulat
 -- the measured run says so
 #guard ((((runOf rideLoad).getObjValD "load").getObjValD "parameters").getObjValAs? String "probabilities").toOption == some "each branch of a choice equally likely"
 
+-- the money the ride moves per session: nets sum to zero, the Platform keeps the difference
+#guard let nets := ((((runOf rideLoad).getObjValD "load").getObjValD "money").getObjValD "nets").getArr?.toOption.getD #[]
+  let of (r : String) : Float := ((nets.find? fun x => x.getObjValD "role" == Json.str r).bind fun x => (x.getObjValD "perSession").getNum?.toOption.map (·.toFloat)).getD 0
+  nets.size == 3 && of "Platform" > 0 && of "Rider" < 0 && (of "Platform" + of "Rider" + of "Driver").abs < 0.001
+#guard ((((runOf rideLoad).getObjValD "load").getObjValD "money").getObjValAs? String "reading").toOption.any fun t =>
+  (t.splitOn "Rider -").length > 1 && (t.splitOn "Platform +").length > 1
 -- the load curve of the ride under service times
 #guard (((((runOf rideLoad).getObjValD "load").getObjValD "curve").getObjValD "points").getArr?.toOption.map (·.size)) == some 8
 #guard ((((runOf rideLoad).getObjValD "load").getObjValD "curve").getObjValAs? String "svg").toOption.any (·.startsWith "<svg")

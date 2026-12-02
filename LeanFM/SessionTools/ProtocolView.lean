@@ -228,6 +228,28 @@ def deadlinesOf (p : Protocol) (parsed : Text.Parsed) (lines : List (String × N
         , ("unit", "ms; occurrences")
         , ("boundary", "cause pairs whose answer is a message or event of the selected part, and the requirements map's leads-tos over the main protocol touching it") ]) ]
 
+/-- The money a run moves (selfhost.session.load): each role's net per unit, received less paid, per
+session; null when no event moves an amount. -/
+def moneyJson (evs : List Json) (sessions : Nat) : Json := Id.run do
+  let moves := evs.flatMap fun e => ((e.getObjValD "amounts").getArr?.toOption.getD #[]).toList.filterMap fun a =>
+    match a.getObjValAs? String "from", a.getObjValAs? String "to", a.getObjValAs? String "unit", (a.getObjValD "quantity").getNum? with
+    | .ok f, .ok t, .ok u, .ok q => some (f, t, u, q.toFloat)
+    | _, _, _, _ => none
+  if moves.isEmpty || sessions == 0 then return Json.null
+  let n := sessions.toFloat
+  let units := (moves.map (·.2.2.1)).eraseDups
+  let roles := (moves.flatMap fun (f, t, _, _) => [f, t]).eraseDups
+  let net (r u : String) : Float := moves.foldl (fun acc (f, t, v, q) =>
+    if v != u then acc else acc + (if t == r then q else 0) - (if f == r then q else 0)) 0
+  let rows := units.flatMap fun u => roles.map fun r => (r, u, net r u / n)
+  let moved (u : String) : Float := (moves.filter (·.2.2.1 == u)).foldl (fun a (_, _, _, q) => a + q) 0 / n
+  -- sig3 reads magnitudes; the sign is written apart
+  let fmt (x : Float) : String := (if x > 0 then "+" else if x < 0 then "-" else "") ++ Session.Load.sig3 x.abs
+  return Json.mkObj [
+    ("nets", Json.arr (rows.toArray.map fun (r, u, x) => Json.mkObj [("role", Json.str r), ("unit", Json.str u), ("perSession", toJson x)])),
+    ("reading", Json.str (s!"money per session, over {sessions} sessions: " ++ "; ".intercalate (units.map fun u =>
+      ", ".intercalate ((rows.filter (·.2.1 == u)).map fun (r, _, x) => s!"{r} {fmt x} {u}") ++ s!" ({Session.Load.sig3 (moved u)} {u} moved)")))]
+
 /-- The load curve's answer (selfhost.session.load): the same sessions at 20 to 120 percent of the
 capacity, the points, a reading and the 95th percentile drawn against the offered rate; null when
 nothing takes time. -/
@@ -321,6 +343,7 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
                   [ ("role", Json.str x.role), ("demand", Json.str s!"{m x.demand} ms per session"), ("utilization", Json.str s!"{m (x.utilization * 100)}%")
                   , ("meanWait", Json.str s!"{m x.meanWait} ms"), ("longestQueue", toJson x.longestQueue), ("blocked", Json.str s!"{m x.blocked} ms"), ("served", toJson x.served) ]).toArray)
               , ("curve", curveJson args p.roles r service capacity)
+              , ("money", moneyJson evs r.sessions)
               , ("timeline", let (bars, shown) := Session.Load.timeline r.evs r.done
                   let spec := Json.mkObj [("kind", "gantt"), ("unit", "ms from the first session's start"),
                     ("title", Json.str s!"Timeline: the first {shown} of {r.sessions} sessions, a row per role"),

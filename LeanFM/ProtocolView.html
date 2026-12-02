@@ -284,6 +284,7 @@ function runPanel(run) {
     if (load.capacity) box.appendChild(el("div", "runhead", "capacity: " + load.capacity));
     for (const x of Array.isArray(load.roles) ? load.roles : [])
       box.appendChild(el("div", "loadrow", x.role + ": demand " + x.demand + " · utilization " + x.utilization + " · mean wait " + x.meanWait + " · longest queue " + x.longestQueue + " · senders blocked " + x.blocked));
+    if (load.money && load.money.reading) box.appendChild(el("div", "loadrow", load.money.reading));
     // the load curve, drawn by LeanFM: the 95th percentile against the offered rate
     const cv = load.curve;
     if (cv && typeof cv.svg === "string") {
