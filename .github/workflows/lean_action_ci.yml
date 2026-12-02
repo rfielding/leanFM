@@ -26,7 +26,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python3 -m pip install -r scripts/requirements.txt
+      # playwright drives the runner's own /usr/bin/google-chrome in run-log-check; no browser is downloaded
+      - run: python3 -m pip install -r scripts/requirements.txt playwright==1.65.2
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
