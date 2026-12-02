@@ -29,7 +29,7 @@ sequence & one typestate per message \\
 choice & one typestate per branch, and a rule naming every branch \\
 loop & nothing beyond its body: the next round reuses the same typestates \\
 bounded loop & a hidden counter, paid for in lookahead \\
-parallel & every combination of where the branches are: sizes multiply \\
+parallel & a machine per branch: sizes add, as long as the branches share no state \\
 group & nothing: brackets for people, invisible to the checks \\
 sessions & a log of many sessions splits back into one run per session \\
 where & nothing in the control; the data is checked on the run \\
@@ -127,6 +127,29 @@ A question about one thread's messages is decided over that thread's machine. A 
 messages of two threads is decided over their interleavings, and the answer says so: an order
 between two threads is an order of interleavings that no participant observes. Ask it of their
 causes instead, which is what a log records.
+
+\subsection*{From $b$ branches to $b+1$}
+
+Can a protocol of several threads always end? Asked of the product, the question costs $t^b$
+states. Asked of each thread, it costs $b \times t$, and the answer is the same: threads that share
+no state can always end together exactly when each can always end alone. LeanFM proves this in Lean
+for any number of threads (\texttt{LeanFM.CompositionProofs.composition}). The product of two
+machines reaches a pair of places exactly when each machine reaches its own, so a run to the end can
+be made one thread at a time. Adding a thread is the same theorem once more: $b+1$ threads are one
+thread beside the product of $b$, and induction does the rest.
+
+So \texttt{session\_ctl} decides \texttt{(always (possibly stop))} from the threads' own machines
+and names the theorem in its answer. GoServer's 14 threads take 75 milliseconds this way, where
+the product's 10{,}715 states took 14 seconds. Eight branches of four places each are 65{,}536
+interleaved states, past what a check explores by default. Composed, they are 34 states, and they
+are proved. When a thread cannot end on its own, the answer names it and decides the question over
+the product instead, so its counterexample is a run of the whole.
+
+The theorem says nothing about shared state. A lock, a counter or a pool of $b$ connections is a
+step of one thread that changes what another may do. With $b$ sessions the pool is fine; the
+$(b+1)$th waits forever. No check of $b$ threads can show that the result extends to $b+1$, which
+is why shared state belongs in the implementation layer, checked over its own model, and why the
+requirements are written as sessions that only communicate.
 
 \section{Brackets: group}
 

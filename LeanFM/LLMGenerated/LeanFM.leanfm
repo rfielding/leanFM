@@ -195,5 +195,6 @@ requirements {
   SubmittedLogicInert "Reading and judging a submitted formula, task, trace or reduce_run program reaches no file, network, process, environment or clock" => sorry "a property of the logic tools' and reduce_run's code, checked over the built environment";
   ReduceNamesClosed "A reduce_run program runs only if every name in it is a number, true, false, a primitive, a define or a name it binds; while it runs, a name means nothing else" => sorry "a property of Reduce.unbound and Reduce.resolve, proved for every program";
   CheckerProved "LeanFM's CTL checker is exact for all 14 operators on every finite model; holds checks the states it explored before it answers, and the implication rule holds of it" => sorry "a property of LeanFM.CTL.label, proved for every finite model";
+  ThreadsCompose "Threads that share no state can always end together exactly when each can always end on its own machine, for any number of threads" => sorry "a property of interleaving independent machines, proved for every number of threads";
   BoundsHonest "check_ctl, check_protocol and check_reassembly decide only over a complete model checked within its bounds, never over an unobservable atom; no hidden atom is classed observable" => sorry "a property of Logic.ctlOutcome and Logic.atomClass, proved for every task, formula and bound";
 }

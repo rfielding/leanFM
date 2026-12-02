@@ -1,5 +1,5 @@
 {"readonly LeanFM.MCP.dispatchWith":
- {"reached": 7262,
+ {"reached": 7270,
   "problems": [],
   "exists": true,
   "exceptions":
@@ -43,6 +43,8 @@
  {"sorryFree": true,
   "exists": true,
   "axioms": ["propext", "Classical.choice", "Quot.sound"]},
+ "LeanFM.CompositionProofs.composition":
+ {"sorryFree": true, "exists": true, "axioms": ["propext"]},
  "LeanFM.CheckerProofs.holds_and_checker_proved":
  {"sorryFree": true,
   "exists": true,

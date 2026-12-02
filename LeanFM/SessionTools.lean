@@ -2254,6 +2254,25 @@ def ctl (args : Json) : Except String Json := do
   | .ok formula =>
     let b := SessionCtl.sessionBoundsOf args
     let threads := SessionCtl.Threads.threads p.name p.global
+    -- (always (possibly stop)) over threads that share no state: each thread's own machine decides it
+    -- (selfhost.session.threads-compose, proved for any number of threads), the product never built
+    let mut brokenThread : Option String := none
+    if threads.length > 1 && SessionCtl.Threads.alwaysCanEnd formula b then
+      let answers ← threads.mapM fun th => do pure (th, ← th.body.checkFormula th.name formula secretsOf b wheresOf)
+      let verdictOf := fun (a : Json) => (a.getObjValAs? String "verdict").toOption.getD ""
+      let statesOf := fun (a : Json) => (a.getObjValAs? Nat "states").toOption.getD 0
+      match answers.find? fun (_, a) => verdictOf a != "proved" with
+      | some (th, _) => brokenThread := some th.name
+      | none =>
+        let total := answers.foldl (fun n (_, a) => n + statesOf a) 0
+        let rows := answers.map fun (th, a) => Json.mkObj [("name", Json.str th.name), ("states", toJson (statesOf a)), ("verdict", Json.str (verdictOf a))]
+        let first := (answers.head?.map (·.2)).getD (Json.mkObj [])
+        return first.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
+          |>.setObjVal! "verdict" (Json.str "proved") |>.setObjVal! "states" (toJson total)
+          |>.setObjVal! "thread" Json.null |>.setObjVal! "threads" (Json.arr rows.toArray)
+          |>.setObjVal! "theorem" (Json.str SessionCtl.Threads.compositionTheorem) |>.setObjVal! "evidence" Json.null
+          |>.setObjVal! "path" (Json.arr #[]) |>.setObjVal! "report" (Json.str "")
+          |>.setObjVal! "reading" (Json.str s!"{p.name} can always end: each of its {threads.length} threads can always end on its own machine ({", ".intercalate (answers.map fun (th, a) => s!"{th.name}: {statesOf a} states")}; {total} in all), and threads that share no state can always end together exactly when each can alone, for any number of threads ({SessionCtl.Threads.compositionTheorem}); the interleaved product was not built")
     match SessionCtl.Threads.ownerOf threads formula b with
     | some th =>
       -- every message the formula names is one thread's: decided over that thread's own machine
@@ -2273,7 +2292,8 @@ def ctl (args : Json) : Except String Json := do
       -- several threads, or none named: the interleaved model, which says what its order means
       let reading := (answer.getObjValAs? String "reading").toOption.getD ""
       return answer.setObjVal! "thread" Json.null
-        |>.setObjVal! "reading" (Json.str s!"{reading} (decided over the interleavings of the protocol's {threads.length} threads: an order between threads is an order of interleavings no participant observes; ask a question across threads of their causes)")
+        |>.setObjVal! "reading" (Json.str s!"{reading} (decided over the interleavings of the protocol's {threads.length} threads: {match brokenThread with | some t => s!"thread {t} cannot always end on its own machine, so the threads were not composed; " | none => ""}an order between threads is an order of interleavings no participant observes; ask a question across threads of their causes)")
+        |>.setObjVal! "brokenThread" (match brokenThread with | some t => Json.str t | none => Json.null)
   | .error _ =>
     -- no formula: properties built from this protocol, each decided (selfhost.session.properties)
     let ss ← p.global.suggestions p.name p.roles secretsOf (SessionCtl.sessionBoundsOf args)
@@ -2296,7 +2316,12 @@ def ctlDraft (args : Json) : Except String (Option (Json × Nat)) := do
   let p ← parseProtocol args
   -- a formula one thread owns is decided over that thread's machine, not this graph
   if let some formula := (args.getObjVal? "formula").toOption then
-    if (SessionCtl.Threads.ownerOf (SessionCtl.Threads.threads p.name p.global) formula (SessionCtl.sessionBoundsOf args)).isSome then
+    let ts := SessionCtl.Threads.threads p.name p.global
+    if (SessionCtl.Threads.ownerOf ts formula (SessionCtl.sessionBoundsOf args)).isSome then
+      return none
+    -- composed from the threads' own machines (selfhost.session.threads-compose); ctl builds the product
+    -- only when a thread cannot always end
+    if ts.length > 1 && SessionCtl.Threads.alwaysCanEnd formula (SessionCtl.sessionBoundsOf args) then
       return none
   let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
   let table := conjunctTable p

@@ -27,6 +27,7 @@ requirement & kind & CTL & run & Lean & standing \\
 \textbf{SubmittedLogicInert}: Reading and judging a submitted formula, task, trace or reduce\_run program reaches no file, network, process, environment or clock & sorry &  &  & $\checkmark$ & proved \\
 \textbf{ReduceNamesClosed}: A reduce\_run program runs only if every name in it is a number, true, false, a primitive, a define or a name it binds; while it runs, a name means nothing else & sorry &  &  & $\checkmark$ & proved \\
 \textbf{CheckerProved}: LeanFM's CTL checker is exact for all 14 operators on every finite model; holds checks the states it explored before it answers, and the implication rule holds of it & sorry &  &  & $\checkmark$ & proved \\
+\textbf{ThreadsCompose}: Threads that share no state can always end together exactly when each can always end on its own machine, for any number of threads & sorry &  &  & $\checkmark$ & proved \\
 \textbf{BoundsHonest}: check\_ctl, check\_protocol and check\_reassembly decide only over a complete model checked within its bounds, never over an unobservable atom; no hidden atom is classed observable & sorry &  &  & $\checkmark$ & proved \\
 \bottomrule
 \end{tabular}
