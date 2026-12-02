@@ -256,6 +256,14 @@ video-kiro: needs-videos build
 	python3 video/kiro/capture.py
 	python3 video/kiro/produce.py
 
+# A spec video (video/spec, selfhost.video.spec): a protocol file's diagrams, requirements, gaps and a
+# simulated run, narrated before any code exists; written under the project's root, never published.
+.PHONY: spec-video
+spec-video: needs-videos build
+	@test -n "$(FILE)" || { echo "make spec-video FILE=path/to/protocol.leanfm [PROJECT=name]"; exit 1; }
+	python3 video/spec/capture.py "$(FILE)" "$(or $(PROJECT),LeanFM)"
+	$(VIDEO_PYTHON) video/spec/produce.py "$(FILE)" "$(or $(PROJECT),LeanFM)"
+
 # Arguing in Diagrams (video/arguing): the protocol view, its numbered diagrams, a simulated run and the
 # diagram tool, captured from the real view and narrated (selfhost.video.arguing).
 .PHONY: video-arguing

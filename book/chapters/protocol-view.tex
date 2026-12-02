@@ -110,3 +110,13 @@ An expected deadline of zero is no deadline. When nothing on a pair's path takes
 simulated run, LeanFM says to give service times instead of counting every real occurrence late. And
 a latency is never measured across two clocks: two events written by different processes are counted
 as unmeasured, and said so.
+
+\section{A spec video}
+
+A specification can be shown before any code exists, as a prompt for the code rather than a
+description of it. \texttt{make spec-video FILE=F} opens the protocol view of F's main protocol and
+records it: the protocol whole, its blocks one by one, its requirements with LeanFM's verdicts, the
+messages no requirement names with their questions, and a simulated run. Every screen and number is
+the one the view showed, and the narration is made from them. The video is written under the project's own root, in \texttt{.cache/spec-video}, and is never
+published: it is for the person and the agent about to write the code. A project names itself with
+\texttt{PROJECT}, as in \texttt{make spec-video FILE=spec/GoServer.leanfm PROJECT=GoServer}.
