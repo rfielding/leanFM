@@ -1,0 +1,238 @@
+{
+ "shop": {
+  "tool": "kiro_check",
+  "text": "LeanFM examples/kiro-shop/.kiro/specs over PlaceOrder: 1 spec, 5 criteria, 1 proved; 7 findings\ncheckout 1.1 (event-driven): disproved (leadsTo (on CreateOrder) (on Quote)); counterexample: CreateOrder -> SoldOut (and stays there)\ncheckout 1.2 (event-driven): proved (leadsTo (on Pay) (on Charge))\ncheckout 2.1 (event-driven): disproved (leadsTo (on Pay) (on Receipt)); counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)\ncheckout 3.1 (unwanted behavior): disproved (weaklyImplies (on SoldOut) (inevitably (on Charge))); counterexample: CreateOrder -> SoldOut (and stays there)\ncheckout 3.2 (unwanted behavior): sorry, its trigger names no message of the protocol\n- checkout: criterion 1.1 is disproved: counterexample: CreateOrder -> SoldOut (and stays there)\n- checkout: criterion 2.1 is disproved: counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)\n- checkout: criterion 3.1 is disproved: counterexample: CreateOrder -> SoldOut (and stays there)\n- checkout: criterion 3.2 names `Refund`, which is no message of PlaceOrder\n- checkout: task \"1. Quote every order\" is ticked, but criterion 1.1 is disproved\n- checkout: task \"2. Charge the card on payment\" is ticked, but criterion 2.1 is disproved\n- checkout: task \"4. Confirm sold-out orders\" is ticked and names criterion 3.3, which does not exist",
+  "body": {
+   "dir": "examples/kiro-shop/.kiro/specs",
+   "file": "examples/sessions/PlaceOrder.leanfm",
+   "findings": [
+    "checkout: criterion 1.1 is disproved: counterexample: CreateOrder -> SoldOut (and stays there)",
+    "checkout: criterion 2.1 is disproved: counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)",
+    "checkout: criterion 3.1 is disproved: counterexample: CreateOrder -> SoldOut (and stays there)",
+    "checkout: criterion 3.2 names `Refund`, which is no message of PlaceOrder",
+    "checkout: task \"1. Quote every order\" is ticked, but criterion 1.1 is disproved",
+    "checkout: task \"2. Charge the card on payment\" is ticked, but criterion 2.1 is disproved",
+    "checkout: task \"4. Confirm sold-out orders\" is ticked and names criterion 3.3, which does not exist"
+   ],
+   "project": "LeanFM",
+   "protocol": "PlaceOrder",
+   "reading": "LeanFM examples/kiro-shop/.kiro/specs over PlaceOrder: 1 spec, 5 criteria, 1 proved; 7 findings",
+   "specs": [
+    {
+     "criteria": [
+      {
+       "formula": "(leadsTo (on CreateOrder) (on Quote))",
+       "id": "1.1",
+       "path": [
+        "CreateOrder",
+        "SoldOut"
+       ],
+       "pattern": "event-driven",
+       "report": "counterexample: CreateOrder -> SoldOut (and stays there)",
+       "requirement": "1",
+       "response": "Quote",
+       "text": "WHEN the client sends a `CreateOrder` THE SYSTEM SHALL answer with a `Quote`",
+       "title": "",
+       "trigger": "CreateOrder",
+       "verdict": "disproved"
+      },
+      {
+       "formula": "(leadsTo (on Pay) (on Charge))",
+       "id": "1.2",
+       "path": [],
+       "pattern": "event-driven",
+       "report": "witness: CreateOrder -> Quote -> Pay",
+       "requirement": "1",
+       "response": "Charge",
+       "text": "WHEN the client sends a `Pay` THE SYSTEM SHALL send a `Charge` to the bank",
+       "title": "",
+       "trigger": "Pay",
+       "verdict": "proved"
+      },
+      {
+       "formula": "(leadsTo (on Pay) (on Receipt))",
+       "id": "2.1",
+       "path": [
+        "CreateOrder",
+        "Quote",
+        "Pay",
+        "Charge",
+        "Declined",
+        "PaymentDeclined"
+       ],
+       "pattern": "event-driven",
+       "report": "counterexample: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)",
+       "requirement": "2",
+       "response": "Receipt",
+       "text": "WHEN the client sends a `Pay` THE SYSTEM SHALL send a `Receipt`",
+       "title": "",
+       "trigger": "Pay",
+       "verdict": "disproved"
+      },
+      {
+       "formula": "(weaklyImplies (on SoldOut) (inevitably (on Charge)))",
+       "id": "3.1",
+       "path": [
+        "CreateOrder",
+        "SoldOut"
+       ],
+       "pattern": "unwanted behavior",
+       "report": "counterexample: CreateOrder -> SoldOut (and stays there)",
+       "requirement": "3",
+       "response": "Charge",
+       "text": "IF the shop answers `SoldOut` THEN THE SYSTEM SHALL send a `Charge` to the bank",
+       "title": "",
+       "trigger": "SoldOut",
+       "verdict": "disproved"
+      },
+      {
+       "formula": null,
+       "id": "3.2",
+       "path": [],
+       "pattern": "unwanted behavior",
+       "report": "its trigger names no message of the protocol",
+       "requirement": "3",
+       "response": "",
+       "text": "IF the client asks for a `Refund` THEN THE SYSTEM SHALL send a `Receipt`",
+       "title": "",
+       "trigger": "",
+       "verdict": "sorry"
+      }
+     ],
+     "feature": "checkout",
+     "game": null,
+     "tasks": [
+      {
+       "done": true,
+       "requirements": [
+        "1.1"
+       ],
+       "text": "1. Quote every order"
+      },
+      {
+       "done": true,
+       "requirements": [
+        "1.2",
+        "2.1"
+       ],
+       "text": "2. Charge the card on payment"
+      },
+      {
+       "done": false,
+       "requirements": [
+        "3.2"
+       ],
+       "text": "3. Handle refunds"
+      },
+      {
+       "done": true,
+       "requirements": [
+        "3.3"
+       ],
+       "text": "4. Confirm sold-out orders"
+      }
+     ]
+    }
+   ],
+   "tool": "kiro_check",
+   "verdict": "findings"
+  }
+ },
+ "holds": {
+  "tool": "kiro_diagram",
+  "text": "checkout over PlaceOrder: criteria drawing of 5 criteria, 1 proved\nSequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 1.2 proved (Pay then Charge); 2.1 disproved (Pay then Receipt); 3.1 disproved (SoldOut then Charge); 3.2 sorry (its trigger names no message of the protocol).",
+  "body": {
+   "alt": "Sequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 1.2 proved (Pay then Charge); 2.1 disproved (Pay then Receipt); 3.1 disproved (SoldOut then Charge); 3.2 sorry (its trigger names no message of the protocol).",
+   "feature": "checkout",
+   "labels": [
+    "CreateOrder",
+    "Quote",
+    "Pay",
+    "Charge",
+    "Receipt",
+    "SoldOut"
+   ],
+   "reading": "checkout over PlaceOrder: criteria drawing of 5 criteria, 1 proved",
+   "tool": "kiro_diagram",
+   "verdict": "drawn",
+   "view": "criteria"
+  }
+ },
+ "fails": {
+  "tool": "kiro_diagram",
+  "text": "checkout over PlaceOrder: criteria drawing of 5 criteria, 1 proved; the 6 rows of 2.1's counterexample are boxed in order\nSequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 1.2 proved (Pay then Charge); 2.1 disproved (Pay then Receipt); 3.1 disproved (SoldOut then Charge); 3.2 sorry (its trigger names no message of the protocol); boxed the counterexample to 2.1: CreateOrder then Quote then Pay then Charge then Declined then PaymentDeclined.",
+  "body": {
+   "alt": "Sequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 1.2 proved (Pay then Charge); 2.1 disproved (Pay then Receipt); 3.1 disproved (SoldOut then Charge); 3.2 sorry (its trigger names no message of the protocol); boxed the counterexample to 2.1: CreateOrder then Quote then Pay then Charge then Declined then PaymentDeclined.",
+   "feature": "checkout",
+   "labels": [
+    "CreateOrder",
+    "Quote",
+    "Pay",
+    "Charge",
+    "Declined",
+    "PaymentDeclined",
+    "Receipt"
+   ],
+   "reading": "checkout over PlaceOrder: criteria drawing of 5 criteria, 1 proved; the 6 rows of 2.1's counterexample are boxed in order",
+   "tool": "kiro_diagram",
+   "verdict": "drawn",
+   "view": "criteria"
+  }
+ },
+ "guarantee": {
+  "tool": "kiro_diagram",
+  "text": "checkout over PlaceOrder: criteria drawing of 5 criteria, 1 proved; the 2 rows of 3.1's counterexample are boxed in order\nSequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 1.2 proved (Pay then Charge); 2.1 disproved (Pay then Receipt); 3.1 disproved (SoldOut then Charge); 3.2 sorry (its trigger names no message of the protocol); boxed the counterexample to 3.1: CreateOrder then SoldOut.",
+  "body": {
+   "alt": "Sequence diagram of the protocol with the criteria of spec checkout tagged on their messages; 1.1 disproved (CreateOrder then Quote); 1.2 proved (Pay then Charge); 2.1 disproved (Pay then Receipt); 3.1 disproved (SoldOut then Charge); 3.2 sorry (its trigger names no message of the protocol); boxed the counterexample to 3.1: CreateOrder then SoldOut.",
+   "feature": "checkout",
+   "labels": [
+    "CreateOrder",
+    "SoldOut",
+    "Charge"
+   ],
+   "reading": "checkout over PlaceOrder: criteria drawing of 5 criteria, 1 proved; the 2 rows of 3.1's counterexample are boxed in order",
+   "tool": "kiro_diagram",
+   "verdict": "drawn",
+   "view": "criteria"
+  }
+ },
+ "init": {
+  "tool": "project_init",
+  "text": "Save as leanfm-init.sh and run: bash leanfm-init.sh DIR (the new project's root; the current directory unless given).\nIt writes only files that do not exist, so running it again changes nothing. Then open DIR in kiro.\n\n#!/usr/bin/env bash\n# LeanFM project_init for Fresh (clause selfhost.project.init): writes only files that do not exist.\nset -euo pipefail\nroot=\"${1:-.}\"\nmkdir -p \"$root\"\ncd \"$root\"\nhere=\"$(pwd -P)\"\ncheckout='<LeanFM checkout>'\ncase \"$here/\" in\n  \"$checkout\"/*) echo \"refused: $here is inside the LeanFM checkout $checkout; initialize a project outside it\" >&2; exit 1;;\nesac\nif [ ! -e .git ] && command -v git >/dev/null 2>&1; then git init -q && echo \"git init $here\"; fi\nif [ -e 'manifest.json' ]; then echo \"kept manifest.json\"; else\n  cat > 'manifest.json' <<'end-of-leanfm-file'\n{\"source\": \"source/\",\n \"root\": \".\",\n \"protocol\": \"spec/Fresh.leanfm\",\n \"display_name\": \"Fresh\",\n \"book_source\": \"book/main.tex\",\n \"book\": \"book/main.pdf\"}\nend-of-leanfm-file\n  echo \"wrote manifest.json\"\nfi\nif [ -e 'Makefile' ]; then echo \"kept Makefile\"; else\n  cat > 'Makefile' <<'end-of-leanfm-file'\n# Fresh: a LeanFM project. Its targets are the ones every LeanFM project answers (make help);\n# each checks the programs it needs before it starts (mk/project.mk in the LeanFM checkout).\nLEANFM := <LeanFM checkout>\nifeq ($(wildcard $(LEANFM)/mk/project.mk),)\n$(error LeanFM is not at $(LEANFM): set LEANFM in this Makefile to your LeanFM checkout)\nendif\ninclude $(LEANFM)/mk/project.mk\n\ncheck: need-check\n\tpython3 $(LEANFM)/scripts/project_check.py $(LEANFM)\n\nbook: need-book\n\tcd book && pdflatex -interaction=nonstopmode -halt-on-error main.tex >/dev/null && echo \"wrote book/main.pdf\"\n\nclean:\n\trm -f book/main.aux book/main.log book/main.pdf\nend-of-leanfm-file\n  echo \"wrote Makefile\"\nfi\nif [ -e 'book/main.tex' ]; then echo \"kept book/main.tex\"; else\n  mkdir -p 'book'\n  cat > 'book/main.tex' <<'end-of-leanfm-file'\n\\documentclass{article}\n\\title{Fresh}\n\\begin{document}\n\\maketitle\n\\section{What Fresh is for}\nWrite here, in plain words, what Fresh must do and must never do. The requirements come from this\nbook; the code comes from the requirements.\n\\end{document}\nend-of-leanfm-file\n  echo \"wrote book/main.tex\"\nfi\nif [ -e 'spec/Fresh.leanfm' ]; then echo \"kept spec/Fresh.leanfm\"; else\n  mkdir -p 'spec'\n  cat > 'spec/Fresh.leanfm' <<'end-of-leanfm-file'\nimport LeanFM.Session.Syntax\n\n/-- Fresh's first protocol: a client's request, answered. Replace it with the project's own. -/\nprotocol Requests (Client, Service) {\n  sessions {\n    r: Request from Client to Service;\n    Reply from Service to Client cause r;\n  }\n}\nend-of-leanfm-file\n  echo \"wrote spec/Fresh.leanfm\"\nfi\nif [ -e '.kiro/specs/Fresh/requirements.md' ]; then echo \"kept .kiro/specs/Fresh/requirements.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/requirements.md' <<'end-of-leanfm-file'\n# Requirements Document\n\n## Introduction\n\nFresh's requirements, in EARS, over the protocol in spec/Fresh.leanfm. Messages are named in backquotes.\n\n## Requirements\n\n### Requirement 1\n\n**User Story:** As a client, I want every request answered, so that I never wait forever.\n\n#### Acceptance Criteria\n\n1. WHEN a client sends a `Request` THE SYSTEM SHALL send a `Reply`\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/requirements.md\"\nfi\nif [ -e '.kiro/specs/Fresh/tasks.md' ]; then echo \"kept .kiro/specs/Fresh/tasks.md\"; else\n  mkdir -p '.kiro/specs/Fresh'\n  cat > '.kiro/specs/Fresh/tasks.md' <<'end-of-leanfm-file'\n# Implementation Plan\n\n- [ ] 1. Answer every request\n  - _Requirements: 1.1_\nend-of-leanfm-file\n  echo \"wrote .kiro/specs/Fresh/tasks.md\"\nfi\nif [ -e 'openspec/specs/Fresh/spec.md' ]; then echo \"kept openspec/specs/Fresh/spec.md\"; else\n  mkdir -p 'openspec/specs/Fresh'\n  cat > 'openspec/specs/Fresh/spec.md' <<'end-of-leanfm-file'\n# Fresh Specification\n\n## Purpose\nFresh's requirements as OpenSpec scenarios over the protocol in spec/Fresh.leanfm. Messages are named\nin backquotes.\n\n## Requirements\n\n### Requirement: Answer every request\nThe service SHALL answer every request.\n\n#### Scenario: A request is answered\n- **WHEN** a client sends a `Request`\n- **THEN** the service sends a `Reply`\nend-of-leanfm-file\n  echo \"wrote openspec/specs/Fresh/spec.md\"\nfi\nif [ -e 'openspec/AGENTS.md' ]; then echo \"kept openspec/AGENTS.md\"; else\n  mkdir -p 'openspec'\n  cat > 'openspec/AGENTS.md' <<'end-of-leanfm-file'\n# OpenSpec in Fresh\n\nWrite each requirement with SHALL or MUST and at least one scenario. In a scenario, name the messages of\nspec/Fresh.leanfm in backquotes: WHEN `Trigger` ... THEN `Response` is a feature, and a THEN whose\nclause naming the response says NOT or never is a guarantee. A deadline, a count or an exception\n(within 2 seconds, 3 times, unless) is not translated yet: such a scenario stays unproved. After changing a spec or a change, call `openspec_check` with file\nspec/Fresh.leanfm: every scenario is decided over the protocol, and a disproved one comes back with the\npath that breaks it. Do not tick a task until the scenarios of the requirement it names are proved.\nend-of-leanfm-file\n  echo \"wrote openspec/AGENTS.md\"\nfi\nif [ -e '.gitignore' ]; then echo \"kept .gitignore\"; else\n  cat > '.gitignore' <<'end-of-leanfm-file'\nlogs/\n.cache/\nbook/main.aux\nbook/main.log\nend-of-leanfm-file\n  echo \"wrote .gitignore\"\nfi\nif [ -e '.kiro/settings/mcp.json' ]; then echo \"kept .kiro/settings/mcp.json\"; else\n  mkdir -p '.kiro/settings'\n  cat > '.kiro/settings/mcp.json' <<'end-of-leanfm-file'\n{\"mcpServers\":\n {\"leanfm\":\n  {\"command\": \"<LeanFM checkout>/.lake/build/bin/leanfm-mcp\",\n   \"args\":\n   [\"--stdio\", \"--root\", \"<LeanFM checkout>\", \"--project\", \".\"]}}}\nend-of-leanfm-file\n  echo \"wrote .kiro/settings/mcp.json\"\nfi\nif [ -e '.kiro/steering/leanfm.md' ]; then echo \"kept .kiro/steering/leanfm.md\"; else\n  mkdir -p '.kiro/steering'\n  cat > '.kiro/steering/leanfm.md' <<'end-of-leanfm-file'\n# Checking specs with LeanFM\n\nThis workspace's MCP server `leanfm` checks requirements deterministically. Write specs so that it can.\n\n- Write acceptance criteria in EARS, and name a protocol's messages in backquotes.\n- A feature is event-driven: WHEN `Trigger` THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (leadsTo (on Trigger) (on Response)): the trigger must be able to happen.\n- A guarantee is unwanted behavior: IF `Trigger` THEN THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (inevitably (on Response))): a trigger that never happens is fine.\n- A prohibition: WHEN `Trigger` THE SYSTEM SHALL NOT send `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (never (on Response))), a guarantee.\n- Every backquoted name must be a message of the protocol the spec speaks of. A deadline, a count or an\n  exception (within 2 seconds, at least 3 times, unless), or a trigger that is a message not sent, is not\n  translated yet: such a criterion stays unproved.\n- In tasks.md, end each task with a `_Requirements: N.k_` line naming the criteria it answers.\n- After writing or changing a spec, call `kiro_check` with the protocol file the criteria speak of. Do not\n  tick a task until kiro_check proves its criteria; a disproved criterion comes back with the path that\n  breaks it, and is a reason to change the requirement or the protocol, never to tick the task anyway.\n- To ask whether the system could satisfy the criteria at all, call `kiro_check` with `system`, the roles\n  that are the system: it names any conflict core and says which failures the system could fix.\nend-of-leanfm-file\n  echo \"wrote .kiro/steering/leanfm.md\"\nfi\n[ -x '<LeanFM checkout>/.lake/build/bin/leanfm-mcp' ] || echo \"note: <LeanFM checkout>/.lake/build/bin/leanfm-mcp is not built yet; run make build in <LeanFM checkout>\"\n",
+  "body": {
+   "agents": [
+    "kiro"
+   ],
+   "files": [
+    "manifest.json",
+    "Makefile",
+    "book/main.tex",
+    "spec/Fresh.leanfm",
+    ".kiro/specs/Fresh/requirements.md",
+    ".kiro/specs/Fresh/tasks.md",
+    "openspec/specs/Fresh/spec.md",
+    "openspec/AGENTS.md",
+    ".gitignore",
+    ".kiro/settings/mcp.json",
+    ".kiro/steering/leanfm.md"
+   ],
+   "name": "Fresh",
+   "protocol": "spec/Fresh.leanfm",
+   "tool": "project_init"
+  },
+  "made": "git init /tmp/leanfm-video-rg0sqrqq/Fresh\nwrote manifest.json\nwrote Makefile\nwrote book/main.tex\nwrote spec/Fresh.leanfm\nwrote .kiro/specs/Fresh/requirements.md\nwrote .kiro/specs/Fresh/tasks.md\nwrote openspec/specs/Fresh/spec.md\nwrote openspec/AGENTS.md\nwrote .gitignore\nwrote .kiro/settings/mcp.json\nwrote .kiro/steering/leanfm.md\n",
+  "check": "python3 <LeanFM checkout>/scripts/project_check.py <LeanFM checkout>\nsession_check ok: Requests: no issues; 2 roles, 2 messages, 1 top-level call\nFresh .kiro/specs over Requests: 1 spec, 1 criterion, 1 proved; 0 findings\nFresh 1.1 (event-driven): proved (leadsTo (on Request) (on Reply))\nFresh openspec: 1 requirement, 0 open changes (0 archived); over Requests: 1 scenario, 1 proved; 0 findings\nFresh 1.1 (Answer every request; WHEN/THEN): proved (leadsTo (on Request) (on Reply))\nmake check: Fresh passes session_check, kiro_check, openspec_check\n",
+  "files": {
+   ".kiro/steering/leanfm.md": "# Checking specs with LeanFM\n\nThis workspace's MCP server `leanfm` checks requirements deterministically. Write specs so that it can.\n\n- Write acceptance criteria in EARS, and name a protocol's messages in backquotes.\n- A feature is event-driven: WHEN `Trigger` THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (leadsTo (on Trigger) (on Response)): the trigger must be able to happen.\n- A guarantee is unwanted behavior: IF `Trigger` THEN THE SYSTEM SHALL `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (inevitably (on Response))): a trigger that never happens is fine.\n- A prohibition: WHEN `Trigger` THE SYSTEM SHALL NOT send `Response`. LeanFM reads it as\n  (weaklyImplies (on Trigger) (never (on Response))), a guarantee.\n- Every backquoted name must be a message of the protocol the spec speaks of. A deadline, a count or an\n  exception (within 2 seconds, at least 3 times, unless), or a trigger that is a message not sent, is not\n  translated yet: such a criterion stays unproved.\n- In tasks.md, end each task with a `_Requirements: N.k_` line naming the criteria it answers.\n- After writing or changing a spec, call `kiro_check` with the protocol file the criteria speak of. Do not\n  tick a task until kiro_check proves its criteria; a disproved criterion comes back with the path that\n  breaks it, and is a reason to change the requirement or the protocol, never to tick the task anyway.\n- To ask whether the system could satisfy the criteria at all, call `kiro_check` with `system`, the roles\n  that are the system: it names any conflict core and says which failures the system could fix.\n",
+   ".kiro/settings/mcp.json": "{\"mcpServers\":\n {\"leanfm\":\n  {\"command\": \"<LeanFM checkout>/.lake/build/bin/leanfm-mcp\",\n   \"args\":\n   [\"--stdio\", \"--root\", \"<LeanFM checkout>\", \"--project\", \".\"]}}}\n"
+  }
+ },
+ "server": {
+  "listening": "LeanFM server listening on http://127.0.0.1:8080",
+  "health": "ok",
+  "tools": 44
+ },
+ "mcpjson": "{\n  \"mcpServers\": {\n    \"leanfm\": {\n      \"type\": \"http\",\n      \"url\": \"http://127.0.0.1:8080/mcp\"\n    }\n  }\n}\n",
+ "kiro": "# Requirements Document\n\n## Introduction\n\nCheckout for the shop of examples/sessions/PlaceOrder.leanfm, written in EARS. Some criteria hold of\nthe protocol; some are planted to fail, so kiro_check has something to catch.\n\n## Requirements\n\n### Requirement 1\n\n**User Story:** As a client, I want every order answered, so that I am never left waiting.\n\n#### Acceptance Criteria\n\n1. WHEN the client sends a `CreateOrder` THE SYSTEM SHALL answer with a `Quote`\n2. WHEN the client sends a `Pay` THE SYSTEM SHALL send a `Charge` to the bank\n\n### Requirement 2\n\n**User Story:** As a client, I want a receipt for every payment.\n\n#### Acceptance Criteria\n\n1. WHEN the client sends a `Pay` THE SYSTEM SHALL send a `Receipt`\n\n### Requirement 3\n\n**User Story:** As the shop, I never want to charge for an item that is sold out.\n\n#### Acceptance Criteria\n\n1. IF the shop answers `SoldOut` THEN THE SYSTEM SHALL send a `Charge` to the bank\n2. IF the client asks for a `Refund` THEN THE SYSTEM SHALL send a `Receipt`\n",
+ "protocol": "import LeanFM.Session.Syntax\n\n/-- What the client orders. -/\nstructure CreateOrder where\n  item : String\n  quantity : Nat\n\n/-- The shop's price for the order, in cents. -/\nstructure Quote where\n  price : Nat\n\n/-- The client pays; the card number is a secret, never logged. -/\nstructure Pay where\n  amount : Nat\n  card_secr : String\n\nstructure Charge where\n  amount : Nat\n  card_secr : String\n\nstructure Receipt where\n  amount : Nat\n\n/-- Placing an order: quote, pay, charge the card. -/\nprotocol PlaceOrder (Client, Shop, Bank) {\n  o: CreateOrder from Client to Shop route \"POST /orders\";\n  choice {\n    q: Quote from Shop to Client cause o status 201;\n    p: Pay from Client to Shop cause q where p.amount = q.price;\n    c: Charge from Shop to Bank cause p;\n    choice {\n      d: Charged from Bank to Shop cause c;\n      Receipt from Shop to Client cause d status 200;\n    } or {\n      x: Declined from Bank to Shop cause c;\n      PaymentDeclined from Shop to Client cause x status 402;\n    }\n  } or {\n    SoldOut from Shop to Client cause o status 409;\n  }\n}\n"
+}

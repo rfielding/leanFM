@@ -52,5 +52,7 @@ with sync_playwright() as p:
         print(steps[-1]["at"], a["verdict"], a["reading"])
         cursor = a["nextLine"]
     b.close()
-json.dump({"listing": listing, "game": {"id": g["gameId"], "name": name}, "startLine": start, "steps": steps},
-          open(os.path.join(DATA, "live.json"), "w"), indent=1)
+# saved scrubbed: the checkout's path and the home directory never reach a committed capture
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from capturelib import save  # noqa: E402
+save(os.path.join(DATA, "live.json"), {"listing": listing, "game": {"id": g["gameId"], "name": name}, "startLine": start, "steps": steps})

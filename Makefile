@@ -235,6 +235,13 @@ video-kiro: needs-videos build
 	python3 video/kiro/capture.py
 	python3 video/kiro/produce.py
 
+# Vibecoding to Kiro, and to LeanFM (video/kiro-vs-leanfm): the same shop both ways, CTL underneath Kiro,
+# captured from the real tools and narrated (selfhost.video.kiro-vs-leanfm).
+.PHONY: video-kiro-vs-leanfm
+video-kiro-vs-leanfm: needs-videos build
+	python3 video/kiro-vs-leanfm/capture.py
+	$(VIDEO_PYTHON) video/kiro-vs-leanfm/produce.py
+
 # The book tour (video/book-tour): real terminal steps, real LeanFM answers, local narration.
 .PHONY: video-tour
 video-tour: needs-videos

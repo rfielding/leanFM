@@ -1,0 +1,9 @@
+{
+  "video": "kiro-vs-leanfm.mp4",
+  "title": "Vibecoding to Kiro, and to LeanFM: CTL underneath Kiro",
+  "summary": "The same shop, prompted two ways. Kiro writes acceptance criteria in EARS, a careful English; LeanFM slips CTL underneath them: each WHEN criterion becomes leads-to, each IF criterion weak implication, decided over the protocol between the client, the shop and the bank, and drawn on its sequence diagram, with the run that breaks it boxed. It starts from a LeanFM checkout, points the agent at its MCP server and starts a project, then compares Kiro, EARS, Spectra, TLA+ and LeanFM. Every answer shown is the real one.",
+  "book": ["ch:specs"],
+  "code": ["LeanFM/KiroDiagram.lean", "LeanFM/KiroView.lean", "LeanFM/CTL.lean", "examples/sessions/PlaceOrder.leanfm", "examples/kiro-shop/.kiro/specs/checkout/requirements.md"],
+  "bibliography": ["clarke1986automatic", "kroger2008temporal", "lamport2002specifying", "honda2008multiparty", "leanfmrepo"],
+  "tags": ["LeanFM", "Kiro", "EARS", "Spectra", "TLA+", "CTL", "vibecoding", "formal methods", "requirements", "model checking"]
+}

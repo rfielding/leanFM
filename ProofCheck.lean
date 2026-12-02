@@ -55,7 +55,8 @@ def grammarEnvReads (env : Environment) : Nat × List String := Id.run do
 
 /-- Definitions the read-only walk does not follow, each with why it writes nothing. -/
 def readonlyExceptions : List (String × String) :=
-  [("LeanFM.ProjectView.runBounded", "LeanFM.ProjectView.runBounded: runs pdfinfo and pdftoppm with fixed arguments and no shell (its only callers), and pdftoppm, given no output file, writes the page image to standard output, which the server reads")]
+  [("LeanFM.DiagramRegistry.number", "LeanFM.DiagramRegistry.number: appends one line, a drawing's number and what finds it again, to the project's own .cache/diagrams.jsonl (selfhost.mcp.diagrams, the read-only clause's one exception), creating .cache when it is missing; it changes no specification, source, test or generated output"),
+   ("LeanFM.ProjectView.runBounded", "LeanFM.ProjectView.runBounded: runs pdfinfo and pdftoppm with fixed arguments and no shell (its only callers), and pdftoppm, given no output file, writes the page image to standard output, which the server reads")]
 
 /-- Calls that change the disk or start a process. -/
 def writes : List Name := [``IO.FS.writeFile, ``IO.FS.writeBinFile, ``IO.FS.createDir, ``IO.FS.createDirAll,

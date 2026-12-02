@@ -16,6 +16,17 @@ EXE = os.path.join(ROOT, ".lake", "build", "bin", "leanfm-mcp")
 RATIO = os.path.join(ROOT, ".lake", "build", "bin", "leanfm-ctl-ratio")
 
 
+def scrub(text):
+    """A capture as saved: the checkout's absolute path as <LeanFM checkout> and the home directory as ~,
+    so no committed capture carries this machine's paths (as hide_root keeps them out of the videos)."""
+    return text.replace(ROOT, "<LeanFM checkout>").replace(os.path.expanduser("~"), "~")
+
+
+def save(path, obj):
+    """A capture written as JSON, scrubbed."""
+    open(path, "w").write(scrub(json.dumps(obj, indent=1)))
+
+
 def fail(msg):
     print(f"capture: {msg}")
     sys.exit(1)

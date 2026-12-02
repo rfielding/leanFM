@@ -59,8 +59,9 @@ def by_kind(changed):
     # the outputs CI checks are current, written again when their sources change
     if "LeanFM/LLMGenerated/SelfHosting.lean" in changed:
         runs.append(("SELF_HOSTING_REVIEW.md written again", ["lake", "env", "lean", "--run", "ReviewSelfHosting.lean"]))
-    if any(c.endswith(".leanfm") or c.endswith("Proofs.lean") for c in changed):
-        runs.append(("proofs.json written again", ["lake", "env", "lean", "--run", "ProofCheck.lean"]))
+    # ProofCheck also walks what the pure and read-only entry points reach, which any library change can break
+    if any(c.endswith(".leanfm") or (c.startswith("LeanFM/") and c.endswith(".lean")) or c == "ProofCheck.lean" for c in changed):
+        runs.append(("proofs.json written again, purity and read-only reach checked", ["lake", "env", "lean", "--run", "ProofCheck.lean"]))
     if any(c.startswith("book/") and c.endswith(".tex") for c in changed):
         runs.append(("the book's listings", ["lake", "env", "lean", "--run", "book/lean/BookListingsCheck.lean"]))
     for c in changed:
@@ -300,7 +301,9 @@ def self_test():
     assert decisions_in_text(bracketed) == [("d", ["a.lean"], ["t.py: checks"])], "a description holding brackets hides no tests"
     runs, _ = by_kind(["LeanFM/LLMGenerated/SelfHosting.lean", "x/Y.leanfm"])
     assert ("SELF_HOSTING_REVIEW.md written again", ["lake", "env", "lean", "--run", "ReviewSelfHosting.lean"]) in runs
-    assert any(label == "proofs.json written again" for label, _ in runs), "a requirements map's change writes proofs.json again"
+    assert any(label.startswith("proofs.json written again") for label, _ in runs), "a requirements map's change writes proofs.json again"
+    runs2, _ = by_kind(["LeanFM/MCP.lean"])
+    assert any(label.startswith("proofs.json written again") for label, _ in runs2), "a library change checks read-only reach again"
     assert serial(["python3", "-I", "scripts/keepalive_check.py"]), "a test that starts leanfm-server runs in the serial lane"
     assert not serial(["python3", "-I", "scripts/graph_shape.py", "--self-test"]), "a test that only reads runs in the pool"
     assert not serial(["lake", "env", "lean", "x.lean"]), "a Lean file runs in the pool"

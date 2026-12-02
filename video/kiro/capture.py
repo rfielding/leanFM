@@ -14,7 +14,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from capturelib import need_built, mcp, drawings, fresh_project, ratio  # noqa: E402
+from capturelib import save, need_built, mcp, drawings, fresh_project, ratio  # noqa: E402
 
 D = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(D, "data")
@@ -43,7 +43,7 @@ def main():
     drawings(DATA, out, ("criteria", "cx", "trace", "fix", "gtrace"))
     fresh_project(out["init"], keep=(".kiro/steering/leanfm.md", ".kiro/settings/mcp.json"))
     out["ratio"] = ratio(DATA)
-    json.dump(out, open(os.path.join(DATA, "capture.json"), "w"), indent=1)
+    save(os.path.join(DATA, "capture.json"), out)
     print(f"captured {len(CALLS)} tool answers, a fresh project's make check and the ratio test into {DATA}")
 
 
