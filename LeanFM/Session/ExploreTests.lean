@@ -224,4 +224,30 @@ def linesOf (label : String) : List (Option Nat × Option Nat) := (linesNodes.fi
 #guard linesOf "Done: Shop -> Client" == [(some 7, some 7), (some 10, some 10)]
 #guard linesOf "GiveUp: Client -> Shop" == [(some 19, some 19)]
 
+/-! A node drawn alone (selfhost.mcp.protocol-view): Ride's first choice is drawn without the
+Request before it, with the roles it uses in the protocol's order; a message node draws one
+message; a node past the end is refused naming the count; node 0 draws the whole protocol. -/
+def rideNode (k : Nat) : Except String Json := explore (Json.mkObj [("example", "ride"), ("node", toJson k)])
+def rideStr (k : Nat) (field : String) : String := match rideNode k with
+  | .ok j => (j.getObjValAs? String field).toOption.getD ""
+  | .error e => e
+def rideRoles (k : Nat) : List String := match rideNode k with
+  | .ok j => ((j.getObjValD "roles").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)
+  | .error _ => []
+-- node 4 is the Driver's choice, node 1 the Request, as the outline numbers them
+#guard rideStr 4 "kind" == "choice"
+#guard (rideStr 4 "svg").contains "Accept" && (rideStr 4 "svg").contains "Decline" && !(rideStr 4 "svg").contains "Request"
+#guard rideRoles 4 == ["Rider", "Platform", "Driver"]
+#guard rideStr 1 "kind" == "message" && rideRoles 1 == ["Rider", "Platform"]
+#guard (rideStr 1 "svg").contains "Request" && !(rideStr 1 "svg").contains "Offer"
+#guard (rideStr 1 "reading").startsWith "Request: Rider -> Platform: 1 message"
+#guard match rideNode 999 with | .error e => e.contains "it has 35 nodes" | .ok _ => false
+#guard (rideStr 0 "svg").contains "Request" && (rideStr 0 "svg").contains "Payout"
+-- protocol_view answers the outline and node 0's drawing in one answer
+#guard match protocolView (Json.mkObj [("example", "ride")]) with
+  | .ok j => (j.getObjValAs? String "tool").toOption == some "protocol_view" &&
+      ((j.getObjValD "tree").getArr?.toOption.map (·.size)) == some 35 &&
+      ((j.getObjValD "drawing").getObjValAs? Nat "node").toOption == some 0
+  | .error _ => false
+
 end LeanFM.Session.ExploreTests

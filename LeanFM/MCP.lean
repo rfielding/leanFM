@@ -6,6 +6,7 @@ import LeanFM.LLMGenerated.Requirements
 import LeanFM.LLMGenerated.Implementation
 import LeanFM.Logic
 import LeanFM.MCPView
+import LeanFM.ProtocolView
 import LeanFM.SessionView
 import LeanFM.SessionTools
 import LeanFM.CheckMetrics
@@ -118,6 +119,8 @@ def resources : Array Json := #[
     "LeanFM session types" "How to write a protocol in LeanFM protocol syntax for session_check, session_diagram and session_simulate: an example, the statements, limits, how to read the answers, and the JSON alternative." "text/markdown",
   resource sessionViewUri "session-view" "LeanFM session view"
     "Interactive view of session_check, session_diagram and session_simulate results: the generated diagram, typestate, calls and the animated event stream (MCP Apps)." logicViewMimeType,
+  resource protocolViewUri "protocol-view" "LeanFM protocol view"
+    "A protocol's text beside LeanFM's drawing of the part selected, moved through with the arrow keys (MCP Apps)." logicViewMimeType,
   resource logicViewUri "logic-view" "LeanFM logic view"
     "Interactive view of check_protocol, check_ctl, check_reassembly and knows results (MCP Apps)." logicViewMimeType
 ]
@@ -189,7 +192,10 @@ def resourceContents (uri : String) : IO (Except String Json) := do
             ("text", logicViewHtml), ("_meta", logicViewResourceMeta)]
       | _ =>
         -- the session view, at its versioned address or the bare one (selfhost.mcp.session.view)
-        if uri == sessionViewUri || uri == sessionViewBareUri then
+        if uri == protocolViewUri || uri == protocolViewBareUri then
+          pure <| Json.mkObj [("uri", uri), ("mimeType", logicViewMimeType),
+            ("text", protocolViewHtml), ("_meta", logicViewResourceMeta)]
+        else if uri == sessionViewUri || uri == sessionViewBareUri then
           pure <| Json.mkObj [("uri", uri), ("mimeType", logicViewMimeType),
             ("text", sessionViewHtml), ("_meta", logicViewResourceMeta)]
         else return .error s!"unknown resource URI: {uri}"
@@ -385,6 +391,12 @@ def toolDefinitions : Array Json := #[
     (schema [("lean", stringSchema "LeanFM protocol text"), ("proto", stringSchema "optional: the text of the proto3 file that declares the message types"),
       ("focus", stringSchema "optional: a protocol the text defines, to draw its sequence diagram"),
       ("states", stringSchema "optional: a role, to answer its state machine; with focus, the role's state machine in that protocol"),
+      ("node", Json.mkObj [("type", "integer"), ("description", Json.str "optional: the id of a node of the tree, to draw that part alone (a choice alone, a branch, a message, a block, an included protocol)")]),
+      ("theme", stringSchema "dark (default) or light")] []),
+  tool "protocol_view" "A protocol's text beside a drawing of the part picked"
+    "Show a protocol in the protocol view: its text on the left and, on the right, LeanFM's sequence diagram of the part selected alone (a choice alone, a branch, a message, a loop, an included protocol, or the whole). The person moves with the arrow keys: up and down a sibling, right into a more specific part, left back out. Answers session_explore's outline of the protocol and the drawing of node (default 0, the main protocol); the view asks session_explore with node for each later selection. Use example: \"goserver\" or project and file for a project's protocol."
+    (schema [("lean", stringSchema "LeanFM protocol text"), ("proto", stringSchema "optional: the text of the proto3 file that declares the message types"),
+      ("node", Json.mkObj [("type", "integer"), ("description", Json.str "optional: the id of the tree node to draw first (default 0, the main protocol)")]),
       ("theme", stringSchema "dark (default) or light")] []),
   tool "session_skeleton" "Generate code to implement a session type"
     "Write a self-contained Python or TypeScript module from a protocol: every role's typestate as classes, one per state (in TypeScript a step the state does not allow does not type-check). A method sends only what its state allows, fills in the cause the protocol names, logs the event in session_conform's format and returns the next state; receive accepts only what the state allows; a state used twice raises. Implement the roles by writing only the decisions (which branch, what each message carries) and the transport."
@@ -398,7 +410,7 @@ def withExampleArgument (tool : Json) : Json :=
   let name := (tool.getObjValAs? String "name").toOption.getD ""
   let input := tool.getObjValD "inputSchema"
   let props := input.getObjValD "properties"
-  if !name.startsWith "session_" || !(props.getObjVal? "lean").isOk then tool else
+  if !(name.startsWith "session_" || name == "protocol_view") || !(props.getObjVal? "lean").isOk then tool else
   let ex := Json.mkObj [("type", "string"), ("enum", Json.arr (LeanFM.SessionTools.exampleNames.map Json.str).toArray),
     ("description", Json.str "instead of lean: a protocol LeanFM carries (goserver is the GoServer specification)")]
   let project := Json.mkObj [("type", "string"), ("description", Json.str "with file, instead of lean: a project project_view lists (default LeanFM)")]
@@ -427,7 +439,7 @@ def withLimitsReport (applied : List LeanFM.CallLimits.Applied) (result : Json) 
   | _ => result
 
 /-- Tool definitions as listed: the logic tools the view draws carry `_meta.ui.resourceUri`. -/
-def tools : Array Json := toolDefinitions.map (withLimitsArgument ∘ withSessionView ∘ withLogicView ∘ withExampleArgument)
+def tools : Array Json := toolDefinitions.map (withLimitsArgument ∘ withProtocolView ∘ withSessionView ∘ withLogicView ∘ withExampleArgument)
 
 /-- Listed only where `LeanFM.ServerLogs.enabled` is on: leanfm-mcp --stdio and leanfm-server on
 127.0.0.1, never the hosted HTTP endpoint unless LEANFM_MCP_LOGS=1 (LeanFM/ServerLogs.lean). -/
@@ -1024,10 +1036,10 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
           | .ok applied => do
             let args := LeanFM.CallLimits.rewrite args applied
             -- a session tool may name a project's protocol file instead of carrying its text
-            let r ← if name.startsWith "session_" then do
+            let r ← if name.startsWith "session_" || name == "protocol_view" then do
                 let names (k : String) := (args.getObjVal? k).isOk
                 -- session_explore's outline carries the file's requirements (selfhost.requirements.tree)
-                let wants := name == "session_explore" && !names "focus" && !names "states"
+                let wants := name == "session_explore" && !names "focus" && !names "states" && !names "node"
                 match ← (if names "file" then Trace.disk trace "ReadFile" "FileText" (LeanFM.ProjectView.protocolArgs args wants)
                     else LeanFM.ProjectView.protocolArgs args wants) with
                 | .ok args =>

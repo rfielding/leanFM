@@ -138,6 +138,9 @@ structure Node where
   last : Option Nat := none
   /-- for a message node, its label alone, to ask for its payload -/
   message : String := ""
+  /-- the global type the node stands for, drawn alone when the node is picked
+  (selfhost.mcp.protocol-view); `.done` for nodes that stand for no steps -/
+  part : Global String := .done
   deriving Repr, Inhabited
 
 structure St where
@@ -191,53 +194,53 @@ partial def walk (ds : List Def) (lines : Array String) (parent : Nat) (inDef : 
     let line ← find ds lines inDef s!"{i.label} from"
     let detail := ([i.route.map (s!"route " ++ ·), i.status.map (s!"status " ++ toString ·), i.cause.map (s!"cause " ++ ·)].filterMap id) |> ", ".intercalate
     let _ ← add { id := 0, parent := some parent, kind := "message", label := s!"{i.label}: {i.src} -> {i.dst}", detail,
-                  protocol := inDef, first := line, last := line, message := i.label }
+                  protocol := inDef, first := line, last := line, message := i.label, part := .msg i .done }
     walk ds lines parent inDef k
   | .act r l k => do
     let line ← find ds lines inDef s!"{l} at"
-    let _ ← add { id := 0, parent := some parent, kind := "event", label := s!"{l} at {r}", protocol := inDef, first := line, last := line }
+    let _ ← add { id := 0, parent := some parent, kind := "event", label := s!"{l} at {r}", protocol := inDef, first := line, last := line, part := .act r l .done }
     walk ds lines parent inDef k
   | .choice bs => do
     -- the role that decides, as the diagram's alt frame names it
     let who := match Global.decider bs with | .ok r => s!"{r} decides: " | .error _ => ""
     let at_ ← find ds lines inDef "choice"
     let (e, rs) := blockLines ds lines inDef at_ bs.length
-    let some c ← add { id := 0, parent := some parent, kind := "choice", label := s!"{who}choice of {bs.length}", protocol := inDef, first := at_, last := e } | pure ()
+    let some c ← add { id := 0, parent := some parent, kind := "choice", label := s!"{who}choice of {bs.length}", protocol := inDef, first := at_, last := e, part := .choice bs } | pure ()
     for ((b, j), (f, l)) in bs.zipIdx.zip rs do
       if let some f := f then setCursor inDef f
-      let some bn ← add { id := 0, parent := some c, kind := "branch", label := s!"branch {j + 1}", protocol := inDef, first := f, last := l } | pure ()
+      let some bn ← add { id := 0, parent := some c, kind := "branch", label := s!"branch {j + 1}", protocol := inDef, first := f, last := l, part := b } | pure ()
       walk ds lines bn inDef b
   | .par bs k => do
     let at_ ← find ds lines inDef "parallel"
     let (e, rs) := blockLines ds lines inDef at_ bs.length
-    if let some c ← add { id := 0, parent := some parent, kind := "par", label := s!"in parallel: {bs.length} branches", protocol := inDef, first := at_, last := e } then
+    if let some c ← add { id := 0, parent := some parent, kind := "par", label := s!"in parallel: {bs.length} branches", protocol := inDef, first := at_, last := e, part := .par bs .done } then
       for ((b, j), (f, l)) in bs.zipIdx.zip rs do
         if let some f := f then setCursor inDef f
-        if let some bn ← add { id := 0, parent := some c, kind := "branch", label := s!"branch {j + 1}", protocol := inDef, first := f, last := l } then
+        if let some bn ← add { id := 0, parent := some c, kind := "branch", label := s!"branch {j + 1}", protocol := inDef, first := f, last := l, part := b } then
           walk ds lines bn inDef b
     if let some e := e then setCursor inDef (e + 1)
     walk ds lines parent inDef k
   | .join n bs k => do
     let at_ ← find ds lines inDef "join"
     let (e, rs) := blockLines ds lines inDef at_ bs.length
-    if let some c ← add { id := 0, parent := some parent, kind := "join", label := s!"first {n} of {bs.length} branches", protocol := inDef, first := at_, last := e } then
+    if let some c ← add { id := 0, parent := some parent, kind := "join", label := s!"first {n} of {bs.length} branches", protocol := inDef, first := at_, last := e, part := .join n bs .done } then
       for ((b, j), (f, l)) in bs.zipIdx.zip rs do
         if let some f := f then setCursor inDef f
-        if let some bn ← add { id := 0, parent := some c, kind := "branch", label := s!"branch {j + 1}", protocol := inDef, first := f, last := l } then
+        if let some bn ← add { id := 0, parent := some c, kind := "branch", label := s!"branch {j + 1}", protocol := inDef, first := f, last := l, part := b } then
           walk ds lines bn inDef b
     if let some e := e then setCursor inDef (e + 1)
     walk ds lines parent inDef k
   | .loop n b => do
     let line ← find ds lines inDef s!"loop {n}"
     let (e, _) := blockLines ds lines inDef line 1
-    let some c ← add { id := 0, parent := some parent, kind := "rec", label := s!"loop {n}", protocol := inDef, first := line, last := e } | pure ()
+    let some c ← add { id := 0, parent := some parent, kind := "rec", label := s!"loop {n}", protocol := inDef, first := line, last := e, part := .loop n b } | pure ()
     walk ds lines c inDef b
   | .var n => do
-    let _ ← add { id := 0, parent := some parent, kind := "continue", label := s!"continue {n}", protocol := inDef }
+    let _ ← add { id := 0, parent := some parent, kind := "continue", label := s!"continue {n}", protocol := inDef, part := .var n }
   | .sessions b k => do
     let at_ ← find ds lines inDef "sessions"
     let (e, _) := blockLines ds lines inDef at_ 1
-    if let some c ← add { id := 0, parent := some parent, kind := "sessions", label := "sessions: any number at once", protocol := inDef, first := at_, last := e } then
+    if let some c ← add { id := 0, parent := some parent, kind := "sessions", label := "sessions: any number at once", protocol := inDef, first := at_, last := e, part := .sessions b .done } then
       walk ds lines c inDef b
     if let some e := e then setCursor inDef (e + 1)
     walk ds lines parent inDef k
@@ -246,7 +249,7 @@ partial def walk (ds : List Def) (lines : Array String) (parent : Nat) (inDef : 
     -- a group (selfhost.session.group): a node in its own protocol, its steps under it
     let line ← find ds lines inDef s!"group {g}"
     let (e, _) := blockLines ds lines inDef line 1
-    if let some c ← add { id := 0, parent := some parent, kind := "group", label := s!"group {g}", protocol := inDef, first := line, last := e } then
+    if let some c ← add { id := 0, parent := some parent, kind := "group", label := s!"group {g}", protocol := inDef, first := line, last := e, part := .box bn b .done } then
       walk ds lines c inDef b
     if let some e := e then setCursor inDef (e + 1)
     walk ds lines parent inDef k
@@ -259,7 +262,7 @@ partial def walk (ds : List Def) (lines : Array String) (parent : Nat) (inDef : 
     let _ ← find ds lines inDef s!"include {n}"
     if let some d := d then setCursor n d.first
     if let some c ← add { id := 0, parent := some parent, kind := "include", label := s!"include {bn}", protocol := n,
-                          first := d.map (·.first), last := d.map (·.last) } then
+                          first := d.map (·.first), last := d.map (·.last), part := b } then
       walk ds lines c n b
     walk ds lines parent inDef k
 
@@ -276,6 +279,16 @@ partial def findBox (n : String) : Global String → Option (Global String)
   | .sessions b k => (findBox n b).orElse fun _ => findBox n k
   | .box m b k => if m == n || Global.boxProtocol m == n then some b else (findBox n b).orElse fun _ => findBox n k
 
+/-- The roles a part sends to, receives from or acts at, each once, in the order first met. -/
+partial def partRoles : Global String → List String
+  | .done | .var _ => []
+  | .msg i k => ([i.src, i.dst] ++ partRoles k).eraseDups
+  | .act r _ k => (r :: partRoles k).eraseDups
+  | .choice bs => (bs.flatMap partRoles).eraseDups
+  | .par bs k | .join _ bs k => (bs.flatMap partRoles ++ partRoles k).eraseDups
+  | .loop _ b => partRoles b
+  | .sessions b k | .box _ b k => (partRoles b ++ partRoles k).eraseDups
+
 /-- The whole tree: the main protocol (its structure), every protocol the text defines, and the
 roles with their typestate. `typestates` gives each role's typestate text or why it has none. -/
 def tree (text : String) (main : String) (g : Global String) (typestates : List (String × String)) : Array Node × Nat × List Def :=
@@ -284,7 +297,7 @@ def tree (text : String) (main : String) (g : Global String) (typestates : List 
   let m : M Unit := do
     let d := ds.find? (·.name == main)
     let some root ← add { id := 0, parent := none, kind := "protocol", label := main, detail := "the main protocol",
-                          protocol := main, first := d.map (·.first), last := d.map (·.last) } | pure ()
+                          protocol := main, first := d.map (·.first), last := d.map (·.last), part := g } | pure ()
     walk ds lines root main g
     if let some rs ← add { id := 0, parent := some root, kind := "roles", label := s!"roles: {typestates.length}", protocol := main } then
       for (r, ts) in typestates do
@@ -293,8 +306,9 @@ def tree (text : String) (main : String) (g : Global String) (typestates : List 
       for x in ds do
         -- a defined protocol opens to its own steps, as an include of it does; one the main
         -- protocol never includes (the main one itself, or one unused) stays a leaf
-        if let some dnode ← add { id := 0, parent := some dn, kind := "definition", label := x.name, protocol := x.name, first := some x.first, last := some x.last } then
-          if let some b := findBox x.name g then walk ds lines dnode x.name b
+        let body := findBox x.name g
+        if let some dnode ← add { id := 0, parent := some dn, kind := "definition", label := x.name, protocol := x.name, first := some x.first, last := some x.last, part := body.getD .done } then
+          if let some b := body then walk ds lines dnode x.name b
   let ((), s) := m.run {}
   (s.nodes, s.omitted, ds)
 

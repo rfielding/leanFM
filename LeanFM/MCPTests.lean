@@ -741,7 +741,8 @@ def main : IO Unit := do
     let name ← IO.ofExcept (t.getObjValAs? String "name")
     let uri := ((t.getObjValD "_meta").getObjValD "ui").getObjValAs? String "resourceUri" |>.toOption
     let expected := if logicViewTools.contains name then some logicViewUri
-      else if sessionViewTools.contains name then some sessionViewUri else none
+      else if sessionViewTools.contains name then some sessionViewUri
+      else if protocolViewTools.contains name then some protocolViewUri else none
     if uri != expected then throw <| IO.userError s!"MCP view: {name} declares {uri}, not {expected}"
   IO.println "ok: MCP views are declared on exactly the tools they draw"
   assertContains "MCP lists the view resource" listed.body logicViewUri
@@ -932,14 +933,36 @@ def main : IO Unit := do
   expect "the view's outer grid has one column of minmax(0, 1fr), so it is never wider than its window" (LeanFM.MCP.sessionViewHtml.contains "main { padding: 14px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr);")
   expect "long text breaks rather than widen the page, and the code grid is one column when narrow" (LeanFM.MCP.sessionViewHtml.contains "main { overflow-wrap: anywhere; }" && LeanFM.MCP.sessionViewHtml.contains "@media (max-width: 700px) { .codegrid { grid-template-columns: minmax(0, 1fr); } }")
   expect "a long tree row wraps in its panel" (LeanFM.MCP.sessionViewHtml.contains ".frow .fname { min-width: 0; overflow-wrap: anywhere; }" && !LeanFM.MCP.sessionViewHtml.contains "padding: 1px 10px; white-space: nowrap;")
-  expect "the standalone page frames the view with scripts only, as the frame's own document" (host.contains "sandbox=\"allow-scripts\"></iframe>" && host.contains "fetch(\"/view/app\"" && host.contains "frame.srcdoc")
+  expect "the standalone page frames the view with scripts only, as the frame's own document" (host.contains "sandbox=\"allow-scripts\"></iframe>" && host.contains "const APP_PATH = PROTOCOL_VIEW ? \"/view/protocol\" : \"/view/app\";" && host.contains "fetch(APP_PATH" && host.contains "frame.srcdoc")
   expect "the view keeps its own policy inside the standalone page's frame" (host.contains ("const APP_POLICY = \"" ++ LeanFM.MCP.sessionAppPolicy ++ "\""))
   expect "the standalone page offers no chat stage" (!host.contains "\"chat\"")
   -- nor does the view: picking a project before any stage opened its spec, never stage chat (refused)
   expect "the view asks for no chat stage, and a project picked first opens on its spec"
     (!LeanFM.MCP.sessionViewHtml.contains "\"chat\"" && LeanFM.MCP.sessionViewHtml.contains "openStage(nav.stage || \"requirements\", {})")
   expect "the standalone page forwards tool calls to this server's /mcp" (host.contains "fetch(\"/mcp\"")
-  expect "the standalone page offers only full screen" (host.contains "availableDisplayModes: [\"fullscreen\"]")
+  expect "the standalone page offers only full screen, except the protocol view asked to show inline"
+    (host.contains "availableDisplayModes: [MODE]" && host.contains "const MODE = PROTOCOL_VIEW && query.get(\"mode\") === \"inline\" ? \"inline\" : \"fullscreen\";")
+  -- the protocol view (clause selfhost.mcp.protocol-view)
+  let pv := LeanFM.MCP.protocolViewHtml
+  checkScript "protocol view" pv
+  for needle in ["http://", "https://", "src=\"", "href=", "fetch(", "XMLHttpRequest", "WebSocket", "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "DOMParser"] do
+    if (pv.replace "http://www.w3.org/2000/svg" "").contains needle then throw <| IO.userError s!"protocol view: forbidden text {needle}"
+  expect "the protocol view moves with the four arrow keys and Home and End"
+    (["\"ArrowDown\"", "\"ArrowUp\"", "\"ArrowRight\"", "\"ArrowLeft\"", "\"Home\"", "\"End\""].all (fun k : String => pv.contains k))
+  expect "the protocol view stacks text above drawing under 560 pixels" (pv.contains "@media (max-width: 560px) { #panes { grid-template-columns: minmax(0, 1fr); }")
+  expect "the protocol view shows an answer only for the node still selected" (pv.contains "if (selected === id && d.node === id) showDrawing(d);")
+  expect "the protocol view shows LeanFM's SVG as a data: image" (pv.contains "img.src = \"data:image/svg+xml;charset=utf-8,\" + encodeURIComponent(d.svg);")
+  let protoList ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 91), ("method", "tools/list")]).compress
+  expect "protocol_view is listed with the versioned protocol view" (protoList.body.contains LeanFM.MCP.protocolViewUri && protoList.body.contains "\"protocol_view\"")
+  for uri in [LeanFM.MCP.protocolViewUri, LeanFM.MCP.protocolViewBareUri] do
+    let r ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 92), ("method", "resources/read"), ("params", Json.mkObj [("uri", Json.str uri)])]).compress
+    let text := match Json.parse r.body with
+      | .ok j => ((((j.getObjValD "result").getObjValD "contents").getArrVal? 0).toOption.getD Json.null).getObjValAs? String "text" |>.toOption.getD ""
+      | .error _ => ""
+    expect s!"resources/read {uri} answers the protocol view" (text == pv)
+  let protoCall ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 93), ("method", "tools/call"),
+    ("params", Json.mkObj [("name", "protocol_view"), ("arguments", Json.mkObj [("example", "ride")])])]).compress
+  expect "protocol_view on ride answers the tree and node 0's drawing" (protoCall.body.contains "\"tree\"" && protoCall.body.contains "\"drawing\"" && protoCall.body.contains "Ride: 15 messages")
   let hostListed := ((host.splitOn "const VIEW_TOOLS = [").getD 1 "").splitOn "];" |>.headD ""
   let hostNames : List String := (hostListed.splitOn "\"").zipIdx.filterMap (fun (x, i) => if i % 2 == 1 then some x else none)
   expect "the standalone page forwards exactly the view's tools and session_next"

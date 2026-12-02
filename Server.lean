@@ -120,7 +120,7 @@ def responseBody (path : String) (request : String) : IO Response := do
 /-- What leanfm-server serves (clause selfhost.server.mcp-only): its MCP endpoint and the views an MCP
 client opens. LeanFM has no chat UI of its own; the conversation happens in the agent. -/
 def served (path : String) : Bool :=
-  ["/mcp", "/view", "/view/", "/view/app", "/health", "/metrics", "/renders/", "/openapi.yaml", "/report"].contains path ||
+  ["/mcp", "/view", "/view/", "/view/app", "/view/protocol", "/health", "/metrics", "/renders/", "/openapi.yaml", "/report"].contains path ||
     path.startsWith "/tools/"
 
 def notServedBody : String :=
@@ -156,6 +156,9 @@ def responseForRequest (request : String) : IO Response := do
       ["Content-Security-Policy: " ++ LeanFM.MCP.sessionHostPolicy, "Cache-Control: no-store", "X-Content-Type-Options: nosniff"]
   else if method == "GET" && path == "/view/app" then
     pure <| response 200 "text/html; charset=utf-8" LeanFM.MCP.sessionViewHtml
+      ["Content-Security-Policy: " ++ LeanFM.MCP.sessionAppPolicy, "Cache-Control: no-store", "X-Content-Type-Options: nosniff"]
+  else if method == "GET" && path == "/view/protocol" then
+    pure <| response 200 "text/html; charset=utf-8" LeanFM.MCP.protocolViewHtml
       ["Content-Security-Policy: " ++ LeanFM.MCP.sessionAppPolicy, "Cache-Control: no-store", "X-Content-Type-Options: nosniff"]
   else if path == "/mcp" then
     if method == "POST" then

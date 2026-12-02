@@ -2620,10 +2620,10 @@ def requirementNodes (start : Nat) (reqs : Array Json) (main : String) (defs : L
     -- `protocol` is a keyword where the session syntax is open, so the node is built in order
     let named := if g r "short" == "" then g r "id" else s!"{g r "short"}: {g r "id"}"
     let shown := if isP r then s!"{g r "standing"} · protocol: {named}" else s!"{g r "standing"} · {named}"
-    out := out.push ⟨me, some parent, "requirement", shown, s!"{g r "kind"}: {g r "reading"}", proto, none, none, ""⟩
+    out := out.push ⟨me, some parent, "requirement", shown, s!"{g r "kind"}: {g r "reading"}", proto, none, none, "", .done⟩
     next := next + 1
     if let some d := defs.find? (·.name == proto) then
-      out := out.push ⟨next, some me, "definition", s!"interaction diagram of {proto}", "", proto, some d.first, some d.last, ""⟩
+      out := out.push ⟨next, some me, "definition", s!"interaction diagram of {proto}", "", proto, some d.first, some d.last, "", .done⟩
       next := next + 1
     if g r "kind" == "protocol" && g r "protocol" == main && (mainRow.isNone || !implicit) then
       if !implicit || mainRow.isNone then mainRow := some me
@@ -2742,6 +2742,24 @@ def explore (args : Json) : Except String Json := do
           let g := fun (k : String) => (e.getObjValAs? String k).toOption.getD ""
           (g "from", g "to", g "label", g "kind"))).getD Json.null)
       , ("typestate", Json.str l.typestate) ]
+  -- one node of the outline drawn alone (selfhost.mcp.protocol-view)
+  if let .ok v := args.getObjVal? "node" then if v != Json.null then
+    let .ok (k : Nat) := fromJson? v | throw "node must be a whole number, the id of a node of the tree session_explore answers"
+    let (nodes, _, _) := Outline.tree text p.name p.drawn (p.roles.map fun r => (r, ""))
+    let some n := nodes[k]? | throw s!"node {k} is not in the tree: it has {nodes.size} nodes, 0 to {nodes.size - 1}"
+    let used := Outline.partRoles n.part
+    let roles := p.roles.filter used.contains
+    let msgs := messageCount n.part
+    let svg := if used.isEmpty then "" else (n.part.diagramModel roles n.label (keys := p.keys)).svg (themeOf args)
+    let lines := match n.first, n.last with
+      | some f, some l => s!" (lines {f} to {l})"
+      | _, _ => ""
+    return fit <| Json.mkObj
+      [ ("tool", "session_explore"), ("verdict", "drawn"), ("node", toJson k), ("kind", Json.str n.kind), ("label", Json.str n.label)
+      , ("reading", if used.isEmpty then s!"{n.label}: no messages or events to draw{lines}"
+          else s!"{n.label}: {msgs} message{if msgs == 1 then "" else "s"} across {roles.length} lifeline{if roles.length == 1 then "" else "s"}{lines}")
+      , ("name", p.name), ("roles", Json.arr (roles.map Json.str).toArray)
+      , ("first", toJson n.first), ("last", toJson n.last), ("svg", Json.str svg) ]
   match focused with
   | some (q, d) =>
     let name := q.name
@@ -2784,8 +2802,17 @@ def explore (args : Json) : Except String Json := do
           , ("unit", "nodes: protocols, frames, branches, messages and events; lines of the text")
           , ("boundary", s!"the main protocol {p.name} with every protocol it includes, the protocols defined, and the roles; at most {Outline.maxNodes} nodes") ]) ]
 
+/-- protocol_view (selfhost.mcp.protocol-view): session_explore's outline with the drawing of one
+node (default the main protocol), so the view opens on the text beside a drawing in one answer. -/
+def protocolView (args : Json) : Except String Json := do
+  let node := (args.getObjVal? "node").toOption.getD (toJson (0 : Nat))
+  let outline ← explore (args.setObjVal! "node" Json.null)
+  let drawing ← explore (args.setObjVal! "node" node)
+  return (outline.setObjVal! "tool" (Json.str "protocol_view")).setObjVal! "drawing" drawing
+
 def run (name : String) (args : Json) : Option (Except String Json) :=
   match name with
+  | "protocol_view" => some (protocolView args)
   | "session_check" => some (check args)
   | "session_diagram" => some (diagram args)
   | "session_mdp" => some (mdp args)

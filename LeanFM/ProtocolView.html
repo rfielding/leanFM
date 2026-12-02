@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LeanFM protocol</title>
+<style>
+:root { color-scheme: dark; --bg: #0f1115; --fg: #e6e8ee; --dim: #8b93a7; --line: #2a2f3a; --sel: #1d3b66; --head: #e8c547; --panel: #151922; --edge: #3b82f6; }
+:root[data-theme="light"] { color-scheme: light; --bg: #ffffff; --fg: #15181e; --dim: #5b6375; --line: #d5d9e2; --sel: #cfe0ff; --head: #7a5b00; --panel: #f6f7f9; --edge: #1d4ed8; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; }
+#app { padding: 8px 10px 10px; }
+#bar { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 6px; }
+#name { font-weight: 600; }
+#crumbs { display: flex; flex-wrap: wrap; gap: 2px 4px; min-width: 0; overflow-wrap: anywhere; }
+#crumbs button { background: none; border: 0; padding: 0 2px; color: var(--dim); font: inherit; cursor: pointer; }
+#crumbs button:last-child { color: var(--fg); font-weight: 600; }
+#crumbs .sep { color: var(--dim); }
+#keys { color: var(--dim); font-size: 12px; margin-left: auto; }
+#panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+@media (max-width: 560px) { #panes { grid-template-columns: minmax(0, 1fr); } #keys { margin-left: 0; } }
+.pane { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: auto; max-height: 520px; min-width: 0; }
+:root[data-mode="fullscreen"] .pane { max-height: calc(100vh - 70px); }
+#text { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 4px 0; outline: none; }
+#text:focus-visible { box-shadow: inset 0 0 0 2px var(--edge); }
+.ln { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); cursor: pointer; }
+.ln .no { color: var(--dim); text-align: right; padding-right: 8px; user-select: none; }
+.ln .tx { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
+.ln.in { background: var(--sel); }
+.ln.head .tx { font-weight: 700; }
+#draw { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+#reading { color: var(--dim); font-size: 12px; }
+#draw img { display: block; max-width: 100%; height: auto; }
+.err { color: #f87171; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar"><span id="name">LeanFM protocol</span><nav id="crumbs" aria-label="Selection"></nav>
+    <span id="keys">↑ ↓ sibling · → into · ← out</span></div>
+  <div id="panes">
+    <div id="text" class="pane" tabindex="0" role="tree" aria-label="Protocol text"></div>
+    <div id="draw" class="pane" aria-live="polite"><div id="reading">Waiting for LeanFM.</div></div>
+  </div>
+</div>
+<script>
+"use strict";
+// The protocol view (clause selfhost.mcp.protocol-view, decision protocol-view): the protocol's text
+// beside LeanFM's drawing of the part selected. It draws nothing itself: every picture is LeanFM's
+// SVG, shown as a data: image. Text is set with textContent only.
+const app = document.getElementById("app"), textPane = document.getElementById("text"),
+  drawPane = document.getElementById("draw"), crumbs = document.getElementById("crumbs"), nameEl = document.getElementById("name");
+
+// ---- JSON-RPC over postMessage (MCP Apps) ----
+let nextId = 1;
+const pending = new Map();
+function send(msg) { window.parent.postMessage(msg, "*"); }
+function rpc(method, params, timeoutMs) {
+  const id = nextId++;
+  send({ jsonrpc: "2.0", id, method, params });
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(new Error("timeout")); } }, timeoutMs);
+  });
+}
+function notify(method, params) { send({ jsonrpc: "2.0", method, params }); }
+let toolInput = null;
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  let msg = event.data;
+  if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch (_) { return; } }
+  if (!msg || msg.jsonrpc !== "2.0") return;
+  if (msg.method === undefined && msg.id !== undefined) {
+    const p = pending.get(msg.id);
+    if (p) { pending.delete(msg.id); msg.error ? p.reject(msg.error) : p.resolve(msg.result); }
+    return;
+  }
+  const params = msg.params || {};
+  switch (msg.method) {
+    case "ui/notifications/tool-input": toolInput = params.arguments && typeof params.arguments === "object" ? params.arguments : null; break;
+    case "ui/notifications/tool-result": show(params); break;
+    case "ui/notifications/host-context-changed": context(params); break;
+    default: if (msg.id !== undefined) send({ jsonrpc: "2.0", id: msg.id, result: {} });
+  }
+});
+let theme = "dark";
+function context(ctx) {
+  if (!ctx) return;
+  if (ctx.theme === "light" || ctx.theme === "dark") {
+    const changed = ctx.theme !== theme;
+    theme = ctx.theme; document.documentElement.dataset.theme = theme;
+    if (changed && tree.length) select(selected, true);
+  }
+  if (ctx.displayMode === "inline" || ctx.displayMode === "fullscreen") { document.documentElement.dataset.mode = ctx.displayMode; reportSize(); }
+}
+let lastHeight = 0;
+function reportSize() {
+  const height = Math.ceil(app.getBoundingClientRect().bottom);
+  if (height !== lastHeight) { lastHeight = height; notify("ui/notifications/size-changed", { width: Math.ceil(document.documentElement.scrollWidth), height }); }
+}
+if (typeof ResizeObserver === "function") new ResizeObserver(reportSize).observe(document.body);
+async function connect() {
+  let delay = 400; const started = Date.now();
+  while (Date.now() - started < 30000) {
+    try {
+      const r = await rpc("ui/initialize", { appInfo: { name: "leanfm-protocol-view", version: "1.0.0" },
+        appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] }, protocolVersion: "2026-01-26" }, delay);
+      context(r && r.hostContext);
+      notify("ui/notifications/initialized", {});
+      return;
+    } catch (_) { delay = Math.min(delay * 2, 5000); }
+  }
+  setReading("Could not connect to the host.", true);
+}
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  return n;
+}
+function setReading(text, bad) {
+  const r = el("div", bad ? "err" : "", text); r.id = "reading";
+  drawPane.replaceChildren(r); reportSize();
+}
+
+// ---- the tree: nodes that stand for parts of the protocol, with their children in order ----
+const SKIP = new Set(["roles", "role", "definitions", "definition", "requirement"]);
+let tree = [], byId = new Map(), kids = new Map(), rows = [], selected = 0, source = {};
+function buildTree(nodes) {
+  tree = nodes.filter((n) => n && typeof n.id === "number" && !SKIP.has(n.kind));
+  byId = new Map(tree.map((n) => [n.id, n]));
+  kids = new Map();
+  for (const n of tree) {
+    if (n.parent === undefined || !byId.has(n.parent)) continue;
+    if (!kids.has(n.parent)) kids.set(n.parent, []);
+    kids.get(n.parent).push(n.id);
+  }
+}
+function siblings(id) {
+  const n = byId.get(id);
+  return n && byId.has(n.parent) ? kids.get(n.parent) : [id];
+}
+function pathTo(id) {
+  const out = [];
+  for (let n = byId.get(id); n; n = byId.get(n.parent)) out.unshift(n);
+  return out;
+}
+function nodeAtLine(line) {
+  let best = null;
+  for (const n of tree) {
+    if (typeof n.first !== "number" || typeof n.last !== "number" || line < n.first || line > n.last) continue;
+    // the narrowest node holding the line; on a tie the deeper one, listed later
+    if (!best || (n.last - n.first) <= (best.last - best.first)) best = n;
+  }
+  return best;
+}
+
+// ---- the text: one row per line ----
+function showText(lean) {
+  rows = [];
+  const frag = document.createDocumentFragment();
+  String(lean || "").split("\n").forEach((t, i) => {
+    const row = el("div", "ln"); row.dataset.line = String(i + 1);
+    row.append(el("span", "no", i + 1), el("span", "tx", t === "" ? " " : t));
+    rows.push(row); frag.appendChild(row);
+  });
+  textPane.replaceChildren(frag);
+}
+textPane.addEventListener("click", (e) => {
+  const row = e.target.closest && e.target.closest(".ln");
+  if (!row) return;
+  const n = nodeAtLine(Number(row.dataset.line));
+  if (n) select(n.id);
+  textPane.focus({ preventScroll: true });
+});
+function markText(n) {
+  for (const r of rows) r.classList.remove("in", "head");
+  if (!n || typeof n.first !== "number") return;
+  const last = typeof n.last === "number" ? n.last : n.first;
+  for (let l = n.first; l <= last; l++) if (rows[l - 1]) rows[l - 1].classList.add("in");
+  const head = rows[n.first - 1];
+  if (!head) return;
+  head.classList.add("head");
+  // the first line in view, and as much of the part under it as fits, scrolling the pane only
+  const top = head.offsetTop, bottom = (rows[last - 1] || head).offsetTop + (rows[last - 1] || head).offsetHeight;
+  const view = textPane.clientHeight;
+  if (top < textPane.scrollTop || bottom > textPane.scrollTop + view) textPane.scrollTop = Math.max(0, bottom - top <= view ? top - (view - (bottom - top)) / 2 : top - 8);
+}
+function showCrumbs(id) {
+  crumbs.replaceChildren();
+  pathTo(id).forEach((n, i) => {
+    if (i) crumbs.appendChild(el("span", "sep", "›"));
+    const b = el("button", "", n.label); b.addEventListener("click", () => { select(n.id); textPane.focus({ preventScroll: true }); });
+    crumbs.appendChild(b);
+  });
+}
+
+// ---- drawings: LeanFM's answer for the selected node, never one for a node no longer selected ----
+const drawings = new Map();
+let asked = 0;
+function showDrawing(d) {
+  const r = el("div", "", d.reading || ""); r.id = "reading";
+  const parts = [r];
+  if (typeof d.svg === "string" && d.svg.startsWith("<svg")) {
+    const img = el("img");
+    img.alt = String(d.reading || "sequence diagram");
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(d.svg);
+    parts.push(img);
+  }
+  drawPane.replaceChildren(...parts); reportSize();
+}
+async function select(id, redraw) {
+  if (!byId.has(id)) return;
+  selected = id;
+  const n = byId.get(id);
+  markText(n); showCrumbs(id);
+  textPane.setAttribute("aria-label", "Protocol text, selected: " + n.label);
+  const key = theme + ":" + id;
+  if (!redraw && drawings.has(key)) { showDrawing(drawings.get(key)); return; }
+  const mine = ++asked;
+  setReading("Drawing " + n.label + "…");
+  let d;
+  try {
+    const r = await rpc("tools/call", { name: "session_explore", arguments: Object.assign({}, source, { node: id, theme }) }, 30000);
+    d = r && r.structuredContent;
+    if (!d || r.isError) throw new Error((d && d.reason) || "LeanFM refused the drawing");
+  } catch (e) {
+    if (mine === asked && selected === id) setReading(String((e && e.message) || e), true);
+    return;
+  }
+  drawings.set(key, d);
+  if (selected === id && d.node === id) showDrawing(d);
+}
+
+// ---- keys: up and down a sibling, right into the first child, left out to the parent ----
+document.addEventListener("keydown", (e) => {
+  if (!tree.length || e.altKey || e.ctrlKey || e.metaKey) return;
+  const sib = siblings(selected), at = sib.indexOf(selected), n = byId.get(selected);
+  let to = null;
+  if (e.key === "ArrowDown") to = sib[Math.min(sib.length - 1, at + 1)];
+  else if (e.key === "ArrowUp") to = sib[Math.max(0, at - 1)];
+  else if (e.key === "ArrowRight") to = (kids.get(selected) || [])[0];
+  else if (e.key === "ArrowLeft") to = n && byId.has(n.parent) ? n.parent : null;
+  else if (e.key === "Home") to = sib[0];
+  else if (e.key === "End") to = sib[sib.length - 1];
+  else return;
+  e.preventDefault();
+  if (to !== null && to !== undefined && to !== selected) select(to);
+});
+
+// ---- a result: protocol_view (outline and a drawing) or session_explore's outline ----
+const SOURCE_KEYS = ["lean", "example", "project", "file", "protocolName", "proto"];
+function show(result) {
+  const sc = result && result.structuredContent;
+  if (!sc) { setReading("LeanFM sent no structured answer.", true); return; }
+  if (sc.verdict === "rejected") { setReading(sc.reason || "LeanFM refused.", true); return; }
+  if (!Array.isArray(sc.tree)) { setReading(sc.reading || "Nothing to show.", false); return; }
+  source = {};
+  const given = toolInput || {};
+  for (const k of SOURCE_KEYS) if (given[k] !== undefined && k !== "lean") source[k] = given[k];
+  if (!source.example && !source.file && typeof sc.lean === "string") source.lean = sc.lean;
+  if (given.protocolName) source.protocolName = given.protocolName;
+  nameEl.textContent = "";
+  buildTree(sc.tree); showText(sc.lean);
+  drawings.clear();
+  const first = sc.drawing && typeof sc.drawing.node === "number" ? sc.drawing.node : 0;
+  // the first drawing came in the answer, drawn in the theme the call asked for
+  if (sc.drawing && typeof sc.drawing.node === "number") drawings.set((given.theme === "light" ? "light" : "dark") + ":" + first, sc.drawing);
+  select(byId.has(first) ? first : (tree[0] ? tree[0].id : 0));
+  textPane.focus({ preventScroll: true });
+}
+
+connect();
+textPane.focus({ preventScroll: true });
+</script>
+</body>
+</html>
