@@ -2,17 +2,14 @@ import Lean.Data.Json
 
 /-! The numbers of the diagrams LeanFM shows (clause selfhost.mcp.diagrams): each drawing protocol_view
 or session_explore with node answers is Diagram N, the same drawing keeping its number. The registry is
-the project's: kept in memory and in .cache/diagrams.jsonl under LeanFM's root (one JSON line per
-diagram), read again after a restart. Text sent inline is kept only as its hash. -/
+the project's: kept in .cache/diagrams.jsonl under LeanFM's root (one JSON line per diagram), read
+again on every use, and numbered under a lock, so servers of one project share it. Text sent inline is kept only as its hash. -/
 
 namespace LeanFM.DiagramRegistry
 open Lean
 
 /-- Where the registry is kept; tests point it elsewhere. -/
 initialize registryPath : IO.Ref System.FilePath ← IO.mkRef (System.FilePath.mk ".cache" / "diagrams.jsonl")
-
-/-- The diagrams so far, loaded from the file at first use. -/
-initialize entries : IO.Ref (Option (Array Json)) ← IO.mkRef none
 
 /-- The arguments that make a drawing what it is: its protocol (example, or project and file, or the
 hash of text sent inline), its part (the path of labels down to it, which an edit that renumbers the
@@ -28,44 +25,42 @@ def identity (args : Json) (part : Json) : Json :=
     | .error _ => []
   Json.mkObj (given ++ text ++ [("part", part)])
 
+/-- The diagrams so far, read from the file each time: another server of the project may have added
+some since. -/
 def load : IO (Array Json) := do
-  match ← entries.get with
-  | some es => return es
-  | none =>
-    let path ← registryPath.get
-    let es ← if ← path.pathExists then do
-        let lines := (← IO.FS.readFile path).splitOn "\n"
-        pure (lines.filterMap (fun l => (Json.parse l).toOption)).toArray
-      else pure #[]
-    entries.set (some es)
-    return es
+  let path ← registryPath.get
+  if !(← path.pathExists) then return #[]
+  let lines := (← IO.FS.readFile path).splitOn "\n"
+  return (lines.filterMap (fun l => (Json.parse l).toOption)).toArray
 
-/-- The number of a drawing: its own if it was drawn before, else the next, recorded with what it
-needs to be found again (its part's label path, lines and text hash). -/
+/-- The number of a drawing: its own if it was drawn before, else one more than the largest so far,
+recorded with what it needs to be found again (its part's label path, lines and text hash). Taken
+under an exclusive lock on the registry's lock file, from the file as it is then, so two servers of
+the project, or two requests at once, never take one number. -/
 def number (args : Json) (drawing : Json) : IO Nat := do
   let node := (drawing.getObjValAs? Nat "node").toOption.getD 0
   let part := match drawing.getObjValD "path" with | .arr a => Json.arr a | _ => toJson node
   let id := identity args part
-  let _ ← load
-  -- found or added in one step, so two requests at once never take one number
-  let (n, fresh) ← entries.modifyGet fun es? =>
-    let es := es?.getD #[]
+  let path ← registryPath.get
+  if let some dir := path.parent then IO.FS.createDirAll dir
+  let lock ← IO.FS.Handle.mk (path.toString ++ ".lock") .append
+  lock.lock (exclusive := true)
+  try
+    let es ← load
     match es.find? (fun e => e.getObjValD "args" == id) with
-    | some e => (((e.getObjValAs? Nat "n").toOption.getD 0, none), some es)
+    | some e => return (e.getObjValAs? Nat "n").toOption.getD 0
     | none =>
-      let n := es.size + 1
+      let n := es.foldl (fun m e => max m ((e.getObjValAs? Nat "n").toOption.getD 0)) 0 + 1
       let e := Json.mkObj
         [ ("n", toJson n), ("args", id), ("node", toJson node), ("label", drawing.getObjValD "label")
         , ("path", drawing.getObjValD "path"), ("first", drawing.getObjValD "first"), ("last", drawing.getObjValD "last")
         , ("textHash", drawing.getObjValD "textHash") ]
-      ((n, some e), some (es.push e))
-  let some e := fresh | return n
-  let path ← registryPath.get
-  if let some dir := path.parent then IO.FS.createDirAll dir
-  let h ← IO.FS.Handle.mk path .append
-  h.putStrLn e.compress
-  h.flush
-  return n
+      let h ← IO.FS.Handle.mk path .append
+      h.putStrLn e.compress
+      h.flush
+      return n
+  finally
+    lock.unlock
 
 def lookup (n : Nat) : IO (Option Json) := do
   return (← load).find? fun e => (e.getObjValAs? Nat "n").toOption == some n

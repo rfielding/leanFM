@@ -990,7 +990,6 @@ def main : IO Unit := do
   -- numbered diagrams (selfhost.mcp.diagrams), in a registry of the test's own
   LeanFM.DiagramRegistry.registryPath.set (System.FilePath.mk ".cache" / "tests" / "diagrams.jsonl")
   if ← (System.FilePath.mk ".cache" / "tests" / "diagrams.jsonl").pathExists then IO.FS.removeFile (System.FilePath.mk ".cache" / "tests" / "diagrams.jsonl")
-  LeanFM.DiagramRegistry.entries.set none
   let drawAt (node : Nat) (theme : String) : IO String := do
     let r ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 95), ("method", "tools/call"), ("params", Json.mkObj [("name", "protocol_view"),
       ("arguments", Json.mkObj [("example", "ride"), ("outline", Json.bool false), ("node", toJson node), ("theme", Json.str theme)])])]).compress
@@ -1011,6 +1010,13 @@ def main : IO Unit := do
      ((diagrams.body.splitOn "Diagram 2:").headD "").length < ((diagrams.body.splitOn "Diagram 1:").headD "").length)
   let kept := (← IO.FS.readFile (System.FilePath.mk ".cache" / "tests" / "diagrams.jsonl")).splitOn "\n" |>.filter (· != "")
   expect "the registry keeps one line per diagram, under the project's .cache" (kept.length == 2)
+  -- another server of the project appended a diagram: it is seen, and the next one numbered follows it
+  IO.FS.withFile (System.FilePath.mk ".cache" / "tests" / "diagrams.jsonl") .append fun h =>
+    h.putStrLn (Json.mkObj [("n", toJson (99 : Nat)), ("args", Json.mkObj [("example", "other"), ("part", toJson (0 : Nat))])]).compress
+  let d3 ← drawAt 6 "dark"
+  let listedAfter ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 99), ("method", "tools/call"), ("params", Json.mkObj [("name", "diagram"), ("arguments", Json.mkObj [])])]).compress
+  expect "a diagram another server added is seen, and the next one drawn is numbered after it, not from a count in memory"
+    (d3.contains "\"diagram\":100" && listedAfter.body.contains "4 diagrams drawn so far" && !listedAfter.body.contains "(its text changed since)")
   expect "the protocol view names each drawing's number" (pv.contains "\"Diagram \" + d.diagram")
   expect "protocol_view is listed with the versioned protocol view" (protoList.body.contains LeanFM.MCP.protocolViewUri && protoList.body.contains "\"protocol_view\"")
   for uri in [LeanFM.MCP.protocolViewUri, LeanFM.MCP.protocolViewBareUri] do

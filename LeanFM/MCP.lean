@@ -713,13 +713,30 @@ def diagramTool (args : Json) : IO (Except String Json) := do
   -- without n: every diagram so far, newest first (selfhost.mcp.diagrams)
   if !(args.getObjVal? "n").isOk then
     let es ← LeanFM.DiagramRegistry.load
-    let rows := (es.toList.reverse.take 200).map fun e =>
+    -- each source's text now, read once, to say which diagrams were drawn from text since changed
+    let mut hashes : List (String × Option String) := []
+    let mut rows : List Json := []
+    for e in es.toList.reverse.take 200 do
       let src := e.getObjValD "args"
       let proto := match src.getObjValAs? String "file", src.getObjValAs? String "example" with
         | .ok f, _ => f | _, .ok x => s!"example {x}" | _, _ => "text sent inline"
+      let key := (src.setObjVal! "part" Json.null).compress
+      let now ← match hashes.lookup key with
+        | some h => pure h
+        | none => do
+          let h ← if (src.getObjVal? "leanHash").isOk then pure none
+            else match ← LeanFM.ProjectView.protocolArgs (src.setObjVal! "part" Json.null) false with
+              | .ok loaded => pure ((loaded.getObjValAs? String "lean").toOption.map fun t => toString (hash t))
+              | .error _ => pure none
+          hashes := (key, h) :: hashes
+          pure h
+      let changed := match now, (e.getObjValAs? String "textHash").toOption with
+        | some h, some was => h != was
+        | _, _ => false
       let path := ((e.getObjValD "path").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)
-      Json.mkObj [("diagram", e.getObjValD "n"), ("protocol", Json.str proto), ("path", Json.arr (path.map Json.str).toArray),
-        ("line", Json.str s!"Diagram {e.getObjValD "n"}: {proto}: {" › ".intercalate path}")]
+      rows := rows ++ [Json.mkObj [("diagram", e.getObjValD "n"), ("protocol", Json.str proto), ("path", Json.arr (path.map Json.str).toArray),
+        ("changed", Json.bool changed),
+        ("line", Json.str s!"Diagram {e.getObjValD "n"}: {proto}: {" › ".intercalate path}{if changed then " (its text changed since)" else ""}")]]
     return .ok (logicResult "diagram" (.ok (Json.mkObj [("tool", "diagram"), ("verdict", "listed"),
       ("reading", Json.str (s!"{es.size} diagram{if es.size == 1 then "" else "s"} drawn so far" ++ (if es.size > 200 then ", the newest 200 listed" else ""))),
       ("diagrams", Json.arr rows.toArray),
