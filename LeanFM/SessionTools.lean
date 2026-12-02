@@ -1349,7 +1349,11 @@ def simulateFull (args : Json) : Except String Json := do
   let g := if conversations then .sessions p.global.inlineSessions .done
     else if hasSessions p.global then p.global else .sessions p.global .done
   let maxEvents := if conversations then CallLimits.get args "datasetEvents" else maxEvents
-  let evs := g.simulate seed instances spread loops maxEvents
+  -- measured branch weights, label to count (selfhost.session.load)
+  let weights : List (String × Nat) := match args.getObjValD "branchWeights" with
+    | .obj kvs => kvs.toList.filterMap fun (k, v) => (v.getNat?.toOption).map (k, ·)
+    | _ => []
+  let evs := g.simulate seed instances spread loops maxEvents weights
   let sessions := (evs.toList.map (·.session)).eraseDups.length
   -- each message with example contents that satisfy its where clause, when they can be made so
   let filled := simFields p seed evs

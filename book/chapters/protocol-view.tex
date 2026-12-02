@@ -91,7 +91,9 @@ Service times can be measured instead of assumed. With \texttt{measured} and a s
 service time is the median time its receiver takes to answer it, on one writer's clock, and the rate
 is the log's own sessions per second. Measured from LeanFM's own log, a file read takes about 41
 milliseconds and reading the project root about 95; with those numbers the disk, not the server,
-limits LeanFM's capacity. A guessed two milliseconds would have hidden that.
+limits LeanFM's capacity. A guessed two milliseconds would have hidden that. The choices are
+measured too: a branch is taken with weight one more than the number of times the log has its first
+message, so a path the system takes more often is simulated more often.
 
 \section{Every eventually has a deadline}
 

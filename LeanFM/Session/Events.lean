@@ -90,6 +90,9 @@ structure St (R : Type) where
   ids      : List ((Nat × String) × Nat) := []
   last     : List ((Nat × String) × Nat) := []
   sessions : Nat := 1
+  /-- measured branch weights, label to count (selfhost.session.load): a choice takes a branch with
+  weight one more than its first label's count; empty, every branch is equally likely -/
+  weights  : List (String × Nat) := []
 
 abbrev M (R : Type) := StateM (St R)
 
@@ -160,6 +163,27 @@ partial def leaves (spent : List String) : Global R → Bool
   | .loop _ b => leaves spent b
   | .sessions b k => leaves spent b && leaves spent k
 
+/-- A branch's first message or event label, through boxes, loops and sessions blocks. -/
+partial def firstLabel : Global R → Option String
+  | .msg i _ => some i.label
+  | .act _ l _ => some l
+  | .box _ b k | .sessions b k => (firstLabel b).orElse fun _ => firstLabel k
+  | .loop _ b => firstLabel b
+  | .par bs _ | .join _ bs _ => bs.findSome? firstLabel
+  | _ => none
+
+/-- A branch index: uniform, or by the measured weights (one more than the first label's count). -/
+def pick (bs : List (Global R)) : M R Nat := do
+  let ws := (← get).weights
+  if ws.isEmpty then return ← rand bs.length
+  let w := bs.map fun b => 1 + (((firstLabel b).bind fun l => ws.lookup l).getD 0)
+  let r ← rand (w.foldl (· + ·) 0)
+  let mut acc := 0
+  for (x, i) in w.zipIdx do
+    acc := acc + x
+    if r < acc then return i
+  return 0
+
 /-- Advance a thread to its next event, or to its end. Returns true when it emitted an event. -/
 partial def step [DecidableEq R] [ToString R] (instances spread : Nat) (t : Thread R) : M R Bool := do
   match t.g with
@@ -177,7 +201,7 @@ partial def step [DecidableEq R] [ToString R] (instances spread : Nat) (t : Thre
       let spent := t.fuels.filterMap fun (n, f) => if f == 0 then some n else none
       let open_ := if spent.isEmpty then bs else bs.filter (leaves spent)
       let opts := if open_.isEmpty then bs else open_
-      let i ← rand opts.length
+      let i ← pick opts
       step instances spread { t with g := opts.getD i .done }
   | .box _ b k => step instances spread { t with g := Global.andThen b k }
   | .loop n b => step instances spread { t with g := b, env := (n, .loop n b) :: t.env,
@@ -246,10 +270,10 @@ partial def Global.inlineSessions : Global R → Global R
 how many steps their starts are spread over, `loops` how many times each loop may repeat each time
 it is entered. -/
 def Global.simulate [DecidableEq R] [ToString R] (g : Global R) (seed : Nat := 1)
-    (instances : Nat := 8) (spread : Nat := 40) (loops : Nat := 4) (maxEvents : Nat := 10000) :
-    Array (Event R) :=
+    (instances : Nat := 8) (spread : Nat := 40) (loops : Nat := 4) (maxEvents : Nat := 10000)
+    (weights : List (String × Nat) := []) : Array (Event R) :=
   let t : Sim.Thread R := { session := 0, g, env := [], join := none, start := 0, fuel := loops }
-  let evs := ((Sim.run instances spread maxEvents).run { seed, threads := #[t] }).2.events
+  let evs := ((Sim.run instances spread maxEvents).run { seed, threads := #[t], weights }).2.events
   -- number sessions in the order their first events happened (0 stays the top level)
   let order := (evs.toList.map (·.session)).eraseDups.filter (· != 0)
   evs.map fun e => { e with session := if e.session == 0 then 0 else order.idxOf e.session + 1 }

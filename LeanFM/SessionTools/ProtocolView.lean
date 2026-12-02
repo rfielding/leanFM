@@ -142,6 +142,13 @@ def runContext (args : Json) (source : String) (p : Protocol) (parsed : Text.Par
   let args := match measuredRate with
     | some (rate, _, _) => args.setObjVal! "rate" (toJson rate)
     | none => args
+  -- with measured, the choices too: each label's count in the log weights the branches it starts
+  let args := match logRun, measuring with
+    | some r, true =>
+      let labels := ((r.getObjValD "events").getArr?.toOption.getD #[]).toList.filterMap fun e => (e.getObjValAs? String "label").toOption
+      let counts := labels.eraseDups.map fun l => (l, toJson (labels.filter (· == l)).length)
+      args.setObjVal! "branchWeights" (Json.mkObj counts)
+    | _, _ => args
   let simulated (n : Nat) : Except String Json :=
     simulateFull (((args.setObjVal! "instances" (toJson n)).setObjVal! "seed" ((args.getObjVal? "seed").toOption.getD (toJson (1 : Nat)))).setObjVal! "conversations" (Json.bool true))
   let run ← match source, logRun with
@@ -285,7 +292,10 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
                       | none => s!"{m t} ms"))))
                   , ("measured", if args.getObjValD "measured" == Json.bool true then
                       Json.str s!"{ctx.measured.length} label{if ctx.measured.length == 1 then "" else "s"} measured from the log; unmeasured: {", ".intercalate ((Outline.labelLines nodes 0).map (·.1) |>.filter fun l => !(ctx.measured.any (·.1 == l)) && !((args.getObjValD "service").getObjVal? l |>.isOk))}" else Json.null)
-                  , ("serviceDefault", "a label given no service time takes none") ])
+                  , ("serviceDefault", "a label given no service time takes none")
+                  , ("probabilities", Json.str (if args.getObjValD "measured" == Json.bool true
+                      then "measured from the log: each branch taken with weight one more than its first message's count in the log"
+                      else "each branch of a choice equally likely")) ])
               , ("capacity", Json.str (if r.capacity > 0 then s!"{Session.Load.sig3 r.capacity} sessions per second, limited by {r.limiting}" else "unbounded: nothing takes time"))
               , ("throughput", Json.str s!"{Session.Load.sig3 r.throughput} sessions per second, from the first start to the last finish")
               , ("latency", Json.mkObj [("mean", Json.str (m r.latencyMean)), ("median", Json.str (m r.latencyMedian)), ("p95", Json.str (m r.latency95)), ("max", Json.str (m r.latencyMax)), ("unit", "ms")])

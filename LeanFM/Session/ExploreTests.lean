@@ -339,6 +339,15 @@ def rideLoad : Json := rideRun 0 [("service", Json.mkObj [("Request", "400 ms"),
   match protocolView (Json.mkObj [("example", "ride"), ("source", "simulated"), ("outline", Json.bool false), kv]) with
   | .error _ => true | .ok _ => false
 
+-- measured branch weights (selfhost.session.load): a choice takes the branch the log took more often
+def abG : Global String := .sessions (.choice [.msg { src := "X", dst := "Y", label := "A" } .done, .msg { src := "X", dst := "Y", label := "B" } .done]) .done
+def weightedCount (w : List (String × Nat)) (l : String) : Nat := ((abG.simulate 3 200 40 4 10000 w).filter (·.label == l)).size
+#guard weightedCount [("A", 99)] "A" > 150 && weightedCount [("A", 99)] "B" > 0
+#guard weightedCount [] "A" > 60 && weightedCount [] "B" > 60
+#guard Sim.firstLabel (.box "P" (.loop "L" (.msg { src := "X", dst := "Y", label := "A" } .done)) .done : Global String) == some "A"
+-- the measured run says so
+#guard ((((runOf rideLoad).getObjValD "load").getObjValD "parameters").getObjValAs? String "probabilities").toOption == some "each branch of a choice equally likely"
+
 /-! Deadline expectations (selfhost.session.deadlines). -/
 def dEvs : Array Deadlines.Ev := #[
   { index := 1, id := 1, label := "Req", cause := none, time := some 0, writer := "w" },
