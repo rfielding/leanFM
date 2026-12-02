@@ -60,6 +60,8 @@ structure Result where
   throughput : Float
   sessions : Nat
   done : Array Done
+  /-- the events run, for the timeline -/
+  evs : Array Ev := #[]
 
 /-- The next state of the generator and a uniform sample in (0, 1]. -/
 def next (x : UInt64) : UInt64 × Float :=
@@ -176,7 +178,34 @@ def run (evs : Array Ev) (roles : List String) (p : Params) : Result := Id.run d
   return { rate, capacity, limiting := top.1, roles := roleStats
            latencyMean := if lat.isEmpty then 0 else lat.foldl (· + ·) 0 / lat.size.toFloat
            latencyMedian := quantile lat 0.5, latency95 := quantile lat 0.95, latencyMax := lat.foldl max 0
-           throughput := if span > 0 then n.toFloat * 1000 / span else 0, sessions := n, done := ds' }
+           throughput := if span > 0 then n.toFloat * 1000 / span else 0, sessions := n, done := ds', evs }
+
+/-- One bar of a run's timeline: an event its role served, from its start to its finish, after
+waiting from its ready time. -/
+structure Bar where
+  role : String
+  session : Nat
+  label : String
+  ready : Float
+  start : Float
+  finish : Float
+  deriving Inhabited
+
+/-- The timeline of a run's first sessions (clause selfhost.session.load): one bar per event served,
+whole sessions in order while the bars number at most `most`; answers the bars and how many
+sessions they cover. -/
+def timeline (evs : Array Ev) (done : Array Done) (most : Nat := 200) : Array Bar × Nat := Id.run do
+  let byId : Std.HashMap Nat Done := done.foldl (fun m d => m.insert d.id d) {}
+  let sessions := (evs.toList.map (·.session)).eraseDups
+  let mut bars : Array Bar := #[]
+  let mut shown := 0
+  for s in sessions do
+    let mine := evs.filterMap fun e => if e.session != s then none else (byId.get? e.id).map fun d =>
+      { role := e.role, session := s, label := e.label, ready := d.ready, start := d.start, finish := d.finish : Bar }
+    if bars.size + mine.size > most then break
+    bars := bars ++ mine
+    shown := shown + 1
+  return (bars, shown)
 
 /-- A non-negative duration in ms: a number (digits, at most one point) and a unit. -/
 def durationMs? (text : String) : Option Float :=

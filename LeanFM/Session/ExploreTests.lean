@@ -284,6 +284,10 @@ def twoRun (cap : Nat) (rate : Option Float) : Load.Result :=
 -- both arrive at once: with capacity 0 the second sender is blocked, with 1 it waits in the queue
 #guard ((twoRun 0 (some 1e9)).done.any fun d => d.blocked > 0) && ((twoRun 0 (some 1e9)).done.all fun d => d.wait == 0)
 #guard ((twoRun 1 (some 1e9)).done.any fun d => d.wait > 0) && ((twoRun 1 (some 1e9)).done.all fun d => d.blocked == 0)
+-- the timeline: a bar per served event, each finishing after it starts, whole sessions up to a bound
+#guard (Load.timeline twoEvs (twoRun 1 (some 1e9)).done).1.size == 2 && (Load.timeline twoEvs (twoRun 1 (some 1e9)).done).2 == 2
+#guard (Load.timeline twoEvs (twoRun 1 (some 1e9)).done).1.all fun b => b.finish ≥ b.start && b.start ≥ b.ready
+#guard (Load.timeline twoEvs (twoRun 1 (some 1e9)).done 1).2 == 1 && (Load.timeline twoEvs (twoRun 1 (some 1e9)).done 0).1.isEmpty
 #guard Load.durationMs? "20 ms" == some 20 && Load.durationMs? "1.5 seconds" == some 1500 && Load.durationMs? "2 minutes" == some 120000
 #guard Load.durationMs? "-1 ms" == none && Load.durationMs? "ms" == none && Load.durationMs? "1.2.3 ms" == none
 #guard Load.sig3 0.0603 == "0.0603" && Load.sig3 1.18 == "1.18" && Load.sig3 947 == "947"
@@ -292,6 +296,9 @@ def rideLoad : Json := rideRun 0 [("service", Json.mkObj [("Request", "400 ms"),
 #guard (((runOf rideLoad).getObjValD "load").getObjValAs? String "reading").toOption.any (·.startsWith "100 sessions")
 #guard (((runOf rideLoad).getObjValD "load").getObjValAs? String "capacity").toOption.any (·.endsWith "limited by Platform")
 #guard ((((((runOf rideLoad).getObjValD "load").getObjValD "parameters").getObjValD "service").getObjValAs? String "Request").toOption == some "400.0 ms")
+#guard ((((runOf rideLoad).getObjValD "load").getObjValD "timeline").getObjValAs? String "svg").toOption.any fun svg =>
+  svg.startsWith "<svg" && (svg.splitOn "<title>session 1 ").length > 1 && (svg.splitOn ">Platform</text>").length > 1
+#guard ((((runOf rideLoad).getObjValD "load").getObjValD "timeline").getObjValAs? Nat "bars").toOption.any (fun n => n > 0 && n ≤ 200)
 #guard (((runOf rideLoad).getObjValD "events").getArrVal? 0).toOption.any fun e => (e.getObjVal? "at").isOk && (e.getObjVal? "blocked").isOk
 #guard [("service", Json.mkObj [("Nope", "1 ms")]), ("service", Json.mkObj [("Request", "-1 ms")]), ("capacity", Json.mkObj [("Ghost", toJson (1 : Nat))]), ("rate", toJson (0 : Nat))].all fun kv =>
   match protocolView (Json.mkObj [("example", "ride"), ("source", "simulated"), ("outline", Json.bool false), kv]) with

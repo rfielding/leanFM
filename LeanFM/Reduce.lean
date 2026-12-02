@@ -551,7 +551,11 @@ def svg (spec : Json) (dark : Bool) : String := Id.run do
   let title := esc ((spec.getObjValAs? String "title").toOption.getD "")
   let data := ((spec.getObjValD "data").getArr?).toOption.getD #[]
   -- a gantt chart grows a row per bar, so every label stays readable
-  let w := 640.0; let h := if kind == "gantt" then max 360 (90 + 18 * data.size.toFloat) else 360.0
+  -- a lane gantt (bars naming a row) draws every bar of a row on one line
+  let laneRows := if kind == "gantt" && data.any (fun b => (b.getObjVal? "row").isOk) then
+      (data.toList.filterMap fun b => (b.getObjValAs? String "row").toOption).eraseDups else []
+  let w := 640.0; let h := if !laneRows.isEmpty then 100 + 30 * laneRows.length.toFloat
+    else if kind == "gantt" then max 360 (90 + 18 * data.size.toFloat) else 360.0
   let mut out := s!"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"{fmt h}\" viewBox=\"0 0 640 {fmt h}\" role=\"img\" aria-label=\"{title}\"><rect width=\"640\" height=\"{fmt h}\" fill=\"{bg}\"/><text x=\"20\" y=\"24\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"16\">{title}</text>"
   if kind == "pie" then
     let vals := data.map (getF · "value")
@@ -600,6 +604,31 @@ def svg (spec : Json) (dark : Bool) : String := Id.run do
       out := out ++ s!"<polygon points=\"{" ".intercalate (top ++ below)}\" fill=\"{col}\" fill-opacity=\"0.85\" stroke=\"{bg}\"/>"
       let ly := 70.0 + 22.0 * (totals.size - 1 - i).toFloat
       out := out ++ s!"<rect x=\"{fmt (w - 150)}\" y=\"{fmt (ly - 12)}\" width=\"14\" height=\"14\" fill=\"{col}\"/><text x=\"{fmt (w - 130)}\" y=\"{fmt ly}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"13\">{name}</text>"
+  else if !laneRows.isEmpty then
+    let readys := data.map fun b => if (b.getObjVal? "ready").isOk then getF b "ready" else getF b "start"
+    let ends := data.map (getF · "end")
+    let t0 := readys.foldl min (readys[0]?.getD 0); let t1 := ends.foldl max (ends[0]?.getD 1)
+    let left := 110.0
+    let sx := fun (t : Float) => left + (if t1 > t0 then (t - t0) / (t1 - t0) else 0) * (w - left - 30)
+    let groups := (data.toList.map fun b => (b.getObjValAs? String "group").toOption.getD "").eraseDups
+    let yOf := fun (r : String) => 50 + 30 * ((laneRows.findIdx? (· == r)).getD 0).toFloat
+    for r in laneRows do
+      out := out ++ s!"<text x=\"{fmt (left - 8)}\" y=\"{fmt (yOf r + 15)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"end\">{esc r}</text><line x1=\"{fmt left}\" y1=\"{fmt (yOf r + 22)}\" x2=\"{fmt (w - 30)}\" y2=\"{fmt (yOf r + 22)}\" stroke=\"{axis}\" stroke-opacity=\"0.4\"/>"
+    out := out ++ s!"<line x1=\"{fmt left}\" y1=\"{fmt (h - 40)}\" x2=\"{fmt (w - 30)}\" y2=\"{fmt (h - 40)}\" stroke=\"{axis}\"/>"
+    out := out ++ s!"<text x=\"{fmt left}\" y=\"{fmt (h - 22)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\">{fmt t0}</text><text x=\"{fmt (w - 30)}\" y=\"{fmt (h - 22)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"end\">{fmt t1}</text>"
+    let u := esc ((spec.getObjValAs? String "unit").toOption.getD "")
+    out := out ++ s!"<text x=\"{fmt ((left + w - 30) / 2)}\" y=\"{fmt (h - 8)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"middle\">{u}</text>"
+    for i in [0:data.size] do
+      let b := data[i]!
+      let y := yOf ((b.getObjValAs? String "row").toOption.getD "")
+      let g := (b.getObjValAs? String "group").toOption.getD ""
+      let col := palette[((groups.findIdx? (· == g)).getD 0) % palette.length]!
+      let x := sx (getF b "start")
+      let rx := sx readys[i]!
+      if rx < x then
+        out := out ++ s!"<line x1=\"{fmt rx}\" y1=\"{fmt (y + 11)}\" x2=\"{fmt x}\" y2=\"{fmt (y + 11)}\" stroke=\"{col}\" stroke-width=\"1\"/>"
+      let lab := esc ((b.getObjValAs? String "label").toOption.getD "")
+      out := out ++ s!"<rect x=\"{fmt x}\" y=\"{fmt (y + 4)}\" width=\"{fmt (max 2 (sx ends[i]! - x))}\" height=\"14\" fill=\"{col}\"><title>{esc g} {lab}</title></rect>"
   else if kind == "gantt" then
     let starts := data.map (getF · "start"); let ends := data.map (getF · "end")
     let t0 := starts.foldl min (starts[0]?.getD 0); let t1 := ends.foldl max (ends[0]?.getD 1)

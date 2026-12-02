@@ -43,6 +43,7 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 #run .runhead button { font: inherit; font-size: 12px; background: none; color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; cursor: pointer; }
 #run .evrow { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 4px; border-radius: 3px; cursor: pointer; overflow-wrap: anywhere; }
 #run .loadhead { font-weight: 600; font-size: 13px; }
+#run img.timeline { display: block; max-width: 100%; height: auto; }
 #run .loadrow { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); overflow-wrap: anywhere; }
 #run .loadrow.late { color: #f87171; }
 #run .lateocc { color: #f87171; }
@@ -270,6 +271,14 @@ function runPanel(run) {
     if (load.capacity) box.appendChild(el("div", "runhead", "capacity: " + load.capacity));
     for (const x of Array.isArray(load.roles) ? load.roles : [])
       box.appendChild(el("div", "loadrow", x.role + ": demand " + x.demand + " · utilization " + x.utilization + " · mean wait " + x.meanWait + " · longest queue " + x.longestQueue + " · senders blocked " + x.blocked));
+    // the run's timeline, drawn by LeanFM: a row per role, a bar per message served
+    const tl = load.timeline;
+    if (tl && typeof tl.svg === "string") {
+      box.appendChild(el("div", "runhead", "timeline: " + (tl.reading || "")));
+      const img = document.createElement("img"); img.className = "timeline"; img.alt = tl.reading || "timeline";
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(tl.svg);
+      box.appendChild(img);
+    }
   }
   // each eventually's latency against its deadline (selfhost.session.deadlines)
   const dl = run.deadlines;

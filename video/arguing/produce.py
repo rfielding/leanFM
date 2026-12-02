@@ -52,7 +52,8 @@ def _(p):
 
 @scene("run", "Switch from possible to simulated, and give each message a service time. The view runs a hundred "
        "conversations through queues.\n\n"
-       "It says the capacity and the role that limits it. Every message that names a cause is an eventually, and every "
+       "It says the capacity and the role that limits it, and draws the run's timeline: a row per role, a bar for each "
+       "message it serves. Every message that names a cause is an eventually, and every "
        "eventually gets a deadline. Here none is declared, so each is proposed from the run itself, and a run is never late "
        "by its own measure. Declare an obligation, or check the running system's log, and the occurrences past it are "
        "listed in red.", chapter="A run, and its deadlines")

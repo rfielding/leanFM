@@ -38,6 +38,7 @@ import LeanFM.Session.Outline
 import LeanFM.Session.Derived
 import LeanFM.Session.Layout
 import LeanFM.Session.Load
+import LeanFM.Reduce
 import LeanFM.Session.Deadlines
 import LeanFM.Logic
 
@@ -3121,6 +3122,14 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
               , ("roles", Json.arr (r.roles.map fun x => Json.mkObj
                   [ ("role", Json.str x.role), ("demand", Json.str s!"{m x.demand} ms per session"), ("utilization", Json.str s!"{m (x.utilization * 100)}%")
                   , ("meanWait", Json.str s!"{m x.meanWait} ms"), ("longestQueue", toJson x.longestQueue), ("blocked", Json.str s!"{m x.blocked} ms"), ("served", toJson x.served) ]).toArray)
+              , ("timeline", let (bars, shown) := Session.Load.timeline r.evs r.done
+                  let spec := Json.mkObj [("kind", "gantt"), ("unit", "ms from the first session's start"),
+                    ("title", Json.str s!"Timeline: the first {shown} of {r.sessions} sessions, a row per role"),
+                    ("data", Json.arr (bars.map fun b => Json.mkObj [("row", Json.str b.role), ("group", Json.str s!"session {b.session}"),
+                      ("label", Json.str b.label), ("ready", Json.mkObj [("value", toJson b.ready)]), ("start", Json.mkObj [("value", toJson b.start)]), ("end", Json.mkObj [("value", toJson b.finish)])]))]
+                  Json.mkObj [("sessions", toJson shown), ("bars", toJson bars.size),
+                    ("reading", Json.str s!"the first {shown} of {r.sessions} sessions, {bars.size} messages served: a row per role, a bar from each message's start to its finish, a thin line while it waited"),
+                    ("svg", Json.str (Reduce.svg spec (match themeOf args with | .dark => true | _ => false)))])
               , ("reading", Json.str s!"{r.sessions} sessions{if r.sessions < sessionsWanted then s!" (of {sessionsWanted} asked)" else ""} at {Session.Load.sig3 r.rate} per second: throughput {Session.Load.sig3 r.throughput} per second, latency median {m r.latencyMedian} ms, 95th percentile {m r.latency95} ms; capacity {if r.capacity > 0 then s!"{Session.Load.sig3 r.capacity} per second, limited by {r.limiting}" else "unbounded"}")
               , ("provenance", Json.mkObj
                   [ ("question", "How fast does this protocol run with these queue capacities, choice probabilities and service times?")
