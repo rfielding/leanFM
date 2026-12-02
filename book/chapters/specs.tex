@@ -144,6 +144,25 @@ server nothing to choose, so the game is won by dropping nothing:
 
 \ToolOutput{generated/kiro-game-own.tex}
 
+\subsection*{Spectra, for comparison}
+
+Spectra asks the same question of a different kind of specification \citep{maoz2021spectra}. Its
+system and environment are boolean variables changing in steps, and a specification lists what the
+environment is assumed to do and what the system must guarantee, in a fragment of temporal logic
+called GR(1). Spectra decides whether some controller meets the guarantees against every environment
+that keeps the assumptions, and when one does, it builds that controller. Here the environment
+requests infinitely often, and the system must grant each request on the next step and grant
+infinitely often:
+
+\lstinputlisting[language={},basicstyle=\ttfamily\footnotesize]{../examples/spectra/Arbiter.spectra}
+
+\texttt{make spectra-check} runs Spectra's own command line release on it, pinned by checksum: the
+arbiter is realizable, and the same specification with a guarantee never to grant is not. The
+difference from LeanFM's game is what the system is. In Spectra it is a set of variables; in LeanFM
+it is roles of a protocol choosing among their own messages. LeanFM names the core of a conflict and
+says who defeats each criterion, draws the game on the protocol, and checks the running system's
+logs against the same requirements; Spectra synthesizes the controller, which LeanFM does not.
+
 \section{OpenSpec projects}
 
 Many teams already write requirements as OpenSpec Markdown: \texttt{\#\#\# Requirement:}
