@@ -64,7 +64,7 @@ def instructions : String :=
   "a name the call's own limits argument gives wins, and only the header can raise requestBytes, since the body is sized before it is read. " ++
   "Sizes are limits too, and each has a way around it: a log larger than argumentBytes is named instead of sent (serverLog, read " ++
   "on the server, with fromLine and lineCount or lastLines to read a window), a project's protocol is named by file, and " ++
-  "argumentBytes, textBytes, protoBytes, requestBytes, signalSamples, signalWords and signalPoints are raised like any other limit; " ++
+  "argumentBytes, textBytes, protoBytes, requestBytes, signalSamples, signalWords, signalPoints, answerChars (one project_view answer) and fileChars (a protocol file opened or loaded whole) are raised like any other limit; " ++
   "a stdio client sends no headers, so it names large data rather than sending it. The limits and their defaults: " ++ LeanFM.CallLimits.listing ++ ". " ++
   "When a LeanFM tool, view or server fails, and server_logs is listed, read the logs with it (no log argument " ++
   "lists them) before asking the user to paste a log."
@@ -1127,8 +1127,14 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
         | .error err => pure <| rpcError id (-32602) err
       | .ok "project_view" =>
         let page := asksPage request trace
+        -- its limits (answerChars, fileChars) checked and capped like every tool's (selfhost.mcp.limits)
+        let raw := (field params "arguments").toOption.getD (Json.mkObj [])
+        match LeanFM.CallLimits.validate raw (← LeanFM.CallLimits.ceilingFactor.get) with
+        | .error e => pure <| rpcRefusal id (LeanFM.Refusal.mk .other e)
+        | .ok applied =>
+        let pvArgs := LeanFM.CallLimits.rewrite raw applied
         match ← Trace.disk trace (if page then "ReadPage" else "ReadRoot") (if page then "Items" else "Listing")
-            (LeanFM.ProjectView.query ((field params "arguments").toOption.getD (Json.mkObj []))) with
+            (LeanFM.ProjectView.query pvArgs) with
         | .ok (text, body) =>
           let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
           pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))

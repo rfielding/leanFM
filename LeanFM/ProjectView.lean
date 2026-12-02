@@ -1,6 +1,7 @@
 import Lean
 import LeanFM.Artifacts
 import LeanFM.Refusal
+import LeanFM.CallLimits
 import LeanFM.ServerLogs
 import LeanFM.RequirementCtl
 import LeanFM.LLMGenerated.SelfHosting
@@ -1059,14 +1060,14 @@ def argString (args : Json) (k : String) : Except String (Option String) :=
     | .ok s => .ok (some s)
     | .error _ => .error s!"{k} must be a string"
 
-def allowedArgs : List String := ["project", "stage", "page", "theme", "file", "section", "task", "offset", "impl"]
+def allowedArgs : List String := ["project", "stage", "page", "theme", "file", "section", "task", "offset", "impl", "limits"]
 
 /-- The host refuses a reply over its limit, so no answer longer than `maxAnswerChars` (text and
 structured content together) is sent: it is refused, naming the bound and how to narrow it. -/
-def bounded (what text : String) (body : Json) : Except Refusal (String × Json) :=
+def bounded (what text : String) (body : Json) (most : Nat := maxAnswerChars) : Except Refusal (String × Json) :=
   let size := text.length + body.compress.length
-  if size > maxAnswerChars then
-    .error <| .overBound s!"project_view {what} would answer {size} characters, over its {maxAnswerChars}-character bound; ask for a section, a task or an offset"
+  if size > most then
+    .error <| .overBound s!"project_view {what} would answer {size} characters, over its {most}-character bound (the answerChars limit); ask for a section, a task or an offset, or raise it for this call with limits \{\"answerChars\": {size}} or the header LeanFM-Limits: answerChars={size}"
   else .ok (text, body)
 
 /-- {project?, stage?, page?, theme?, file?, section?, task?, offset?}: without stage, only the projects and the stages.
@@ -1120,8 +1121,9 @@ def answer (args : Json) : IO (Except Refusal (String × Json)) := do
           | some path =>
             let (bytes, over) ← headBytes path maxFileBytes
             let lean := decodeLossy bytes
-            if over || lean.length > textPageChars then
-              pure (.error (.overBound s!"{f} is larger than {textPageChars} characters, too large to open whole in the view"))
+            let most := LeanFM.CallLimits.get args "fileChars"
+            if over || lean.length > most then
+              pure (.error (.overBound s!"{f} is larger than {most} characters, too large to open whole in the view (the fileChars limit); raise it for this call with limits \{\"fileChars\": {lean.length}} or the header LeanFM-Limits: fileChars={lean.length}"))
             else pure (.ok (Json.mkObj [("stage", "requirements"), ("file", f), ("lean", lean)]))
     | some "impl" => implStage p impl offset
     | some "code" => code p fileArg offset impl
@@ -1170,7 +1172,7 @@ def answer (args : Json) : IO (Except Refusal (String × Json)) := do
          | sel => s!": {(sel.getObjValAs? String "path").toOption.getD ""}, characters {(sel.getObjValAs? Nat "offset").toOption.getD 0} of {(sel.getObjValAs? Nat "total").toOption.getD 0}, {(arrOf sel "mappings").size} mappings" ++
              (match (sel.getObjValAs? Nat "next").toOption with | some n => s!"; the next page is offset {n}" | none => "")
        | _ => s!": projects {", ".intercalate names}")
-    return bounded s!"{p.name} {st}" text merged
+    return bounded s!"{p.name} {st}" text merged (LeanFM.CallLimits.get args "answerChars")
 
 /-- A session tool's `{project, file}` (clause selfhost.mcp.session.project-files): the arguments
 with those two replaced by `lean`, the text of that one protocol file, so a client loads a project a
@@ -1199,8 +1201,9 @@ def protocolArgs (args : Json) (wantsRequirements : Bool := false) : IO (Except 
   let some path ← inside p f | return .error "file must stay inside the project root"
   let (bytes, over) ← headBytes path maxFileBytes
   let lean := decodeLossy bytes
-  if over || lean.length > textPageChars then
-    return .error (.overBound s!"{f} is larger than {textPageChars} characters, too large to load whole")
+  let most := LeanFM.CallLimits.get args "fileChars"
+  if over || lean.length > most then
+    return .error (.overBound s!"{f} is larger than {most} characters, too large to load whole (the fileChars limit); raise it for this call with limits \{\"fileChars\": {lean.length}} or the header LeanFM-Limits: fileChars={lean.length}")
   let base := Json.obj ((kvs.erase "project").erase "file") |>.setObjVal! "lean" (Json.str lean) |>.setObjVal! "_file" (Json.str f)
   -- session_explore's tree shows the file's requirements, checked here (selfhost.requirements.tree)
   if wantsRequirements then

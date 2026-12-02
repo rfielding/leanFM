@@ -234,6 +234,14 @@ def projectViewTests : IO Unit := do
     let r ← dispatch ("{\"jsonrpc\":\"2.0\",\"id\":79,\"method\":\"tools/call\",\"params\":{\"name\":\"project_view\",\"arguments\":" ++ args ++ "}}")
     pure r.body
   let names ← pvCall "{}"
+  -- project_view's size is a limit like any other (selfhost.mcp.limits): too small is refused, naming
+  -- answerChars and how to raise it; raised, by argument or by the LeanFM-Limits header, it answers
+  let small ← pvCall "{\"limits\":{\"answerChars\":50}}"
+  let header ← LeanFM.MCP.dispatchWith "{\"jsonrpc\":\"2.0\",\"id\":80,\"method\":\"tools/call\",\"params\":{\"name\":\"project_view\",\"arguments\":{}}}" (some "answerChars=200000, fileChars=100000")
+  let unknown ← pvCall "{\"limits\":{\"pages\":5}}"
+  expect "project_view's answer size is the answerChars limit: refused when too small, naming how to raise it; the LeanFM-Limits header is taken, not refused"
+    (small.contains "the answerChars limit" && small.contains "LeanFM-Limits: answerChars=" &&
+     header.body.contains "\"result\"" && !header.body.contains "is not one of them" && unknown.contains "pages")
   expect "project_view lists LeanFM first and the projects with a manifest"
     (names.contains "\"projects\":[\"LeanFM\",\"GoServer\"" && names.contains "PaxosKV")
   for bad in ["projects/GoServer", "../GoServer", "/etc", "GoServer/.."] do

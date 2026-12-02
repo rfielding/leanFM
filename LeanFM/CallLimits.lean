@@ -46,7 +46,9 @@ def registry : List Limit :=
   , ⟨"signalSamples", 100000, "samples", "samples one check_signal reads"⟩
   , ⟨"signalWords", 256, "words", "words of one check_signal claim"⟩
   , ⟨"signalPoints", 2000, "points", "points of each series check_signal returns or draws"⟩
-  , ⟨"reduceEvents", 100000, "events", "events of the run one reduce_run reads"⟩ ]
+  , ⟨"reduceEvents", 100000, "events", "events of the run one reduce_run reads"⟩
+  , ⟨"answerChars", 70000, "characters", "one project_view answer, text and structured content together (set under what a host accepts in one reply)"⟩
+  , ⟨"fileChars", 40000, "characters", "a protocol file project_view opens whole in the view, or a tool loads whole by file"⟩ ]
 
 def names : List String := registry.map (·.name)
 
