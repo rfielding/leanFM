@@ -7,7 +7,7 @@ subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Protocol" [label="Protocol
 ≈1100 lines", fillcolor="#bfdbfe"];
   "LeanFM.Reduce" [label="Reduce
-≈800 lines", fillcolor="#bbf7d0"];
+≈600 lines", fillcolor="#bbf7d0"];
   "LeanFM.Signal" [label="Signal
 ≈500 lines", fillcolor="#bfdbfe"];
 }
@@ -76,6 +76,7 @@ subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor=
 "LeanFM.LLMGenerated" -> "LeanFM.Render";
 "LeanFM.Logic" -> "LeanFM.Session";
 "LeanFM.MCP" -> "LeanFM.KiroDiagram";
+"LeanFM.MCP" -> "LeanFM.Reduce";
 "LeanFM.MCPHost" -> "LeanFM.MCP";
 "LeanFM.ProjectView" -> "LeanFM.LLMGenerated";
 "LeanFM.ProjectView" -> "LeanFM.RequirementCtl";
@@ -86,7 +87,6 @@ subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor=
 "LeanFM.Session" -> "LeanFM.Artifacts";
 "LeanFM.Session" -> "LeanFM.Signal";
 "LeanFM.SessionCtl" -> "LeanFM.Logic";
-"LeanFM.SessionTools" -> "LeanFM.Reduce";
 "LeanFM.SessionTools" -> "LeanFM.SessionCtl";
 "LeanFM.StreamStats" -> "LeanFM.Protocol";
 "McpServer" -> "LeanFM.MCPHost";

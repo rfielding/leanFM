@@ -1,0 +1,42 @@
+import LeanFM.Session.Coverage
+
+/-! Tests of LeanFM.Session.Coverage (decision requirements-handled). -/
+
+namespace LeanFM.Session.CoverageTests
+
+open LeanFM.Session
+
+-- a whole token: Load is not named by LoadDone
+#guard !Coverage.named "(leadsTo (on LoadDone) (on X))" "Load"
+#guard Coverage.named "(leadsTo (on Load) (on X))" "Load"
+
+def abc : String := "protocol P (S, T) {
+  A from S to T;
+  choice {
+    B from T to S;
+  } or {
+    C from T to S;
+  }
+}
+
+protocol Q (S, T) {
+  D from S to T;
+}
+
+requirements {
+  AThenC \"A can lead to C\" => P satisfies (leadsTo (on A) (on C));
+  Q \"Q is followed\" => Q;
+}"
+
+-- P's B is possible and named by none; Q, named only as a whole, is left out
+#guard (match Coverage.ofText abc with | .ok rows => rows | .error _ => []) == [{ name := "P", labels := ["A", "B", "C"], named := ["A", "C"], unnamed := ["B"] }]
+
+-- LeanFM's own protocol: TooLarge is possible and no requirement says what follows it yet
+def own : List Coverage.Row :=
+  match Coverage.ofText (include_str "../LLMGenerated/LeanFM.leanfm") with
+  | .ok rows => rows
+  | .error _ => []
+#guard (own.find? (·.name == "LeanFMMcp")).any (·.unnamed.contains "TooLarge")
+#guard (own.find? (·.name == "McpCall")).any (·.unnamed.isEmpty)
+
+end LeanFM.Session.CoverageTests

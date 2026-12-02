@@ -1,0 +1,43 @@
+import LeanFM.Session.Text
+
+/-! Possible should mean handled (clause selfhost.requirements.handled, decision
+requirements-handled): for each protocol a requirement's formula speaks of, the messages and events
+it allows that no requirement of its file names with (on Label). Pure; the requirements gate reports
+the answer as warnings. -/
+
+namespace LeanFM.Session.Coverage
+
+/-- One protocol's coverage: its labels in order, the ones some formula names, and the rest. -/
+structure Row where
+  name : String
+  labels : List String
+  named : List String
+  unnamed : List String
+  deriving Repr, BEq
+
+/-- Whether the s-expression `sx` has the atom (on l), as a whole token: (on Load) is not named by
+(on LoadDone). -/
+def named (sx l : String) : Bool :=
+  (sx.splitOn s!"(on {l})").length > 1
+
+/-- The coverage of each protocol of `text` that a formula entry of its requirements map names; a
+protocol named only by protocol entries (conformance) is left out. -/
+def ofText (text : String) : Except String (List Row) := do
+  let (defs, acc) ← Text.readMaps text
+  let entries := (acc.reqMap.getD #[]).toList
+  let formulas := entries.filterMap fun (_, ptr) => match ptr with
+    | .formula name sx => some (name, sx)
+    | _ => none
+  -- the newest definition of each name, in the file's order
+  let names := (defs.map (·.name)).eraseDups
+  return names.filterMap fun n =>
+    let mine := formulas.filter (·.1 == n)
+    if mine.isEmpty then none else
+    match (defs.filter (·.name == n)).getLast? with
+    | none => none
+    | some d =>
+      let labels := (Text.labelsOf d.body).eraseDups
+      let hit := labels.filter fun l => mine.any fun (_, sx) => named sx l
+      some { name := n, labels, named := hit, unnamed := labels.filter (!hit.contains ·) }
+
+end LeanFM.Session.Coverage

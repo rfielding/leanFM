@@ -388,6 +388,12 @@ it; each sorry is a warning, and with \texttt{STRICT=1} an error. It checks Lean
 specification directory and, with \texttt{--files}, any other files, such as this
 chapter's example.
 
+Possible should mean handled. For each protocol a formula speaks of, the gate also lists the
+messages the protocol allows that no requirement names. LeanFM's own protocol allows
+\texttt{TooLarge}, a project view too large to answer, and until a requirement says what
+follows it, the gate says so. These are warnings, never failures: the person decides which
+possibilities need a requirement.
+
 The session view lists both lists under \emph{spec}, \emph{files \& sections}. Each entry
 opens in the viewer of its kind: a protocol in the protocol explorer, a formula in the CTL
 view with its witness or counterexample path, and a sorry, a hint or a piece of evidence as

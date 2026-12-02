@@ -1,10 +1,13 @@
 import LeanFM.ProjectView
+import LeanFM.Session.Coverage
 
 /-! The requirements gate (clauses selfhost.requirements.map, selfhost.implementations.map):
 every entry of every requirements map and implementation block of the LeanFM project (or the
 project named by the first argument) is converted to CTL and decided, like `sorry` in Lean.
 A failing entry (disproved, a broken refinement, a log that does not conform, an error) fails the
-check; each sorry is a warning, and with --strict a failure too.
+check; each sorry is a warning, and with --strict a failure too. Each protocol a formula speaks of is
+also reported with the messages it allows that no requirement names (clause
+selfhost.requirements.handled), as warnings that never fail the check.
 Usage: lake env lean --run LeanFM/RequirementsCheck.lean [Project] [--strict] [--files f ...] -/
 
 open Lean LeanFM.ProjectView
@@ -39,5 +42,13 @@ def main (args : List String) : IO UInt32 := do
     else if c.getObjValD "sorry" == Json.bool true then
       sorries := sorries + 1
       if strict then IO.eprintln s!"error (strict): {where_}: \"{g "id"}\" uses sorry"
-  IO.println s!"{name}: {rows.size} entries in {files.size} files; {failing} failing; {sorries} use sorry{if strict then " (strict: each is an error)" else " (warnings)"}"
+  -- possible should mean handled: the labels no requirement names, a warning per protocol
+  let mut unhandled := 0
+  for f in files do
+    if let .ok cov := LeanFM.Session.Coverage.ofText f.text then
+      for r in cov do
+        unless r.unnamed.isEmpty do
+          unhandled := unhandled + r.unnamed.length
+          IO.eprintln s!"warning: {f.path}: {r.name}: requirements name {r.named.length} of its {r.labels.length} labels; possible, named by none: {", ".intercalate r.unnamed}"
+  IO.println s!"{name}: {rows.size} entries in {files.size} files; {failing} failing; {sorries} use sorry{if strict then " (strict: each is an error)" else " (warnings)"}; {unhandled} possible label{if unhandled == 1 then "" else "s"} no requirement names (warnings)"
   return if failing > 0 || (strict && sorries > 0) then 1 else 0
