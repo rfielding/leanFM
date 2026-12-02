@@ -54,7 +54,9 @@ response, or IF an unwanted event THEN THE SYSTEM SHALL a response. That split i
 from the Preface. A WHEN criterion is a feature, so it becomes strong implication: its trigger must
 be able to happen. An IF criterion is a guarantee, so it becomes weak implication: a trigger that
 never happens is fine. \texttt{kiro\_check} translates each criterion by its pattern and the message
-names it writes in backquotes, and decides it over a protocol.
+names it writes in backquotes, and decides it over a protocol. It also lists the messages the
+protocol allows that no criterion names: possibilities the specification is silent about. That list
+is a warning, never a finding, and \texttt{openspec\_check} gives the same for its scenarios.
 
 Nothing in the translation is a model's judgment. A criterion that says SHALL NOT is a prohibition,
 read as a guarantee that the response never follows, and never as if it required it. A criterion
