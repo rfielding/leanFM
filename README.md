@@ -152,6 +152,7 @@ make http-check   # check the running server's routes
 make check        # build everything and run every check
 make book         # regenerate the book's figures and listings, then book/main.pdf and main-dark.pdf
 make claude       # Claude Code with this project's MCP endpoint and its state under .cache/claude/
+make spec-video FILE=examples/sessions/Ride.leanfm   # a protocol file narrated: its parts, requirements, gaps and a run
 ```
 
 The first build downloads the Lean toolchain and compiles Lean's dependencies, which takes a while;
@@ -285,6 +286,11 @@ target that captures and narrates them from scratch.
   pattern and decided, a counterexample boxed, the trace from requirements to tasks, conflict cores
   and blame drawn, LeanFM's own Kiro spec as a game, and Kiro set up in a new project.
 - [TicTacToe, from a prompt to a checked game](video/tictactoe) (`make video-tictactoe`).
+- [Vibecoding to Kiro, and to LeanFM](video/kiro-vs-leanfm) (`make video-kiro-vs-leanfm`): the same
+  shop both ways, CTL underneath Kiro's EARS criteria, and Kiro, EARS, Spectra, TLA+ and LeanFM compared.
+- [Arguing in Diagrams](video/arguing) (`make video-arguing`): LeanFM's own protocol in the protocol
+  view, numbered diagrams, a question about a message no requirement names, and a run with service
+  times measured from LeanFM's own log, its load curve and timeline.
 - [GoServer, live](video/goserver): 930 calls from seven browsers in two games, untangled into
   sessions with no session ids in the log; on first contact 7 of 58 sessions broke the protocol (the
   browsers poll), so the protocol was corrected; then 78 CTL formulas, all proved over a
