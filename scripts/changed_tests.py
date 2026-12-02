@@ -191,6 +191,8 @@ def test_args(entry, path):
 
 ARGS = {}
 DRIVER = {}
+# a line that starts a process, in Lean or Python
+RUNS = re.compile(r"IO\.Process|subprocess|Popen|check_call|check_output")
 
 
 def exes():
@@ -215,8 +217,10 @@ def drivers(decs):
         except OSError:
             continue
         for t in tests:
-            # the path ends at a quote, any whitespace or the end of the text (a line may end with it)
-            if t != driver and t not in DRIVER and re.search(re.escape(t) + r"(?:[\"'\s]|$)", text):
+            # the path ends at a quote, any whitespace or the end of the text (a line may end with it),
+            # on a line that starts a process: a comment, a fixture string or a file read drives nothing
+            if t != driver and t not in DRIVER and any(
+                    re.search(re.escape(t) + r"(?:[\"'\s]|$)", line) and RUNS.search(line) for line in text.splitlines()):
                 DRIVER[t] = driver
 
 
@@ -300,8 +304,12 @@ def self_test():
         assert test_args("s/x.py --fast: checks", "s/x.py") == ["--fast"]
         assert command("scripts/changed_tests.py")[-1] == "--self-test"
         open("/tmp/v.js", "w").close()
-        open("/tmp/M.lean", "w").write('run "v.js" here')
+        open("/tmp/M.lean", "w").write('let r ← IO.Process.output { cmd := "node", args := #["v.js"] }')
         assert select(["v.js"], [("e", [], ["M.lean and v.js: drives v"])])[0] == {"M.lean": {"e"}}
+        # a mention that starts no process (a fixture string, a comment) drives nothing
+        open("/tmp/w.js", "w").close()
+        open("/tmp/N.lean", "w").write('-- see "w.js"\nassert problem("w.js", text)')
+        assert select(["w.js"], [("f", [], ["N.lean and w.js: names w"])])[0] == {"N.lean": {"f"}, "w.js": {"f"}}
     finally:
         ROOT = old
     assert not has_main("LeanFM/OpenSpecTests.lean"), "a value named main is not a program's main"
@@ -320,7 +328,7 @@ def self_test():
     assert not serial(["python3", "-I", "scripts/graph_shape.py", "--self-test"]), "a test that only reads runs in the pool"
     assert not serial(["lake", "env", "lean", "x.lean"]), "a Lean file runs in the pool"
     print("ok: changed_tests selects by file and by test, reports the uncovered, ignores planned entries, "
-          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files in their own package, runs only a main that returns IO, runs a test through the test that drives it, never runs itself whole, reads failed modules from lake's output and runs .js with node")
+          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files in their own package, runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output and runs .js with node")
 
 
 SAY = threading.Lock()
