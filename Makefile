@@ -5,10 +5,10 @@ export PATH := $(HOME)/.elan/bin:$(PATH)
 # One make at a time in this checkout (clause selfhost.build.lock): every run takes an exclusive lock
 # on .cache/make.lock (LEANFM_MAKE_LOCK names another path) and waits for a run already holding it.
 # Make's own recursive calls run with LEANFM_MAKE_LOCKED=1 and do not wait on their caller's lock.
-# serve, run, stop and claude start or stop long-lived processes and do not hold it (serve takes it
+# serve, serve-dev, run, stop and claude start or stop long-lived processes and do not hold it (serve takes it
 # only while building the server binary).
 LEANFM_MAKE_LOCK ?= .cache/make.lock
-UNLOCKED_GOALS := serve run stop claude
+UNLOCKED_GOALS := serve serve-dev run stop claude
 LOCK_GOALS := $(if $(LEANFM_MAKE_LOCKED),,$(if $(MAKECMDGOALS),$(filter-out $(UNLOCKED_GOALS),$(MAKECMDGOALS)),default))
 ifneq ($(LOCK_GOALS),)
 .NOTPARALLEL:
