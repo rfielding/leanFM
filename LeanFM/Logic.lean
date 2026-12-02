@@ -7,6 +7,7 @@ import LeanFM.Session.Knowledge
 import LeanFM.Session.Attack
 import LeanFM.Session.Reassembly
 import LeanFM.Signal
+import LeanFM.Session.Where
 
 /-!
 # LeanFM logic consultation (selfhost.mcp.logic.*)
@@ -135,6 +136,14 @@ def coreOf (op : String) : String := ((ofName? op).map core).getD op
 def ofCore (op : String) : String := ((all.find? (·.core == op)).map name).getD op
 end Word
 
+/-- A where conjunct as the condition language reads and writes it back, so spacing and redundant
+parentheses do not change it; text it cannot read is kept trimmed (selfhost.logic.where-atom). -/
+def normConjunct (c : String) : String :=
+  match LeanFM.Session.Where.parse c with
+  | .ok e => e.render
+  | .error _ => c.trimAscii.toString
+
+
 inductive Formula where
   | tt
   | ff
@@ -152,6 +161,9 @@ inductive Formula where
   /-- the step just taken carried a secret field (a path ending in `_secr`), from `sender` to
   `receiver` and named `field` when they are given -/
   | secret (sender receiver field : Option String)
+  /-- the message just delivered keeps this where conjunct, among its restrictions in their one form
+  (selfhost.logic.where-atom) -/
+  | whereAtom (conjunct : String)
   | not (f : Formula)
   | and (fs : List Formula)
   | or (fs : List Formula)
@@ -230,6 +242,7 @@ partial def toJson : Formula → Json
   | knows a t => Json.mkObj [("knows", Json.mkObj [("actor", Json.str a), ("term", LeanFM.Session.Attack.termJson t)])]
   | claimed c => Json.mkObj [("claimed", Json.str c)]
   | secret a b f => Json.mkObj [("secret", Json.mkObj ((a.toList.map (("from", Json.str ·))) ++ (b.toList.map (("to", Json.str ·))) ++ (f.toList.map (("field", Json.str ·)))))]
+  | whereAtom c => Json.mkObj [("where", Json.str c)]
   | not f => Json.mkObj [("not", toJson f)]
   | and fs => Json.mkObj [("and", Json.arr (fs.map toJson).toArray)]
   | or fs => Json.mkObj [("or", Json.arr (fs.map toJson).toArray)]
@@ -255,7 +268,7 @@ partial def toJson : Formula → Json
   | aw a b => Json.mkObj [("AW", Json.arr #[toJson a, toJson b])]
 
 def isAtomic : Formula → Bool
-  | tt | ff | atState _ | after _ | terminal | field .. | predicate _ | derived _ | unsupported _ | knows .. | claimed _ | secret .. => true
+  | tt | ff | atState _ | after _ | terminal | field .. | predicate _ | derived _ | unsupported _ | knows .. | claimed _ | secret .. | whereAtom _ => true
   | _ => false
 
 mutual
@@ -277,6 +290,7 @@ partial def reading : Formula → String
   | claimed c => "the claim " ++ c ++ " has been made"
   | secret a b f => "a secret" ++ (match f with | some x => " " ++ x | none => "") ++ " was just sent" ++
       (match a with | some x => " by " ++ x | none => "") ++ (match b with | some x => " to " ++ x | none => "")
+  | whereAtom c => "the message just delivered keeps " ++ c
   | not f => "it is not the case that " ++ paren f
   | and fs => " and ".intercalate (fs.map paren)
   | or fs => " or ".intercalate (fs.map paren)
@@ -325,6 +339,7 @@ partial def symbols : Formula → String
   | claimed c => c
   | secret a b f => "secret" ++ (match f with | some x => "(" ++ x ++ ")" | none => "") ++
       (if a.isNone && b.isNone then "" else " " ++ a.getD "" ++ "→" ++ b.getD "")
+  | whereAtom c => "where(" ++ c ++ ")"
   | not f => "¬" ++ symbolsArg f
   | and fs => " ∧ ".intercalate (fs.map symbolsArg)
   | or fs => " ∨ ".intercalate (fs.map symbolsArg)
@@ -591,6 +606,7 @@ def atomText : Formula → String
   | .terminal => "stop"
   | .secret a b f => "(secret" ++ (a.map (" from " ++ nameText ·)).getD "" ++ (b.map (" to " ++ nameText ·)).getD "" ++
       (f.map (" field " ++ nameText ·)).getD "" ++ ")"
+  | .whereAtom c => s!"(where {nameText c})"
   | .unsupported op => s!"({op} stop)"
   | f => nameText (reprStr f)
 
@@ -1004,6 +1020,7 @@ partial def sexprFormula (ts : Array SexprTok) (b : Bounds) (depth : Nat) : Stat
         | _ => throw "transition takes a state and at least one next state"
     | "after" => throw Dag.retiredAfter
     | "at" => return .atState (← nameArg ())
+    | "where" => return .whereAtom (← nameArg ())
     | "claimed" => return .claimed (← nameArg ())
     | "secret" =>
       let rec kv (fr to fi : Option String) : StateT SexprState (Except String) Formula := do
@@ -1145,6 +1162,10 @@ partial def parseFormula (j : Json) (depth : Nat := 0) (bnd : Bounds := bounds) 
               | none => throw s!"secret.{k} is a string"
           return .secret (← opt "from") (← opt "to") (← opt "field")
         | _ => throw "secret takes an object {from?, to?, field?}; {} means any secret"
+      | "where" =>
+        match str? arg with
+        | some c => return .whereAtom (← checkString "where" c)
+        | none => throw "where takes a conjunct as a string, such as {\"where\": \"c.amount = p.amount\"}"
       | "field" =>
         let get := fun (k : String) => match (arg.getObjVal? k).toOption.bind str? with
           | some v => checkString ("field." ++ k) v
@@ -1218,6 +1239,8 @@ structure Transition where
   claim : Option String := none
   /-- the secret field paths its message carries, for `secret` atoms -/
   secrets : List String := []
+  /-- the where conjuncts its message keeps, written back by the condition language, for `where` atoms -/
+  wheres : List String := []
 deriving Repr, Inhabited
 
 structure TaskModel where
@@ -1280,8 +1303,12 @@ def parseDraft (j : Json) (b : Bounds := bounds) : Except String TaskModel := do
         let secrets ← match (t.getObjVal? "secrets").toOption with
           | some j => strings j "transition.secrets" b.maxPredicates
           | none => pure []
+        let wheres ← match (t.getObjVal? "wheres").toOption with
+          | some j => strings j "transition.wheres" b.maxPredicates
+          | none => pure []
         let tr : Transition := { src := ← g "src", dst := ← g "dst", message := ← g "message"
-                               , sender := opt "from", receiver := opt "to", term, claim, secrets }
+                               , sender := opt "from", receiver := opt "to", term, claim, secrets
+                               , wheres := wheres.map normConjunct }
         return tr
     | some _ => throw "transitions is an array"
     | none => pure []
@@ -1373,6 +1400,8 @@ structure Node where
   sender : Option String := none
   receiver : Option String := none
   secrets : List String := []
+  /-- the where conjuncts the step that reached this node kept -/
+  wheres : List String := []
 deriving Repr, BEq, Inhabited
 
 def canonTerms (K : List LeanFM.Session.Knowledge.Msg) : List LeanFM.Session.Knowledge.Msg :=
@@ -1398,7 +1427,7 @@ deriving Inhabited
 /-- A node's identity as a string, for the index: equal exactly when the nodes are equal. -/
 def nodeKey (n : Node) : String :=
   -- most models track no knowledge and no claims: then a node is its state and last message
-  if n.knowledge.all (·.isEmpty) && n.claims.isEmpty && n.secrets.isEmpty then
+  if n.knowledge.all (·.isEmpty) && n.claims.isEmpty && n.secrets.isEmpty && n.wheres.isEmpty then
     s!"{n.knowledge.length}\u0001{n.state}\u0001{n.message.getD "\u0002"}"
   else reprStr n
 
@@ -1436,7 +1465,8 @@ def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.ru
         -- model without secrets keeps its size
         let m : Node := { state := tr.dst, message := some tr.message, knowledge := t.learnOn tr n.knowledge, claims
                         , sender := if tr.secrets.isEmpty then none else tr.sender
-                        , receiver := if tr.secrets.isEmpty then none else tr.receiver, secrets := tr.secrets }
+                        , receiver := if tr.secrets.isEmpty then none else tr.receiver, secrets := tr.secrets
+                        , wheres := tr.wheres }
         let k := nodeKey m
         match index.get? k with
         | some j => if !next.contains j then next := next.push j
@@ -1491,6 +1521,7 @@ partial def satTree (m : Model) : Formula → Array Bool
   | .secret a b f => m.nodes.map fun n =>
       !n.secrets.isEmpty && (a.all (n.sender == some ·)) && (b.all (n.receiver == some ·)) &&
       (f.all fun x => n.secrets.any (secretPathNames x))
+  | .whereAtom c => let k := normConjunct c; m.nodes.map (·.wheres.contains k)
   | .knows a v =>
     match m.task.knowers.findIdx? (·.1 == a) with
     | some k => m.nodes.map fun n => LeanFM.Session.Knowledge.knows (n.knowledge[k]?.getD []) v
@@ -2368,6 +2399,7 @@ def classifyAtomBody (cat : Catalog) (task : Option TaskModel) : Formula → Jso
     Json.mkObj [("atom", "claimed " ++ c), ("class", if ok then "observable" else "unknown name"),
       ("reason", if ok then "a claim made by a transition on the path" else "no transition of the task makes this claim")]
   | .secret .. => Json.mkObj [("atom", "secret"), ("class", "observable"), ("reason", "a secret field (named _secr) on the message just delivered")]
+  | .whereAtom c => Json.mkObj [("atom", "where " ++ c), ("class", "observable"), ("reason", "a where conjunct the message just delivered keeps, in the protocol it was sent under")]
   | .knows a v =>
     let declared := task.map (·.knowers.any (·.1 == a)) |>.getD false
     Json.mkObj [("atom", a ++ " knows " ++ v.render), ("class", if declared then "observable" else "derived"),
@@ -3050,6 +3082,7 @@ def reference : String := String.intercalate "\n"
   , "| `{\"on\": \"M\"}` | on delivery of M: true in the state that delivery reaches, until the next message (observable); after, the old name, is refused |"
   , "| `\"stop\"` | the conversation may stop here (observable); terminal, the old name, is refused |"
   , "| `{\"field\": {\"message\": \"M\", \"name\": \"f\", \"value\": \"v\"}}` | last message M had f = v (observable in traces; not in task models) |"
+  , "| `{\"where\": \"c.amount = p.amount\"}`, `(where \"c.amount = p.amount\")` | the message just delivered keeps this where conjunct in the protocol: session_ctl decides it over a protocol's restrictions (a message written in several places keeps only what all keep); a draft's transitions name theirs in wheres |"
   , "| `{\"derived\": \"name\"}` | a declared reducer, policy or knowledge predicate |"
   , "| `{\"claimed\": \"commit(B, A)\"}` | some transition on the path made this claim (drafts with claims, and check_protocol) |"
   , "| `{\"secret\": {\"from\": \"A\", \"to\": \"B\", \"field\": \"card_secr\"}}` | the step just taken carried a secret field (a path ending in _secr), from A to B and named card_secr; each key is optional and `{}` is any secret (drafts whose transitions carry secrets, and session_ctl, which reads them from the message types). Secrecy is a question a protocol test asks, not a rule: `{\"AG\": {\"not\": {\"secret\": {\"to\": \"Log\"}}}}` |"

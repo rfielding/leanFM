@@ -68,4 +68,26 @@ def own : String := include_str "../LLMGenerated/LeanFM.leanfm"
 #guard (((ctlOn own "(possibly (on OverBound))").getObjValD "values").getObjValAs? String "reading").toOption.any
   (fun r => (r.splitOn "reads s, which this path does not include").length > 1)
 
+-- the where atom (selfhost.logic.where-atom): CTL decides what the protocol says about values. The
+-- shop's Charge keeps c.amount = p.amount, whatever the spacing; without the clause it is disproved,
+-- with the path to the Charge; a message written in two places keeps only what both keep
+def verdict (j : Json) : String := (j.getObjValAs? String "verdict").toOption.getD ""
+def chargeKeeps : String := "(always (implies (on Charge) (where \"c.amount = p.amount\")))"
+#guard verdict (ctlOn shop chargeKeeps) == "proved"
+#guard verdict (ctlOn shop "(always (implies (on Charge) (where \"c.amount=p.amount\")))") == "proved"
+#guard let j := ctlOn (shop.replace " where c.amount = p.amount" "") chargeKeeps
+  verdict j == "disproved" && ((j.getObjValAs? String "report").toOption.getD "").endsWith "Pay -> Charge"
+def twice : String := "structure Ask where
+  n : Nat
+
+protocol Two (A, B) {
+  choice {
+    a: Ask from A to B where a.n = 1;
+  } or {
+    a: Ask from A to B where a.n = 1 and a.n < 5;
+  }
+}"
+#guard verdict (ctlOn twice "(always (implies (on Ask) (where \"a.n = 1\")))") == "proved"
+#guard verdict (ctlOn twice "(always (implies (on Ask) (where \"a.n < 5\")))") == "disproved"
+
 end LeanFM.Session.RestrictionsTests

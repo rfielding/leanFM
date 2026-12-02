@@ -38,11 +38,12 @@ def ev (id label src dst : String) (cause : Option String := none) (fields : Opt
   Json.mkObj ([("id", Json.str id), ("session", "42"), ("from", Json.str src), ("to", Json.str dst), ("label", Json.str label)] ++
     (cause.map fun c => [("cause", Json.str c)]).getD [] ++ (fields.map fun f => [("fields", f)]).getD [])
 
-def paid (price amount : Nat) (withFields : Bool := true) : List Json :=
+def paid (price amount : Nat) (withFields : Bool := true) (charged : Nat := amount) : List Json :=
   [ ev "e1" "CreateOrder" "Client" "Shop"
   , ev "e2" "Quote" "Shop" "Client" (some "e1") (if withFields then some (Json.mkObj [("price", toJson price)]) else none)
   , ev "e3" "Pay" "Client" "Shop" (some "e2") (if withFields then some (Json.mkObj [("amount", toJson amount)]) else none)
-  , ev "e4" "Charge" "Shop" "Bank" (some "e3"), ev "e5" "Charged" "Bank" "Shop" (some "e4")
+  , ev "e4" "Charge" "Shop" "Bank" (some "e3") (if withFields then some (Json.mkObj [("amount", toJson charged)]) else none)
+  , ev "e5" "Charged" "Bank" "Shop" (some "e4")
   , ev "e6" "Receipt" "Shop" "Client" (some "e5") ]
 
 def conformed (evs : List Json) : Json :=
@@ -56,7 +57,9 @@ def has (j : Json) (k s : String) : Bool := ((j.getObjValD k).compress.splitOn s
 #guard has (conformed (paid 10 12)) "issues" "where p.amount = q.price is false: p.amount = 12, q.price = 10"
 -- without fields it is not satisfied, it is unchecked, and the reading says so
 #guard verdict (conformed (paid 10 10 false)) == "conforms" && has (conformed (paid 10 10 false)) "unchecked" "p.amount is not in the log"
-#guard has (conformed (paid 10 10 false)) "reading" "1 where condition unchecked"
+#guard has (conformed (paid 10 10 false)) "reading" "2 where conditions unchecked"
+-- the bank charged other than what the client paid: c.amount = p.amount is false
+#guard verdict (conformed (paid 10 10 true 12)) == "violates" && has (conformed (paid 10 10 true 12)) "issues" "where c.amount = p.amount is false"
 
 -- a guard selects between branches by data
 def tiers := "structure Order where\n  total : Nat\n\nprotocol Tier (C, S) {\n  o: Order from C to S;\n  choice {\n    Gold from S to C cause o where o.total >= 100;\n  } or {\n    Plain from S to C cause o where o.total < 100;\n  }\n}"
@@ -83,8 +86,8 @@ def refused (text : String) : String := match check (Json.mkObj [("lean", Json.s
 -- generated code logs exactly the fields conditions read: amount and price, nothing else of a body
 def code (lang : String) : String :=
   (((skeleton (Json.mkObj [("lean", Json.str order), ("language", Json.str lang)])).toOption.getD Json.null).getObjValD "code").getStr?.toOption.getD ""
-#guard ((code "python").splitOn "READS = {\"p\": [\"amount\"], \"q\": [\"price\"]}").length > 1
-#guard ((code "typescript").splitOn "const READS: Record<string, string[]> = {\"p\": [\"amount\"], \"q\": [\"price\"]};").length > 1
+#guard ((code "python").splitOn "READS = {\"p\": [\"amount\"], \"q\": [\"price\"], \"c\": [\"amount\"]}").length > 1
+#guard ((code "typescript").splitOn "const READS: Record<string, string[]> = {\"p\": [\"amount\"], \"q\": [\"price\"], \"c\": [\"amount\"]};").length > 1
 #guard ((code "python").splitOn "logged[\"fields\"] = _project(").length > 1
 
 -- the diagram draws a branch's condition as its alt operand's guard, before the branch, once

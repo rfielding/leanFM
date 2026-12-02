@@ -1343,6 +1343,36 @@ def restrictionsOf (p : Protocol) : List (String × String × String) :=
   let linkRows := p.linkTargets.map fun ((label, f), target) => (label, "identity link", s!"{label}.{f} = {minter target}.{target}")
   whereRows ++ constraintRows ++ keyRows ++ linkRows
 
+/-- The where conjuncts a step of the state graph keeps (selfhost.logic.where-atom): its message's where
+clause split at and, its type's constraint fields read as its own and its identity links, each
+written back by the condition language; a message written in several places that could be this step
+keeps only the conjuncts every one of them keeps. -/
+def conjunctsAt (p : Protocol) (n : Session.Conform.NextStep) : List String :=
+  let labels := (p.global.messages.map (·.label)).eraseDups
+  let ms := (Session.Types.complete p.types labels).toOption.getD []
+  let exact := p.global.messages.filter fun i => i.label == n.label && i.src == n.src && i.dst == n.dst && i.cause == n.cause
+  let places := if exact.isEmpty then p.global.messages.filter (·.label == n.label) else exact
+  let rec split : Session.Where.Expr → List Session.Where.Expr
+    | .bin "and" a b => split a ++ split b
+    | e => [e]
+  let minter (target : String) : String :=
+    ((ms.find? fun m => m.fields.any fun fl => fl.name == target && fl.mark == .fresh).map (·.name)).getD target
+  let of (i : Interaction String) : List String :=
+    let me := i.id.getD i.label
+    let fromWhere := match i.guard with
+      | some g => match Session.Where.parse g.text with
+        | .ok ex => (split ex).map (·.render)
+        | .error _ => [g.text]
+      | none => []
+    let fromType := ((ms.find? (·.name == i.label)).map (·.constraints)).getD [] |>.filterMap fun c =>
+      (Session.Where.parse c.text).toOption.map fun ex =>
+        ((Session.Types.selfify ex).mapIds fun x => if x == "self" then me else x).render
+    let fromLinks := (p.linkTargets.filter (·.1.1 == i.label)).map fun ((_, f), target) => s!"{me}.{f} = {minter target}.{target}"
+    (fromWhere ++ fromType ++ fromLinks).map LeanFM.Logic.normConjunct |>.eraseDups
+  match places.map of with
+  | [] => []
+  | first :: rest => first.filter fun c => rest.all (·.contains c)
+
 /-- A path's messages given values that keep every restriction along it (selfhost.session.restrictions):
 the simulator's field values for one session walking the path, then every where conjunct and
 constraint field checked on them. found, none found (LeanFM found no such values; not a proof that
@@ -2221,7 +2251,7 @@ def ctl (args : Json) : Except String Json := do
     | some th =>
       -- every message the formula names is one thread's: decided over that thread's own machine
       -- (selfhost.session.threads), on(M) its last message and stop where it may end
-      let answer ← th.body.checkFormula th.name formula secretsOf b
+      let answer ← th.body.checkFormula th.name formula secretsOf b (conjunctsAt p)
       let reading := (answer.getObjValAs? String "reading").toOption.getD ""
       return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
         |>.setObjVal! "thread" (Json.str th.name)
@@ -2230,7 +2260,7 @@ def ctl (args : Json) : Except String Json := do
           " change what it may do next)"))
     | none =>
       -- the same check as a Lean Spec's properties (Spec.check): one checker, one answer
-      let answer ← p.global.checkFormula p.name formula secretsOf b
+      let answer ← p.global.checkFormula p.name formula secretsOf b (conjunctsAt p)
       let answer := answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
       if threads.length ≤ 1 then return answer
       -- several threads, or none named: the interleaved model, which says what its order means
@@ -2262,7 +2292,7 @@ def ctlDraft (args : Json) : Except String (Option (Json × Nat)) := do
     if (SessionCtl.Threads.ownerOf (SessionCtl.Threads.threads p.name p.global) formula (SessionCtl.sessionBoundsOf args)).isSome then
       return none
   let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
-  return some (← p.global.draft p.name secretsOf (SessionCtl.sessionBoundsOf args).maxDraftStates)
+  return some (← p.global.draft p.name secretsOf (SessionCtl.sessionBoundsOf args).maxDraftStates (conjunctsAt p))
 
 /-- session_ctl over a state graph already built for this call's protocol, or computed afresh. -/
 def ctlWith (args : Json) (pre : Option (Json × Nat)) : Except String Json := do

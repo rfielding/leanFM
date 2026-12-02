@@ -32,7 +32,7 @@ protocol PlaceOrder (Client, Shop, Bank) {
   choice {
     q: Quote from Shop to Client cause o status 201;
     p: Pay from Client to Shop cause q where p.amount = q.price;
-    c: Charge from Shop to Bank cause p;
+    c: Charge from Shop to Bank cause p where c.amount = p.amount;
     choice {
       d: Charged from Bank to Shop cause c;
       Receipt from Shop to Client cause d status 200;

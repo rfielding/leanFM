@@ -55,6 +55,17 @@ def Pay.within (q : Quote) (raw : Pay) : Except String (Pay.Within q) :=
   if h : (raw.amount = q.price) then .ok ⟨raw, h⟩
   else .error "Pay refused: it needs p.amount = q.price"
 
+/-- A Charge whose bounds from earlier messages hold (c.amount = p.amount): only Charge.within builds one. -/
+structure Charge.Within (p : Pay) where
+  private mk ::
+  val : Charge
+  bound : (val.amount = p.amount)
+
+/-- Check a raw Charge: the typed value, or a refusal naming what it needs. -/
+def Charge.within (p : Pay) (raw : Charge) : Except String (Charge.Within p) :=
+  if h : (raw.amount = p.amount) then .ok ⟨raw, h⟩
+  else .error "Charge refused: it needs c.amount = p.amount"
+
 /-- The roles. -/
 inductive Role where
   | client

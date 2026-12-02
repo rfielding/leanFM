@@ -87,14 +87,17 @@ def checkDraft (name : String) (draft formula : Json) (b : LeanFM.Logic.Bounds :
 step of Global.stateGraph, with its message, roles and the secret field paths `secretsOf` gives its
 label (none unless asked: the secret atom is a question a project's tests ask, not a rule). -/
 def _root_.LeanFM.Session.Global.draft (g : Global String) (name : String) (secretsOf : String → List String := fun _ => [])
-    (maxStates : Nat := Conform.graphMaxStates) : Except String (Json × Nat) := do
+    (maxStates : Nat := Conform.graphMaxStates) (wheresOf : Conform.NextStep → List String := fun _ => []) : Except String (Json × Nat) := do
   let graph ← g.stateGraph maxStates
   let transition (e : String × String × Conform.NextStep) : Json :=
     let (a, b, n) := e
     let secrets := if n.isAct then [] else secretsOf n.label
+    -- the where conjuncts its message keeps, for the where atom (selfhost.logic.where-atom)
+    let wheres := if n.isAct then [] else wheresOf n
     Json.mkObj ([("src", Json.str a), ("dst", Json.str b), ("message", Json.str n.label), ("from", Json.str n.src)] ++
       (if n.isAct then [] else [("to", Json.str n.dst)]) ++
-      (if secrets.isEmpty then [] else [("secrets", Json.arr (secrets.map Json.str).toArray)]))
+      (if secrets.isEmpty then [] else [("secrets", Json.arr (secrets.map Json.str).toArray)]) ++
+      (if wheres.isEmpty then [] else [("wheres", Json.arr (wheres.map Json.str).toArray)]))
   let draft := Json.mkObj [("id", Json.str name), ("states", Json.arr (graph.states.map Json.str).toArray),
     ("initial", "s0"), ("terminals", Json.arr (graph.terminals.map Json.str).toArray),
     ("transitions", Json.arr (graph.edges.map transition).toArray)]
@@ -109,8 +112,9 @@ def checkFormulaOn (name : String) (draft : Json) (states : Nat) (formula : Json
 /-- A CTL formula (the logic tools' JSON) decided over one session of a protocol: the checker's
 answer, with `report` naming the path's messages in order and `states` the graph's size. -/
 def _root_.LeanFM.Session.Global.checkFormula (g : Global String) (name : String) (formula : Json)
-    (secretsOf : String → List String := fun _ => []) (b : LeanFM.Logic.Bounds := sessionBounds) : Except String Json := do
-  let (draft, states) ← g.draft name secretsOf b.maxDraftStates
+    (secretsOf : String → List String := fun _ => []) (b : LeanFM.Logic.Bounds := sessionBounds)
+    (wheresOf : Conform.NextStep → List String := fun _ => []) : Except String Json := do
+  let (draft, states) ← g.draft name secretsOf b.maxDraftStates wheresOf
   checkFormulaOn name draft states formula b
 
 
