@@ -11,6 +11,10 @@ or `make serve-dev` running; start it in the background if it is not).
   tree by its label). Say the diagram's number from the answer ("Diagram 22: ..."). In a Claude Code
   session the view does not draw inline, so also open it in the browser pane at
   `http://127.0.0.1:8080/view?view=protocol&project=P&file=F&node=N&mode=inline`.
+  When the answer's `unhandled.questions` is not empty, put those questions to the person, a few at a
+  time with the diagram number of the part each message is in ("Diagram 25: the protocol allows Close,
+  and no requirement says what follows it. What must?"). Write a requirement only from their answer;
+  never invent what follows.
 - `diagram N [what to change]`: call `diagram {n: N}`. It answers the file, the part's label path and
   its lines now, redrawn from the current text, and whether the text changed since diagram N was drawn.
   When a change is asked for ("label o: ...", "there needs to be an error handling case"), edit exactly
