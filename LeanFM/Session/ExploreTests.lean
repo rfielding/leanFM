@@ -249,6 +249,13 @@ requirements {
       q.getObjValD "label" == Json.str "B" && q.getObjValD "line" == toJson (4 : Nat) &&
       ((q.getObjValAs? String "question").toOption.getD "").startsWith "The protocol allows B, and no requirement says what follows it."
   | .error _ => false
+-- in a run, the unnamed labels it took: a simulated run of handledText takes B in some session
+#guard match protocolView (Json.mkObj [("lean", Json.str handledText), ("source", "simulated"), ("sessions", toJson (20 : Nat))]) with
+  | .ok j => (j.getObjValD "unhandled").getObjValD "taken" == toJson ["B"] && (j.getObjValD "unhandled").getObjValD "takenLines" == toJson [4]
+  | .error _ => false
+#guard match protocolView (Json.mkObj [("lean", Json.str handledText)]) with
+  | .ok j => (j.getObjValD "unhandled").getObjValD "taken" == toJson ([] : List String)
+  | .error _ => false
 -- a protocol no formula speaks of has no marks
 #guard match protocolView (Json.mkObj [("example", "ride")]) with
   | .ok j => j.getObjValD "unhandled" == Json.null

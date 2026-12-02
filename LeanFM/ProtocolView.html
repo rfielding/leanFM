@@ -27,6 +27,7 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 .ln .no { color: var(--dim); text-align: right; padding-right: 8px; user-select: none; }
 .ln.unh .no { position: relative; }
 .ln.unh .no::before { content: "○"; color: var(--head); position: absolute; left: 3px; }
+.ln.taken .no::before { content: "●"; }
 .ln .tx { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
 .ln.in { background: var(--sel); }
 .ln.head .tx { font-weight: 700; }
@@ -183,6 +184,8 @@ let unhandled = null;
 function markUnhandled() {
   const ls = unhandled && Array.isArray(unhandled.lines) ? unhandled.lines : [];
   for (const l of ls) if (rows[l - 1]) { rows[l - 1].classList.add("unh"); rows[l - 1].title = "possible, named by no requirement"; }
+  const tl = unhandled && Array.isArray(unhandled.takenLines) ? unhandled.takenLines : [];
+  for (const l of tl) if (rows[l - 1]) { rows[l - 1].classList.add("taken"); rows[l - 1].title = "possible, taken in this run, named by no requirement"; }
 }
 function showText(lean) {
   rows = [];

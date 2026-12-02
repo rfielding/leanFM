@@ -336,7 +336,13 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
           | none => Json.null
         let questions := r.unnamed.map fun l => Json.mkObj [("label", Json.str l), ("line", firstLine l),
           ("question", Json.str s!"The protocol allows {l}, and no requirement says what follows it. What must? For example (leadsTo (on {l}) (on ...)).")]
+        -- in a run, the unnamed labels it took: possibilities exercised with nothing said of what follows
+        let ranLabels := (made.map fun c => c.evs.filterMap fun e => (e.getObjValAs? String "label").toOption).getD []
+        let taken := r.unnamed.filter ranLabels.contains
+        let takenLines := (nodes.toList.filter fun n => isUnnamed n &&
+          (taken.contains n.message || taken.any fun l => n.label.startsWith (l ++ " at "))).filterMap (·.first) |>.eraseDups
         Json.mkObj [("protocol", Json.str p.name), ("labels", toJson r.unnamed), ("lines", toJson ls), ("questions", Json.arr questions.toArray),
+          ("taken", toJson taken), ("takenLines", toJson takenLines),
           ("reading", Json.str s!"requirements name {r.named.length} of {p.name}'s {r.labels.length} labels; possible, named by none: {", ".intercalate r.unnamed}")]
       | none => Json.null
     | .error _ => Json.null
