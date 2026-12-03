@@ -49,6 +49,16 @@ theorem prohibition_is_guarantee (t : String) (ms : List String) (resp : String)
       (s!"(weaklyImplies (on {t}) (never {Ears.anyOn ms}))", "never") := by
   simp [Ears.shapeFormula]
 
+/-- A response that says MAY, and neither SHALL nor MUST, and forbids nothing, is read as a possibility,
+(possibly ...), never as an obligation. -/
+theorem may_is_possibility (t : String) (ms : List String) (resp : String) (ifPattern : Bool)
+    (hmay : Ears.saysWord resp "MAY" = true) (hshall : Ears.saysWord resp "SHALL" = false)
+    (hmust : Ears.saysWord resp "MUST" = false) :
+    (Ears.shapeFormula t ms false resp ifPattern).2 = "may" ∨ (Ears.shapeFormula t ms false resp ifPattern).2 = "mayNext" := by
+  unfold Ears.shapeFormula
+  simp only [hmay, hshall, hmust, Bool.not_false, Bool.and_true, Bool.true_or, Bool.false_eq_true, ite_false, ite_true]
+  split <;> simp
+
 /-- Both, as LeanFM's implementation list names them. -/
 theorem translation_honest :
     (∀ name e f ax req, status req (some (proofCheckedOf name e f ax)) = "proved" → ∀ a ∈ ax, a ∈ standardAxioms) ∧

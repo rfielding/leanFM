@@ -17,6 +17,10 @@
  {"sorryFree": true,
   "exists": true,
   "axioms": ["propext", "Classical.choice", "Quot.sound"]},
+ "LeanFM.TranslationProofs.may_is_possibility":
+ {"sorryFree": true,
+  "exists": true,
+  "axioms": ["propext", "Classical.choice", "Quot.sound"]},
  "LeanFM.TranslationProofs.conjecture_never_proved":
  {"sorryFree": true,
   "exists": true,
