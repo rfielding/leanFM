@@ -11,7 +11,7 @@ subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Protocol" [label="Protocol
 ≈1100 lines", fillcolor="#172554"];
   "LeanFM.Reduce" [label="Reduce
-≈600 lines", fillcolor="#052e16"];
+≈700 lines", fillcolor="#052e16"];
   "LeanFM.Signal" [label="Signal
 ≈500 lines", fillcolor="#172554"];
 }

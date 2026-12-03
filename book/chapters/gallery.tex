@@ -123,6 +123,42 @@ grouped by that request, so a run's deliverables are seen over time.
 A Gantt chart suits CTL well: each bar is a span between two events of a run, and a requirement such
 as \textsf{leadsTo} names exactly such a pair.
 
+\section{Throughput by load}\label{sec:usl}
+
+A service gets faster with more calls at once only up to a point. Then calls wait on each other
+(contention), and past that they can slow each other down (crosstalk). The Universal Scalability Law
+says how: \(X(N) = \lambda N / (1 + \sigma(N-1) + \kappa N(N-1))\), where \(\lambda\) is the
+throughput of one call alone, \(\sigma\) the contention that levels the curve off and \(\kappa\) the
+crosstalk that bends it down. Measuring this curve, instead of one load, tells you where to queue.
+
+Here \texttt{make load-run} sent LeanFM's own server \texttt{session\_check} calls of GoServer's
+specification, from 1 to 48 clients at once. It kept the server's own events, each call and the
+answer that names it. \texttt{(inFlight e)} is how many calls were open when e's call started, and
+\texttt{(usl \ldots)} fits the law to (load, throughput) points and draws them over the fitted curve:
+
+\ToolOutput{generated/gallery-usl-program.tex}
+
+\ToolOutput{generated/gallery-usl-call.tex}
+
+\begin{figure}[ht]
+\centering
+\AccessibleFigure{Scalability chart of LeanFM's server answering session_check: dots for each load from 1 to 26 calls at once rising almost in a line from about 34 to about 700 calls per second; a fitted curve through them that peaks past the data and then falls; a dashed line marks the peak; labelled beyond the data.}{\ThemedDiagram{width=.75\textwidth}{gallery-usl}}
+\caption{\texttt{usl}: throughput by calls at once, with the fitted curve.}
+\end{figure}
+
+The fit is \input{generated/gallery-usl-fit.tex}. A peak past the data is a guess, and the
+chart says so.
+
+The clients saw something else. Each batch's calls over its wall time give the throughput they saw:
+
+\input{generated/load-run-clients.tex}
+
+At one call at once the two agree. Near the top the server's own spans allow more than the clients
+got. A span starts once the request is read and parsed, and ends once the answer's text is built,
+before it is sent; even with 48 clients, no more spans were open at once than the fit above names. The time that bounds the
+clients lies outside the span, so a curve is only as good as the boundary of the events it is
+read from. An SLA written over this curve must name that boundary.
+
 \section{A run's timeline}
 
 The protocol view draws a simulated run as a timeline: a row per role, and a bar for each message

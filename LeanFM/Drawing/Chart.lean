@@ -1,6 +1,6 @@
 import Lean.Data.Json
 /-! Charts as SVG (code organization: drawing is its own package): pie, stacked, gantt (one bar a row,
-or lanes when bars name a row), xy, scatter and histogram, from a chart spec, in the light or dark
+or lanes when bars name a row), xy, scatter, histogram and usl (points over a fitted curve), from a chart spec, in the light or dark
 theme. Pure: reduce_run's charts and a simulated run's timeline (clause selfhost.session.load) are
 both drawn here. -/
 
@@ -180,8 +180,13 @@ def svg (spec : Json) (dark : Bool) : String := Id.run do
       out := out ++ s!"<text x=\"{fmt (left - 6)}\" y=\"{fmt (y + rowH * 0.7)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"{fmt (min 12 (rowH * 0.75))}\" text-anchor=\"end\">{name}</text><rect x=\"{fmt x}\" y=\"{fmt (y + 2)}\" width=\"{fmt bw}\" height=\"{fmt (max 1 (rowH - 4))}\" fill=\"{col}\"/>"
   else
     -- xy, scatter and histogram share axes
-    let pts : Array (Float × Float × Float) := if kind == "xy" || kind == "scatter" then data.map fun p => (getF p "x", getF p "x", getF p "y")
+    let pts : Array (Float × Float × Float) := if kind == "xy" || kind == "scatter" || kind == "usl" then data.map fun p => (getF p "x", getF p "x", getF p "y")
       else data.map fun p => (getF p "from", getF p "to", ((p.getObjValD "count").getNat?.toOption.getD 0).toFloat)
+    -- a usl chart's fitted curve shares the axes with its measured points
+    let curve : Array (Float × Float × Float) := if kind == "usl" then
+        ((spec.getObjValD "curve").getArr?.toOption.getD #[]).map fun p => (getF p "x", getF p "x", getF p "y")
+      else #[]
+    let pts := pts ++ curve
     let col (f : Float × Float × Float → Float) (pick : Float → Float → Float) (dflt : Float) : Float :=
       match pts.toList.map f with
       | [] => dflt
@@ -199,7 +204,17 @@ def svg (spec : Json) (dark : Bool) : String := Id.run do
     let xu := esc ((spec.getObjValAs? String (if kind == "histogram" then "unit" else "xunit")).toOption.getD "")
     let yu := if kind == "histogram" then "count" else esc ((spec.getObjValAs? String "yunit").toOption.getD "")
     out := out ++ s!"<text x=\"{fmt ((w + 30) / 2)}\" y=\"{fmt (h - 8)}\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\" text-anchor=\"middle\">{xu}</text><text x=\"64\" y=\"44\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\">{yu}</text>"
-    if kind == "scatter" then
+    if kind == "usl" then
+      let line := " ".intercalate (curve.toList.map fun (x, _, y) => s!"{fmt (sx x)},{fmt (sy y)}")
+      out := out ++ s!"<polyline points=\"{line}\" fill=\"none\" stroke=\"{palette[1]!}\" stroke-width=\"2\"/>"
+      for (x, _, y) in pts.extract 0 data.size do
+        out := out ++ s!"<circle cx=\"{fmt (sx x)}\" cy=\"{fmt (sy y)}\" r=\"4\" fill=\"{palette[0]!}\" fill-opacity=\"0.8\"/>"
+      match (spec.getObjValD "peak").getNat? with
+      | .ok k =>
+        let px := sx k.toFloat
+        out := out ++ s!"<line x1=\"{fmt px}\" y1=\"50\" x2=\"{fmt px}\" y2=\"{fmt (h - 40)}\" stroke=\"{axis}\" stroke-dasharray=\"4 4\"/><text x=\"{fmt (px + 4)}\" y=\"64\" fill=\"{fg}\" font-family=\"sans-serif\" font-size=\"12\">peak {k}{if spec.getObjValD "peakBeyondData" == Json.bool true then " (beyond the data)" else ""}</text>"
+      | .error _ => pure ()
+    else if kind == "scatter" then
       for (x, _, y) in pts do
         out := out ++ s!"<circle cx=\"{fmt (sx x)}\" cy=\"{fmt (sy y)}\" r=\"4\" fill=\"{palette[0]!}\" fill-opacity=\"0.8\"/>"
     else if kind == "xy" then

@@ -1,0 +1,9 @@
+; LeanFM's own server under load (book/examples/leanfm-load-run.jsonl, written by make load-run)
+(define answers (events "Answer"))
+(define (latency e) (- (time e) (time (cause e))))
+(define (at n) (filter (lambda (e) (= (inFlight e) n)) answers))
+; N calls at once, each taking its mean latency: N divided by that mean, in calls per second
+(define (throughput n) (/ (* n (count (at n))) (sum (map latency (at n)))))
+(define points (map (lambda (n) (list n (throughput n))) (map first (countBy inFlight answers))))
+(uslFit points)
+(usl "LeanFM's server answering session_check" "calls at once" "calls per second" points)

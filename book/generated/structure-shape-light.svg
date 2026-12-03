@@ -51,7 +51,7 @@
 <title>LeanFM.Reduce</title>
 <path fill="#bbf7d0" stroke="#000000" stroke-width="1.4" d="M712.5,-106C712.5,-106 638.5,-106 638.5,-106 632.5,-106 626.5,-100 626.5,-94 626.5,-94 626.5,-76 626.5,-76 626.5,-70 632.5,-64 638.5,-64 638.5,-64 712.5,-64 712.5,-64 718.5,-64 724.5,-70 724.5,-76 724.5,-76 724.5,-94 724.5,-94 724.5,-100 718.5,-106 712.5,-106"/>
 <text text-anchor="middle" x="675.5" y="-90" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">Reduce</text>
-<text text-anchor="middle" x="675.5" y="-73" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈600 lines</text>
+<text text-anchor="middle" x="675.5" y="-73" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈700 lines</text>
 </g>
 <!-- LeanFM.Signal -->
 <g id="node7" class="node">

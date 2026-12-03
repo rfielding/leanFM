@@ -157,6 +157,8 @@ structure Ev where
   cause : Option Nat
   /-- the session its event line names, or the empty string -/
   session : String := ""
+  /-- the calls open when its call started (selfhost.mcp.logic.usl), set by withLoads -/
+  load : Nat := 0
   deriving Inhabited
 
 def ratText (q : Rat) : String := if q.den == 1 then toString q.num else s!"{q.num}/{q.den}"
@@ -175,7 +177,7 @@ partial def ofJson : Json → Value
 def primitives : List String :=
   ["+", "-", "*", "/", "=", "<", "<=", ">", ">=", "not", "zero?", "list", "cons", "first", "rest", "empty?",
    "length", "append", "map", "filter", "fold", "sum", "count", "min", "max", "countBy", "sumBy", "field",
-   "has?", "label", "time", "cause", "caused?", "session", "events", "pie", "xy", "histogram", "scatter", "stacked", "gantt"]
+   "has?", "label", "time", "cause", "caused?", "session", "inFlight", "uslFit", "uslAt", "events", "pie", "xy", "histogram", "scatter", "stacked", "gantt", "usl"]
 
 def special : List String := ["define", "lambda", "if", "let", "and", "or"]
 
@@ -185,7 +187,8 @@ def chartForms : List (String × String) :=
   [("pie", "(pie title unit pairs)"), ("xy", "(xy title xunit yunit points)"),
    ("histogram", "(histogram title unit width values)"), ("scatter", "(scatter title xunit yunit points)"),
    ("stacked", "(stacked title xunit yunit series), each series (name points) over the same x values"),
-   ("gantt", "(gantt title unit bars), each bar (group label start end)")]
+   ("gantt", "(gantt title unit bars), each bar (group label start end)"),
+   ("usl", "(usl title xunit yunit points), (load throughput) points with the fitted scalability curve")]
 
 /-- reduce_run's description for MCP clients, its names taken from `primitives` and `chartForms`. -/
 def description : String :=
@@ -193,7 +196,8 @@ def description : String :=
   s!"Compute descriptive numbers and charts ({", ".intercalate (chartForms.map (·.1))}) from one recorded run with a small sandboxed Lisp, so a chart's reducer is a program that runs. " ++
   "(define name expr) and (define (f x ...) body) name things; lambda, if, let, and, or; numbers are exact rationals (1/3 stays 1/3, 0.25 is 1/4, and a zero is found exactly). " ++
   s!"Names: {" ".intercalate plain}, and the charts {", ".intercalate (chartForms.map (·.2))}. " ++
-  "(events) is the run in order, (events \"Pay\") the Pay events; (field e \"amount\"), (time e) in seconds, (cause e) the event e answers, (caused? e) whether it names one, (session e) its session. " ++
+  "(events) is the run in order, (events \"Pay\") the Pay events; (field e \"amount\"), (time e) in seconds, (cause e) the event e answers, (caused? e) whether it names one, (session e) its session, (inFlight e) the calls open when its call started. " ++
+  "(uslFit points) fits the Universal Scalability Law to (load throughput) points, answering (lambda sigma kappa peak), peak false when kappa is 0; (uslAt fit n) is the fitted throughput at load n. " ++
   "A field an event line writes as a decimal integer string is read as that number. Every top-level form that is not a define is an output. Pure: no files, clock, network or eval. " ++
   "A division by zero, a name outside the list, a program past its tick budget (set by the operator, not the call), 10000 nested calls or a number over 4096 bits is refused, naming it. " ++
   "Example: (define (amount e) (field e \"amount\")) (pie \"money\" \"$\" (sumBy label amount (events \"Pay\")))"
@@ -309,6 +313,64 @@ def cutPoints (xs : List Json) : Json × Nat :=
 
 def numJson (q : Rat) : Json := Json.mkObj [("exact", Json.str (ratText q)), ("value", toJson (ratFloat q))]
 
+/-! ## Throughput by load (clause selfhost.mcp.logic.usl) -/
+
+/-- The fitted Universal Scalability Law throughput at load n. -/
+def uslAt (lam sigma kappa n : Rat) : Rat :=
+  let d := 1 + sigma * (n - 1) + kappa * n * (n - 1)
+  if d == 0 then 0 else lam * n / d
+
+/-- The whole load where the fitted curve is highest: none without crosstalk (κ = 0), 1 when σ ≥ 1,
+else the better of ⌊√((1-σ)/κ)⌋ and the load after it, the lower on a tie. -/
+def uslPeak (lam sigma kappa : Rat) : Option Nat :=
+  if kappa ≤ 0 then none
+  else if sigma ≥ 1 then some 1
+  else
+    let k := Nat.sqrt ((1 - sigma) / kappa).floor.toNat
+    let a := max 1 k
+    let b := a + 1
+    some (if uslAt lam sigma kappa b > uslAt lam sigma kappa a then b else a)
+
+/-- λ, σ, κ from (load, throughput) points: λ the mean throughput at load 1, σ and κ the least-squares
+fit, neither below zero, of Nλ/X - 1 = σ(N-1) + κN(N-1) over the other points. -/
+def uslFitOf (pts : List (Rat × Rat)) : Except String (Rat × Rat × Rat) := do
+  for (n, x) in pts do
+    if n < 1 then throw s!"a load must be at least 1, not {ratText n} (point {ratText n} {ratText x})"
+    if x ≤ 0 then throw s!"a throughput must be above 0, not {ratText x} (point {ratText n} {ratText x})"
+  let ones := pts.filter (·.1 == 1)
+  if ones.isEmpty then throw "the fit needs a point at load 1 (lambda, the throughput of one call alone)"
+  let lam := (ones.foldl (fun a p => a + p.2) 0) / (ones.length : Rat)
+  let rest := pts.filter (·.1 != 1)
+  if (rest.map (·.1)).eraseDups.length < 2 then
+    throw "the fit needs points at two different loads above 1, to tell contention (sigma) from crosstalk (kappa)"
+  let rows := rest.map fun (n, x) => (n - 1, n * (n - 1), n * lam / x - 1)
+  let sum := fun (f : Rat × Rat × Rat → Rat) => rows.foldl (fun acc r => acc + f r) 0
+  let saa := sum fun (a, _, _) => a * a
+  let sab := sum fun (a, b, _) => a * b
+  let sbb := sum fun (_, b, _) => b * b
+  let say := sum fun (a, _, y) => a * y
+  let sby := sum fun (_, b, y) => b * y
+  let det := saa * sbb - sab * sab
+  let resid := fun (sg kp : Rat) => sum fun (a, b, y) => (y - sg * a - kp * b) * (y - sg * a - kp * b)
+  let sigma := (say * sbb - sab * sby) / det
+  let kappa := (saa * sby - sab * say) / det
+  if sigma ≥ 0 && kappa ≥ 0 then return (lam, sigma, kappa)
+  let c1 : Rat × Rat := (max 0 (say / saa), 0)
+  let c2 : Rat × Rat := (0, max 0 (sby / sbb))
+  let (sg, kp) := if resid c2.1 c2.2 < resid c1.1 c1.2 then c2 else c1
+  return (lam, sg, kp)
+
+/-- The values in `xs` at or below `t`, `xs` sorted: one binary search. -/
+def countLe (xs : Array Rat) (t : Rat) : Nat := Id.run do
+  let mut lo := 0
+  let mut hi := xs.size
+  for _ in [0:64] do
+    if lo < hi then
+      let mid := (lo + hi) / 2
+      if xs[mid]! ≤ t then lo := mid + 1 else hi := mid
+  return lo
+
+
 mutual
 partial def eval (run : Array Ev) (scope : List (String × Value)) (d : Nat) (x : Sx) : M Value := do
   tick
@@ -364,6 +426,16 @@ partial def prim (run : Array Ev) (p : String) (args : List Value) (d : Nat) (at
   let evOf (v : Value) : M Ev := match v with
     | .event i => pure run[i]!
     | v => throw s!"{w} needs an event, not {typeName v}"
+  let uslPoints (ps : Value) : M (List (Rat × Rat)) := do
+    (← asList w ps).mapM fun pr => do match pr with
+      | .list [x, y] => pure (← asNum w x, ← asNum w y)
+      | v => throw s!"{w}: a scalability fit takes (load throughput) points, not {typeName v}"
+  let uslFitPts (ps : Value) : M (Rat × Rat × Rat) := do
+    let pts ← uslPoints ps
+    tick pts.length
+    match uslFitOf pts with
+    | .ok r => pure r
+    | .error e => throw s!"{w}: {e}"
   match p, args with
   | "+", xs => do numV ((← nums xs).foldl (· + ·) 0) w
   | "*", xs => do numV ((← nums xs).foldl (· * ·) 1) w
@@ -431,6 +503,29 @@ partial def prim (run : Array Ev) (p : String) (args : List Value) (d : Nat) (at
   | "session", [e] => do pure (.str (← evOf e).session)
   | "caused?", [e] => do pure (.bool (← evOf e).cause.isSome)
   | "time", [e] => do pure (.num (← evOf e).time)
+  | "inFlight", [e] => do pure (.num ((← evOf e).load : Rat))
+  | "uslFit", [ps] => do
+    let (lam, sg, kp) ← uslFitPts ps
+    pure (.list [← numV lam w, ← numV sg w, ← numV kp w, match uslPeak lam sg kp with | some k => .num (k : Rat) | none => .bool false])
+  | "uslAt", [f, n] => do match ← asList w f with
+    | lam :: sg :: kp :: _ => numV (uslAt (← asNum w lam) (← asNum w sg) (← asNum w kp) (← asNum w n)) w
+    | _ => throw s!"{w}: uslAt takes the list uslFit answers, (lambda sigma kappa peak)"
+  | "usl", [t, xu, yu, ps] => do
+    let pts ← uslPoints ps
+    let (lam, sg, kp) ← uslFitPts ps
+    let peak := uslPeak lam sg kp
+    let top := max (pts.foldl (fun m p => max m p.1.ceil.toNat) 1) (2 * peak.getD 0)
+    tick top
+    let curve ← (List.range top).mapM fun i => do
+      let n : Rat := (i + 1 : Nat)
+      pure (Json.mkObj [("x", numJson n), ("y", numJson (← asNum w (← numV (uslAt lam sg kp n) w)))])
+    let (cdata, ccut) := cutPoints curve
+    let (data, cut) := cutPoints (pts.map fun (x, y) => Json.mkObj [("x", numJson x), ("y", numJson y)])
+    pure (.chart (Json.mkObj [("kind", "usl"), ("title", Json.str (← asStr w t)), ("xunit", Json.str (← asStr w xu)),
+      ("yunit", Json.str (← asStr w yu)), ("data", data), ("cut", cut), ("curve", cdata), ("curveCut", ccut),
+      ("lambda", numJson lam), ("sigma", numJson sg), ("kappa", numJson kp),
+      ("peak", match peak with | some k => toJson k | none => Json.bool false),
+      ("peakBeyondData", Json.bool (match peak with | some k => (k : Rat) > pts.foldl (fun m p => max m p.1) 0 | none => false))]))
   | "cause", [e] => do
     let ev ← evOf e
     match ev.cause with
@@ -536,6 +631,18 @@ def decimalInt? (t : String) : Option Int :=
   if d.isEmpty || !d.all Char.isDigit || (d.length > 1 && d.startsWith "0") then none
   else d.toNat?.map fun n => if neg then -(n : Int) else n
 
+/-- Each event's load (selfhost.mcp.logic.usl): the calls (an event naming a cause, from its cause's
+time to its own) open when its call started, at its cause's time, or at its own time when it names
+none; an event's own call always counts. Starts and ends sorted once, then one binary search each. -/
+def withLoads (evs : Array Ev) : Array Ev :=
+  let calls := evs.filterMap fun e => e.cause.map fun c => (evs[c]!.time, e.time)
+  let starts := (calls.map (·.1)).qsort (· < ·)
+  let ends := (calls.map (·.2)).qsort (· < ·)
+  evs.map fun e =>
+    let t := match e.cause with | some c => evs[c]!.time | none => e.time
+    let own := if e.cause.isSome && e.time ≤ t then 1 else 0
+    { e with load := countLe starts t - countLe ends t + own }
+
 /-- The run's events from event objects or leanFM event lines, causes resolved to positions. -/
 def runOf (raw : Array Json) : Except String (Array Ev) := do
   let ids := raw.mapIdx fun i j => ((j.getObjValAs? String "id").toOption.getD s!"e{i + 1}")
@@ -561,7 +668,7 @@ def runOf (raw : Array Json) : Except String (Array Ev) := do
       | _ => none
     let session := (j.getObjValAs? String "session").toOption.getD ""
     pure ({ id := ids[i]!, label, time, fields, cause, session } : Ev)
-  return evs
+  return withLoads evs
 
 def logLines (text : String) : Except String (Array Json) :=
   (text.splitOn "\n").toArray.filterMapM fun line =>

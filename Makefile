@@ -134,6 +134,13 @@ ctl-ratio: build
 	.lake/build/bin/leanfm-ctl-ratio --modes
 	python3 scripts/svg_to_pdf.py book/generated/ctl-ratio-*.svg
 
+# LeanFM's own server under concurrent load (selfhost.mcp.logic.usl): writes book/examples/leanfm-load-run.jsonl
+# and book/generated/load-run-clients.tex; timings vary by machine, so make book and make check never run it
+.PHONY: load-run
+load-run: build
+	lake build leanfm-server
+	python3 -I scripts/load_run.py
+
 # The book's own Lean package (book/lean): its generators and the modules only they use, built against
 # this checkout; its scripts run from the root, as `lake -d book/lean env lean --run book/lean/X.lean`.
 .PHONY: book-lean

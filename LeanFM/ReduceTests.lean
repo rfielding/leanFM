@@ -119,6 +119,71 @@ def galleryRun : Json := Json.arr ((((include_str "../book/examples/leanfm-mcp-r
       == ["pie", "xy", "histogram", "scatter", "stacked", "gantt"]
   | .error _ => false
 
+-- a new name never takes one a program in this repository defines (selfhost.mcp.logic.usl): each
+-- .reduce file passes the name check, whatever its run would answer
+def namesKept (program : String) : Bool :=
+  match check (Json.mkObj [("program", Json.str program), ("events", Json.arr #[])]) with
+  | .error e => (e.splitOn "is a primitive and cannot be redefined").length == 1 && (e.splitOn "is not a primitive, a define").length == 1
+  | .ok _ => true
+#guard [include_str "../book/examples/gallery.reduce", include_str "../book/examples/shop.reduce",
+  include_str "../book/examples/usl.reduce", include_str "../projects/IslandUploads/spec/latency.reduce",
+  include_str "../projects/IslandUploads/spec/throughput.reduce"].all namesKept
+#guard !namesKept "(define (inFlight e) 1)"
+
+-- throughput by load (selfhost.mcp.logic.usl, decision logic-usl): overlapping calls, each answer
+-- the load its call started at; c4 starts after three calls ended
+def calls : Json := Json.arr #[
+  ev "c1" "Get" 0 [], ev "c2" "Get" 2 [], ev "c3" "Get" 3 [], ev "a3" "Got" 4 [] (some "c3"),
+  ev "a2" "Got" 5 [] (some "c2"), ev "a1" "Got" 10 [] (some "c1"), ev "c4" "Get" 20 [], ev "a4" "Got" 21 [] (some "c4")]
+def onCalls (program : String) : List Json :=
+  match check (Json.mkObj [("program", Json.str program), ("events", calls)]) with
+  | .ok j => ((j.getObjValD "outputs").getArr?).toOption.getD #[] |>.toList.map (·.getObjValD "value")
+  | .error _ => []
+#guard (onCalls "(map inFlight (events \"Got\"))").map (fun j => (j.getArr?.toOption.getD #[]).toList.map exact) == [["3", "2", "1", "1"]]
+#guard (onCalls "(map inFlight (events \"Get\"))").map (fun j => (j.getArr?.toOption.getD #[]).toList.map exact) == [["1", "2", "3", "1"]]
+-- points on an exact curve (λ 10, σ 1/10, κ 1/100) give it back; its peak, 9 and 10 tied, is 9
+def onCurve := "(define (x n) (/ (* 10 n) (+ 1 (/ (- n 1) 10) (/ (* n (- n 1)) 100)))) (define pts (map (lambda (n) (list n (x n))) (list 1 2 4 8 16)))"
+#guard match outputs (onCurve ++ " (uslFit pts)") with
+  | [f] => match f.getArr?.toOption.map Array.toList with
+    | some [l, sg, k, peak] => exact l == "10" && exact sg == "1/10" && exact k == "1/100" && exact peak == "9"
+    | _ => false
+  | _ => false
+#guard (outputs (onCurve ++ " (uslAt (uslFit pts) 3)")).map exact == ["500/21"]
+-- no crosstalk: κ 0 and no peak
+#guard match outputs "(uslFit (list (list 1 10) (list 2 (/ 50 3)) (list 4 (/ 200 8))))" with
+  | [f] => match f.getArr?.toOption.map Array.toList with
+    | some [_, sg, k, peak] => exact sg == "1/5" && exact k == "0" && peak == Json.bool false
+    | _ => false
+  | _ => false
+-- the best unconstrained κ is negative (-1/5): κ 0 and σ the fit along it
+#guard match outputs "(uslFit (list (list 1 10) (list 2 (/ 40 3)) (list 3 (/ 75 4))))" with
+  | [f] => match f.getArr?.toOption.map Array.toList with
+    | some [_, sg, k, _] => exact sg == "17/50" && exact k == "0"
+    | _ => false
+  | _ => false
+#guard refused "(uslFit (list (list 2 10) (list 3 12)))" "needs a point at load 1"
+#guard refused "(uslFit (list (list 1 10) (list 3 12) (list 3 11)))" "two different loads above 1"
+#guard refused "(uslFit (list (list 1 10) (list 0 12) (list 3 11)))" "a load must be at least 1"
+#guard refused "(uslFit (list (list 1 10) (list 2 0) (list 3 11)))" "a throughput must be above 0"
+-- the chart: the points, the fitted curve to twice the peak, the peak marked in its SVG
+#guard match outputs (onCurve ++ " (usl \"t\" \"calls\" \"per s\" pts)") with
+  | [c] => c.getObjValD "kind" == "usl" && ((c.getObjValD "data").getArr?.toOption.map (·.size)) == some 5 &&
+      ((c.getObjValD "curve").getArr?.toOption.map (·.size)) == some 18 && c.getObjValD "peak" == toJson (9 : Nat)
+  | _ => false
+#guard match ask (onCurve ++ " (usl \"t\" \"calls\" \"per s\" pts)") [("theme", "dark")] with
+  | .ok j => let svg := ((((j.getObjValD "outputs").getArr?.toOption.getD #[])[0]!).getObjValAs? String "svg").toOption.getD ""
+      (svg.splitOn "<circle").length == 6 && (svg.splitOn "peak 9").length == 2 && (svg.splitOn "<polyline").length == 2
+  | .error _ => false
+
+-- a peak past the highest measured load is said to be beyond the data, in the data and the drawing
+#guard match outputs (onCurve ++ " (usl \"t\" \"n\" \"x\" pts)") with
+  | [c] => c.getObjValD "peakBeyondData" == Json.bool false | _ => false
+#guard match ask "(define (x n) (/ (* 10 n) (+ 1 (/ (- n 1) 10) (/ (* n (- n 1)) 100)))) (usl \"t\" \"n\" \"x\" (map (lambda (n) (list n (x n))) (list 1 2 3)))" [("theme", "light")] with
+  | .ok j => let o := ((j.getObjValD "outputs").getArr?.toOption.getD #[])[0]!
+      (o.getObjValD "value").getObjValD "peakBeyondData" == Json.bool true &&
+      (((o.getObjValAs? String "svg").toOption.getD "").splitOn "peak 9 (beyond the data)").length == 2
+  | .error _ => false
+
 -- event lines write integers as decimal strings: read as numbers; other strings stay text
 #guard decimalInt? "1048576" == some 1048576 && decimalInt? "-3" == some (-3) && decimalInt? "007" == none &&
   decimalInt? "1e3" == none && decimalInt? "u1" == none && decimalInt? "" == none
@@ -130,7 +195,7 @@ def galleryRun : Json := Json.arr ((((include_str "../book/examples/leanfm-mcp-r
 -- the tool's description lists every name and every chart form (selfhost.mcp.logic.reduce): a chart
 -- primitive is a primitive with a form, and every primitive is named
 #guard chartForms.all fun (n, _) => primitives.contains n
-#guard ["pie", "xy", "histogram", "scatter", "stacked", "gantt"].all fun n => chartForms.any (·.1 == n)
+#guard ["pie", "xy", "histogram", "scatter", "stacked", "gantt", "usl"].all fun n => chartForms.any (·.1 == n)
 #guard primitives.all fun n => (description.splitOn (" " ++ n ++ " ")).length > 1 || (description.splitOn ("(" ++ n ++ " ")).length > 1
 
 end LeanFM.ReduceTests

@@ -96,6 +96,34 @@ def main : IO Unit := do
         if theme == "light" then kinds := kinds ++ [kind]
   if kinds != ["pie", "xy", "histogram", "scatter", "stacked", "gantt"] then
     throw <| IO.userError s!"the gallery program drew {kinds}, not every chart kind"
+  -- throughput by load (selfhost.mcp.logic.usl): LeanFM's own server, recorded by make load-run
+  let uslProgram ← IO.FS.readFile "book/examples/usl.reduce"
+  let loadLog ← IO.FS.readFile "book/examples/leanfm-load-run.jsonl"
+  let loadLines := (loadLog.splitOn "\n").filter (!·.trimAscii.isEmpty)
+  out "gallery-usl-program.tex" (listing ("; from book/examples/usl.reduce\n" ++ uslProgram))
+  out "gallery-usl-call.tex" (call "reduce_run" (Json.mkObj [("program", Json.str "(define answers ...) ..."),
+    ("log", Json.str s!"[{loadLines.length} event lines of book/examples/leanfm-load-run.jsonl]"), ("theme", Json.str "light")]))
+  for theme in ["light", "dark"] do
+    let a ← tool "reduce_run" (LeanFM.Reduce.check (Json.mkObj [("program", Json.str uslProgram),
+      ("log", Json.str loadLog), ("theme", Json.str theme)]))
+    let outs := (a.getObjValD "outputs").getArr?.toOption.getD #[]
+    let chart := outs.toList.find? fun o => (o.getObjValD "value").getObjValD "kind" == Json.str "usl"
+    let some c := chart | throw <| IO.userError "the usl program drew no usl chart"
+    out s!"gallery-usl-{theme}.svg" (str c "svg")
+    if theme == "light" then
+      let v := c.getObjValD "value"
+      let dec (k : String) (digits : Nat) : String :=
+        let f := num ((v.getObjValD k).getObjValD "value")
+        let n := ((f * (10 : Float) ^ digits.toFloat).round).toUInt64.toNat
+        let ds := (toString n).toList
+        let ds := List.replicate (digits + 1 - min ds.length (digits + 1)) '0' ++ ds
+        let (whole, frac) := ds.splitAt (ds.length - digits)
+        let frac := (frac.reverse.dropWhile (· == '0')).reverse
+        String.ofList whole ++ (if frac.isEmpty then "" else "." ++ String.ofList frac)
+      let peak := match (v.getObjValD "peak").getNat? with | .ok k => toString k | .error _ => "none"
+      let loads := ((v.getObjValD "data").getArr?.toOption.getD #[]).map fun p => num ((p.getObjValD "x").getObjValD "value")
+      let top := loads.foldl max 0
+      out "gallery-usl-fit.tex" s!"% Written by book/lean/GalleryExample.lean from reduce_run over book/examples/leanfm-load-run.jsonl; do not edit.\n\\(\\lambda = {dec "lambda" 1}\\) calls per second, \\(\\sigma = {dec "sigma" 5}\\), \\(\\kappa = {dec "kappa" 5}\\), peak at {peak} calls at once; the most calls the server had open at once was {top.toUInt64}\n"
   -- a simulated run's timeline (selfhost.session.load): LeanFM's own conversation, a row per role
   let tlArgs (theme : String) : Json := Json.mkObj [("lean", Json.str text), ("protocolName", Json.str "LeanFMMcp"),
     ("source", Json.str "simulated"), ("rate", toJson (7 : Nat)), ("outline", Json.bool false), ("theme", Json.str theme),
@@ -109,7 +137,7 @@ def main : IO Unit := do
     let curve := str ((((v.getObjValD "drawing").getObjValD "run").getObjValD "load").getObjValD "curve") "svg"
     if !curve.startsWith "<svg" then throw <| IO.userError "protocol_view drew no load curve"
     out s!"gallery-curve-{theme}.svg" curve
-  IO.println s!"wrote book/generated/gallery-*: diagram, state machine, decision diagram, {kinds.length} charts, a run's timeline and its load curve"
+  IO.println s!"wrote book/generated/gallery-*: diagram, state machine, decision diagram, {kinds.length} charts, a scalability fit, a run's timeline and its load curve"
 
 end GalleryExample
 
