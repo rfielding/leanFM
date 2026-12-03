@@ -207,7 +207,9 @@ A \emph{run} is a log that conforms to the requirement's protocol. Its roles nee
 machines on a network: they can be components inside one binary. A unit test is a run of a
 protocol between the test and the component it tests. Because the requirement and the log
 format are the same for every implementation, the same test judges all of them, and an
-integration test ports from one implementation to the next.
+integration test ports from one implementation to the next. Which one a run is shows in the log:
+each event names the process that wrote it. A log one process wrote is a unit test, one that two or
+more wrote is an integration test, and the requirement tree says so beside the evidence.
 
 The two strongest standings are two CTL claims. A test of $p$ shows \textsf{someAlways}~$p$ (EG~$p$):
 there is a run on which $p$ held throughout. A Lean proof of $p$ shows \textsf{always}~$p$ (AG~$p$):
