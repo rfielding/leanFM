@@ -77,6 +77,15 @@ async function hostEvent(label, cause, session) {
   return id;
 }
 
+// the view's requests one at a time (selfhost.session.real-events): each is Page or Load, its answer,
+// then Paged, Drawn or Refused in the child session ROOT-v1, whose Browse loop takes one request per round
+let viewQueue = Promise.resolve();
+function oneAtATime(task) {
+  const run = viewQueue.then(task, task);
+  viewQueue = run.catch(() => {});
+  return run;
+}
+
 async function mcp(method, params, cause, session) {
   const meta = { "leanfm/session": session || hostSession };
   if (cause) meta["leanfm/cause"] = cause;
@@ -143,11 +152,16 @@ async function showSource(which) {
   try {
     await rendered;
     const { tool, args } = SOURCES[which];
-    const load = await hostEvent("Load", null, viewSession);
-    toView({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: args } });
-    const answer = await mcp("tools/call", { name: tool, arguments: args }, load, viewSession);
-    toView({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: answer });
-    await hostEvent(answer && !answer.isError ? "Drawn" : "Refused", load, viewSession);
+    const answer = await oneAtATime(async () => {
+      const load = await hostEvent("Load", null, viewSession);
+      toView({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: args } });
+      let answer;
+      try { answer = await mcp("tools/call", { name: tool, arguments: args }, load, viewSession); }
+      catch (e) { await hostEvent("Refused", load, viewSession); throw e; }
+      toView({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: answer });
+      await hostEvent(answer && !answer.isError ? "Drawn" : "Refused", load, viewSession);
+      return answer;
+    });
     if (answer && answer.isError) { showing = null; say(String((answer.content && answer.content[0] && answer.content[0].text) || "LeanFM refused it.")); }
     else { say(""); showing = which; }
   } catch (e) { showing = null; say("LeanFM did not answer: " + String((e && e.message) || e)); }
@@ -184,7 +198,8 @@ let openEvent = null, ended = false;
 async function bye() {
   if (ended || !openEvent) return false;
   ended = true;
-  await hostEvent("Close", null, viewSession);
+  // the view's last request is answered before its session closes
+  await oneAtATime(() => hostEvent("Close", null, viewSession));
   await hostEvent("Done", openEvent);
   const quit = await hostEvent("Quit");
   await mcp("leanfm/bye", {}, quit);
@@ -242,11 +257,16 @@ async function openFirst() {
     if (named.name === "session_explore") {
       // the view opens the project's primary protocol on its own after the stage arrives; wait for that to finish
       await viewSettled(1200, 10000);
-      const load = await hostEvent("Load", null, viewSession);
-      toView({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: named.arguments } });
-      const answer = await mcp("tools/call", named, load, viewSession);
-      toView({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: answer });
-      await hostEvent(answer && !answer.isError ? "Drawn" : "Refused", load, viewSession);
+      const answer = await oneAtATime(async () => {
+        const load = await hostEvent("Load", null, viewSession);
+        toView({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: named.arguments } });
+        let answer;
+        try { answer = await mcp("tools/call", named, load, viewSession); }
+        catch (e) { await hostEvent("Refused", load, viewSession); throw e; }
+        toView({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: answer });
+        await hostEvent(answer && !answer.isError ? "Drawn" : "Refused", load, viewSession);
+        return answer;
+      });
       if (answer && answer.isError) say(String((answer.structuredContent && answer.structuredContent.reason) || "LeanFM refused the file."));
       return;
     }
@@ -282,6 +302,7 @@ window.addEventListener("message", async (event) => {
       // the view's request is View's Page (a project page) or Load (anything else), answered Paged or Drawn, or Refused
       viewInflight++; viewStarted++;
       await rendered;
+      await oneAtATime(async () => {
       const asked = await hostEvent(name === "project_view" ? "Page" : "Load", null, viewSession);
       try {
         const answer = await mcp("tools/call", { name, arguments: (msg.params && msg.params.arguments) || {} }, asked, viewSession);
@@ -292,7 +313,8 @@ window.addEventListener("message", async (event) => {
         await hostEvent(answer && !answer.isError ? (name === "project_view" ? "Paged" : "Drawn") : "Refused", asked, viewSession);
       }
       catch (e) { refuse(-32603, String((e && e.message) || e)); say("LeanFM did not answer: " + String((e && e.message) || e)); await hostEvent("Refused", asked, viewSession); }
-      finally { viewInflight--; viewDone(); }
+      });
+      viewInflight--; viewDone();
       return;
     }
     default:
