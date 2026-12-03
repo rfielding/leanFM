@@ -23,5 +23,5 @@ The server SHALL answer every openspec_check call.
 The server SHALL translate a scenario by its step words and its backquoted message names, and nothing else.
 
 #### Scenario: A scenario naming no message
-- **WHEN** a scenario names no message
-- **THEN** it stays sorry, saying why
+- **WHEN** a scenario names no message and speaks of no start or end of the conversation
+- **THEN** it stays sorry, saying why, and asks which message its step means
