@@ -59,6 +59,13 @@ theorem may_is_possibility (t : String) (ms : List String) (resp : String) (ifPa
   simp only [hmay, hshall, hmust, Bool.not_false, Bool.and_true, Bool.true_or, Bool.false_eq_true, ite_false, ite_true]
   split <;> simp
 
+/-- A requirement disproved over its protocol is failing whatever evidence answers it: no conjecture,
+run or proof hides it. -/
+theorem failing_wins (req : Checked) (ev : Option Checked) (h : req.failing = true) :
+    status req ev = "failing" := by
+  unfold status
+  simp [h]
+
 /-- Both, as LeanFM's implementation list names them. -/
 theorem translation_honest :
     (∀ name e f ax req, status req (some (proofCheckedOf name e f ax)) = "proved" → ∀ a ∈ ax, a ∈ standardAxioms) ∧

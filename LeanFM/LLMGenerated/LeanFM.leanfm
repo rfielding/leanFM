@@ -201,6 +201,7 @@ requirements {
   ConjecturesNeverProved "A requirement answered by a Lean theorem stands proved only when the theorem rests on Lean's standard axioms alone; one proved from a conjecture never does" => sorry "a property of RequirementCtl.proofCheckedOf and status, proved for every input";
   ProhibitionsAreGuarantees "A response that forbids its message is always read as a guarantee that it never follows, never as a feature that requires it" => sorry "a property of Ears.shapeFormula, proved for every input";
   MayIsPossibility "A response that says MAY, and neither SHALL nor MUST, is read as a possibility, never as an obligation" => sorry "a property of Ears.shapeFormula, proved for every input";
+  FailingWins "A requirement disproved over its protocol is failing whatever evidence answers it" => sorry "a property of RequirementCtl.status, proved for every requirement and evidence";
   ThreadsCompose "Threads that share no state can always end together exactly when each can always end on its own machine, for any number of threads" => sorry "a property of interleaving independent machines, proved for every number of threads";
   BoundsHonest "check_ctl, check_protocol and check_reassembly decide only over a complete model checked within its bounds, never over an unobservable atom; no hidden atom is classed observable" => sorry "a property of Logic.ctlOutcome and Logic.atomClass, proved for every task, formula and bound";
 }

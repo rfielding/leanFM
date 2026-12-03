@@ -21,6 +21,8 @@
  {"sorryFree": true,
   "exists": true,
   "axioms": ["propext", "Classical.choice", "Quot.sound"]},
+ "LeanFM.TranslationProofs.failing_wins":
+ {"sorryFree": true, "exists": true, "axioms": ["propext"]},
  "LeanFM.TranslationProofs.conjecture_never_proved":
  {"sorryFree": true,
   "exists": true,
