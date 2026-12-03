@@ -138,6 +138,13 @@ def derivedOf (r : Except String Json) : Json := match r with | .ok j => j.getOb
 #guard let r := call explore (withProtocol placeOrder r#", "states": "Shop", "limits": {"layoutStates": 1}"#)
   field r "layout" == Json.null && ((field r "layoutNote").getStr?.toOption.getD "").contains "layoutStates"
 #guard field (call explore (withProtocol placeOrder r#", "states": "Shop""#)) "layoutNote" == Json.null
+-- session_conform lists at most logSessions sessions and says how many it left out (selfhost.mcp.limits.logs)
+def simEvents5 : Json := field (sim r#", "seed": 3, "instances": 5"#) "events"
+def conformWith (lim : Json) : Except String Json :=
+  conform (Json.mkObj [("protocol", parse! placeOrder), ("events", simEvents5), ("limits", lim)])
+#guard let r := conformWith (Json.mkObj [("logSessions", (2 : Nat))])
+  ((field r "sessions").getArr?.toOption.map (·.size)) == some 2 && ((field r "sessionsOmitted").getStr?.toOption.getD "").contains "logSessions"
+#guard field (conformWith (Json.mkObj [])) "sessionsOmitted" == Json.null
 
 -- the light theme is a real theme
 #guard ((field (call diagram (withProtocol placeOrder r#", "theme": "light""#)) "svg").getStr?.toOption.getD "").contains "#ffffff"

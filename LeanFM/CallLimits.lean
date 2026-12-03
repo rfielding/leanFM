@@ -50,6 +50,11 @@ def registry : List Limit :=
   , ⟨"instanceStates", 2000, "states", "states of session_instances' instances interleaved"⟩
   , ⟨"outlineNodes", 1500, "nodes", "nodes of session_explore's and protocol_view's tree"⟩
   , ⟨"layoutStates", 400, "states", "states of a state machine given a layout"⟩
+  -- server_logs (selfhost.mcp.limits.logs)
+  , ⟨"logLines", 2000, "lines", "newest lines one server_logs call returns"⟩
+  , ⟨"logGrepChars", 200, "characters", "a server_logs grep"⟩
+  , ⟨"logChars", 60000, "characters", "the lines one server_logs call returns, older ones dropped past it"⟩
+  , ⟨"logWindowBytes", 4194304, "bytes", "the end of a log file server_logs reads"⟩
   -- a protocol's shape (selfhost.mcp.limits.protocol), in the text and the JSON form alike
   , ⟨"protocolSteps", 200, "steps", "steps of one protocol block, and of a protocol built whole"⟩
   , ⟨"protocolDepth", 24, "levels", "statements nested in a protocol"⟩

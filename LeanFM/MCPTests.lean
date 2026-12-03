@@ -1321,6 +1321,16 @@ def main : IO Unit := do
   expect "MCP server_logs refuses a path, naming the logs it serves" (trav.body.contains "log must be one of desktop-mcp" && !trav.body.contains "root:")
   let zero ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":75,\"method\":\"tools/call\",\"params\":{\"name\":\"server_logs\",\"arguments\":{\"log\":\"serve\",\"lines\":0}}}"
   expect "MCP server_logs refuses lines outside 1 to 2000" (zero.body.contains "lines must be between 1 and 2000")
+  -- server_logs' bounds are limits (selfhost.mcp.limits.logs): the refusal names logLines; raised, the
+  -- same lines are read; a malformed limits argument is refused; logChars 10 drops lines, saying so
+  let over ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":81,\"method\":\"tools/call\",\"params\":{\"name\":\"server_logs\",\"arguments\":{\"log\":\"serve\",\"lines\":2001}}}"
+  expect "MCP server_logs names logLines when lines is over it" (over.body.contains "logLines")
+  let raised ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":82,\"method\":\"tools/call\",\"params\":{\"name\":\"server_logs\",\"arguments\":{\"log\":\"serve\",\"lines\":2001,\"limits\":{\"logLines\":3000}}}}"
+  expect "MCP server_logs reads 2001 lines with logLines 3000" (raised.body.contains "\"log\":\"serve\"" && !raised.body.contains "lines must be between")
+  let bad ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":83,\"method\":\"tools/call\",\"params\":{\"name\":\"server_logs\",\"arguments\":{\"log\":\"serve\",\"limits\":{\"noSuch\":3}}}}"
+  expect "MCP server_logs refuses an unknown limit" (bad.body.contains "unknown limit noSuch")
+  let tiny ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":84,\"method\":\"tools/call\",\"params\":{\"name\":\"server_logs\",\"arguments\":{\"log\":\"serve\",\"lines\":5,\"limits\":{\"logChars\":10}}}}"
+  expect "MCP server_logs drops lines past logChars and says so, naming it" (!tiny.body.contains "\"found\":true" || tiny.body.contains "logChars")
   let serve ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":76,\"method\":\"tools/call\",\"params\":{\"name\":\"server_logs\",\"arguments\":{\"log\":\"serve\",\"lines\":5}}}"
   expect "MCP server_logs answers a named log within the result limit" (serve.body.contains "\"log\":\"serve\"" && serve.body.length < 100000)
   expect "server_logs redacts bearer tokens, API keys and token= values"

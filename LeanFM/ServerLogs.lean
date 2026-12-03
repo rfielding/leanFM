@@ -1,6 +1,7 @@
 import Lean
 import LeanFM.LogIndex
 import LeanFM.ProjectRoots
+import LeanFM.CallLimitsHost
 
 /-! Reading LeanFM's own logs and Claude Desktop's logs of LeanFM, so an agent can diagnose a
 failure itself instead of asking the user to paste log files.
@@ -185,7 +186,7 @@ def lineMatches (grep : Option String) (line : String) : Bool :=
   | some g => (line.toLower.splitOn g.toLower).length > 1
 
 /-- Keep the newest lines whose total stays within `charLimit`. -/
-def fitLimit (ls : Array String) : Array String × Bool := Id.run do
+def fitLimit (ls : Array String) (charLimit : Nat := charLimit) : Array String × Bool := Id.run do
   let mut total := 0
   let mut kept : Array String := #[]
   for l in ls.reverse do
@@ -194,13 +195,13 @@ def fitLimit (ls : Array String) : Array String × Bool := Id.run do
     kept := kept.push l
   return (kept.reverse, false)
 
-def read (s : Source) (count : Nat) (grep : Option String) : IO Answer := do
+def read (s : Source) (count : Nat) (grep : Option String) (charLimit : Nat := charLimit) (windowBytes : Nat := windowBytes) : IO Answer := do
   let some path ← pathOf s
     | return { log := s.name, path := "", found := false, note := "Claude Desktop's log folder was not found under HOME" }
   unless ← path.pathExists do
     return { log := s.name, path := path.toString, found := false, note := "no such file yet" }
   let md ← path.metadata
-  let (bytes, cut) ← tailBytes path
+  let (bytes, cut) ← tailBytes path windowBytes
   let text := decodeLossy bytes
   let all := (text.splitOn "\n").toArray
   -- a cut window starts mid-line: drop that first fragment
@@ -208,9 +209,9 @@ def read (s : Source) (count : Nat) (grep : Option String) : IO Answer := do
   let all := if all.back? == some "" then all.pop else all
   let hit := all.filter (lineMatches grep)
   let picked := hit.extract (hit.size - min hit.size count) hit.size
-  let (fitted, trimmed) := fitLimit (picked.map redactLine)
-  let notes := (if cut then [s!"only the last {windowBytes / 1048576} MiB of the file was read"] else []) ++
-    (if trimmed then [s!"older lines were dropped to stay within {charLimit} characters"] else [])
+  let (fitted, trimmed) := fitLimit (picked.map redactLine) charLimit
+  let notes := (if cut then [s!"only the last {windowBytes} bytes of the file were read ({CallLimits.raise "logWindowBytes" windowBytes})"] else []) ++
+    (if trimmed then [s!"older lines were dropped to stay within {charLimit} characters ({CallLimits.raise "logChars" charLimit})"] else [])
   return { log := s.name, path := path.toString, found := true, bytes := md.byteSize.toNat,
            modifiedUnix := md.modified.sec.toNat, lines := fitted, matched := hit.size,
            partialRead := cut, note := "; ".intercalate notes }
@@ -293,8 +294,14 @@ def logArgs (args : Json) : IO (Except String Json) := do
     |>.setObjVal! "logWindow" window)
 
 /-- The arguments {log?, lines?, grep?}: without log, the index; with it, the end of that log. -/
-def query (args : Json) : IO (Except String (String × Json)) := do
+def query (args0 : Json) : IO (Except String (String × Json)) := do
   unless ← enabled.get do return .error disabledMessage
+  -- answered outside the dispatcher's tool path, so it applies the limits itself (selfhost.mcp.limits.logs)
+  let args ← match CallLimits.validate args0 (← CallLimits.ceilingFactor.get) with
+    | .ok applied => pure (CallLimits.rewrite args0 applied)
+    | .error e => return .error e
+  let maxLines := CallLimits.get args "logLines"
+  let maxGrep := CallLimits.get args "logGrepChars"
   match args.getObjVal? "log" with
   | .error _ =>
     let j ← index
@@ -307,17 +314,17 @@ def query (args : Json) : IO (Except String (String × Json)) := do
       | .error _ => pure defaultLines
       | .ok v => match v.getNat? with
         | .ok n =>
-          if n == 0 || n > maxLines then return .error s!"lines must be between 1 and {maxLines}"
+          if n == 0 || n > maxLines then return .error s!"lines must be between 1 and {maxLines}; {CallLimits.raise "logLines" maxLines}"
           pure n
         | .error _ => return .error "lines must be a whole number"
     let grep ← match args.getObjVal? "grep" with
       | .error _ => pure none
       | .ok v => match v.getStr? with
         | .ok g =>
-          if g.length > maxGrep then return .error s!"grep may be at most {maxGrep} characters"
+          if g.length > maxGrep then return .error s!"grep may be at most {maxGrep} characters; {CallLimits.raise "logGrepChars" maxGrep}"
           pure (if g.isEmpty then none else some g)
         | .error _ => return .error "grep must be a string"
-    let a ← read s count grep
+    let a ← read s count grep (CallLimits.get args "logChars") (CallLimits.get args "logWindowBytes")
     return .ok (a.toText, a.toJson)
 
 /-! ## HTTP: GET /tools/logs?log=NAME&lines=N&grep=TEXT -/

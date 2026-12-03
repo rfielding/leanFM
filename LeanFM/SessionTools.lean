@@ -1919,7 +1919,10 @@ def conformEvents (args : Json) : Except String Json := do
     , ("lean", p.lean), ("protocol", args.getObjValD "protocol"), ("overlay", args.getObjValD "overlay"), ("generative", generativeJson p)
     , ("issues", Json.arr ((problems.take 64).map Json.str).toArray)
     , ("unchecked", Json.arr ((unchecked.take 64).map Json.str).toArray)
-    , ("sessions", Json.arr ((results.take 200).map fun r => Json.mkObj
+    , ("sessionsOmitted", if results.length > LeanFM.CallLimits.get args "logSessions" then
+        Json.str s!"{results.length - LeanFM.CallLimits.get args "logSessions"} sessions after the first {LeanFM.CallLimits.get args "logSessions"} are not listed; {LeanFM.CallLimits.raise "logSessions" (LeanFM.CallLimits.get args "logSessions")}"
+      else Json.null)
+    , ("sessions", Json.arr ((results.take (LeanFM.CallLimits.get args "logSessions")).map fun r => Json.mkObj
         [("session", r.session), ("events", r.events), ("complete", r.complete),
          ("unchecked", toJson (r.unchecked.map fun (e, why) => s!"{e}: {why}")),
          ("problem", match r.problem with | some (e, why) => Json.mkObj [("event", e), ("reason", why)] | none => Json.null)]).toArray)

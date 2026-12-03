@@ -11,7 +11,7 @@ open LeanFM.LLMGenerated.SelfHosting
 example : errors = [] := by native_decide
 example : spec.tasks.length = 2 := by native_decide
 example : spec.messages.length = 14 := by native_decide
-example : clauses.length = 209 := by native_decide
+example : clauses.length = 210 := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.server.mcp-only" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.chatui.switch" = false := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.session.navigator" = true := by native_decide
