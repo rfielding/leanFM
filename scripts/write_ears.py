@@ -56,7 +56,20 @@ def ears_of(name, file, protocol):
     body = answer["result"].get("structuredContent", {})
     areas = {s["feature"] for s in body.get("specs", [])}
     ears = [(e["feature"], e["requirementsMd"]) for e in body.get("ears", []) if e["feature"] in areas]
-    return ears, agenda(name, body)
+    crit = [c for sp in body.get("specs", []) for c in sp.get("criteria", [])]
+    counts = (len(crit), sum(c.get("verdict") == "proved" for c in crit), sum(c.get("verdict") == "sorry" for c in crit),
+              len(body.get("questions", [])), len(body.get("findings", [])))
+    return ears, agenda(name, body), counts
+
+
+def table(rows):
+    """book/generated/openspec-projects.tex: each project's main-spec scenarios as openspec_check decides them."""
+    out = ["% Written by make ears from openspec_check over each project's openspec/ (clause selfhost.requirements.openspec.ears); do not edit.",
+           "\\begin{center}", "\\begin{tabular}{@{}lrrrrr@{}}", "\\toprule",
+           "project & scenarios & proved & sorry & questions & findings \\\\", "\\midrule"]
+    out += [f"{n} & {a} & {b} & {c} & {d} & {e} \\\\" for n, (a, b, c, d, e) in rows]
+    out += ["\\bottomrule", "\\end{tabular}", "\\end{center}"]
+    return "\n".join(out) + "\n"
 
 
 def agenda(name, body):
@@ -83,21 +96,23 @@ def agenda(name, body):
 def main(check):
     if not os.path.isfile(BIN):
         sys.exit("write_ears: build leanfm-mcp first (lake build leanfm-mcp)")
-    stale, written = [], 0
+    stale, written, rows, kept = [], 0, [], []
     for name, root, file, protocol in projects():
-        ears, questions = ears_of(name, file, protocol)
-        kept = [(os.path.join(root, ".kiro", "specs", area, "requirements.md"), mark(area) + md) for area, md in ears]
+        ears, questions, counts = ears_of(name, file, protocol)
+        rows.append((name, counts))
+        kept += [(os.path.join(root, ".kiro", "specs", area, "requirements.md"), mark(area) + md) for area, md in ears]
         kept.append((os.path.join(root, "reports", "open-questions.md"), questions))
-        for path, text in kept:
-            old = open(path).read() if os.path.isfile(path) else None
-            if old == text:
-                continue
-            if check:
-                stale.append(os.path.relpath(path, ROOT))
-            else:
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                open(path, "w").write(text)
-                written += 1
+    kept.append((os.path.join(ROOT, "book", "generated", "openspec-projects.tex"), table(rows)))
+    for path, text in kept:
+        old = open(path).read() if os.path.isfile(path) else None
+        if old == text:
+            continue
+        if check:
+            stale.append(os.path.relpath(path, ROOT))
+        else:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "w").write(text)
+            written += 1
     if check:
         if stale:
             sys.exit("ears-check: the kept EARS differs from openspec_check's; run make ears:\n  " + "\n  ".join(stale))

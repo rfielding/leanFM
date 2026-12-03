@@ -243,7 +243,13 @@ form, and an endless lobby loop disproves it.
 
 Every project under \texttt{projects/} now starts at OpenSpec, one area per protocol, each decided over
 the protocol it is named for, even in another file. Each scenario that translates is proved, with no
-findings. The rest stay sorry, as their LeanFM requirements do, and become questions. One binding
+findings. The rest stay sorry, as their LeanFM requirements do, and become questions, kept in each
+project's \texttt{reports/open-questions.md}. \texttt{make ears} writes this table from the same calls:
+
+\input{generated/openspec-projects.tex}
+
+\noindent LeanFM's one finding is honest: a ticked task rests on a scenario about how translation
+works, which tests show and CTL cannot. One binding
 tried on the way was wrong: no single message starts a Paxos takeover, since its second Prepare can
 come after the acceptance, and the counterexample said so.
 
@@ -283,8 +289,7 @@ written down.
 \texttt{requirements.md} under \texttt{.kiro/specs}, one folder per area, marked as written from the
 OpenSpec, and \texttt{make check} fails when one is stale. \texttt{kiro\_check} reads a feature named for
 a protocol over that protocol, as \texttt{openspec\_check} reads an area. Over the kept EARS it finds
-exactly what \texttt{openspec\_check} found over the OpenSpec: GoServer's 42 criteria, 39 proved, no
-findings.
+exactly what \texttt{openspec\_check} found over the OpenSpec.
 
 
 The workflow's step from OpenSpec to EARS is written by \texttt{openspec\_check} itself, so the EARS a
