@@ -32,6 +32,12 @@ root = "McpServer"
 name = "leanfm-mcp-tests"
 root = "LeanFM.MCPTests"
 
+# the requirements check, run natively by make requirements-check, selfhost-check, status and
+# changed_tests (selfhost.build.changed-tests): GoServer's took 24.7 s interpreted, 2.7 s compiled
+[[lean_exe]]
+name = "leanfm-requirements-check"
+root = "LeanFM.RequirementsCheck"
+
 [[lean_exe]]
 name = "leanfm-logic-tests"
 root = "LeanFM.LogicTests"

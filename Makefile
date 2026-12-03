@@ -238,14 +238,16 @@ mdp-example-check: book-lean
 .PHONY: selfhost-check requirements-check
 # every requirement and implementation entry converted to CTL and decided; STRICT=1 fails on sorry too
 requirements-check:
-	lake env lean --run LeanFM/RequirementsCheck.lean $(if $(STRICT),--strict,)
-	lake env lean --run LeanFM/RequirementsCheck.lean --files examples/orders/Requirements.leanfm examples/orders/Implementation.leanfm
+	lake build leanfm-requirements-check
+	.lake/build/bin/leanfm-requirements-check $(if $(STRICT),--strict,)
+	.lake/build/bin/leanfm-requirements-check --files examples/orders/Requirements.leanfm examples/orders/Implementation.leanfm
 
 selfhost-check:
 	lake build LeanFM.LLMGenerated.Requirements LeanFM.LLMGenerated.SelfHostingTests LeanFM.Proofs LeanFM.Logic LeanFM.MCP
 	lake env lean --run scripts/lean/ProofCheck.lean --self-test
 	lake env lean --run scripts/lean/ProofCheck.lean
-	lake env lean --run LeanFM/RequirementsCheck.lean
+	lake build leanfm-requirements-check
+	.lake/build/bin/leanfm-requirements-check
 	lake env lean --run scripts/lean/ReviewSelfHosting.lean
 	python3 -I scripts/changed_tests.py --files-exist
 

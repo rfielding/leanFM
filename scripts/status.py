@@ -17,13 +17,15 @@ import write_ears  # noqa: E402
 
 
 def requirements_line(name):
-    r = subprocess.run(["lake", "env", "lean", "--run", "LeanFM/RequirementsCheck.lean", name], cwd=ROOT,
+    r = subprocess.run([os.path.join(ROOT, ".lake", "build", "bin", "leanfm-requirements-check"), name], cwd=ROOT,
                        capture_output=True, text=True, timeout=900)
     lines = [l for l in r.stdout.splitlines() if l.startswith(name + ":")]
     return lines[-1] if lines else f"{name}: requirements check gave no summary"
 
 
 def main():
+    # the requirements check runs compiled (selfhost.build.changed-tests)
+    subprocess.run(["lake", "build", "leanfm-requirements-check"], cwd=ROOT, check=True, capture_output=True)
     print("requirements:")
     for name, _, _, _ in write_ears.projects():
         print("  " + requirements_line(name))

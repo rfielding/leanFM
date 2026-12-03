@@ -43,15 +43,19 @@ def generated(path):
             or path.endswith("spec/tasks.json"))
 
 
+# the requirements check, compiled (selfhost.build.changed-tests); main builds it when a run needs it
+REQ_CHECK = os.path.join(".lake", "build", "bin", "leanfm-requirements-check")
+
+
 def by_kind(changed):
     """Checks a changed file's kind calls for: a protocol file its project's requirement list, a book
     chapter the book's listings, the specification its checks, any Lean file the executables' build."""
     runs, covered = [], set()
     projects = sorted({c.split("/")[1] for c in changed if c.startswith("projects/") and c.endswith(".leanfm")})
     for p in projects:
-        runs.append((f"{p}'s requirement list", ["lake", "env", "lean", "--run", "LeanFM/RequirementsCheck.lean", p]))
+        runs.append((f"{p}'s requirement list", [REQ_CHECK, p]))
     if any(c.startswith("LeanFM/LLMGenerated/") and c.endswith(".leanfm") for c in changed):
-        runs.append(("LeanFM's requirement list", ["lake", "env", "lean", "--run", "LeanFM/RequirementsCheck.lean", "LeanFM"]))
+        runs.append(("LeanFM's requirement list", [REQ_CHECK, "LeanFM"]))
     books = sorted({c.split("/")[1] for c in changed if c.startswith("projects/") and "/book/" in c and c.endswith(".tex")})
     for p in books:
         if os.path.exists(os.path.join(ROOT, "projects", p, "book", "Makefile")):
@@ -392,7 +396,8 @@ def main():
     compiled = exes()
     mains = [p for p in sorted(chosen) if module(p) and has_main(p)]
     targets = (EXECUTABLES if any(c.endswith(".lean") for c in changed) else []) + sorted(mods) + \
-        sorted({compiled[module(p)] for p in mains if module(p) in compiled})
+        sorted({compiled[module(p)] for p in mains if module(p) in compiled}) + \
+        (["leanfm-requirements-check"] if any(cmd[0] == REQ_CHECK for _, cmd in kind_runs) else [])
     failed, count = [], 0
     # one lake build: modules already checked are reused, independent ones checked in parallel
     s = time.time()
