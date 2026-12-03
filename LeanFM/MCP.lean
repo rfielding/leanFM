@@ -541,7 +541,9 @@ def openspecTool : Json :=
      "(leadsTo (on T) (on R)), a feature; a THEN saying NOT or never makes it (weaklyImplies (on T) (never (on R))), a " ++
      "guarantee (only when the negation is in the clause naming R); a scenario stating a deadline, count or exception stays " ++
      "sorry; a disproved or vacuous scenario, an unknown message name, and a ticked task over a scenario not proved are " ++
-     "findings. ears gives the step from OpenSpec to EARS: per area and open change, a Kiro requirements.md whose criterion " ++
+     "findings. Without dir, a Spectra project's .spectra.yaml spec_dir is read (with dir naming a directory holding one, " ++
+     "its spec_dir under it). Two scenarios with the same WHEN, one forbidding (NOT, never) what the other's THEN requires, " ++
+     "are a finding from the words alone. ears gives the step from OpenSpec to EARS: per area and open change, a Kiro requirements.md whose criterion " ++
      "N.k is scenario N.k (a feature as WHEN, a guarantee as IF, an untranslated scenario saying why), each reading back to " ++
      "its scenario's formula. Deterministic: no model judges anything. Read-only: creating and archiving changes stays with OpenSpec's own " ++
      "command line.")

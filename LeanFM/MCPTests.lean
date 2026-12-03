@@ -429,6 +429,12 @@ def projectViewTests : IO Unit := do
     expect s!"openspec_check refuses dir {bad}" (r.contains "a relative path inside the project root")
   let none_ ← osCall "{\"dir\":\"no/such/dir\"}"
   expect "openspec_check refuses a directory that is not there" (none_.contains "no such directory")
+  -- a Spectra project (selfhost.requirements.openspec.spectra): its spec_dir followed, and a contradiction in words found
+  let spx ← osCall "{\"dir\":\"examples/spxa-sync\"}"
+  expect "openspec_check follows a Spectra project's .spectra.yaml and finds the change contradicting Reconnection in words"
+    (spx.contains "examples/spxa-sync/docs/spectra (from examples/spxa-sync/.spectra.yaml)" &&
+     spx.contains "change no-reconnect: scenarios Reconnection / Dropped connection and No Reconnection / Dropped connection contradict" &&
+     !spx.contains "Presence / Editor leaves and")
   -- openspec_check with file (selfhost.requirements.openspec.scenarios): scenarios decided over a protocol
   let ownSpec ← osCall "{\"file\":\"LeanFM/LLMGenerated/LeanFM.leanfm\",\"protocolName\":\"McpCall\"}"
   expect "openspec_check decides LeanFM's own scenarios over McpCall and reports its one honest finding"

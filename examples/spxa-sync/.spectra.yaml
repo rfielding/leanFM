@@ -1,0 +1,3 @@
+# A Spectra project (spxa): its OpenSpec files live under spec_dir, as spxa init writes it.
+spec_dir: docs/spectra
+cli_command: spxa

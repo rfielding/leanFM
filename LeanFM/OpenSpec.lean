@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import LeanFM.Ears
 
 /-! # OpenSpec, read and checked deterministically (clause selfhost.requirements.openspec)
 
@@ -155,6 +156,68 @@ def quotedNames (t : String) : List String :=
 def modal (text : String) : Bool :=
   ["SHALL", "MUST", "SHOULD", "MAY"].any fun w => (text.splitOn w).length > 1
 
+/-! ## Scenarios that contradict in words (clause selfhost.requirements.openspec.spectra)
+
+Before any message is named, two scenarios contradict when they share a trigger and one forbids what the
+other requires: a feature needs its trigger possible, the guarantee forbids its response, so no system
+satisfies both. Decided from the words alone. -/
+
+/-- A text's words, lowercase, letters and digits only. -/
+def wordsOf (t : String) : List String :=
+  ((t.toLower.toList.map fun c => if c.isAlphanum then c else ' ') |> String.ofList).splitOn " " |>.filter (!·.isEmpty)
+
+/-- The words a requirement's modality and negation add, dropped before comparing what is done. -/
+def modalWords : List String := ["shall", "must", "should", "will", "does", "do", "not", "never"]
+
+/-- A scenario's trigger (its WHEN steps' words) and its THEN clauses, each with whether it forbids and
+its words with modality and negation dropped. -/
+def readScenario (steps : List String) : List String × List (Bool × List String) :=
+  let ss := Ears.stepsOf steps
+  let whenW := wordsOf (" ".intercalate ((ss.filter (·.1 == "WHEN")).map (·.2)))
+  let thens := (ss.filter (·.1 == "THEN")).flatMap fun (_, t) => (Ears.clauses t).map fun c =>
+    (Ears.forbids c, (wordsOf c).filter (!modalWords.contains ·))
+  (whenW, thens)
+
+/-- The pairs of scenarios in `xs` (each a label and its steps), with `ys` beside them (compared with
+`xs` but not among themselves), that contradict in words: the label of each, the trigger, and the
+required and forbidden clauses. -/
+def contradictionsIn (xs ys : List (String × List String)) : List (String × String × String × String × String) := Id.run do
+  let mut out : Array (String × String × String × String × String) := #[]
+  let all := xs ++ ys
+  for (i, (la, sa)) in xs.zipIdx.map (fun (x, i) => (i, x)) do
+    for (j, (lb, sb)) in all.zipIdx.map (fun (x, j) => (j, x)) do
+      -- each pair once: within xs by index, and every x against every y
+      if j < xs.length && j ≤ i then continue
+      let (wa, ta) := readScenario sa
+      let (wb, tb) := readScenario sb
+      if wa.isEmpty || wa != wb then continue
+      let clash (req forb : List (Bool × List String)) : Option (List String × List String) :=
+        req.findSome? fun (f1, r) => if f1 then none else
+          forb.findSome? fun (f2, x) => if f2 && x.length ≥ 2 && r.take x.length == x then some (r, x) else none
+      match clash ta tb, clash tb ta with
+      | some (r, x), _ => out := out.push (la, lb, " ".intercalate wa, " ".intercalate r, " ".intercalate x)
+      | none, some (r, x) => out := out.push (lb, la, " ".intercalate wa, " ".intercalate r, " ".intercalate x)
+      | none, none => pure ()
+  return out.toList
+
+/-- The scenarios of these requirements, labelled requirement / scenario. -/
+def labelled (rs : List Requirement) : List (String × List String) :=
+  rs.flatMap fun r => r.scenarios.map fun (n, st) => (s!"{r.name} / {n}", st)
+
+/-- Contradictions in words, as findings: within the main specs, within each open change's ADDED and
+MODIFIED requirements, and between a change and the main requirements it leaves in place. -/
+def contradictions (main : List Requirement) (changes : List Change) : List String :=
+  let say (whose : String) (c : String × String × String × String × String) : String :=
+    let (req, forb, trig, r, x) := c
+    s!"{whose}scenarios {req} and {forb} contradict: when {trig}, the first requires \"{r}\" and the second forbids \"{x}\"; a feature needs its trigger possible and the guarantee forbids its response, so no system satisfies both (decided from the words alone; bind them to messages to check over a protocol)"
+  let inMain := (contradictionsIn (labelled main) []).map (say "")
+  let inChanges := (changes.filter (!·.archived)).flatMap fun c =>
+    let mine := c.deltas.flatMap fun d => d.added ++ d.modified
+    let replaced := c.deltas.flatMap fun d => (d.modified.map (d.area, ·.name)) ++ (d.removed.map (d.area, ·))
+    let kept := main.filter fun r => !replaced.contains (r.area, r.name)
+    (contradictionsIn (labelled mine) (labelled kept)).map (say s!"change {c.name}: ")
+  inMain ++ inChanges
+
 /-- What can be decided from the files alone (selfhost.requirements.openspec). `standingOf` gives a
 LeanFM requirement's standing by name, none when no LeanFM requirement has that name. -/
 def findings (main : List Requirement) (changes : List Change) (standingOf : String → Option String) : List String :=
@@ -189,7 +252,7 @@ def findings (main : List Requirement) (changes : List Change) (standingOf : Str
       | some s => if s == "sorry" || s == "failing" then some s!"change {c.name}: task \"{t.text}\" is ticked, but requirement {n} stands {s}" else none
       | none => if main.any (·.name == n) || open_.any (fun c2 => (touched c2).any (·.2 == n))
           then some s!"change {c.name}: task \"{t.text}\" is ticked, but no LeanFM requirement named {n} backs it" else none
-  perReq ++ twice ++ perChange ++ collide ++ tasks
+  perReq ++ twice ++ perChange ++ collide ++ tasks ++ contradictions main changes
 
 def requirementJson (r : Requirement) : Json :=
   Json.mkObj [("area", Json.str r.area), ("name", Json.str r.name), ("text", Json.str r.text),

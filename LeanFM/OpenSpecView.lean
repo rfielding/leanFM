@@ -55,17 +55,44 @@ files read and the paths cut short at the bounds. -/
 structure Read where
   project : Project
   dir : String
+  /-- the .spectra.yaml whose spec_dir gave dir, when one did -/
+  dirFrom : Option String := none
   main : List Requirement
   changes : List Change
   read : Nat
   cut : Array String
+
+/-- The spec_dir a .spectra.yaml names: its top-level `spec_dir:` line, quotes and a trailing comment
+dropped; none when it has none. -/
+def spectraSpecDir (yaml : String) : Option String :=
+  (yaml.splitOn "\n").findSome? fun line =>
+    if line.startsWith "spec_dir:" then
+      let v := ((line.drop "spec_dir:".length).toString.splitOn " #").headD ""
+      let v := (v.trimAscii.toString.replace "\"" "").replace "'" ""
+      if v.isEmpty then none else some v
+    else none
 
 def gather (args : Json) : IO (Except String Read) := do
   let ps ← projects
   let name := (args.getObjValAs? String "project").toOption.getD "LeanFM"
   let some p := ps.find? (·.name == name)
     | return .error s!"project must be one of {", ".intercalate (ps.toList.map (·.name))}"
-  let dir := (args.getObjValAs? String "dir").toOption.getD "openspec"
+  -- a Spectra project names its spec directory in .spectra.yaml (selfhost.requirements.openspec.spectra):
+  -- the root's when no dir is given, or the one in the directory dir names
+  let given := (args.getObjValAs? String "dir").toOption
+  if let some d := given then
+    if !safeDir d then return .error s!"dir {d}: a directory is a relative path inside the project root"
+  let yamlAt := match given with | some d => s!"{d}/.spectra.yaml" | none => ".spectra.yaml"
+  let specDir ← match ← readText p yamlAt with
+    | some (t, _) => pure (spectraSpecDir t)
+    | none => pure none
+  let (dir, dirFrom) := match given, specDir with
+    | some d, some sd => (s!"{d}/{sd}", some yamlAt)
+    | some d, none => (d, none)
+    | none, some sd => (sd, some yamlAt)
+    | none, none => ("openspec", none)
+  if let some sd := specDir then
+    if !safeDir sd then return .error s!"{yamlAt}: spec_dir {sd} is not a relative path inside the project root"
   if !safeDir dir then return .error s!"dir {dir}: a directory is a relative path inside the project root"
   if (← inside p dir).isNone then return .error s!"dir {dir}: no such directory inside {p.name}'s root"
   let mut read := 0
@@ -99,7 +126,7 @@ def gather (args : Json) : IO (Except String Read) := do
     if read ≥ maxFiles then cut := cut.push s!"{dir}/changes/archive/{cname}"; continue
     let (c, n, cuts) ← readChange s!"{dir}/changes/archive" cname true
     read := read + n; cut := cut ++ cuts.toArray; changes := changes ++ [c]
-  return .ok { project := p, dir, main, changes, read, cut }
+  return .ok { project := p, dir, dirFrom, main, changes, read, cut }
 
 def answer (args : Json) : IO (Except String (String × Json)) := do
   let r ← match ← gather args with
@@ -109,10 +136,12 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let st ← standings p
   let fs := findings main changes (fun n => st.lookup n)
   let openN := (changes.filter (!·.archived)).length
-  let reading := s!"{p.name} {dir}: {main.length} requirement{if main.length == 1 then "" else "s"}, {openN} open change{if openN == 1 then "" else "s"}" ++
+  let fromText := match r.dirFrom with | some y => s!" (from {y})" | none => ""
+  let reading := s!"{p.name} {dir}{fromText}: {main.length} requirement{if main.length == 1 then "" else "s"}, {openN} open change{if openN == 1 then "" else "s"}" ++
     s!" ({changes.length - openN} archived); {fs.length} finding{if fs.length == 1 then "" else "s"}" ++
     (if cut.isEmpty then "" else s!"; cut short at the bounds: {", ".intercalate cut.toList}")
   let body := Json.mkObj [("tool", "openspec_check"), ("project", Json.str p.name), ("dir", Json.str dir),
+    ("dirFrom", match r.dirFrom with | some y => Json.str y | none => Json.null),
     ("verdict", Json.str (if fs.isEmpty then "consistent" else "findings")), ("reading", Json.str reading),
     ("findings", toJson fs), ("requirements", Json.arr (main.toArray.map requirementJson)),
     ("changes", Json.arr (changes.toArray.map changeJson)), ("filesRead", toJson read), ("cut", toJson cut.toList)]

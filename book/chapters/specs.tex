@@ -205,6 +205,25 @@ lacks:
 
 \input{generated/req-openspec-change.tex}
 
+\subsection*{Spectra, and contradictions in words}
+
+Spectra's command line, \texttt{spxa}, keeps OpenSpec's files under the directory its
+\texttt{.spectra.yaml} names, and \texttt{openspec\_check} reads them there. Before any message is
+named, it already finds one kind of conflict. Two scenarios that share a trigger, where one forbids
+what the other requires, cannot both hold:
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+Reconnection:     WHEN the connection drops unexpectedly
+                  THEN the system SHALL attempt to reconnect with exponential backoff
+No Reconnection:  WHEN the connection drops unexpectedly
+                  THEN the system SHALL NOT attempt to reconnect
+\end{lstlisting}
+The first is a feature, so its trigger must be possible. The second is a guarantee, and it forbids the
+first's response after that trigger. No system satisfies both, whatever its protocol. LeanFM decides
+this from the words alone: the triggers must say the same thing, and the required clause must begin
+with the forbidden one, since reconnecting with backoff is still reconnecting. A negation about
+something else, such as not showing the editor as present, is no contradiction. Bound to messages,
+the same pair is decided over a protocol like any other.
+
 \subsection*{From OpenSpec to EARS}
 
 The workflow's step from OpenSpec to EARS is written by \texttt{openspec\_check} itself, so the EARS a

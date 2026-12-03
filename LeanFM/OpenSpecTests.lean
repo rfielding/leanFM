@@ -62,4 +62,22 @@ def renameDelta := deltaOf "orders" "## RENAMED Requirements\n- FROM: `### Requi
   ["change rename: renames orders requirement Ghost, which orders does not have",
    "change rename: renames orders requirement Ghost to Place an order, which orders already has"]
 
+-- contradictions in words (selfhost.requirements.openspec.spectra): the same trigger, one forbidding what the other requires
+def sync := "## Requirements\n\n### Requirement: Reconnection\nThe system SHALL reconnect.\n\n#### Scenario: Dropped\n- **WHEN** the connection drops unexpectedly\n- **THEN** the system SHALL attempt to reconnect with exponential backoff\n- **AND** the system SHALL merge any offline changes\n\n### Requirement: Presence\nThe system SHALL show who edits.\n\n#### Scenario: Leaves\n- **WHEN** the connection drops unexpectedly\n- **THEN** the system SHALL NOT show the editor as present\n"
+def syncMain := requirementsOf "sync" sync
+def noReconnect : Change := { name := "no-reconnect", deltas := [deltaOf "sync" "## ADDED Requirements\n\n### Requirement: No Reconnection\nThe system SHALL NOT reconnect.\n\n#### Scenario: Dropped\n- **WHEN** the connection drops, unexpectedly!\n- **THEN** the system SHALL NOT attempt to reconnect\n"] }
+-- the main specs alone: a negation about something else is no contradiction
+#guard contradictions syncMain [] == []
+-- the change contradicts the main Reconnection: named, with the trigger and both clauses
+#guard let fs := contradictions syncMain [noReconnect]
+  fs.length == 1 && has fs "change no-reconnect: scenarios Reconnection / Dropped and No Reconnection / Dropped contradict" &&
+  has fs "when the connection drops unexpectedly" && has fs "forbids \"the system attempt to reconnect\"" && has fs "decided from the words alone"
+-- and it is among openspec_check's findings
+#guard has (findings syncMain [noReconnect] none_) "contradict: when the connection drops unexpectedly"
+-- a change that modifies Reconnection away replaces it, so nothing is left to contradict
+#guard contradictions syncMain [{ noReconnect with deltas := noReconnect.deltas ++ [{ area := "sync", removed := ["Reconnection"] }] }] == []
+-- different triggers never contradict; an archived change is not compared
+#guard contradictions syncMain [{ noReconnect with deltas := [deltaOf "sync" "## ADDED Requirements\n\n### Requirement: X\nThe system SHALL NOT.\n\n#### Scenario: S\n- WHEN the user logs out\n- THEN the system SHALL NOT attempt to reconnect\n"] }] == []
+#guard contradictions syncMain [{ noReconnect with archived := true }] == []
+
 end LeanFM.OpenSpecTests
