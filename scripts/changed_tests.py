@@ -331,11 +331,39 @@ def self_test():
     assert serial(["python3", "-I", "scripts/keepalive_check.py"]), "a test that starts leanfm-server runs in the serial lane"
     assert not serial(["python3", "-I", "scripts/graph_shape.py", "--self-test"]), "a test that only reads runs in the pool"
     assert not serial(["lake", "env", "lean", "x.lean"]), "a Lean file runs in the pool"
+    # the tests most likely to fail run first: a changed test file, and one that failed last time
+    chosen_r = {"LeanFM/ATests.lean": {"d"}, "LeanFM/BTests.lean": {"d"}, "scripts/c_check.py": {"d"}}
+    assert risky_tests(chosen_r, ["LeanFM/ATests.lean", "LeanFM/Logic.lean"], ["scripts/c_check.py (for d)"]) == \
+        ["LeanFM/ATests.lean", "scripts/c_check.py"]
+    assert risky_tests(chosen_r, ["LeanFM/Logic.lean"], []) == []
     print("ok: changed_tests selects by file and by test, reports the uncovered, ignores planned entries, "
-          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files in their own package, runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output and runs .js with node")
+          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files in their own package, runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output, runs .js with node and runs the tests most likely to fail first")
 
 
 SAY = threading.Lock()
+
+
+# the tests that failed in the previous run, so the next run tries them first (selfhost.build.changed-tests)
+FAILED_FILE = os.path.join(ROOT, ".cache", "changed-tests-failed.json")
+
+
+def last_failed():
+    try:
+        return json.load(open(FAILED_FILE))
+    except (OSError, ValueError):
+        return []
+
+
+def write_failed(labels):
+    os.makedirs(os.path.dirname(FAILED_FILE), exist_ok=True)
+    with open(FAILED_FILE, "w") as f:
+        json.dump(sorted(set(labels)), f)
+
+
+def risky_tests(chosen, changed, failed_before):
+    """The chosen tests most likely to fail: their own file is new or changed, or they failed last
+    time (a failed label begins with its test's path)."""
+    return sorted(p for p in chosen if p in changed or any(f == p or f.startswith(p + " ") for f in failed_before))
 
 
 def say(text):
@@ -395,10 +423,47 @@ def main():
     mods.update({m: label for label, m in ALWAYS_MODULES})
     compiled = exes()
     mains = [p for p in sorted(chosen) if module(p) and has_main(p)]
+    failed, count = [], 0
+    # first the tests most likely to fail, built and run alone: a failure stops make test there
+    risky = risky_tests(chosen, changed, last_failed())
+    if risky:
+        say(f"first, {'the test' if len(risky) == 1 else f'the {len(risky)} tests'} most likely to fail (new, changed or failed last time): {', '.join(risky)}")
+        rmods = {module(p): labels[p] for p in risky if module(p)}
+        rmains = [p for p in risky if module(p) and has_main(p)]
+        rtargets = sorted(rmods) + sorted({compiled[module(p)] for p in rmains if module(p) in compiled})
+        rbad = set()
+        if rtargets:
+            s = time.time()
+            r = subprocess.run(["lake", "build", *rtargets], cwd=ROOT, capture_output=True, text=True)
+            out = r.stdout + r.stderr
+            rbad = failed_modules(out, list(rmods)) if r.returncode else set()
+            if r.returncode and not rbad:
+                rbad = set(rmods)
+            for m, label in sorted(rmods.items(), key=lambda x: x[1]):
+                count += 1
+                if m in rbad:
+                    failed.append(label)
+                    say(f"FAILED (build {time.time() - s:.0f} s): {label}")
+                else:
+                    say(f"ok (build {time.time() - s:.0f} s): {label}")
+            if r.returncode:
+                say("\n".join(out.strip().split("\n")[-25:]))
+        rruns = [(labels[p] + " (main)", [os.path.join(".lake", "build", "bin", compiled[module(p)])] if module(p) in compiled
+                  else ["lake", "env", "lean", "--run", p]) for p in rmains if module(p) not in rbad]
+        rruns += [(labels[p], command(p)) for p in risky if not module(p)]
+        count += len(rruns)
+        run_all(rruns, failed)
+        if failed:
+            write_failed(failed)
+            say(f"{len(failed)} of the tests most likely to fail failed; the rest were not run: fix these first")
+            sys.exit(1)
+        # what passed here is not built or run again
+        mods = {m: l for m, l in mods.items() if m not in rmods}
+        mains = [p for p in mains if p not in risky]
+        chosen = {p: d for p, d in chosen.items() if p not in risky}
     targets = (EXECUTABLES if any(c.endswith(".lean") for c in changed) else []) + sorted(mods) + \
         sorted({compiled[module(p)] for p in mains if module(p) in compiled}) + \
         (["leanfm-requirements-check"] if any(cmd[0] == REQ_CHECK for _, cmd in kind_runs) else [])
-    failed, count = [], 0
     # one lake build: modules already checked are reused, independent ones checked in parallel
     s = time.time()
     r = subprocess.run(["lake", "build", *targets], cwd=ROOT, capture_output=True, text=True)
@@ -432,6 +497,7 @@ def main():
     if uncovered:
         say(f"changed, but no test covers it ({len(uncovered)}): " + ", ".join(uncovered[:40]) +
             (f" and {len(uncovered) - 40} more" if len(uncovered) > 40 else ""))
+    write_failed(failed)
     total = time.time() - t0
     say(f"{count - len(failed)} of {count} passed in {total:.0f} s" +
         (f"; over the {BUDGET_S} s budget of the short tier" if total > BUDGET_S else ""))
