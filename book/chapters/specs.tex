@@ -224,6 +224,17 @@ with the forbidden one, since reconnecting with backoff is still reconnecting. A
 something else, such as not showing the editor as present, is no contradiction. Bound to messages,
 the same pair is decided over a protocol like any other.
 
+Binding is the conversation the book asks for, and its answers are kept. A term binds a phrase the
+specs use to a message, in \texttt{leanfm-terms.json} beside the specs:
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+{ "the connection drops unexpectedly": "Dropped", "attempt to reconnect": "Reconnect" }
+\end{lstlisting}
+Bound, Reconnection is proved over the editor's protocol, and the change that forbids reconnecting is
+disproved, with its path. A step whose words name no message is not guessed at. It becomes a
+question, quoting the step: which message of the protocol does ``the system SHALL NOT show the editor
+as present'' mean? The answer is one more term. A binding can be tried in the call before it is
+written down.
+
 \subsection*{From OpenSpec to EARS}
 
 The workflow's step from OpenSpec to EARS is written by \texttt{openspec\_check} itself, so the EARS a

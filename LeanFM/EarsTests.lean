@@ -109,4 +109,17 @@ def md := requirementsMd "shop" "test" msgs scenarios
 #guard ((requirementsOf md)[1]!.criteria.map (fun c => (classify c.text).1)) == [.none_, .none_, .none_]
 #guard ((requirementsOf md)[1]!.criteria[0]!.text.splitOn "a GIVEN naming a message is not translated yet").length > 1
 
+-- terms (selfhost.requirements.openspec.terms): a bound phrase, without case and as whole words, names its message
+def terms := [("the connection drops", "Pay"), ("reconnect", "Receipt")]
+#guard bindTerms terms "WHEN The Connection Drops unexpectedly" == "WHEN The Connection Drops `Pay` unexpectedly"
+#guard bindTerms terms "THEN the system SHALL NOT attempt to reconnect" == "THEN the system SHALL NOT attempt to reconnect `Receipt`"
+-- never inside another word, never twice, and a step without the phrase is unchanged
+#guard bindTerms terms "THEN it reconnects" == "THEN it reconnects"
+#guard bindTerms terms "THEN reconnect, reconnect" == "THEN reconnect `Receipt`, reconnect"
+#guard bindTerms terms "THEN reconnect `Receipt` now" == "THEN reconnect `Receipt` now"
+#guard bindTerms terms "THEN nothing" == "THEN nothing"
+-- bound, a prose scenario translates
+#guard (translateScenario msgs (["WHEN the connection drops", "THEN the system SHALL NOT attempt to reconnect"].map (bindTerms terms))).formula ==
+  some "(weaklyImplies (on Pay) (never (on Receipt)))"
+
 end LeanFM.EarsTests

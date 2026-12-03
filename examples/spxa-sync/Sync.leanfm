@@ -1,0 +1,21 @@
+/-- The editor's connection to the document server, for the Spectra example's scenarios: a dropped
+connection is reconnected and resynced. Its phrases are bound to these messages in
+docs/spectra/leanfm-terms.json (clause selfhost.requirements.openspec.terms). -/
+protocol Sync (Editor, Server) {
+  o: Open from Editor to Server;
+  Opened from Server to Editor cause o;
+  loop Edit {
+    choice {
+      e: Change from Editor to Server;
+      Merged from Server to Editor cause e;
+      continue Edit;
+    } or {
+      Dropped from Server to Editor;
+      r: Reconnect from Editor to Server;
+      Resynced from Server to Editor cause r;
+      continue Edit;
+    } or {
+      Close from Editor to Server;
+    }
+  }
+}

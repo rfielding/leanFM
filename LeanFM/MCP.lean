@@ -543,12 +543,14 @@ def openspecTool : Json :=
      "sorry; a disproved or vacuous scenario, an unknown message name, and a ticked task over a scenario not proved are " ++
      "findings. Without dir, a Spectra project's .spectra.yaml spec_dir is read (with dir naming a directory holding one, " ++
      "its spec_dir under it). Two scenarios with the same WHEN, one forbidding (NOT, never) what the other's THEN requires, " ++
-     "are a finding from the words alone. ears gives the step from OpenSpec to EARS: per area and open change, a Kiro requirements.md whose criterion " ++
+     "are a finding from the words alone. Terms (leanfm-terms.json in the OpenSpec directory, or the terms argument) bind " ++
+     "phrases to messages, so prose scenarios translate; questions asks which message each unbound step means. ears gives the step from OpenSpec to EARS: per area and open change, a Kiro requirements.md whose criterion " ++
      "N.k is scenario N.k (a feature as WHEN, a guarantee as IF, an untranslated scenario saying why), each reading back to " ++
      "its scenario's formula. Deterministic: no model judges anything. Read-only: creating and archiving changes stays with OpenSpec's own " ++
      "command line.")
     (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
-      ("dir", stringSchema "the openspec directory, relative to the project root (default openspec)"),
+      ("dir", stringSchema "the openspec directory, relative to the project root (default openspec, or a .spectra.yaml's spec_dir; a directory holding a .spectra.yaml means its spec_dir)"),
+      ("terms", Json.mkObj [("type", "object"), ("additionalProperties", Json.mkObj [("type", "string")]), ("description", "optional: phrases the specs use, each bound to a message of the protocol, tried before they are written to leanfm-terms.json in the OpenSpec directory (these win)")]),
       ("file", stringSchema "optional: the protocol file the scenarios speak of, to decide them over"),
       ("protocolName", stringSchema "optional: which protocol of the file (default its last)"),
       ("system", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional: the roles that are the system, to judge the criteria as a game: which sets no strategy of theirs satisfies (cores), and which failures they could fix")]),

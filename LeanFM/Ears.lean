@@ -288,6 +288,38 @@ def translateScenario (messages : List String) (steps : List String) : Translati
     | .error e, _ => { pattern := pat, formula := none, why := s!"its WHEN {e}", unknown }
     | _, .error e => { pattern := pat, formula := none, why := s!"its THEN {e}", unknown }
 
+/-! ## Terms (clause selfhost.requirements.openspec.terms)
+
+A term binds a phrase the specs use to a message, the kept answer to "which message does this mean?". -/
+
+/-- `step` with each bound phrase it contains (without case, as whole words) followed by its message in
+backquotes, unless the step already names that message. -/
+def bindTerms (terms : List (String × String)) (step : String) : String := Id.run do
+  let mut out := step
+  for (phrase, msg) in terms do
+    if phrase.trimAscii.isEmpty || (quoted out).contains msg then continue
+    let cs := out.toList
+    let lower := out.toLower.toList
+    let p := phrase.toLower.toList
+    let n := p.length
+    let mut acc : List Char := []
+    let mut i := 0
+    let mut done := false
+    while i < cs.length do
+      let atPhrase := (lower.drop i).take n == p
+      let before := i == 0 || !(cs[i - 1]!).isAlphanum
+      let after := i + n ≥ cs.length || !(cs[i + n]!).isAlphanum
+      if !done && atPhrase && before && after then
+        acc := acc ++ (cs.drop i).take n
+        acc := acc ++ s!" `{msg}`".toList
+        i := i + n
+        done := true  -- once per step: the message is named
+      else
+        acc := acc ++ [cs[i]!]
+        i := i + 1
+    out := String.ofList acc
+  return out
+
 /-! ## OpenSpec to EARS (clause selfhost.requirements.openspec.ears)
 
 The step from OpenSpec to EARS in the workflow, written from a scenario's translation, so that reading

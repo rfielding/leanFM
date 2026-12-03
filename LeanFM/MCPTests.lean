@@ -435,6 +435,16 @@ def projectViewTests : IO Unit := do
     (spx.contains "examples/spxa-sync/docs/spectra (from examples/spxa-sync/.spectra.yaml)" &&
      spx.contains "change no-reconnect: scenarios Reconnection / Dropped connection and No Reconnection / Dropped connection contradict" &&
      !spx.contains "Presence / Editor leaves and")
+  -- terms (selfhost.requirements.openspec.terms): bound phrases decide a prose scenario; the rest become questions
+  let spxP ← osCall "{\"dir\":\"examples/spxa-sync\",\"file\":\"examples/spxa-sync/Sync.leanfm\"}"
+  expect "openspec_check binds the Spectra example's phrases: Reconnection proved, No Reconnection disproved over Sync, Presence asked about"
+    (spxP.contains "sync 1.1 (Reconnection; WHEN/THEN): proved (leadsTo (on Dropped) (on Reconnect))" &&
+     spxP.contains "change no-reconnect: scenario 1.1 (No Reconnection / Dropped connection) is disproved" &&
+     spxP.contains "which message of Sync does THEN \\\"the system SHALL NOT show the editor as present\\\" mean?" &&
+     spxP.contains "1. IF `Dropped` is sent THEN THE SYSTEM SHALL NOT send `Reconnect`")
+  let spxBad ← osCall "{\"dir\":\"examples/spxa-sync\",\"file\":\"examples/spxa-sync/Sync.leanfm\",\"terms\":{\"attempt to reconnect\":\"Redial\"}}"
+  expect "a term naming no message of the protocol is a finding, and the terms argument wins over the file"
+    (spxBad.contains "term \\\"attempt to reconnect\\\" names Redial, which is no message of Sync")
   -- openspec_check with file (selfhost.requirements.openspec.scenarios): scenarios decided over a protocol
   let ownSpec ← osCall "{\"file\":\"LeanFM/LLMGenerated/LeanFM.leanfm\",\"protocolName\":\"McpCall\"}"
   expect "openspec_check decides LeanFM's own scenarios over McpCall and reports its one honest finding"

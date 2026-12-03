@@ -24,8 +24,9 @@ def patternName (tr : Translation) : String :=
 /-- The scenarios of these requirements, decided: one criterion per scenario, ids N.k. Returns the
 criteria, each requirement's name with its criteria's ids and verdicts, and the findings. -/
 def decideAll (protoArgs : Json) (protoName : String) (messages : List String) (whose : String) (after : String)
-    (reqs : List OpenSpec.Requirement) : List Json × List (String × List (String × String)) × List String := Id.run do
+    (reqs : List OpenSpec.Requirement) : List Json × List (String × List (String × String)) × List String × List String := Id.run do
   let mut crit : Array Json := #[]
+  let mut questions : Array String := #[]
   let mut byReq : Array (String × List (String × String)) := #[]
   let mut fs : Array String := #[]
   for (r, i) in reqs.zipIdx do
@@ -33,6 +34,11 @@ def decideAll (protoArgs : Json) (protoName : String) (messages : List String) (
     for ((sname, steps), k) in r.scenarios.zipIdx do
       let id := s!"{i + 1}.{k + 1}"
       let tr := translateScenario messages steps
+      -- a step naming no message is a question for the person, answered by a term (selfhost.requirements.openspec.terms)
+      for k in ["WHEN", "THEN"] do
+        if tr.formula.isNone && tr.why == s!"its {k} names no message of the protocol" then
+          let text := " ".intercalate (((Ears.stepsOf steps).filter (·.1 == k)).map (·.2))
+          questions := questions.push s!"{whose}: scenario {id} ({r.name} / {sname}): which message of {protoName} does {k} \"{text}\" mean? Bind the phrase to it in leanfm-terms.json"
       for u in tr.unknown do
         fs := fs.push s!"{whose}: scenario {id} ({r.name} / {sname}) names `{u}`, which is no message of {protoName}"
       let (verdict, report, path) := KiroView.decide protoArgs tr
@@ -41,7 +47,7 @@ def decideAll (protoArgs : Json) (protoName : String) (messages : List String) (
       crit := crit.push (KiroView.criterionJson id s!"{i + 1}" r.name (" ".intercalate steps) (patternName tr) tr verdict report path)
       mine := mine.push (id, verdict)
     byReq := byReq.push (r.name, mine.toList)
-  return (crit.toList, byReq.toList, fs.toList)
+  return (crit.toList, byReq.toList, fs.toList, questions.toList)
 
 /-- A task's criteria: the ids of the scenarios of each requirement it names in backquotes, or the name
 itself when no requirement has it (drawn as missing). -/
@@ -67,14 +73,33 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let game ← match KiroView.gameArgs args with
     | .ok g => pure g
     | .error e => return .error e
+  -- terms: leanfm-terms.json in the OpenSpec directory, and the terms argument, which wins per phrase
+  let termsOf (j : Json) : List (String × String) := match j with
+    | .obj kvs => kvs.toList.filterMap fun (k, v) => v.getStr?.toOption.map (k, ·)
+    | _ => []
+  let fileTerms ← match ← OpenSpecView.readText r.project s!"{r.dir}/leanfm-terms.json" with
+    | some (t, _) => pure (termsOf ((Json.parse t).toOption.getD Json.null))
+    | none => pure []
+  let argTerms := termsOf (args.getObjValD "terms")
+  let merged := argTerms ++ fileTerms.filter fun (ph, _) => !argTerms.any (·.1 == ph)
+  let terms := merged.filter fun (_, m) => messages.contains m
+  let termFindings := (merged.filter fun (_, m) => !messages.contains m).map fun (ph, m) =>
+    s!"term \"{ph}\" names {m}, which is no message of {protoName}"
+  let bindReq (rq : OpenSpec.Requirement) : OpenSpec.Requirement :=
+    { rq with scenarios := rq.scenarios.map fun (n, st) => (n, st.map (Ears.bindTerms terms)) }
+  let bindDelta (d : OpenSpec.Delta) : OpenSpec.Delta := { d with added := d.added.map bindReq, modified := d.modified.map bindReq }
+  let bindChange (c : OpenSpec.Change) : OpenSpec.Change := { c with deltas := c.deltas.map bindDelta }
+  let r : OpenSpecView.Read := { r with main := r.main.map bindReq, changes := r.changes.map bindChange }
   let openChanges := r.changes.filter (!·.archived)
-  let mut findings : Array String := #[]
+  let mut findings : Array String := termFindings.toArray
+  let mut questions : Array String := #[]
   let mut specs : Array Json := #[]
   let mut mainByReq : List (String × List (String × String)) := []
   let areas := (r.main.map (·.area)).eraseDups
   for area in areas do
     let reqs := r.main.filter (·.area == area)
-    let (crit, byReq, fs) := decideAll protoArgs protoName messages area "" reqs
+    let (crit, byReq, fs, qs) := decideAll protoArgs protoName messages area "" reqs
+    questions := questions ++ qs.toArray
     findings := findings ++ fs.toArray
     -- qualified by area, so a change's task naming a main-spec requirement never lands on the change's own N.k
     mainByReq := mainByReq ++ byReq.map fun (n, ids) => (n, ids.map fun (i, v) => (s!"{area} {i}", v))
@@ -89,7 +114,8 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let mut changeSpecs : Array Json := #[]
   for c in openChanges do
     let reqs := c.deltas.flatMap fun d => d.added ++ d.modified
-    let (crit, byReq, fs) := decideAll protoArgs protoName messages s!"change {c.name}" s!", so applying it would contradict {protoName}" reqs
+    let (crit, byReq, fs, qs) := decideAll protoArgs protoName messages s!"change {c.name}" s!", so applying it would contradict {protoName}" reqs
+    questions := questions ++ qs.toArray
     findings := findings ++ fs.toArray
     let known := byReq ++ mainByReq
     for t in c.tasks.filter (·.done) do
@@ -141,6 +167,7 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let body := ((((((body.setObjVal! "verdict" (Json.str (if allFindings.isEmpty then "consistent" else "findings"))).setObjVal! "reading" (Json.str reading)).setObjVal!
     "findings" (toJson allFindings)).setObjVal! "file" (Json.str file)).setObjVal! "protocol" (Json.str protoName)).setObjVal!
     "specs" (Json.arr specs)).setObjVal! "changeSpecs" (Json.arr changeSpecs) |>.setObjVal! "unhandled" (toJson unhandled) |>.setObjVal! "ears" (Json.arr ears.toArray)
+    |>.setObjVal! "questions" (toJson questions.toList) |>.setObjVal! "terms" (Json.mkObj (terms.map fun (ph, m) => (ph, Json.str m)))
   let lines := lines ++ KiroView.gameLines (specs ++ changeSpecs).toList
   return .ok (reading ++ "\n" ++ "\n".intercalate lines ++
     (if allFindings.isEmpty then "" else "\n" ++ "\n".intercalate (allFindings.map ("- " ++ ·))), body)
