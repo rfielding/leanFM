@@ -135,6 +135,26 @@ def until_listening(proc, timeout=60):
     return buf.decode()
 
 
+def listening_port(text):
+    """The port a server's Listening event line says it is bound to (selfhost.server.any-port)."""
+    for line in text.splitlines():
+        if '"label":"Listening"' in line:
+            return json.loads(line[line.index("{"):])["payload"]["port"]
+    raise SystemExit("no Listening event line with a port: " + text[-400:])
+
+
+def port_from_file(path, proc, timeout=60):
+    """The port of a server writing its event lines to the file at path, once it says it listens."""
+    end = time.time() + timeout
+    while True:
+        text = open(path).read()
+        if '"label":"Listening"' in text:
+            return listening_port(text)
+        if proc.poll() is not None or time.time() > end:
+            raise SystemExit("the server did not listen: " + text[-400:])
+        time.sleep(0.05)
+
+
 def protocol_text(name):
     """LeanFM.leanfm up to the end of protocol `name`: a text's last protocol is the one checked."""
     text = open(os.path.join(ROOT, "LeanFM", "LLMGenerated", "LeanFM.leanfm")).read()
@@ -146,10 +166,10 @@ SERVER_START = protocol_text("ServerStart")
 
 
 def launch_check(exe, port_var, limits):
-    port = spare_port()
-    proc = start(exe, {**limits, port_var: str(port), "LEANFM_LAUNCHED_NS": str(time.time_ns())})
+    proc = start(exe, {**limits, port_var: "0", "LEANFM_LAUNCHED_NS": str(time.time_ns())})
     try:
         log = until_listening(proc)
+        port = listening_port(log)
         line = next(l for l in log.split("\n") if "listening on" in l)
         m = re.search(r"initialized in (\d+) ms", line)
         assert m, (exe, "no initialization note", line)
@@ -177,10 +197,10 @@ def launch_check(exe, port_var, limits):
     finally:
         proc.kill()
         proc.wait()
-    port = spare_port()
-    proc = start(exe, {**limits, port_var: str(port)})
+    proc = start(exe, {**limits, port_var: "0"})
     try:
         log = until_listening(proc)
+        port = listening_port(log)
         line = next(l for l in log.split("\n") if "listening on" in l)
         assert "initialized in" not in line, (exe, "note without a stamp", line)
         assert '"label":"Launch"' not in log, (exe, "a Launch event without a stamp", log)
@@ -189,7 +209,7 @@ def launch_check(exe, port_var, limits):
         proc.wait()
     print(f"ok: {exe} without a stamp prints no initialization note")
     for stamp in ["soon", str(time.time_ns() + 3600 * 10**9)]:
-        bad = start(exe, {**limits, port_var: str(spare_port()), "LEANFM_LAUNCHED_NS": stamp})
+        bad = start(exe, {**limits, port_var: "0", "LEANFM_LAUNCHED_NS": stamp})
         bad.wait(timeout=30)
         err = bad.stderr.read().decode()
         assert bad.returncode != 0 and "LEANFM_LAUNCHED_NS" in err, (exe, "bad stamp", stamp, bad.returncode, err)
@@ -199,10 +219,10 @@ def launch_check(exe, port_var, limits):
 def secret_check(limits):
     """selfhost.env.registry: a secret's value is written nowhere; it is recorded only as set."""
     secret = "s3cr3t-" + str(time.time_ns())
-    port = spare_port()
-    proc = start("leanfm-mcp", {**limits, "LEANFM_MCP_PORT": str(port), "LEANFM_MCP_TOKEN": secret})
+    proc = start("leanfm-mcp", {**limits, "LEANFM_MCP_PORT": "0", "LEANFM_MCP_TOKEN": secret})
     try:
         log = until_listening(proc)
+        port = listening_port(log)
     finally:
         proc.kill(); proc.wait()
     err = proc.stderr.read().decode()
@@ -216,10 +236,9 @@ def secret_check(limits):
 def mcp_only_check(limits):
     """selfhost.server.mcp-only: leanfm-server serves MCP and the views, and nothing else; it admits
     only its own host, and LEANFM_PUBLIC_ORIGIN is checked at startup."""
-    port = spare_port()
-    proc = start("leanfm-server", {**limits, "LEANFM_PORT": str(port)})
+    proc = start("leanfm-server", {**limits, "LEANFM_PORT": "0"})
     try:
-        until_listening(proc)
+        port = listening_port(until_listening(proc))
         for path in ["/", "/login", "/api/projects", "/api/llm"]:
             try:
                 urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=30)
@@ -243,7 +262,7 @@ def mcp_only_check(limits):
         print("ok: leanfm-server answers /, /login and /api/* with 404, serves /health and /mcp, and refuses a foreign Host or Origin")
     finally:
         proc.kill(); proc.wait()
-    bad = start("leanfm-server", {**limits, "LEANFM_PORT": str(spare_port()), "LEANFM_PUBLIC_ORIGIN": "fm.example/path"})
+    bad = start("leanfm-server", {**limits, "LEANFM_PORT": "0", "LEANFM_PUBLIC_ORIGIN": "fm.example/path"})
     bad.wait(timeout=30)
     err = bad.stderr.read().decode()
     assert bad.returncode != 0 and "LEANFM_PUBLIC_ORIGIN" in err, (bad.returncode, err)
@@ -257,10 +276,9 @@ def view_dir_check(limits):
     os.makedirs(views, exist_ok=True)
     for name in ["SessionHost.html", "SessionView.html", "ProtocolView.html"]:
         open(os.path.join(views, name), "w").write(f"<!doctype html><title>{name} from disk</title>")
-    port = spare_port()
-    proc = start("leanfm-server", {**limits, "LEANFM_PORT": str(port), "LEANFM_VIEW_DIR": ".cache/tests/views"})
+    proc = start("leanfm-server", {**limits, "LEANFM_PORT": "0", "LEANFM_VIEW_DIR": ".cache/tests/views"})
     try:
-        until_listening(proc)
+        port = listening_port(until_listening(proc))
         body = urllib.request.urlopen(f"http://127.0.0.1:{port}/view/protocol", timeout=30).read().decode()
         assert "ProtocolView.html from disk" in body, body[:200]
         # an edit shows on the next request, with no restart
@@ -272,25 +290,37 @@ def view_dir_check(limits):
     finally:
         proc.kill(); proc.wait()
     for bad_dir in ["/tmp", ".cache/tests/no-such-dir"]:
-        bad = start("leanfm-server", {**limits, "LEANFM_PORT": str(spare_port()), "LEANFM_VIEW_DIR": bad_dir})
+        bad = start("leanfm-server", {**limits, "LEANFM_PORT": "0", "LEANFM_VIEW_DIR": bad_dir})
         bad.wait(timeout=30)
         err = bad.stderr.read().decode()
         assert bad.returncode != 0 and "LEANFM_VIEW_DIR" in err, (bad_dir, bad.returncode, err)
     print("ok: LEANFM_VIEW_DIR serves the views from disk, an edit showing on the next request, and a directory outside the checkout or missing stops startup")
 
 
+def no_handed_ports():
+    """selfhost.server.any-port: no test picks a port and hands it to a server it then waits for; the one
+    exception is forward_check's relay, started before its server."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for name in sorted(os.listdir(here)):
+        if not name.endswith(".py") or name in ("keepalive_check.py", "forward_check.py"):
+            continue
+        text = open(os.path.join(here, name)).read()
+        assert "spare_port()" not in text, f"{name} hands a picked port to a server: ask for port 0 and read listening_port"
+    print("ok: every test that starts a server asks for port 0 and reads the port from its Listening line (forward_check's relay excepted)")
+
+
 def main():
+    no_handed_ports()
     limits = {"LEANFM_KEEPALIVE_REQUESTS": "3", "LEANFM_KEEPALIVE_SECONDS": "5", "LEANFM_MAX_CONNECTIONS": "2"}
     for exe, port_var, path in [("leanfm-server", "LEANFM_PORT", "/health"), ("leanfm-mcp", "LEANFM_MCP_PORT", "/healthz")]:
-        port = spare_port()
-        proc = start(exe, {**limits, port_var: str(port)})
+        proc = start(exe, {**limits, port_var: "0"})
         try:
-            until_listening(proc)
+            port = listening_port(until_listening(proc))
             check(exe, port, path)
         finally:
             proc.kill()
             proc.wait()
-        bad = start(exe, {**limits, port_var: str(spare_port()), "LEANFM_KEEPALIVE_SECONDS": "soon"})
+        bad = start(exe, {**limits, port_var: "0", "LEANFM_KEEPALIVE_SECONDS": "soon"})
         bad.wait(timeout=30)
         err = bad.stderr.read().decode()
         assert bad.returncode != 0 and "LEANFM_KEEPALIVE_SECONDS" in err, (exe, "bad setting", bad.returncode, err)

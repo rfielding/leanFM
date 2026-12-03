@@ -23,7 +23,7 @@ import tempfile
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from keepalive_check import BIN, ROOT, spare_port, until_listening  # noqa: E402
+from keepalive_check import BIN, ROOT, listening_port, until_listening  # noqa: E402
 
 PING = "protocol Pinger (A, B) {\n  Ping from A to B;\n}\n"
 
@@ -66,7 +66,7 @@ def flags(roots):
 
 def refused(checkout, roots, needle):
     """Both servers stop at startup, naming --project and the root."""
-    env = {**os.environ, "LEANFM_PORT": str(spare_port()), "LEANFM_MCP_PORT": str(spare_port())}
+    env = {**os.environ, "LEANFM_PORT": "0", "LEANFM_MCP_PORT": "0"}
     for exe, args in [("leanfm-server", []), ("leanfm-mcp", ["--stdio"])]:
         p = subprocess.run([os.path.join(BIN, exe)] + args + flags(roots), cwd=checkout, env=env, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=60)
@@ -101,12 +101,11 @@ def main():
         os.symlink(secret, os.path.join(ext, "spec", "Escape.leanfm"))
         before = digest(ext)
 
-        port = spare_port()
         srv = subprocess.Popen([os.path.join(BIN, "leanfm-server"), "--project", ext], cwd=checkout,
-                               env={**os.environ, "LEANFM_PORT": str(port)},
+                               env={**os.environ, "LEANFM_PORT": "0"},
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            until_listening(srv)
+            port = listening_port(until_listening(srv))
             err, text, _ = call(port, "project_view", {})
             assert not err and "Ext" in text and "Cage" in text, text[:400]
             print("ok: project_view lists Ext, the project outside the checkout, beside projects/Cage")

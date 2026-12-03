@@ -73,8 +73,10 @@ def emitStart (h : IO.FS.Stream) (exe : String) : IO (Option String) := do
   return launch
 
 /-- The server listens: the Listening event line, caused by the Launch. -/
-def emitListening (h : IO.FS.Stream) (exe : String) (launch : Option String) : IO Unit := do
+def emitListening (h : IO.FS.Stream) (exe : String) (launch : Option String) (port : Nat) : IO Unit := do
   let me ← actor exe
+  -- the port it is bound to, so a server started on port 0 says which (selfhost.server.any-port)
   let _ ← EventLog.emit h me me "ServerStart" "Listening" (.inl ("Server", "Shell")) (cause := launch)
+    (payload := Lean.Json.mkObj [("port", Lean.toJson port)])
 
 end LeanFM.Launch

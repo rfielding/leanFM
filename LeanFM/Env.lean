@@ -35,12 +35,12 @@ def registry : List Variable :=
   , { name := "LEANFM_MAX_CONNECTIONS", readers := [server, mcp], accepts := "open connections at once, a whole number of at least 1", default := "64" }
   , { name := "HOME", readers := [server, mcp], accepts := "the user's home directory, where Claude Desktop's logs are found", default := "Claude Desktop's logs are not read" }
     -- leanfm-server
-  , { name := "LEANFM_PORT", readers := [server], accepts := "a TCP port, 1 to 65535", default := "8080" }
+  , { name := "LEANFM_PORT", readers := [server], accepts := "a TCP port, 0 to 65535 (0: one the system picks, named in the Listening line)", default := "8080" }
   , { name := "LEANFM_VIEW_DIR", readers := [server], accepts := "a directory inside the checkout holding SessionHost.html, SessionView.html and ProtocolView.html, read on each request (make serve-dev)", default := "the compiled views" }
   , { name := "LEANFM_PUBLIC_ORIGIN", readers := [server], accepts := "the public origin the server is reached at (scheme and host, no path), admitted beside the loopback", default := "the loopback only" }
     -- leanfm-mcp
   , { name := "LEANFM_MCP_BIND", readers := [mcp], accepts := "an IPv4 address to listen on", default := "127.0.0.1" }
-  , { name := "LEANFM_MCP_PORT", readers := [mcp], accepts := "a TCP port, 1 to 65535", default := "8090" }
+  , { name := "LEANFM_MCP_PORT", readers := [mcp], accepts := "a TCP port, 0 to 65535 (0: one the system picks, named in the Listening line)", default := "8090" }
   , { name := "LEANFM_MCP_ORIGINS", readers := [mcp], accepts := "the browser origins allowed, comma separated", default := "https://claude.ai and https://claude.com" }
   , { name := "LEANFM_MCP_TOKEN", readers := [mcp], accepts := "the bearer token clients must send", default := "no token required", secret := true }
   , { name := "LEANFM_MCP_RATE", readers := [mcp], accepts := "requests per minute per client, a whole number", default := "60" }

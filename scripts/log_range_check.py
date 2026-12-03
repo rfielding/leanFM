@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from keepalive_check import BIN, spare_port, until_listening  # noqa: E402
+from keepalive_check import BIN, listening_port, until_listening  # noqa: E402
 import subprocess  # noqa: E402
 
 LINES = 5000
@@ -60,11 +60,10 @@ def main():
     with open(log, "w") as f:
         for i in range(1, LINES + 1):
             f.write(f"plain line {i}\n" if i != 11 else "Authorization: Bearer hunter2secretvalue\n")
-    port = spare_port()
-    proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=tmp, env={**os.environ, "LEANFM_PORT": str(port)},
+    proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=tmp, env={**os.environ, "LEANFM_PORT": "0"},
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        until_listening(proc)
+        port = listening_port(until_listening(proc))
         s, h, b = get(port, "lines=10-12")
         assert s == 206 and h.get("Content-Range") == f"lines 10-12/{LINES}", (s, h)
         assert h.get("Accept-Ranges") == "lines" and h.get("ETag", "").startswith('"'), h

@@ -8,7 +8,6 @@ the address stays /view; and the page's own LeanFMMcp events conform to LeanFMMc
 """
 import json
 import os
-import socket
 import subprocess
 import sys
 import tempfile
@@ -18,20 +17,10 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from keepalive_check import BIN, spare_port  # noqa: E402
+from keepalive_check import BIN, port_from_file  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHROME = "/usr/bin/google-chrome"
-
-
-def until_up(port):
-    for _ in range(400):
-        try:
-            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
-            return
-        except OSError:
-            time.sleep(0.05)
-    raise SystemExit("leanfm-server did not start")
 
 
 def until_pressed(pg, which):
@@ -45,11 +34,10 @@ def until_pressed(pg, which):
 
 def main():
     out = tempfile.NamedTemporaryFile(prefix="leanfm-switch-", suffix=".log", delete=False)
-    port = spare_port()
-    proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=ROOT, env={**os.environ, "LEANFM_PORT": str(port)},
+    proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=ROOT, env={**os.environ, "LEANFM_PORT": "0"},
                             stdout=out, stderr=subprocess.DEVNULL)
     try:
-        until_up(port)
+        port = port_from_file(out.name, proc)
         with sync_playwright() as p:
             b = p.chromium.launch(**({"executable_path": CHROME} if os.path.exists(CHROME) else {}))
             pg = b.new_page(viewport={"width": 1400, "height": 1000})
@@ -85,11 +73,11 @@ def main():
     mine = [json.loads(l) for l in text.split("\n") if l.startswith('{"type":"leanFM"') and '"LeanFMMcp"' in l]
     labels = [e["label"] for e in mine]
     assert labels[:4] == ["Initialize", "Initialized", "ListTools", "Tools"] and labels.count("ReadLog") == 2, labels
-    port = spare_port()
-    proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=ROOT, env={**os.environ, "LEANFM_PORT": str(port)},
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    out2 = tempfile.NamedTemporaryFile(prefix="leanfm-switch-", suffix=".log", delete=False)
+    proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=ROOT, env={**os.environ, "LEANFM_PORT": "0"},
+                            stdout=out2, stderr=subprocess.DEVNULL)
     try:
-        until_up(port)
+        port = port_from_file(out2.name, proc)
         lean = open(os.path.join(ROOT, "LeanFM/LLMGenerated/LeanFM.leanfm")).read()
         body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "session_conform", "arguments":
                 {"lean": lean, "protocolName": "LeanFMMcp", "allowIncomplete": True,

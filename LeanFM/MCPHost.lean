@@ -64,7 +64,7 @@ def HostConfig.fromEnv : IO HostConfig := do
   let d : HostConfig := {}
   let bind := ((← IO.getEnv "LEANFM_MCP_BIND").map (·.trimAscii.toString)).getD d.bind
   let port ← envNat "LEANFM_MCP_PORT" d.port
-  if port == 0 || port > 65535 then throw <| IO.userError "LEANFM_MCP_PORT must be between 1 and 65535"
+  if port > 65535 then throw <| IO.userError "LEANFM_MCP_PORT must be between 0 and 65535 (0: one the system picks)"
   let origins := match ← IO.getEnv "LEANFM_MCP_ORIGINS" with
     | some raw => ((raw.splitOn ",").map normalizeOrigin).filter (!·.isEmpty)
     | none => d.origins

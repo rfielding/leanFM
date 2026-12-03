@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from keepalive_check import spare_port, start, until_listening  # noqa: E402
+from keepalive_check import listening_port, start, until_listening  # noqa: E402
 
 
 def post(port, body, header=None, path="/mcp"):
@@ -41,8 +41,7 @@ def main():
     big = "-- " + "x" * 70000 + "\nprotocol P (A, B) { Ping from A to B; }"
     procs = []
     try:
-        p1 = spare_port()
-        srv = start("leanfm-server", {"LEANFM_PORT": str(p1)}); procs.append(srv); until_listening(srv)
+        srv = start("leanfm-server", {"LEANFM_PORT": "0"}); procs.append(srv); p1 = listening_port(until_listening(srv))
         s, r = check(p1, big)
         text = r["result"]["content"][0]["text"]
         assert r["result"].get("isError") and "LeanFM-Limits: argumentBytes=" in text and "serverLog" in text, text[:300]
@@ -72,8 +71,7 @@ def main():
         assert "LeanFM-Limits: name=value" in instr and "requestBytes" in instr and "serverLog" in instr, instr[-800:]
         print("ok: the server instructions document the header, requestBytes and naming data with serverLog")
         # the hosted endpoint sizes a body at 256 KiB unless the header raises requestBytes
-        p2 = spare_port()
-        mcp = start("leanfm-mcp", {"LEANFM_MCP_PORT": str(p2)}); procs.append(mcp); until_listening(mcp)
+        mcp = start("leanfm-mcp", {"LEANFM_MCP_PORT": "0"}); procs.append(mcp); p2 = listening_port(until_listening(mcp))
         huge = "-- " + "x" * 300000 + "\nprotocol P (A, B) { Ping from A to B; }"
         s, r = check(p2, huge)
         assert s == 413 and "LeanFM-Limits: requestBytes=" in r, (s, r[:300])

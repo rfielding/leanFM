@@ -10,7 +10,6 @@ request without a session logging Call and Answer only, and session_conform read
 import json
 import os
 import secrets
-import socket
 import subprocess
 import sys
 import tempfile
@@ -18,7 +17,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from keepalive_check import BIN, spare_port  # noqa: E402
+from keepalive_check import BIN, port_from_file  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LISTED = "LeanFM/LLMGenerated/LeanFM.leanfm"
@@ -40,16 +39,10 @@ def by0(events, disk):
 
 def main():
     out = tempfile.NamedTemporaryFile(prefix="leanfm-real-events-", suffix=".log", delete=False)
-    port = spare_port()
-    proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=ROOT, env={**os.environ, "LEANFM_PORT": str(port)},
+    proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=ROOT, env={**os.environ, "LEANFM_PORT": "0"},
                             stdout=out, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(400):
-            try:
-                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
-                break
-            except OSError:
-                time.sleep(0.05)
+        port = port_from_file(out.name, proc)
         S = secrets.token_hex(8)
         V = S + "-v1"
         n = [0]
@@ -130,16 +123,11 @@ def main():
     print("ok: a file the project does not list is logged as NotListed, not Checked; a request without a session logs Call and Answer only")
     # the real conversation checked against the protocol it claims to speak
     leanfm = open(os.path.join(ROOT, LISTED)).read()
-    port = spare_port()
-    proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=ROOT, env={**os.environ, "LEANFM_PORT": str(port)},
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    out2 = tempfile.NamedTemporaryFile(prefix="leanfm-real-events-", suffix=".log", delete=False)
+    proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=ROOT, env={**os.environ, "LEANFM_PORT": "0"},
+                            stdout=out2, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(400):
-            try:
-                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
-                break
-            except OSError:
-                time.sleep(0.05)
+        port = port_from_file(out2.name, proc)
         good = "\n".join(json.dumps({"type": "leanFM", **e}) for e in mine)
         r = post(port, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "session_conform", "arguments":
                  {"lean": leanfm, "protocolName": "LeanFMMcp", "log": good, "allowIncomplete": True}}})["result"]

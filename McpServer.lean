@@ -352,8 +352,12 @@ def serveHttp (projects : List String) : IO Unit := do
   let server ← Std.Async.TCP.Socket.Server.mk
   server.bind (SocketAddress.v4 { addr, port := UInt16.ofNat cfg.port })
   server.listen 128
-  IO.println s!"leanfm-mcp listening on http://{cfg.bind}:{cfg.port}/mcp origins={",".intercalate cfg.origins} token={if cfg.token.isSome then "required" else "none"} rate={cfg.ratePerMinute}/min burst={cfg.burst} inflight={cfg.maxInflight}{← LeanFM.Launch.note}"
-  LeanFM.Launch.emitListening (← IO.getStdout) "leanfm-mcp" launch
+  -- the port bound, which is the one asked for unless that was 0 (selfhost.server.any-port)
+  let port : Nat := match ← server.getSockName with
+    | .v4 a => a.port.toNat
+    | .v6 a => a.port.toNat
+  IO.println s!"leanfm-mcp listening on http://{cfg.bind}:{port}/mcp origins={",".intercalate cfg.origins} token={if cfg.token.isSome then "required" else "none"} rate={cfg.ratePerMinute}/min burst={cfg.burst} inflight={cfg.maxInflight}{← LeanFM.Launch.note}"
+  LeanFM.Launch.emitListening (← IO.getStdout) "leanfm-mcp" launch port
   (← IO.getStdout).flush
   serveLoop cfg limits server
 

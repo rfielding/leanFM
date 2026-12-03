@@ -16,8 +16,12 @@ import socket
 import subprocess
 import time
 
+import sys
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, ".lake", "build", "bin")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from keepalive_check import listening_port, until_listening  # noqa: E402
 
 
 def spare_port():
@@ -27,6 +31,11 @@ def spare_port():
 
 
 def start_server(port):
+    """leanfm-server on `port`; 0 asks for one the system picks, read from its Listening line (selfhost.server.any-port)."""
+    if port == 0:
+        proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=ROOT, env={**os.environ, "LEANFM_PORT": "0"},
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        return proc, listening_port(until_listening(proc))
     proc = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=ROOT, env={**os.environ, "LEANFM_PORT": str(port)},
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(200):
@@ -48,9 +57,8 @@ def ask(relay, message, expect_reply=True, timeout=60):
 
 
 def main():
-    port = spare_port()
+    server, port = start_server(0)
     url = f"http://127.0.0.1:{port}/mcp"
-    server = start_server(port)
     relay = subprocess.Popen([os.path.join(BIN, "leanfm-mcp"), "--stdio", "--forward", url], cwd=ROOT,
                              env={**os.environ, "LEANFM_FORWARD_WAIT_SECONDS": "3"},
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -80,6 +88,7 @@ def main():
         assert waited >= 2.5, f"the error came after {waited:.1f} s, before the 3 s wait bound"
         assert relay.poll() is None, "the relay must keep running"
         print(f"ok: with the server stopped a tools/call waits for it ({waited:.1f} s), then answers an error naming the URL and keeps running")
+        # started again on the port the relay already forwards to: the port must be known first
         server = start_server(port)
         r = ask(relay, {"jsonrpc": "2.0", "id": 4, "method": "tools/list"})
         assert r and r.get("id") == 4 and "result" in r, r
@@ -87,7 +96,8 @@ def main():
     finally:
         relay.kill(); relay.wait()
         server.kill(); server.wait()
-    # a relay started before its server: the first request waits for the server to listen
+    # a relay started before its server: the first request waits for the server to listen, so the
+    # port is picked before either starts (selfhost.server.any-port's one exception)
     port = spare_port()
     url = f"http://127.0.0.1:{port}/mcp"
     relay = subprocess.Popen([os.path.join(BIN, "leanfm-mcp"), "--stdio", "--forward", url], cwd=ROOT,

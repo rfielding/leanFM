@@ -25,8 +25,9 @@ def configuredPort : IO UInt16 := do
   let raw := (← IO.getEnv "LEANFM_PORT").getD "8080"
   match raw.toNat? with
   | some port =>
-      if port > 0 && port ≤ 65535 then pure (UInt16.ofNat port)
-      else throw <| IO.userError "LEANFM_PORT must be between 1 and 65535"
+      -- 0: a port the system picks, named in the Listening line (selfhost.server.any-port)
+      if port ≤ 65535 then pure (UInt16.ofNat port)
+      else throw <| IO.userError "LEANFM_PORT must be between 0 and 65535"
   | none => throw <| IO.userError "LEANFM_PORT must be a decimal port number"
 
 def requestPath (request : String) : String :=
@@ -321,9 +322,9 @@ def main (args : List String) : IO UInt32 := do
   -- the startup as event lines on standard output (selfhost.session.event-log)
   let launch ← LeanFM.Launch.emitStart (← IO.getStdout) "leanfm-server"
   LeanFM.EventLog.sink.set (some (← IO.getStdout))
-  let port ← configuredPort
-  -- read once, before serving (selfhost.server.mcp-only, selfhost.env.startup)
-  admission.set { port := toString port, publicOrigin := ← configuredPublicOrigin, viewDir := ← configuredViewDir }
+  let asked ← configuredPort
+  let publicOrigin ← configuredPublicOrigin
+  let viewDir ← configuredViewDir
   -- checked before serving, so a bad value stops the server now (selfhost.env.startup)
   LeanFM.CallLimits.configureFromEnv
   LeanFM.Reduce.configureFromEnv
@@ -333,13 +334,19 @@ def main (args : List String) : IO UInt32 := do
     IO.eprintln s!"leanfm-server: {e}"
     return 2
   let server ← Std.Async.TCP.Socket.Server.mk
-  server.bind (bindAddr port)
+  server.bind (bindAddr asked)
   server.listen 128
+  -- the port bound, which is the one asked for unless that was 0 (selfhost.server.any-port)
+  let port : Nat := match ← server.getSockName with
+    | .v4 a => a.port.toNat
+    | .v6 a => a.port.toNat
+  -- read once, before serving (selfhost.server.mcp-only, selfhost.env.startup)
+  admission.set { port := toString port, publicOrigin, viewDir }
   -- bound to 127.0.0.1 only: logs are the local user's own (GET /tools/logs, MCP server_logs)
   LeanFM.ServerLogs.enable
   LeanFM.ServerInfo.capture
   IO.println s!"LeanFM server listening on http://127.0.0.1:{port}{← LeanFM.Launch.note}"
-  LeanFM.Launch.emitListening (← IO.getStdout) "leanfm-server" launch
+  LeanFM.Launch.emitListening (← IO.getStdout) "leanfm-server" launch port
   (← IO.getStdout).flush
   -- the view's first look at a specification as quick as its second (selfhost.requirements.tree):
   -- fill the kept verdicts in the background, never delaying a request

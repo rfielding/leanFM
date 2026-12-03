@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from keepalive_check import BIN, ROOT, spare_port  # noqa: E402
+from keepalive_check import BIN, ROOT, port_from_file  # noqa: E402
 import tempfile, time, urllib.request
 
 RUN = os.path.join("LeanFM", "LLMGenerated", "runs", "mcp-call.jsonl")
@@ -80,18 +80,14 @@ def implementation_rows():
 def leanfm_mcp_run():
     """LeanFMMcp's events of one viewer conversation with a server of this run's own."""
     from playwright.sync_api import sync_playwright
-    port = spare_port()
     out = tempfile.NamedTemporaryFile(prefix="leanfm-run-", suffix=".log", delete=False)
     srv = subprocess.Popen([os.path.join(BIN, "leanfm-server")], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
-                           env={**os.environ, "LEANFM_PORT": str(port), "LEANFM_LAUNCHED_NS": str(time.time_ns())})
+                           env={**os.environ, "LEANFM_PORT": "0", "LEANFM_LAUNCHED_NS": str(time.time_ns())})
     status = lambda: subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
     before = status()
     try:
-        end = time.time() + 60
-        while '"label":"Listening"' not in open(out.name).read():
-            if srv.poll() is not None or time.time() > end:
-                raise SystemExit("FAIL: the run's leanfm-server did not listen: " + open(out.name).read()[-400:])
-            time.sleep(0.2)
+        # a port the system picks, read from the Listening line (selfhost.server.any-port)
+        port = port_from_file(out.name, srv)
         fds = lambda: len(os.listdir(f"/proc/{srv.pid}/fd"))
         base = fds()
         with sync_playwright() as p:
