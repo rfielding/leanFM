@@ -244,7 +244,10 @@ form, and an endless lobby loop disproves it.
 Every project under \texttt{projects/} now starts at OpenSpec, one area per protocol, each decided over
 the protocol it is named for, even in another file. Each scenario that translates is proved, with no
 findings. The rest stay sorry, as their LeanFM requirements do, and become questions, kept in each
-project's \texttt{reports/open-questions.md}. \texttt{make ears} writes this table from the same calls:
+project's \texttt{reports/open-questions.md}, with the messages no scenario names. The two lists stay one:
+each LeanFM requirement over an area's protocol must be an OpenSpec requirement of that area by its
+sentence, and \texttt{openspec\_check} names any that is not. Written, it caught three titles shortened
+on the way. \texttt{make ears} writes this table from the same calls:
 
 \input{generated/openspec-projects.tex} One binding
 tried on the way was wrong: no single message starts a Paxos takeover, since its second Prepare can
