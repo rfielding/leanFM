@@ -13,7 +13,7 @@ DEP_zig_test := command -v zig
 DEP_zig_for := the Zig implementation check (zig 0.17)
 DEP_zig_brew := zig
 
-.PHONY: all check spec-check app-check zig-check book compare clean
+.PHONY: all check spec-check app-check zig-check run book compare clean
 
 # Canonical LeanFM project check: compiles spec/Requirements.lean and every
 # impl/<name>/Implementation.lean in the sandbox, validates each against the
@@ -32,6 +32,10 @@ app-check:
 # Command Line Tools (macOS), never the Rust tree.
 zig-check:
 	$(MAKE) -C impl/zig/source check
+
+# the live app, logged (DEBUG=1) unless DEBUG=0 is given (LeanFM's selfhost.project.logs)
+run:
+	$(MAKE) -C impl/zig/source run
 
 book: need-book
 	$(MAKE) -C book

@@ -30,8 +30,12 @@ render: build
 bench: build
 	$(BIN) --bench $(SESSION) --seconds $(SECONDS) --frames 64 --rate 48000 $(if $(NAM),--nam $(NAM),) $(if $(PERIOD_LOG),--period-log $(PERIOD_LOG),)
 
+# a developer's run writes the LeanFM event log to the project's logs/events.log; DEBUG=0 make run
+# writes none, so the audio never waits on the disk unless asked (LeanFM's selfhost.project.logs)
+DEBUG ?= 1
+EVENT_LOG ?= $(abspath ../../../logs/events.log)
 run: build
-	$(BIN)
+	DEBUG=$(DEBUG) MAQAM_EVENT_LOG=$(EVENT_LOG) $(BIN)
 
 clean:
 	rm -rf zig-out .zig-cache
