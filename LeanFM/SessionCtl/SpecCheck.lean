@@ -135,7 +135,8 @@ or the error that formula gave. -/
 def _root_.LeanFM.Session.Global.checkFormulas (g : Global String) (name : String) (formulas : List Json)
     (secretsOf : String → List String := fun _ => []) (b : LeanFM.Logic.Bounds := sessionBounds) : Except String (List (Except String Json)) := do
   let (draft, states) ← g.draft name secretsOf b.maxDraftStates
-  return formulas.map fun f => (checkDraft name draft f b).map (·.setObjVal! "states" (toJson states))
+  -- one graph and one checker model for every formula (checkFormulasOn)
+  return checkFormulasOn name draft states formulas b
 
 variable {R : Type} [DecidableEq R] [ToString R]
 
