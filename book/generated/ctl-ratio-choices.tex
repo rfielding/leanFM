@@ -1,0 +1,16 @@
+\noindent Protocols of 100 to 10000 sequential two-way choices, read, checked and explored 3 times at each. Order found: $n$.
+\begin{center}\begin{tabular}{rr}
+$k$ & average (ms) \\ \hline
+100 & 4.413 \\
+300 & 12.360 \\
+1000 & 38.856 \\
+3000 & 125.397 \\
+10000 & 441.291 \\
+\end{tabular}\qquad\begin{tabular}{lrrl}
+order $g$ & spread & slope & the ratio \\ \hline
+$1$ & 13.305 & 1 & climbs: grows too slowly \\
+$\lg n$ & 9.640 & 0.85 & climbs: grows too slowly \\
+$n$ & 0.011 & 0 & flat \\
+$n \lg n$ & 0.318 & -0.15 & flat \\
+$n^2$ & 13.234 & -1 & falls toward 0: grows too fast \\
+\end{tabular}\end{center}

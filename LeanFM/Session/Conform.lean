@@ -152,6 +152,77 @@ it has 7,558. Global.stateGraph and session_next both name states with this. -/
 def graphKey (st : State) : String :=
   key (collapseLoops st.g) ++ "|" ++ toString ((st.bind.map (·.1)).eraseDups.mergeSort (· ≤ ·))
 
+/-! ### Residuals by number (selfhost.session.long-protocols)
+
+A residual's name as text costs its length, and a long protocol has as many states as steps, so
+naming states by text made exploring quadratic (cubic with the text built by concatenation). The
+interner gives every distinct residual node a number, from its constructor, its own data and its
+children's numbers, so two residuals get the same number exactly when `key (collapseLoops g)` is
+the same text: nested loops of one name collapse, and the re-entry mark is dropped, as they are
+there. Shared parts are numbered once: a part already seen at this address has its number. The
+interner holds every node it numbered, so no address is freed and reused while it is in use. -/
+
+structure Interner where
+  index : Std.HashMap (String × String × Array Nat) Nat := {}
+  /-- each number's constructor and data, to see a loop inside a loop of the same name -/
+  nodes : Array (String × String) := #[]
+  memo : Std.HashMap USize Nat := {}
+  keep : Array (Global String) := #[]
+  deriving Inhabited
+
+def Interner.node (it : Interner) (tag data : String) (kids : Array Nat) : Interner × Nat :=
+  match it.index.get? (tag, data, kids) with
+  | some i => (it, i)
+  | none =>
+    let i := it.nodes.size
+    ({ it with index := it.index.insert (tag, data, kids) i, nodes := it.nodes.push (tag, data) }, i)
+
+/-- The plain definition: every part walked, shared or not (used for its meaning). -/
+partial def Interner.numberRef (it : Interner) : Global String → Interner × Nat
+  | g => step it g numberRef
+where
+  step (it : Interner) (g : Global String) (rec : Interner → Global String → Interner × Nat) : Interner × Nat :=
+    let many := fun (it : Interner) (gs : List (Global String)) =>
+      gs.foldl (fun (acc : Interner × Array Nat) x => let (it, i) := rec acc.1 x; (it, acc.2.push i)) (it, #[])
+    match g with
+    | .done => it.node "." "" #[]
+    | .msg i k => let (it, a) := rec it k
+      it.node "m" s!"{i.id.getD ""},{i.label},{i.src},{i.dst},{i.cause.getD ""}" #[a]
+    | .act r l k => let (it, a) := rec it k; it.node "a" s!"{r},{l}" #[a]
+    | .choice bs k => let (it, ids) := many it (bs ++ [k]); it.node "c" (toString bs.length) ids
+    | .par bs k => let (it, ids) := many it (bs ++ [k]); it.node "p" (toString bs.length) ids
+    | .join n bs k => let (it, ids) := many it (bs ++ [k]); it.node "j" s!"{n},{bs.length}" ids
+    | .loop n b =>
+      let (it, a) := rec it b
+      -- a loop directly inside a loop of the same name is that loop (collapseLoops)
+      if it.nodes[a]? == some ("l", n) then (it, a) else it.node "l" n #[a]
+    | .var n => it.node "v" n #[]
+    | .sessions b k => let (it, ids) := many it [b, k]; it.node "s" "" ids
+    | .box n b k =>
+      -- the re-entry mark is no part of the state (collapseLoops drops it)
+      match k with
+      | .done => if n == Global.reentryName then rec it b else let (it, ids) := many it [b, k]; it.node "b" n ids
+      | _ => let (it, ids) := many it [b, k]; it.node "b" n ids
+
+/-- The same, numbering each part shared in memory once, and holding it so its address stays its own. -/
+unsafe def Interner.numberUnsafe (it : Interner) (g : Global String) : Interner × Nat :=
+  let rec go (it : Interner) (g : Global String) : Interner × Nat :=
+    let p := ptrAddrUnsafe g
+    match it.memo.get? p with
+    | some i => (it, i)
+    | none =>
+      let (it, i) := numberRef.step it g go
+      ({ it with memo := it.memo.insert p i, keep := it.keep.push g }, i)
+  go it g
+
+@[implemented_by Interner.numberUnsafe]
+def Interner.number (it : Interner) (g : Global String) : Interner × Nat := it.numberRef g
+
+/-- A state's name by number: its residual's number and the set of names it bound, as graphKey. -/
+def Interner.stateName (it : Interner) (st : State) : Interner × String :=
+  let (it, i) := it.number st.g
+  (it, s!"{i}|{(st.bind.map (·.1)).eraseDups.mergeSort (· ≤ ·)}")
+
 /-- The most states one session's graph may have before a check stops and says it was not checked. -/
 def graphMaxStates : Nat := 20000
 
@@ -248,6 +319,21 @@ partial def guardsAt (e : LogEvent) (fuel : Nat) (s : State) : List (String × O
 
 def maxStates : Nat := 512
 
+/-- The states without repeats, in order, compared by residual number and bindings: what stateKey
+compares, without writing the residual out as text at every step (selfhost.session.long-protocols). -/
+def dedupeStates (it : Interner) (sts : List State) : Interner × List State := Id.run do
+  let mut it := it
+  let mut keys : Std.HashSet String := {}
+  let mut out : Array State := #[]
+  for st in sts do
+    let (it', n) := it.number st.g
+    it := it'
+    let k := s!"{n}|{st.bind.map fun (a, b) => a ++ "=" ++ b}"
+    if !keys.contains k then
+      keys := keys.insert k
+      out := out.push st
+  return (it, out.toList)
+
 structure SessionResult where
   session  : String
   events   : Nat
@@ -261,7 +347,12 @@ structure SessionResult where
 def checkSession (g : Global String) (sid : String) (evs : List LogEvent) (allowIncomplete : Bool)
     (maxStates : Nat := maxStates) : SessionResult := Id.run do
   let mut states : List State := [{ g, bind := [] }]
-  let mut seen : List String := []
+  -- a set of the ids seen, a map of each event's fields, and states numbered: each step costs what
+  -- it adds, not the run so far (selfhost.session.long-protocols)
+  let mut seen : Std.HashSet String := {}
+  let mut it : Interner := {}
+  let fieldsById : Std.HashMap String (List (String × Where.Value)) :=
+    evs.foldl (fun m e => if m.contains e.id then m else m.insert e.id e.fields) {}
   let mut count := 0
   for e in evs do
     if seen.contains e.id then
@@ -270,9 +361,10 @@ def checkSession (g : Global String) (sid : String) (evs : List LogEvent) (allow
       if !seen.contains c then
         return { session := sid, events := count, complete := false,
                  problem := some (e.id, s!"{e.label}'s cause {c} is not an earlier event of session {sid}") }
-    let look : String → Option (List (String × Where.Value)) := fun x => (evs.find? (·.id == x)).map (·.fields)
+    let look : String → Option (List (String × Where.Value)) := fun x => fieldsById.get? x
     let next := states.flatMap fun st => step e 64 false st look false
-    let next := next.foldl (fun acc st => if acc.any (stateKey · == stateKey st) then acc else acc ++ [st]) []
+    let (it', next) := dedupeStates it next
+    it := it'
     if next.isEmpty && !(states.flatMap (step e 64 false)).isEmpty then
       -- it fits a message whose where condition is false: name the condition and what it read
       let why := (states.flatMap fun st => (guardsAt e 64 st).map fun (text, mid) =>
@@ -294,7 +386,7 @@ def checkSession (g : Global String) (sid : String) (evs : List LogEvent) (allow
       return { session := sid, events := count, complete := false,
                problem := some (e.id, s!"more than {maxStates} protocol states explain this run; the check stopped without accepting it ({CallLimits.raise "conformStates" maxStates})") }
     states := next
-    seen := e.id :: seen
+    seen := seen.insert e.id
     count := count + 1
   let complete := states.any (nullable ·.g)
   let unchecked := ((states.find? (nullable ·.g)).getD (states.headD default)).unchecked
@@ -354,9 +446,12 @@ def statesAfter (g : Global String) (evs : List LogEvent) : Except String (List 
   let r := checkSession g "walk" evs true
   if let some (e, why) := r.problem then throw s!"event {e}: {why}"
   let mut states : List State := [{ g, bind := [] }]
+  let mut it : Interner := {}
   for e in evs do
     let next := states.flatMap (step e 64 false)
-    states := next.foldl (fun acc st => if acc.any (stateKey · == stateKey st) then acc else acc ++ [st]) []
+    let (it', next) := dedupeStates it next
+    it := it'
+    states := next
   return states
 
 end Conform
@@ -394,7 +489,10 @@ def Global.stateGraph (g : Global String) (maxNodes : Nat := Conform.graphMaxSta
   let body := Conform.inlineNested (match g with | .sessions b _ => b | other => other)
   -- hash maps and an array queue: the search is linear in states and steps, so the bound can be large
   let start : Conform.State := { g := body, bind := [] }
-  let mut names : Std.HashMap String Nat := (({} : Std.HashMap String Nat).insert (Conform.graphKey start) 0)
+  -- states named by number, not by their residual's text (selfhost.session.long-protocols)
+  let (it0, startName) := ({} : Conform.Interner).stateName start
+  let mut it := it0
+  let mut names : Std.HashMap String Nat := (({} : Std.HashMap String Nat).insert startName 0)
   let mut queue : Array Conform.State := #[start]
   let mut head := 0
   let mut seen : Std.HashSet (Nat × Nat × String) := {}
@@ -411,7 +509,8 @@ def Global.stateGraph (g : Global String) (maxNodes : Nat := Conform.graphMaxSta
       fresh := fresh + 1
       let e : LogEvent := { id := s!"g{fresh}", src := n.src, dst := n.dst, label := n.label, cause := n.cause, isAct := n.isAct }
       for st' in Conform.step e 64 false st do
-        let k := Conform.graphKey st'
+        let (it', k) := it.stateName st'
+        it := it'
         let dstN ← match names.get? k with
           | some d => pure d
           | none =>

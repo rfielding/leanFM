@@ -1523,6 +1523,17 @@ partial def firstMsgs (defs : List Def) (fuel : Nat) : List Stmt → List String
 def fieldsOf (env : Types.Env) (label : String) : List Types.Field :=
   ((env.find? (·.name == label)).map (·.fields)).getD []
 
+/-- The list without repeats, in order of first appearance, in one pass (eraseDups compares each
+element with every one kept: quadratic in a long protocol, selfhost.session.long-protocols). -/
+def dedupe (xs : List String) : List String := Id.run do
+  let mut seen : Std.HashSet String := {}
+  let mut out : Array String := #[]
+  for x in xs do
+    if !seen.contains x then
+      seen := seen.insert x
+      out := out.push x
+  return out.toList
+
 /-- Check one protocol's identity text: no given field minted inside it, every include's bindings in
 scope and of the given field's type, and every sessions body's copies told apart. `keyIds` are the
 message ids of `sessions by` keys. -/
@@ -1543,18 +1554,24 @@ partial def scopeCheck (env : Types.Env) (defs : List Def) (keyIds : List String
     return none
   -- walks in order, returning the labels seen and the identity notes
   -- `ids`: the labelled messages seen so far, (label, message), so a binding names its message
-  let rec walk (seen : List String) (ids : List (String × String)) : List Stmt → Except String (List String × List (String × String) × List String)
+  -- seen and ids are kept newest first, each with its length: adding one is a cons, and the branches
+  -- of a choice share what came before (appending to a list, or pushing to an array the branches
+  -- share, copies it: quadratic in a long protocol, selfhost.session.long-protocols); they are put
+  -- back in order only where an include reads them
+  let rec walk (seen : List String × Nat) (ids : List (String × String) × Nat) : List Stmt → Except String ((List String × Nat) × (List (String × String) × Nat) × List String)
     | [] => pure (seen, ids, [])
     | s :: rest => do
       let (seen', ids', notes) ← match s with
-        | .msg id label .. => pure (seen ++ [label], ids ++ (id.map fun i => [(i, label)]).getD [], [])
-        | .event label _ => pure (seen ++ [label], ids, [])
+        | .msg id label .. => pure ((label :: seen.1, seen.2 + 1), (match id with | some i => ((i, label) :: ids.1, ids.2 + 1) | none => ids), [])
+        | .event label _ => pure ((label :: seen.1, seen.2 + 1), ids, [])
         | .timed _ m | .valued _ m => walk seen ids [m]
         | .weighted _ _ _ bs | .choice bs | .par bs | .join _ bs => do
           let outs ← bs.mapM (walk seen ids)
-          -- each branch's lists begin with what was seen before it: add only what it adds, or the
-          -- lists double at every choice (selfhost.session.choice-continuation)
-          pure (seen ++ outs.flatMap (·.1.drop seen.length), ids ++ outs.flatMap (·.2.1.drop ids.length), outs.flatMap (·.2.2))
+          -- each branch's lists end with what was seen before it: add only what it adds, or they
+          -- double at every choice (selfhost.session.choice-continuation)
+          let seenAll := outs.foldl (fun (acc : List String × Nat) o => (o.1.1.take (o.1.2 - seen.2) ++ acc.1, acc.2 + (o.1.2 - seen.2))) seen
+          let idsAll := outs.foldl (fun (acc : List (String × String) × Nat) o => (o.2.1.1.take (o.2.1.2 - ids.2) ++ acc.1, acc.2 + (o.2.1.2 - ids.2))) ids
+          pure (seenAll, idsAll, outs.flatMap (·.2.2))
         | .loop _ b | .group _ b => walk seen ids b
         | .bounded _ _ b o => do let (a, i1, n1) ← walk seen ids b; let (c, i2, n2) ← walk a i1 o; pure (c, i2, n1 ++ n2)
         | .sessions b => do
@@ -1568,19 +1585,19 @@ partial def scopeCheck (env : Types.Env) (defs : List Def) (keyIds : List String
             -- the bound value's type: a given's, or the labelled message's field's
             let tx ← match x.splitOn "." with
               | [l, f] => do
-                let some msg := ids.lookup l
+                let some msg := ids.1.reverse.lookup l
                   | throw s!"in {d.name}: include {n} with {shown}: no message before the include is labelled {l}"
                 let some fld := (fieldsOf env msg).find? (·.name == f)
                   | throw s!"in {d.name}: include {n} with {shown}: {l} is {msg}, which has no field {f}"
                 pure (some fld.ty)
               | _ =>
-                if d.givens.contains x then pure (typeOf seen x)
+                if d.givens.contains x then pure (typeOf seen.1.reverse x)
                 else
-                  let carriers := ((seen.filter fun l => (fieldsOf env l).any (·.name == x)).eraseDups)
+                  let carriers := ((seen.1.reverse.filter fun l => (fieldsOf env l).any (·.name == x)).eraseDups)
                   -- point at the message that mints the value (Fresh) when there is one, else any carrier
                   let mints := carriers.filter fun l => (fieldsOf env l).any fun f => f.name == x && f.mark == .fresh
                   let best := if mints.isEmpty then carriers else mints
-                  let named := ids.filter fun (_, m) => best.contains m
+                  let named := ids.1.reverse.filter fun (_, m) => best.contains m
                   let hint := match named.head?, best.head? with
                     | some (i, _), _ => s!"; write with {g} = {i}.{x}"
                     | none, some m => s!"; label the message {m}{if mints.isEmpty then "" else ", which mints it,"} and write with {g} = label.{x}"
@@ -1594,11 +1611,11 @@ partial def scopeCheck (env : Types.Env) (defs : List Def) (keyIds : List String
               if tx != tg then
                 throw s!"in {d.name}: include {n} with {shown}: {n}'s {g} is {tg.render}, but {x} is {tx.render}"
             | _, _ => pure ()
-          pure (seen ++ incLabels, ids, [])
+          pure ((incLabels.reverse ++ seen.1, seen.2 + incLabels.length), ids, [])
         | _ => pure (seen, ids, [])
       let (final, ids2, more) ← walk seen' ids' rest
       pure (final, ids2, notes ++ more)
-  return (← walk [] [] d.body).2.2
+  return (← walk ([], 0) ([], 0) d.body).2.2
 where
   /-- Why a sessions body's copies cannot be told apart, or none when they can. -/
   sessionsNote (b : List Stmt) : Option String := Id.run do
@@ -1727,8 +1744,13 @@ def parse (text : String) (types : Option Types.Env := none) (mainName : Option 
   -- a message with a media type carries its body as bytes of that type, so its fields travel
   -- outside the body, and a label means one media type everywhere (selfhost.session.openapi)
   let msgs := defs.flatMap fun d => mediaOf d.body
+  -- each label's media types in order of first appearance, gathered once: searching every message
+  -- for each message was quadratic in a long protocol (selfhost.session.long-protocols)
+  let mediaBy : Std.HashMap String (Array (Option String)) := msgs.foldl (fun m (l, md) =>
+    let known := m.getD l #[]
+    if known.contains md then m else m.insert l (known.push md)) {}
   for (label, media) in msgs do
-    if let some (_, other) := msgs.find? (fun (l, m) => l == label && m != media) then
+    if let some other := (mediaBy.getD label #[]).find? (· != media) then
       throw s!"{label} is sent with two media types ({media.getD "application/json"} and {other.getD "application/json"}); give every {label} the same media"
     if media.isNone && ((Types.find env label).map Types.readsSize).getD false then
       throw s!"{label}: its constraints read size, the length of a raw body, but {label} is sent without a media type; send it with media \"type/subtype\" or read a field"
@@ -1791,7 +1813,7 @@ def parse (text : String) (types : Option Types.Env := none) (mainName : Option 
     return some (nm, vs)
   return { name := main.name, roles := main.roles, global := withEchoes env g, steps := n, body := main.body,
            requires := st.requires.toList, types := env, keys := st.keys.toList, linkTargets := targets, parentLinks, identityNotes,
-           allLabels := (defs.flatMap fun d => labelsOf d.body).eraseDups, systems := st.systems.toList,
+           allLabels := dedupe (defs.flatMap fun d => labelsOf d.body), systems := st.systems.toList,
            version := main.version, versioned, buffers := main.buffers,
            display := if hasBounded main.folded then ((build ctx (foldForDrawing main.folded)).run' 0).toOption else none }
 

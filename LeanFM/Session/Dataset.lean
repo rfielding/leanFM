@@ -84,7 +84,7 @@ def walk (g : Global String) (seed : Nat) (cap : Nat := maxSessionEvents) : Run 
     let s := steps[i]!
     let ev : LogEvent := { id := s!"e{n}", src := s.src, dst := s.dst, label := s.label, cause := s.cause, isAct := s.isAct }
     let next := states.flatMap (Conform.step ev 64 false)
-    states := next.foldl (fun acc st => if acc.any (Conform.stateKey · == Conform.stateKey st) then acc else acc ++ [st]) []
+    states := (Conform.dedupeStates {} next).2
     out := out.push { label := s.label, src := s.src, dst := s.dst, isAct := s.isAct, time := n, id := ev.id, cause := s.cause }
   -- the cap is reached: the session may still end here, but it was not ended by the walk
   return ({ steps := out, ended := false, truncated := true }, rng)

@@ -255,12 +255,19 @@ again be $n$ or $n \lg n$, and \texttt{make check} holds this run to the same co
 \caption{The ratio test for building the model, from \texttt{make ctl-ratio}.}
 \end{figure}
 
-These runs measure checking: the formula over the model, and the model from its states and steps.
-Reading a protocol into those states is not yet linear in the protocol's length. Over $k$ choices in
-sequence, reading and checking took 16 ms at $k = 300$, 83 ms at $k = 1000$ and 7.4 s at
-$k = 10000$: quadratic. Lists grown one step at a time and states named by the text of what remains
-of the protocol cost the length of the protocol at each step. Until that is fixed, no ratio test
-holds this step, and the book does not call it linear.
+A fourth run reads, checks and explores a protocol of $k$ choices in sequence. What follows a choice
+was once copied into each branch, which made $k$ choices cost $2^k$. Then lists grown one step at a
+time, and states named by the text of what remains of the protocol, made it quadratic: 7.4 s at
+$k = 10000$. Now states are named by number and the lists are sets, and \texttt{make check} holds
+this run to the same conditions.
+
+\input{generated/ctl-ratio-choices.tex}
+
+\begin{figure}[H]
+\centering
+\AccessibleFigure{The ratio test for reading and checking and exploring k sequential choices. The line for n stays flat. The lines for 1 and lg n climb. The line for n squared falls.}{\ThemedDiagram{width=\textwidth}{ctl-ratio-choices-test}}
+\caption{The ratio test for reading a long protocol, from \texttt{make ctl-ratio}.}
+\end{figure}
 
 \section{The protocols LeanFM carries}
 

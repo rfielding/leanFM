@@ -1,4 +1,6 @@
 import LeanFM.CtlRatio
+import LeanFM.SessionCtl.SpecCheck
+import LeanFM.Session.Text
 
 /-! `make ctl-ratio`: time the checker on random formulas and run the ratio test (clause
 selfhost.session.ctl-ratio). Native, so the times are the compiled checker's. Writes
@@ -62,11 +64,71 @@ def buildRun (out : String) : IO UInt32 := do
   for b in bad do IO.eprintln s!"ctl-ratio: {b}"
   return if bad.isEmpty then 0 else 1
 
+/-- `--choices`: reading, checking and exploring a protocol of k sequential two-way choices, timed
+against k (selfhost.session.long-protocols): Text.parse, its issues and Global.stateGraph. -/
+def choiceSizes : List Nat := [100, 300, 1000, 3000, 10000]
+def perChoices : Nat := 3
+
+def choicesText (k : Nat) : String :=
+  "protocol P (A, B) {" ++ String.join ((List.range k).map fun i =>
+    s!" choice \{ X{i} from A to B; } or \{ Y{i} from A to B; }") ++ " }"
+
+def choicesRun (out : String) : IO UInt32 := do
+  let mut pts : Array Point := #[]
+  let mut checksum := 0
+  -- warm-up, untimed
+  let _ := LeanFM.Session.Text.parse (choicesText 100) none none 10000 { maxSteps := 400 }
+  for k in choiceSizes do
+    let text := choicesText k
+    let lim : LeanFM.Session.Text.Limits := { maxSteps := 4 * k, maxBytes := 100 * k }
+    let mut total : Float := 0
+    for _ in [0:perChoices] do
+      let t0 ← IO.monoNanosNow
+      let states := match LeanFM.Session.Text.parse text none none (100 * k) lim with
+        | .ok r => if (r.global.issues ["A", "B"]).isEmpty then
+            (match r.global.stateGraph (2 * k + 10) with | .ok g => g.states.length | .error _ => 0) else 0
+        | .error _ => 0
+      let t1 ← IO.monoNanosNow
+      checksum := checksum + states
+      total := total + (t1 - t0).toFloat / 1e6
+      -- fail at the first assumption: a protocol that was not read and explored measures nothing
+      if states != k + 1 then
+        IO.eprintln s!"ctl-ratio: {k} sequential choices gave {states} states, not {k + 1}; nothing was timed"
+        return 1
+    let p : Point := { asked := k, size := k, ms := total / perChoices.toFloat }
+    IO.println s!"k = {k} choices: average {fmt p.ms 3} ms over {perChoices} reads"
+    pts := pts.push p
+  let rs := ratios pts.toList
+  for o in rs do IO.println s!"  {o.name}: spread {fmt o.spread 4}, slope {fmt o.slope}, {reading o.slope}"
+  IO.println s!"order found: {found rs} (checksum {checksum})"
+  let name := "ctl-ratio-choices"
+  let j := Json.mkObj [("perSize", toJson perChoices), ("found", Json.str (found rs)),
+    ("points", Json.arr (pts.map fun p => Json.mkObj [("asked", toJson p.asked), ("size", toJson p.size), ("ms", Json.str (fmt p.ms 4))])),
+    ("orders", Json.arr (rs.toArray.map fun o => Json.mkObj [("order", Json.str o.name), ("slope", Json.str (fmt o.slope 3)),
+      ("spread", Json.str (fmt o.spread 5)), ("reading", Json.str (reading o.slope)), ("ratios", toJson (o.ratios.map (fmt · 6)))]))]
+  IO.FS.writeFile (out ++ name ++ ".json") (j.pretty ++ "\n")
+  let rows := pts.toList.map fun p => s!"{p.size} & {fmt p.ms 3} \\\\"
+  let slopes := rs.map fun o => s!"${o.name.replace "lg" "\\lg"}$ & {fmt o.spread 3} & {fmt o.slope} & {reading o.slope} \\\\"
+  IO.FS.writeFile (out ++ name ++ ".tex") (
+    s!"\\noindent Protocols of {choiceSizes.head!} to {choiceSizes.getLast!} sequential two-way choices, read, checked and explored {perChoices} times at each. Order found: ${(found rs).replace "lg" "\\lg"}$.\n" ++
+    "\\begin{center}\\begin{tabular}{rr}\n$k$ & average (ms) \\\\ \\hline\n" ++ "\n".intercalate rows ++
+    "\n\\end{tabular}\\qquad\\begin{tabular}{lrrl}\norder $g$ & spread & slope & the ratio \\\\ \\hline\n" ++ "\n".intercalate slopes ++
+    "\n\\end{tabular}\\end{center}\n")
+  for (chart, d) in [(name ++ "-scatter", scatter pts.toList "k, sequential choices"), (name ++ "-test", ratioChart pts.toList rs "k")] do
+    IO.FS.writeFile s!"{out}{chart}-light.svg" (d.svg .light)
+    IO.FS.writeFile s!"{out}{chart}-dark.svg" (d.svg .dark)
+  let bad := failures rs
+  for b in bad do IO.eprintln s!"ctl-ratio: {b}"
+  return if bad.isEmpty then 0 else 1
+
 /-- `leanfm-ctl-ratio [--modes] [DIR/]`: the outputs go to DIR (book/generated/ unless given), so a
 video's capture measures afresh without touching the book's committed run. With --modes the formulas
 also use the coalition and knowledge operators over a model whose steps have senders and receivers,
 and the outputs are named ctl-ratio-modes. -/
 def main (args0 : List String) : IO UInt32 := do
+  if args0.contains "--choices" then
+    let rest := args0.filter (· != "--choices")
+    return ← choicesRun (match rest with | d :: _ => if d.endsWith "/" then d else d ++ "/" | [] => "book/generated/")
   if args0.contains "--build" then
     let rest := args0.filter (· != "--build")
     return ← buildRun (match rest with | d :: _ => if d.endsWith "/" then d else d ++ "/" | [] => "book/generated/")

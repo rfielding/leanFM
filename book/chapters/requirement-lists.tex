@@ -416,7 +416,7 @@ and still stands proved when a Lean proof answers it.
 \section{Following an API's grammar}
 
 Share memory by communicating is not only a rule for code: it is what keeps checking feasible.
-Processes that talk only through messages are checked in time that grows with the protocol, while
+Processes that talk only through messages are checked in time linear in the protocol, while
 processes that mutate shared memory need their interleavings, whose number grows exponentially. So
 the rule goes as far down as it can, to the order in which an API may be called. The API's grammar
 is a session type between its caller and the API, and a protocol that calls it says so:

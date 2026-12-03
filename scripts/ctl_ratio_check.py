@@ -12,6 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join(ROOT, "book", "generated", "ctl-ratio.json")
 MODES = os.path.join(ROOT, "book", "generated", "ctl-ratio-modes.json")
 BUILD = os.path.join(ROOT, "book", "generated", "ctl-ratio-build.json")
+CHOICES = os.path.join(ROOT, "book", "generated", "ctl-ratio-choices.json")
 
 
 def failures(j):
@@ -54,7 +55,7 @@ def main():
         return 0
     status = 0
     # CTL alone, then the modes beyond it (can, knowsThat) over a model with senders and receivers
-    for path, what in [(PATH, "CTL"), (MODES, "CTL with can and knowsThat"), (BUILD, "building the model, in |M|")]:
+    for path, what in [(PATH, "CTL"), (MODES, "CTL with can and knowsThat"), (BUILD, "building the model, in |M|"), (CHOICES, "reading, checking and exploring k sequential choices")]:
         if not os.path.exists(path):
             print(f"FAIL: {os.path.relpath(path, ROOT)} is missing; run make ctl-ratio")
             status = 1
