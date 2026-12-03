@@ -740,6 +740,27 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
             return put (← checkPointerKept t x)
         | _, _ => return put (failed s!"unknown entry kind {kind}")
 
+/-- What Lean proves of this project's requirements (selfhost.requirements.proofs): each requirement key
+(its sentence or short name) an implementation answers with proof, pure or readonly evidence that
+passes, with the theorem or function that proves it. -/
+def leanProved (p : Project) (protocols : Array String) (files : Array MapFile) : IO (List (String × String)) := do
+  let g (j : Json) (k : String) := (j.getObjValAs? String k).toOption.getD ""
+  let rows := (implementationRows files).filter fun r => ["proof", "pure", "readonly"].contains (g r "kind")
+  let checked ← rows.mapM (checkRow p protocols files)
+  return checked.toList.filterMap fun c =>
+    if g c "status" == "proved" then some (g c "id", if (g c "theorem").isEmpty then g c "function" else g c "theorem") else none
+
+/-- A requirement row written sorry (no protocol states it) that Lean proves: listed as proved in Lean,
+naming what proves it, and no longer counted as sorry. -/
+def asLeanProved (proved : List (String × String)) (row : Json) : Json :=
+  let g (k : String) := (row.getObjValAs? String k).toOption.getD ""
+  if g "kind" != "sorry" || g "list" != "requirements" then row else
+  match (proved.lookup (g "id")).orElse fun _ => if (g "short").isEmpty then none else proved.lookup (g "short") with
+  | some t => row |>.setObjVal! "standing" (Json.str "proved") |>.setObjVal! "met" (Json.bool true) |>.setObjVal! "sorry" (Json.bool false)
+      |>.setObjVal! "verdict" (Json.str "proof") |>.setObjVal! "provedBy" (Json.str t)
+      |>.setObjVal! "reading" (Json.str s!"proved in Lean: {t}, checked by Lean's kernel and free of sorry (no protocol states it, so it has no CTL)")
+  | none => row
+
 def countWhere (rows : Array Json) (k : String) : Nat :=
   (rows.filter fun r => r.getObjValD k == Json.bool true).size
 
@@ -755,12 +776,13 @@ def listSummariesOf (p : Project) (protocols : Array String) (withClauses : Bool
   let rows := requirementRows p files errs withClauses
   -- each file's formula entries decided in one batch per protocol first (RequirementCtl.warmFormulas)
   for mf in files do LeanFM.RequirementCtl.warmFormulas mf.text (mf.reqMap.map (·.2))
-  let checked ← rows.mapM (checkRow p protocols files)
+  let proved ← leanProved p protocols files
+  let checked := (← rows.mapM (checkRow p protocols files)).map (asLeanProved proved)
   let kindN (k : String) := (rows.filter fun r => (r.getObjValAs? String "kind").toOption == some k).size
   let reqs := Json.mkObj [("name", "requirements"), ("count", rows.size),
     ("kinds", Json.mkObj [("protocol", kindN "protocol"), ("formula", kindN "formula"), ("follows", kindN "follows"), ("sorry", kindN "sorry")]),
     ("met", countWhere checked "met"), ("sorry", countWhere checked "sorry"), ("failing", countWhere checked "failing"),
-    ("standing", standingCounts checked)]
+    ("provedInLean", toJson proved.length), ("standing", standingCounts checked)]
   let irows := implementationRows files
   let ichecked ← irows.mapM (checkRow p protocols files)
   let impls := files.toList.flatMap fun mf => mf.impls.map fun d =>
@@ -856,7 +878,8 @@ def listPage (p : Project) (listed : Array String) (which : String) (offset : Na
   let rows := if which == "requirements" then requirementRows p files errs else implementationRows files
   let w ← match Window.of s!"{which} list" offset rows.size with | .ok w => pure w | .error r => return .error r
   let pg := pageOf rows w
-  let checked ← (arrOf pg "items").mapM (checkRow p protocols files)
+  let proved ← if which == "requirements" then leanProved p protocols files else pure []
+  let checked := (← (arrOf pg "items").mapM (checkRow p protocols files)).map (asLeanProved proved)
   return .ok (pg.setObjVal! "items" (Json.arr checked))
 
 /-- One row of the requirements table (selfhost.requirements.table): a checked requirement row and the

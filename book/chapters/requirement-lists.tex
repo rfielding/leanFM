@@ -300,6 +300,11 @@ on. It writes the answer to \texttt{proofs.json} beside the implementation, and 
 reads that file. A theorem that rests on \texttt{sorryAx} is failing, and one the file does not
 list is sorry.
 
+Such a requirement is written \texttt{sorry} in the requirements map, since no protocol states it and
+it has no CTL. That \texttt{sorry} says only that. When the implementation proves it, the
+requirements list, the overview and \texttt{make requirements-check} show it as proved in Lean,
+naming the theorem, and never count it as a sorry warning. LeanFM's own list has 13 such entries.
+
 LeanFM's first such theorem is the laws of run judging's four values: \texttt{not}
 twice is the identity, \texttt{and} and \texttt{or} commute, De Morgan holds both ways, and one run
 never refutes a \textsf{possibly} or proves an \textsf{always}. Its only axiom is \texttt{propext}.

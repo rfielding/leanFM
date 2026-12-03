@@ -325,9 +325,9 @@ def projectViewTests : IO Unit := do
   let nFormulas := (block.splitOn " satisfies (").length - 1
   -- a follows entry's pointer, after its =>, not the word in a requirement's English
   let nFollows := ((block.splitOn "\n").filter fun l => ((l.splitOn "\" => ").getLast!.splitOn " follows ").length > 1).length
-  expect s!"the overview counts LeanFM's requirements: 1 protocol, {nFormulas} formulas and {nFollows} grammar followed (its requirements block), the clauses and eleven entries Lean answers as sorry, all {nFormulas + nFollows + 1} met, none failing"
+  expect s!"the overview counts LeanFM's requirements: 1 protocol, {nFormulas} formulas and {nFollows} grammar followed (its requirements block), the clauses and twelve entries written sorry, the twelve Lean proves met as proved in Lean (13 theorems and walks), all {nFormulas + nFollows + 1 + 12} met, none failing"
     (num kinds "protocol" == 1 && num kinds "formula" == nFormulas && num kinds "follows" == nFollows && num kinds "sorry" == nClauses + 12 &&
-     num rq "met" == nFormulas + nFollows + 1 && num rq "failing" == 0)
+     num rq "met" == nFormulas + nFollows + 1 + 12 && num rq "provedInLean" == 13 && num rq "failing" == 0)
   let im := sec "implementations"
   let leanImpl := (((im.map (·.getObjValD "implementations")).map (·.getArr?.toOption.getD #[])).getD #[]).find? fun x =>
     (x.getObjValAs? String "impl").toOption == some "Lean"

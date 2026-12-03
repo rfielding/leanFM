@@ -119,13 +119,15 @@ def main : IO Unit := do
   -- LeanFM's own lists, from its specification directory
   let spec := specProtocols p listed
   let (sfiles, serrs) ← readMapFiles p spec
-  let srows ← (requirementRows p sfiles serrs).mapM (checkRow p spec sfiles)
+  -- an entry no protocol states but a Lean theorem proves is proved in Lean, not sorry
+  let sproved ← leanProved p spec sfiles
+  let srows := (← (requirementRows p sfiles serrs).mapM (checkRow p spec sfiles)).map (asLeanProved sproved)
   let sirows ← (implementationRows sfiles).mapM (checkRow p spec sfiles)
   let (_, simpls) ← listSummaries p listed
   let sst := ((simpls.getObjValD "implementations").getArr?.toOption.getD #[])[0]?.getD Json.null
   let sn (k : String) := ((sst.getObjValD "status").getObjValAs? Nat k).toOption.getD 0
   let formal := srows.toList.filter (g · "kind" != "sorry")
-  write "req-leanfm-summary.tex" (listing s!"LeanFM: {srows.size + sirows.size} entries; {(srows ++ sirows).toList.filter (yes · "failing") |>.length} failing; {(srows ++ sirows).toList.filter (yes · "sorry") |>.length} use sorry\nrequirements (LeanFM/LLMGenerated/LeanFM.leanfm): {formal.length} convert to CTL, {(formal.filter (yes · "met")).length} met; {(srows.toList.filter (yes · "sorry")).length} use sorry (the clauses of SelfHosting.lean)\nimplementation Lean (LeanFM/LLMGenerated/LeanFMImplementation.leanfm): {sn "proved"} proved, {sn "tested"} tested, {sn "sorry"} sorry, {sn "failing"} failing")
+  write "req-leanfm-summary.tex" (listing s!"LeanFM: {srows.size + sirows.size} entries; {(srows ++ sirows).toList.filter (yes · "failing") |>.length} failing; {(srows ++ sirows).toList.filter (yes · "sorry") |>.length} use sorry\nrequirements (LeanFM/LLMGenerated/LeanFM.leanfm): {formal.length} convert to CTL, {(formal.filter (yes · "met")).length} met; {sproved.length} proved in Lean; {(srows.toList.filter (yes · "sorry")).length} use sorry (the clauses of SelfHosting.lean)\nimplementation Lean (LeanFM/LLMGenerated/LeanFMImplementation.leanfm): {sn "proved"} proved, {sn "tested"} tested, {sn "sorry"} sorry, {sn "failing"} failing")
   -- the requirements table (selfhost.requirements.table): one row per entry of LeanFM.leanfm, a mark
   -- for each kind of evidence that passes, and the standing its implementation gives it
   let own := srows.toList.filter fun r => g r "file" == "LeanFM/LLMGenerated/LeanFM.leanfm"

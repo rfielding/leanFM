@@ -41,7 +41,7 @@ subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_6 { rank=same; "level 6" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.RequirementCtl" [label="RequirementCtl
-≈300 lines", fillcolor="#bbf7d0"];
+≈400 lines", fillcolor="#bbf7d0"];
 }
 subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.ProjectView" [label="ProjectView
