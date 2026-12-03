@@ -50,6 +50,16 @@ def run (answered : Json) : Except String Json :=
              has t "structure Done.Within (q : Ask)" && has t "bound : (val.requestId = q.requestId)" && has t "requestId : Nat -- echo"
   | .error _ => false
 
+-- an echo is a restriction like any other, in one form (selfhost.session.restrictions): listed as a
+-- conjunct, and kept by its message for the where atom
+#guard match (LeanFM.SessionTools.run "session_check" (Json.mkObj [("lean", Json.str ask)])).getD (.error "") with
+  | .ok j => ((j.getObjValD "restrictions").getArr?.toOption.getD #[]).toList.any fun r =>
+      (r.getObjValAs? String "from").toOption == some "echo" && (r.getObjValAs? String "conjunct").toOption == some "Done.requestId = q.requestId"
+  | .error _ => false
+#guard match ctl (Json.mkObj [("lean", Json.str ask), ("formula", Json.str "(always (implies (on Done) (where \"Done.requestId = q.requestId\")))")]) with
+  | .ok j => (j.getObjValAs? String "verdict").toOption == some "proved"
+  | .error _ => false
+
 /-! Refusals -/
 
 -- an echo on a message that answers nothing

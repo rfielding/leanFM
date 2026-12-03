@@ -1341,7 +1341,10 @@ def restrictionsOf (p : Protocol) : List (String × String × String) :=
   let minter (target : String) : String :=
     ((ms.find? fun m => m.fields.any fun fl => fl.name == target && fl.mark == .fresh).map (·.name)).getD "the message that minted it"
   let linkRows := p.linkTargets.map fun ((label, f), target) => (label, "identity link", s!"{label}.{f} = {minter target}.{target}")
-  whereRows ++ constraintRows ++ keyRows ++ linkRows
+  let echoRows := msgs.flatMap fun i => match i.cause with
+    | some c => i.echoes.map fun f => (i.label, "echo", s!"{i.id.getD i.label}.{f} = {c}.{f}")
+    | none => []
+  whereRows ++ constraintRows ++ keyRows ++ linkRows ++ echoRows
 
 @[noinline] def conjunctTable (p : Protocol) : Array (Interaction String × List String) := Id.run do
   -- built once per protocol: every interaction's conjuncts, read and written back once (a large
@@ -1365,7 +1368,11 @@ def restrictionsOf (p : Protocol) : List (String × String × String) :=
       (Session.Where.parse c.text).toOption.map fun ex =>
         ((Session.Types.selfify ex).mapIds fun x => if x == "self" then me else x).render
     let fromLinks := (p.linkTargets.filter (·.1.1 == i.label)).map fun ((_, f), target) => s!"{me}.{f} = {minter target}.{target}"
-    out := out.push (i, (fromWhere ++ fromType ++ fromLinks).map LeanFM.Logic.normConjunct |>.eraseDups)
+    -- an Echo field repeats its cause's (selfhost.session.restrictions)
+    let fromEchoes := match i.cause with
+      | some c => i.echoes.map fun f => s!"{me}.{f} = {c}.{f}"
+      | none => []
+    out := out.push (i, (fromWhere ++ fromType ++ fromLinks ++ fromEchoes).map LeanFM.Logic.normConjunct |>.eraseDups)
   return out
 
 /-- The where conjuncts a step of the state graph keeps (selfhost.logic.where-atom), from the
