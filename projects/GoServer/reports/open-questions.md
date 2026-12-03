@@ -5,7 +5,7 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 
 ## Which message is meant
 
-- turn-order: scenario 1.1 (A turn never ends twice / One end per turn): which message of GoServer does WHEN "a turn ends" mean? Bind the phrase to it in leanfm-terms.json
+- turn-order: scenario 1.1 (A turn never ends twice / One end per turn): which message of GoServer does WHEN "a turn ends" mean? Bind the phrase to it in leanfm-terms.json; if it speaks of a value or a time, not a message, say so: it becomes a where clause or a deadline
 
 ## Not translated yet
 

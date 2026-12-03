@@ -43,7 +43,7 @@ def decideAll (protoArgs : Json) (protoName : String) (messages : List String) (
       for k in ["WHEN", "THEN"] do
         if tr.formula.isNone && tr.why == s!"its {k} names no message of the protocol" then
           let text := " ".intercalate (((Ears.stepsOf steps).filter (·.1 == k)).map (·.2))
-          questions := questions.push s!"{whose}: scenario {id} ({r.name} / {sname}): which message of {protoName} does {k} \"{text}\" mean? Bind the phrase to it in leanfm-terms.json"
+          questions := questions.push s!"{whose}: scenario {id} ({r.name} / {sname}): which message of {protoName} does {k} \"{text}\" mean? Bind the phrase to it in leanfm-terms.json; if it speaks of a value or a time, not a message, say so: it becomes a where clause or a deadline"
       for u in tr.unknown do
         fs := fs.push s!"{whose}: scenario {id} ({r.name} / {sname}) names `{u}`, which is no message of {protoName}"
       let (verdict, report, path) := match tr.formula with

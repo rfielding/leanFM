@@ -5,7 +5,7 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 
 ## Which message is meant
 
-- openspec-check: scenario 2.1 (Translate scenarios by their words / A scenario naming no message): which message of McpCall does WHEN "a scenario names no message" mean? Bind the phrase to it in leanfm-terms.json
+- openspec-check: scenario 2.1 (Translate scenarios by their words / A scenario naming no message): which message of McpCall does WHEN "a scenario names no message" mean? Bind the phrase to it in leanfm-terms.json; if it speaks of a value or a time, not a message, say so: it becomes a where clause or a deadline
 
 ## Not translated yet
 
