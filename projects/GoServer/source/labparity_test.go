@@ -81,14 +81,16 @@ func TestCreateGameSeatPlanAndBotSettings(t *testing.T) {
 
 func waitFor(t *testing.T, tb *table, who string, cond func(GameState) bool) GameState {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	// bounded, but generous: a CI runner with the race detector plays bots several times slower
+	deadline := time.Now().Add(60 * time.Second)
+	var last GameState
 	for time.Now().Before(deadline) {
-		if st := tb.state(t, who); cond(st) {
-			return st
+		if last = tb.state(t, who); cond(last) {
+			return last
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatal("condition not reached")
+	t.Fatalf("condition not reached in 60 s; the game stood at move %d", last.MoveNo)
 	return GameState{}
 }
 
