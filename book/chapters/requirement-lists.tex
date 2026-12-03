@@ -185,9 +185,9 @@ group does not stand in for the messages of a replication protocol, which the pr
 still get right. So PlaceOrder says nothing about islands, and the same requirements can be met
 on one machine or across three regions.
 
-\section{Proved, tested, sorry, failing}
+\section{Proved, tested, conjectured, sorry, failing}
 
-Every requirement has one of four standings, strongest first:
+Every requirement has one of five standings, strongest first:
 
 \begin{center}
 \begin{tabular}{@{}lll@{}}
@@ -196,6 +196,7 @@ standing & what shows it & the check \\
 \midrule
 proved & its CTL holds over the protocol (and the implementation's run conforms) & ok \\
 tested & a run of the implementation meets it, as one run can & ok \\
+conjectured & an argument from a named assumption nobody has proved & warning \\
 sorry & nothing yet, or a run that does not show it yet & warning \\
 failing & disproved, or a run refutes it & error \\
 \bottomrule
@@ -214,6 +215,24 @@ on every run. That is the whole difference between tested and proved. It is also
 or a set of samples tests a requirement but never proves it. One claim a run does settle outright is
 \textsf{possibly}~$p$ (EF~$p$): a run that reaches $p$ is a witness, which is how a feature's
 trigger is shown possible.
+
+\subsection{Conjectured}
+
+Some claims are argued but cannot be proved. A token can't be forged because discrete log is hard,
+yet nobody has proved that it is. An algorithm can be too large to check with the resources at hand,
+yet still be believed correct. Such a claim is not sorry, since there is an argument, and it is not
+proved, since the argument rests on something unproved. Its standing is \emph{conjectured}, and the
+answer names the assumption:
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+"Tokens cannot be forged" => conjecture "HMAC-SHA256 cannot be forged without the key";
+\end{lstlisting}
+A conjecture can also be written in Lean, as an \texttt{axiom}, and a theorem proved from it. Lean's
+kernel checks the proof, and the build records the axioms each theorem rests on. A theorem that
+rests on any axiom beyond Lean's standard three (\texttt{propext}, \texttt{Classical.choice} and
+\texttt{Quot.sound}) stands conjectured, naming that axiom. So does a proof by
+\texttt{native\_decide}, which trusts the compiled code through \texttt{Lean.ofReduceBool}.
+A conjecture never hides a failure: a requirement disproved over its protocol is failing, whatever
+its evidence says.
 
 One run is one path through the system, so it proves what one path can. It can show that
 something is \emph{possible}: one run where it happens is enough. It can refute an

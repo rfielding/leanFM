@@ -599,6 +599,7 @@ def implementationRows (files : Array MapFile) : Array Json := Id.run do
           | .purity t => [("kind", "pure"), ("function", Json.str t), ("viewer", "text")]
           | .readonly t => [("kind", "readonly"), ("function", Json.str t), ("viewer", "text")]
           | .samples f => [("kind", "samples"), ("samples", Json.str f), ("viewer", "text")]
+          | .conjecture t => [("kind", "conjecture"), ("statement", Json.str t), ("viewer", "text")]
           | .pointer ptr => pointerFields ptr
         out := out.push (Json.mkObj (base ++ [("id", Json.str k)] ++ fields))
       for (h, i) in d.hints.zipIdx do
@@ -724,12 +725,13 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
             | .signal c start => pure (signalChecked c start (← readSamples p (g "samples")))
             | _ => pure (failed s!"samples {g "samples"}: \"{key}\" is not a signal requirement; samples answer only a signal claim")
           | "test" => pure (testChecked (g "test"))
+          | "conjecture" => pure (conjectureChecked (g "statement"))
           | "sorry" => pure (sorryChecked (g "text"))
           | _ => pure (failed s!"\"{key}\" is a requirement of {imp.path}: answer it with evidence (conform or sorry), not with CTL of its own")
         return put ev [("evidence", true), ("status", Json.str (status rc (some ev)))]
       | none =>
         match kind, ptr with
-        | "conform", _ | "test", _ | "proof", _ | "pure", _ | "readonly", _ | "samples", _ => return put (failed s!"\"{key}\" is not a requirement of {imp.path}")
+        | "conform", _ | "test", _ | "proof", _ | "pure", _ | "readonly", _ | "samples", _ | "conjecture", _ => return put (failed s!"\"{key}\" is not a requirement of {imp.path}")
         | _, some x =>
           match pointerProtocol x with
           | none => return put (sorryChecked (g "text"))
@@ -766,7 +768,7 @@ def listSummariesOf (p : Project) (protocols : Array String) (withClauses : Bool
     let st (k : String) := (named.filter (· == k)).size
     Json.mkObj [("impl", Json.str d.name), ("file", Json.str mf.path), ("of", Json.str d.of), ("hints", d.hints.length),
       ("failing", countWhere mine "failing"),
-      ("status", Json.mkObj [("proved", st "proved"), ("tested", st "tested"),
+      ("status", Json.mkObj [("proved", st "proved"), ("tested", st "tested"), ("conjectured", st "conjectured"),
         ("sorry", st "sorry" + (imported - named.size)), ("failing", st "failing")])]
   let implsJ := Json.mkObj [("name", "implementations"), ("count", irows.size), ("implementations", Json.arr impls.toArray),
     ("failing", countWhere ichecked "failing"), ("sorry", countWhere ichecked "sorry")]
@@ -821,7 +823,8 @@ def fileRequirements (p : Project) (protocols : Array String) (f : String) : IO 
         let evSt := mine.toList.filterMap fun e => (e.getObjValAs? String "status").toOption
         let standing := if st == "failing" || evSt.contains "failing" then "failing"
           else if evSt.contains "proved" || st == "proved" then "proved"
-          else if evSt.contains "tested" then "tested" else st
+          else if evSt.contains "tested" then "tested"
+          else if evSt.contains "conjectured" && st != "tested" then "conjectured" else st
         let proto := (r.getObjValAs? String "name").toOption.getD ""
         ((r.setObjVal! "standing" (Json.str standing)).setObjVal! "evidence" (Json.arr mine)).setObjVal! "protocol" (Json.str proto)
   return explicit ++ (← implicitRows text)

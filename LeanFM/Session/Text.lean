@@ -140,6 +140,8 @@ inductive Evidence where
   | readonly (name : String)
   /-- samples (a JSON array or event lines) under the project root, for a signal requirement -/
   | samples (path : String)
+  /-- a named assumption the requirement rests on, unproved (selfhost.requirements.conjectures) -/
+  | conjecture (statement : String)
   | pointer (p : Pointer)
   deriving Inhabited, Repr, BEq
 
@@ -1167,6 +1169,10 @@ def implementationDecl (body : Lean.Syntax) : R ImplDef := do
           match ev[1].isStrLit? with | some t => pure (Evidence.readonly t) | none => failAt ev "readonly \"Function.name\""
         else if w.isAtom && w.getAtomVal == "samples" then
           match ev[1].isStrLit? with | some t => pure (Evidence.samples t) | none => failAt ev "samples \"path\""
+        else if w.isAtom && w.getAtomVal == "conjecture" then
+          match ev[1].isStrLit? with
+          | some t => if t.trimAscii.isEmpty then failAt ev "a conjecture must say what it assumes" else pure (Evidence.conjecture t)
+          | none => failAt ev "conjecture \"statement\""
         else pure (Evidence.pointer (← pointerOf w))
       d := { d with entries := d.entries ++ [(k, v)] }
     else if a.isAtom && a.getAtomVal == "hint" then

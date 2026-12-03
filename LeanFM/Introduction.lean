@@ -65,7 +65,7 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
     ("book", "leanfm://project/book/main.pdf"), ("next", Json.arr next)]
   let fileLines := "\n".intercalate (chosenFiles.toList.map fun f => s!"  - {f}")
   let text := s!"{about}\n\n{rule}\n\nProjects: {", ".intercalate (ps.toList.map (·.name))}.\n" ++
-    s!"{chosen.name}: {n "proved"} proved, {n "tested"} tested, {n "sorry"} sorry, {n "failing"} failing.\n" ++
+    s!"{chosen.name}: {n "proved"} proved, {n "tested"} tested, {n "conjectured"} conjectured, {n "sorry"} sorry, {n "failing"} failing.\n" ++
     s!"Its requirement files:\n{fileLines}\n\nStart with session_explore on one of them (project {chosen.name}, file as above): " ++
     "the tree is the requirements list, each row with its standing, its interaction diagram and its CTL."
   return .ok (text, body)

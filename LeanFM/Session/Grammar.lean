@@ -345,7 +345,7 @@ def requirementsBody : Parser := node `LeanFM.Session.Grammar.requirementsBody
 
 /-- Evidence for an imported requirement, or a pointer for the implementation's own CTL. -/
 def evidence : Parser := node `LeanFM.Session.Grammar.evidence
-  ((W "conform" >> strLitP) <|> (W "test" >> strLitP) <|> (W "proof" >> strLitP) <|> (W "pure" >> strLitP) <|> (W "readonly" >> strLitP) <|> (W "samples" >> strLitP) <|> reqPointer)
+  ((W "conform" >> strLitP) <|> (W "test" >> strLitP) <|> (W "proof" >> strLitP) <|> (W "pure" >> strLitP) <|> (W "readonly" >> strLitP) <|> (W "samples" >> strLitP) <|> (W "conjecture" >> strLitP) <|> reqPointer)
 /-- One line of an implementation: `refines P by Q;`, `hint "text";` or `"name" => evidence;`. -/
 def implItem : Parser := node `LeanFM.Session.Grammar.implItem
   ((W "refines" >> identP >> W "by" >> identP >> ";") <|> (W "hint" >> strLitP >> ";") <|> (strLitP >> " => " >> evidence >> ";"))

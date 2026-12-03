@@ -118,6 +118,27 @@ def ro : Lean.Json := Lean.Json.mkObj
   | .ok (_, a) => a.impls.toList.any fun d => d.entries == [("pay", .proof "Orders.payProof")]
   | .error _ => false
 
+-- conjectures (selfhost.requirements.conjectures): argued from a named assumption, neither proved nor tested
+def withAxiom : Json := Json.mkObj [
+  ("Dlog", Json.mkObj [("exists", true), ("axioms", Json.arr #["propext", "Crypto.dlogHard"]), ("sorryFree", true)]),
+  ("Native", Json.mkObj [("exists", true), ("axioms", Json.arr #["propext", "Lean.ofReduceBool"]), ("sorryFree", true)])]
+-- a theorem resting on the project's own axiom stands conjectured, naming the axiom; native_decide's trust too
+#guard let c := proofChecked "Dlog" (some withAxiom); !c.met && !c.failing && c.standing == "conjectured" && (c.reading.splitOn "Crypto.dlogHard").length > 1
+#guard (proofChecked "Native" (some withAxiom)).standing == "conjectured"
+#guard status (sorryChecked "") (some (proofChecked "Dlog" (some withAxiom))) == "conjectured"
+-- a conjecture entry names its statement; it never hides a failing requirement, and is weaker than a run
+#guard let c := conjectureChecked "discrete log is hard"; c.standing == "conjectured" && (c.reading.splitOn "discrete log is hard").length > 1
+#guard status (sorryChecked "") (some (conjectureChecked "x")) == "conjectured"
+#guard status (checkPointer two (.formula "PlaceOrder" "(AG (not (on Pay)))")) (some (conjectureChecked "x")) == "failing"
+#guard standings == ["proved", "tested", "conjectured", "sorry", "failing"]
+#guard match Text.readMaps "import LeanFM.Session.Syntax\nimplementation Go of Orders.Requirements {\n  \"pay\" => conjecture \"HMAC-SHA256 cannot be forged without the key\";\n}\n" with
+  | .ok (_, a) => a.impls.toList.any fun d => d.entries == [("pay", .conjecture "HMAC-SHA256 cannot be forged without the key")]
+  | .error _ => false
+-- an empty conjecture is refused where it is written
+#guard match Text.readMaps "import LeanFM.Session.Syntax\nimplementation Go of Orders.Requirements {\n  \"pay\" => conjecture \"  \";\n}\n" with
+  | .ok _ => false
+  | .error e => (e.splitOn "a conjecture must say what it assumes").length > 1
+
 -- short names: an identifier before the sentence, unique in the map
 #guard match Text.readText (withMap "  Placed \"placed\" => PlaceOrder;\n  \"pay\" => PlaceOrder satisfies (AG (EF stop));\n") with
   | .ok (_, a) => a.reqShort.toList == [("Placed", "placed")] && (a.reqMap.getD #[]).size == 2

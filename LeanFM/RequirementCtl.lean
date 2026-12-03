@@ -52,6 +52,7 @@ meets its formula is tested, any other met entry proved; a hint has none. -/
 def Checked.standing (c : Checked) : String :=
   if c.failing then "failing"
   else if c.met && (c.verdict == "tested" || c.verdict == "conforms") then "tested"
+  else if c.verdict == "conjectured" then "conjectured"
   else if c.met && c.verdict == "proof" then "proved"
   else if c.met then "proved"
   else if c.verdict == "true" then "hint"
@@ -250,6 +251,14 @@ def checkConform (text : String) (req : Text.Pointer) (events : Except String Js
           | _ => { verdict := "conforms", met := true,
                    reading := s!"session_conform against {n}: conforms; the protocol's always properties hold on this run" }
 
+/-- The axioms every Lean proof may rest on; any other is a conjecture (selfhost.requirements.conjectures). -/
+def standardAxioms : List String := ["propext", "Classical.choice", "Quot.sound"]
+
+/-- Conjecture evidence: argued from a named assumption, neither proved nor tested. -/
+def conjectureChecked (statement : String) : Checked :=
+  { verdict := "conjectured",
+    reading := s!"rests on the conjecture: {statement}; neither proved nor tested, so if the conjecture is false the requirement may fail" }
+
 /-- `proof "Name"` (selfhost.requirements.proofs): judged from proofs.json, which the build writes by
 checking each theorem with Lean's kernel. The server never compiles or runs the theorem. -/
 def proofChecked (name : String) (proofs : Option Json) : Checked :=
@@ -264,8 +273,16 @@ def proofChecked (name : String) (proofs : Option Json) : Checked :=
       let axioms := ((line.getObjValD "axioms").getArr?).toOption.getD #[] |>.toList.filterMap (·.getStr?.toOption)
       if !exists_ then failed s!"proof {name}: no such theorem in LeanFM.Proofs"
       else if !free then failed s!"proof {name} rests on sorry (its axioms: {", ".intercalate axioms})"
-      else { verdict := "proof", met := true,
-             reading := s!"proof {name}: checked by Lean's kernel, free of sorry; its axioms: {if axioms.isEmpty then "none" else ", ".intercalate axioms}" }
+      else
+        -- an axiom of the project's own is a conjecture stated in Lean (selfhost.requirements.conjectures)
+        let own := axioms.filter (!standardAxioms.contains ·)
+        let ownText := ", ".intercalate own
+        let what := if own.length == 1 then "an axiom" else "axioms"
+        let which := if own.length == 1 then "that conjecture" else "those conjectures"
+        if !own.isEmpty then
+          { verdict := "conjectured",
+            reading := s!"proof {name}: checked by Lean's kernel, free of sorry, but it rests on {ownText}, {what} beyond Lean's standard three: proved from {which}, so it stands conjectured" }
+        else { verdict := "proof", met := true, reading := s!"proof {name}: checked by Lean's kernel, free of sorry; its axioms: {if axioms.isEmpty then "none" else ", ".intercalate axioms}" }
 
 /-- Pure evidence (selfhost.requirements.proofs): scripts/lean/ProofCheck.lean's walk of what the function can reach,
 read from proofs.json under `pure Name`. -/
@@ -321,9 +338,10 @@ def status (req : Checked) (ev : Option Checked) : String :=
   else if evPasses && (ev.map (·.verdict)) == some "proof" then "proved"
   else if req.met && evPasses then "proved"
   else if evPasses then "tested"
+  else if (ev.map (·.verdict)) == some "conjectured" then "conjectured"
   else "sorry"
 
 /-- The standings, strongest first. -/
-def standings : List String := ["proved", "tested", "sorry", "failing"]
+def standings : List String := ["proved", "tested", "conjectured", "sorry", "failing"]
 
 end LeanFM.RequirementCtl
