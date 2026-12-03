@@ -1646,8 +1646,6 @@ def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.ru
     let n := nodes[i]!
     let outs := (bySrc.getD n.state #[]).toList
     let stutter := terminals.contains n.state || outs.isEmpty
-    if outs.isEmpty && !terminals.contains n.state && !deadlocks.contains n.state then
-      deadlocks := deadlocks ++ [n.state]
     let mut next : Array Nat := #[]
     let mut own : Array (List String) := #[]
     let mut sees : Array (List String) := #[]
@@ -1687,6 +1685,14 @@ def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.ru
     owners := owners.push own
     parties := parties.push sees
     i := i + 1
+  -- the states with no way on that may not end, in order of first visit, found after the walk:
+  -- updated inside it, this list made the compiler copy the walk's state on every step, and
+  -- GoServer's model took 14.4 s instead of 0.1 (selfhost.session.ctl-scale)
+  let mut seenDead : Std.HashSet String := {}
+  for n in nodes do
+    if !terminals.contains n.state && (bySrc.getD n.state #[]).isEmpty && !seenDead.contains n.state then
+      seenDead := seenDead.insert n.state
+      deadlocks := deadlocks ++ [n.state]
   return some { task := t, nodes, succ, deadlocks, owners, parties }
 
 /-- A model is closed when every node has its successor list and every successor is a node: a

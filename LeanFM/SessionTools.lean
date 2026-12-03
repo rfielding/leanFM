@@ -2277,6 +2277,13 @@ def faithful (p : Protocol) (fa : Json) (args : Json := Json.mkObj []) : Except 
       , ("note", Json.str v.note) ])
   | _ => throw "faithful is \"rules\", {task: an inline draft as check_ctl takes} or {lean: another protocol text}"
 
+/-- An answer decided over the interleavings of a protocol's threads, saying what that order means. -/
+def interleavedAnswer (threadCount : Nat) (answer : Json) (brokenThread : Option String) : Json :=
+  let reading := (answer.getObjValAs? String "reading").toOption.getD ""
+  answer.setObjVal! "thread" Json.null
+    |>.setObjVal! "reading" (Json.str s!"{reading} (decided over the interleavings of the protocol's {threadCount} threads: {match brokenThread with | some t => s!"thread {t} cannot always end on its own machine, so the threads were not composed; " | none => ""}an order between threads is an order of interleavings no participant observes; ask a question across threads of their causes)")
+    |>.setObjVal! "brokenThread" (match brokenThread with | some t => Json.str t | none => Json.null)
+
 /-- A CTL formula over one session of the protocol: the protocol's state graph handed to the
 logic tools' checker as an inline task, so `{"on": "Charge"}` holds in the state a Charge has
 just reached, and the answer carries a witness or counterexample path. -/
@@ -2328,10 +2335,7 @@ def ctl (args : Json) : Except String Json := do
       let answer := answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
       if threads.length ≤ 1 then return answer
       -- several threads, or none named: the interleaved model, which says what its order means
-      let reading := (answer.getObjValAs? String "reading").toOption.getD ""
-      return answer.setObjVal! "thread" Json.null
-        |>.setObjVal! "reading" (Json.str s!"{reading} (decided over the interleavings of the protocol's {threads.length} threads: {match brokenThread with | some t => s!"thread {t} cannot always end on its own machine, so the threads were not composed; " | none => ""}an order between threads is an order of interleavings no participant observes; ask a question across threads of their causes)")
-        |>.setObjVal! "brokenThread" (match brokenThread with | some t => Json.str t | none => Json.null)
+      return interleavedAnswer threads.length answer brokenThread
   | .error _ =>
     -- no formula: properties built from this protocol, each decided (selfhost.session.properties)
     let ss ← p.global.suggestions p.name p.roles secretsOf (SessionCtl.sessionBoundsOf args)
@@ -2401,10 +2405,14 @@ def ctlWith (args : Json) (pre : Option (Json × Nat)) : Except String Json := d
   match pre, (args.getObjVal? "formula").toOption with
   | some (d, n), some formula =>
     let p ← parseProtocol args
-    -- a protocol of several threads routes its formulas by thread (selfhost.session.threads)
-    if (SessionCtl.Threads.threads p.name p.global).length > 1 then return withValues args (← ctl args)
     let answer ← SessionCtl.checkFormulaOn p.name d n formula (SessionCtl.sessionBoundsOf args)
-    return withValues args (answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean))
+    let answer := answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
+    -- a draft is made for a protocol of several threads only when no thread owns the formula and the
+    -- threads cannot be composed (ctlDraft), which is ctl's interleaved case: the same answer, the
+    -- graph not built a second time
+    let threads := SessionCtl.Threads.threads p.name p.global
+    if threads.length > 1 then return withValues args (interleavedAnswer threads.length answer none)
+    return withValues args answer
   | _, _ => (ctl args).map (withValues args)
 
 /-- JSON as YAML in block style: keys and strings in JSON's double quotes (valid YAML), so nothing

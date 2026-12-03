@@ -1282,7 +1282,12 @@ def main : IO Unit := do
   -- thread's own machine (selfhost.session.threads), not the 10969 states of every thread interleaved
   expect "MCP session_ctl proves PlayMove can happen in GoServer over its own thread's 4 states, with a witness" (gEf.body.contains "\"verdict\":\"proved\"" && gEf.body.contains "\"states\":4" && gEf.body.contains "\"thread\":\"GoServer / branch 2 / block 2 sessions / branch 1 / sessions\"" && gEf.body.contains "witness: PlayMove")
   expect "MCP session_ctl answers the formula in CTL notation" (gEf.body.contains "\"notation\":\"possibly PlayMove\"")
+  let afStart ← IO.monoMsNow
   let gAf ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":58,\"method\":\"tools/call\",\"params\":{\"name\":\"session_ctl\",\"arguments\":{\"example\":\"goserver\",\"formula\":{\"AF\":{\"on\":\"PlayMove\"}}}}}"
+  let afMs := (← IO.monoMsNow) - afStart
+  -- the checker model is built in linear time (selfhost.session.ctl-scale): 38,922 nodes took 14.4 s
+  -- while the walk copied its state on every step, and well under a second since
+  expect s!"MCP session_ctl decides GoServer's AF over all its threads interleaved in under 5 s (took {afMs} ms)" (afMs < 5000)
   expect "MCP session_ctl disproves that PlayMove always happens in GoServer, with a counterexample that loops" (gAf.body.contains "\"verdict\":\"disproved\"" && gAf.body.contains "counterexample:" && gAf.body.contains "then repeats from")
   let exBad ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":42,\"method\":\"tools/call\",\"params\":{\"name\":\"session_check\",\"arguments\":{\"example\":\"../../etc/passwd\"}}}"
   expect "MCP refuses an example LeanFM does not carry, naming the ones it does" (exBad.body.contains "example must be one of goserver" && !exBad.body.contains "root:")
