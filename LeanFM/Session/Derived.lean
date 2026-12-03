@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import LeanFM.Session.Where
+import LeanFM.CallLimits
 
 /-!
 # Sessions derived from the protocol (clause selfhost.session.derived-sessions)
@@ -106,6 +107,9 @@ structure Result where
   beyond       : Nat
   /-- Sessions whose events are exactly those of one simulated session. -/
   matching     : Nat
+  /-- the call's logSessions and derivedEvents (selfhost.mcp.limits.models) -/
+  limitSessions : Nat := maxSessions
+  limitEvents   : Nat := maxEvents
   deriving Repr
 
 /-- The root of `i`, compressing the path it walked. -/
@@ -132,7 +136,7 @@ def union (parent : Array Nat) (a b : Nat) : Array Nat :=
 def pad (n : Nat) : String := "e" ++ "".pushn '0' (3 - min 3 (toString n).length) ++ toString n
 
 /-- Group `evs` (in stream order) into sessions by the equations and the cause and prior links. -/
-def group (eqs : List Equation) (input : Array Ev) : Result := Id.run do
+def group (eqs : List Equation) (input : Array Ev) (maxEvents : Nat := maxEvents) (maxSessions : Nat := maxSessions) : Result := Id.run do
   let evs := input.extract 0 maxEvents
   let n := evs.size
   -- equation classes over (message, field) sides
@@ -196,7 +200,7 @@ def group (eqs : List Equation) (input : Array Ev) : Result := Id.run do
   let matching := (all.filter fun g => match g.simulated with
     | [s] => attributedOf s == g.events.size
     | _ => false).size
-  return { equations := eqs, sessions := sorted.extract 0 maxSessions, omitted := sorted.size - min sorted.size maxSessions, unattributed := ((Array.range n).filter fun i => !attributed i), considered := n, beyond := input.size - n, matching }
+  return { equations := eqs, sessions := sorted.extract 0 maxSessions, omitted := sorted.size - min sorted.size maxSessions, unattributed := ((Array.range n).filter fun i => !attributed i), considered := n, beyond := input.size - n, matching, limitSessions := maxSessions, limitEvents := maxEvents }
 
 def Result.json (r : Result) : Json :=
   let beyond := r.beyond
@@ -209,6 +213,7 @@ def Result.json (r : Result) : Json :=
     ("considered", r.considered), ("beyond", beyond), ("matching", r.matching),
     ("reading", Json.str (s!"{r.sessions.size + r.omitted} sessions derived from {r.equations.length} where-clause equation{if r.equations.length == 1 then "" else "s"} and the cause and prior links over {r.considered} events; " ++
       s!"{r.unattributed.size} unattributed; {r.matching} match one simulated session exactly" ++
-      (if beyond > 0 then s!"; {beyond} events beyond the first {maxEvents} not grouped" else "")))]
+      (if r.omitted > 0 then s!"; {r.omitted} sessions beyond the first {r.limitSessions} not listed ({CallLimits.raise "logSessions" r.limitSessions})" else "") ++
+      (if beyond > 0 then s!"; {beyond} events beyond the first {r.limitEvents} not grouped ({CallLimits.raise "derivedEvents" r.limitEvents})" else "")))]
 
 end LeanFM.Session.Derived

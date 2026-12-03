@@ -82,10 +82,10 @@ def maxInstances : Nat := 4
 def maxStates : Nat := 2000
 
 /-- The instances explored: `n` of every accept, numbered s1, s2, ... in accept order. -/
-def instancesOf (sys : System) (n : Nat) : Except String (List Inst) := do
+def instancesOf (sys : System) (n : Nat) (maxInstances : Nat := maxInstances) : Except String (List Inst) := do
   if n == 0 then throw "explore at least one instance"
   if n * sys.accepts.length > maxInstances then
-    throw s!"{n} instance{if n == 1 then "" else "s"} of each of {sys.accepts.length} accepts is {n * sys.accepts.length} in all; at most {maxInstances} are explored"
+    throw s!"{n} instance{if n == 1 then "" else "s"} of each of {sys.accepts.length} accepts is {n * sys.accepts.length} in all; at most {maxInstances} are explored; {CallLimits.raise "instancesTotal" maxInstances}"
   let mut out : Array Inst := #[]
   for (a, ai) in sys.accepts.zipIdx do
     for _ in [0:n] do
@@ -159,8 +159,8 @@ def serialsOf (inst : Inst) (n : Conform.NextStep) : List Shared :=
   (roles.filterMap fun r => inst.given.lookup r).filter (fun x => x.serial) |>.eraseDups
 
 /-- Explore `n` instances of every accept, interleaved. -/
-def explore (sys : System) (n : Nat) : Except String Graph := do
-  let insts <- instancesOf sys n
+def explore (sys : System) (n : Nat) (maxInstances : Nat := maxInstances) (maxStates : Nat := maxStates) : Except String Graph := do
+  let insts <- instancesOf sys n maxInstances
   let ids := insts.map (fun x => x.id)
   if ids.eraseDups.length != ids.length then throw "two instances have one id"
   let start : PState := { sts := insts.map fun i => { g := i.body, bind := [] }, holders := [] }
@@ -209,7 +209,7 @@ def explore (sys : System) (n : Nat) : Except String Graph := do
               | some d => pure d
               | none =>
                 if states.size >= maxStates then
-                  throw s!"more than {maxStates} states with {insts.length} instances; nothing was proved, so explore fewer instances"
+                  throw s!"more than {maxStates} states with {insts.length} instances; nothing was proved, so explore fewer instances or {CallLimits.raise "instanceStates" maxStates}"
                 let d := states.size
                 index := index.insert k d
                 states := states.push q
@@ -347,8 +347,8 @@ structure Report where
 
 /-- Explore `n` instances of every accept and decide everything: deadlocks, isolation, each
 per-instance formula for every instance and each system formula. -/
-def run (sys : System) (n : Nat) (perInstance properties : List Json) : Except String Report := do
-  let g <- explore sys n
+def run (sys : System) (n : Nat) (perInstance properties : List Json) (maxInstances : Nat := maxInstances) (maxStates : Nat := maxStates) : Except String Report := do
+  let g <- explore sys n maxInstances maxStates
   let draft := g.draft sys.name
   let msgs := g.messages
   let per := perInstance.flatMap fun f => g.insts.map fun i =>

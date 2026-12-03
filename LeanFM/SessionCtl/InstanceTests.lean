@@ -128,8 +128,8 @@ def other : System := { OrderedShop with shared := OrderedShop.shared ++ [{ name
 /-! ## Bounds -/
 
 #guard (explore Shop 0 |>.toOption.isNone) && (run Shop 3 [] [] |>.toOption.isNone)
-#guard (match explore Shop 3 with | .error e => e | .ok _ => "") ==
-  "3 instances of each of 2 accepts is 6 in all; at most 4 are explored"
+#guard (match explore Shop 3 with | .error e => e | .ok _ => "").startsWith
+  "3 instances of each of 2 accepts is 6 in all; at most 4 are explored; this is the instancesTotal limit (4)"
 
 /-! ## The text reading and the tool -/
 
@@ -177,6 +177,10 @@ def args (text : String) (more : List (Prod String Json) := []) : Json := Json.m
 -- the tool's limits
 #guard (field (tool (args shopText [("instances", 3)])) "verdict").startsWith "instances is at most 4" ||
   (field (tool (args shopText [("instances", 3)])) "verdict").startsWith "3 instances of each"
+-- the bounds are the call's limits (selfhost.mcp.limits.models): raised, three of each accept run,
+-- and lowered, the interleaving's states refuse, naming instanceStates
+#guard field (tool (args shopText [("instances", 3), ("limits", Json.mkObj [("instancesTotal", (6 : Nat))])])) "verdict" == "deadlock"
+#guard (field (tool (args (shopText.replace " serial;" ";") [("instances", 2), ("limits", Json.mkObj [("instanceStates", (100 : Nat))])])) "verdict").contains "instanceStates"
 #guard field (tool (args "protocol P (A, B) { Ping from A to B; }")) "verdict" ==
   "the text declares no system; add one after the protocols: system Shop { instance db : Db serial; accept Order (fresh Client, db); }"
 

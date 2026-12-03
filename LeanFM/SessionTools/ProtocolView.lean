@@ -308,7 +308,7 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
   let drawing ← if source == "possible" then pure drawing else do
     let k := (drawing.getObjValAs? Nat "node").toOption.getD 0
     let p ← parseProtocol args
-    let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, ""))
+    let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, "")) (LeanFM.CallLimits.get args "outlineNodes")
     let lines := Outline.labelLines nodes k
     let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes") (lim := Text.limitsOf args)
     -- the run: kept, or made now (selfhost.session.load)
@@ -397,7 +397,7 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
   let unhandled : Json := match Session.Coverage.ofText p.lean with
     | .ok rows => match rows.find? (·.name == p.name) with
       | some r =>
-        let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, ""))
+        let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, "")) (LeanFM.CallLimits.get args "outlineNodes")
         let isUnnamed (n : Outline.Node) : Bool := n.protocol == p.name &&
           ((n.kind == "message" && r.unnamed.contains n.message) ||
            (n.kind == "event" && r.unnamed.any fun l => n.label.startsWith (l ++ " at ")))

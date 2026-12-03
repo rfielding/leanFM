@@ -43,6 +43,13 @@ def registry : List Limit :=
   , ⟨"simulateEvents", 600, "events", "events of one simulated session"⟩
   , ⟨"simulateLoops", 8, "turns", "turns of a loop in a simulated session"⟩
   , ⟨"simulateSpread", 5000, "ms", "time between simulated session starts"⟩
+  -- sessions derived from a log and the models session_instances and session_explore build (selfhost.mcp.limits.models)
+  , ⟨"logSessions", 200, "sessions", "sessions a log is grouped into that an answer lists"⟩
+  , ⟨"derivedEvents", 600, "events", "events where-clause equations group into sessions"⟩
+  , ⟨"instancesTotal", 4, "instances", "instances session_instances explores, every accept's together"⟩
+  , ⟨"instanceStates", 2000, "states", "states of session_instances' instances interleaved"⟩
+  , ⟨"outlineNodes", 1500, "nodes", "nodes of session_explore's and protocol_view's tree"⟩
+  , ⟨"layoutStates", 400, "states", "states of a state machine given a layout"⟩
   -- a protocol's shape (selfhost.mcp.limits.protocol), in the text and the JSON form alike
   , ⟨"protocolSteps", 200, "steps", "steps of one protocol block, and of a protocol built whole"⟩
   , ⟨"protocolDepth", 24, "levels", "statements nested in a protocol"⟩

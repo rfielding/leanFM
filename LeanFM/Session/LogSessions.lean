@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import LeanFM.Session.Conform
+import LeanFM.CallLimits
 import LeanFM.Session.Derived
 import LeanFM.Session.Types
 
@@ -61,6 +62,8 @@ structure Result where
   sessionOf    : Array (Option String)
   /-- per-value problems with the identity marks (selfhost.session.identity.checks) -/
   problems     : Array String := #[]
+  /-- the call's logSessions (selfhost.mcp.limits.models) -/
+  limitSessions : Nat := maxSessions
   deriving Repr, Inhabited
 
 /-- A marked field: the label whose structure carries it, its name, and its mark. -/
@@ -86,7 +89,7 @@ def keyLabels (keys : List Key) (e : LogEvent) : List (Nat × String × String) 
 labels a session can begin with. `named` says whether the log names sessions (then each session
 lists the log sessions its events carry). -/
 def derive (evs : Array LogEvent) (keys : List Key) (starts : List String) (named : Bool)
-    (marked : List Marked := []) (terminated : List LogEvent → Bool := fun _ => false) : Result := Id.run do
+    (marked : List Marked := []) (terminated : List LogEvent → Bool := fun _ => false) (maxSessions : Nat := maxSessions) : Result := Id.run do
   let n := evs.size
   let mut parent := Array.range n
   let mut first : List ((Nat × String) × Nat) := []
@@ -207,7 +210,7 @@ def derive (evs : Array LogEvent) (keys : List Key) (starts : List String) (name
     unless parents.isEmpty do
       sessions := sessions.set! si { s with parent := parents.head?, parents }
   return { sessions := sessions.extract 0 maxSessions, omitted := sessions.size - min sessions.size maxSessions,
-           unattributed, sessionOf, problems }
+           unattributed, sessionOf, problems, limitSessions := maxSessions }
 
 /-- For a log that names its sessions: each cause or key value joining two events the log puts in
 different sessions, as a problem naming both events, their sessions and the link. -/
@@ -264,6 +267,7 @@ def Result.json (r : Result) (named : Bool) : Json :=
       (if s.parents.length > 1 then [("parents", toJson s.parents)] else [])))),
     ("omitted", toJson r.omitted), ("unattributed", toJson r.unattributed),
     ("reading", Json.str (s!"{r.sessions.size + r.omitted} sessions derived from causes and the declared session key" ++
+      (if r.omitted > 0 then s!"; {r.omitted} sessions beyond the first {r.limitSessions} not listed ({CallLimits.raise "logSessions" r.limitSessions})" else "") ++
       (if r.unattributed.isEmpty then "" else s!"; {r.unattributed.size} events the log cannot place") ++
       (if named then "; the log's session ids are checked against them" else "; the log names no sessions")))]
 

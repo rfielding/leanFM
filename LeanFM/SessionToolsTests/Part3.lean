@@ -128,6 +128,16 @@ def thirteen : String := "protocol P (" ++ ", ".intercalate ((List.range 13).map
 def smallFit := sim r#", "seed": 3, "instances": 20, "limits": {"resultChars": 4000}"#
 #guard (smallFit.toOption.map (·.compress.length)).getD 0 ≤ 4000 && !(strs (field smallFit "omitted")).isEmpty
 #guard (strs (field (sim r#", "seed": 3, "instances": 20"#) "omitted")).isEmpty
+-- sessions derived from a log, the outline and a state machine's layout are the call's limits too
+-- (selfhost.mcp.limits.models), and a cut says so, naming the limit
+def derivedOf (r : Except String Json) : Json := match r with | .ok j => j.getObjValD "derivedSessions" | .error _ => Json.null
+#guard let d := derivedOf (sim r#", "seed": 3, "instances": 20, "limits": {"logSessions": 5}"#)
+  (d.getObjValD "omitted").getNat?.toOption.getD 0 > 0 && ((d.getObjValAs? String "reading").toOption.getD "").contains "logSessions"
+#guard ((derivedOf (sim r#", "seed": 3, "instances": 20"#)).getObjValD "omitted") == toJson (0 : Nat)
+#guard ((field (call explore (withProtocol placeOrder r#", "limits": {"outlineNodes": 3}"#)) "reading").getStr?.toOption.getD "").contains "outlineNodes"
+#guard let r := call explore (withProtocol placeOrder r#", "states": "Shop", "limits": {"layoutStates": 1}"#)
+  field r "layout" == Json.null && ((field r "layoutNote").getStr?.toOption.getD "").contains "layoutStates"
+#guard field (call explore (withProtocol placeOrder r#", "states": "Shop""#)) "layoutNote" == Json.null
 
 -- the light theme is a real theme
 #guard ((field (call diagram (withProtocol placeOrder r#", "theme": "light""#)) "svg").getStr?.toOption.getD "").contains "#ffffff"

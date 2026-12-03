@@ -149,12 +149,14 @@ structure St where
   /-- per definition, the line the next statement is looked for from: statements are found in
   order through the text, so a label used twice gives each use its own line -/
   cursor : List (String × Nat) := []
+  /-- the call's outlineNodes (selfhost.mcp.limits.models) -/
+  limit : Nat := maxNodes
 
 abbrev M := StateM St
 
 def add (n : Node) : M (Option Nat) := do
   let s ← get
-  if s.nodes.size ≥ maxNodes then
+  if s.nodes.size ≥ s.limit then
     set { s with omitted := s.omitted + 1 }
     return none
   let id := s.nodes.size
@@ -331,7 +333,7 @@ def atPath (nodes : Array Node) (path : List String) : Option Nat :=
 
 /-- The whole tree: the main protocol (its structure), every protocol the text defines, and the
 roles with their typestate. `typestates` gives each role's typestate text or why it has none. -/
-def tree (text : String) (main : String) (g : Global String) (typestates : List (String × String)) : Array Node × Nat × List Def :=
+def tree (text : String) (main : String) (g : Global String) (typestates : List (String × String)) (maxNodes : Nat := maxNodes) : Array Node × Nat × List Def :=
   let ds := defs text
   let lines := (text.splitOn "\n").toArray
   let m : M Unit := do
@@ -349,7 +351,7 @@ def tree (text : String) (main : String) (g : Global String) (typestates : List 
         let body := findBox x.name g
         if let some dnode ← add { id := 0, parent := some dn, kind := "definition", label := x.name, protocol := x.name, first := some x.first, last := some x.last, part := body.getD .done } then
           if let some b := body then walk ds lines dnode x.name b
-  let ((), s) := m.run {}
+  let ((), s) := m.run { limit := maxNodes }
   (s.nodes, s.omitted, ds)
 
 def nodeJson (n : Node) : Json :=

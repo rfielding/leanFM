@@ -1498,9 +1498,9 @@ def checkWithRestrictions (args : Json) : Except String Json := do
 /-- The stream's sessions derived from the protocol's where-clause equations and the events' cause
 and prior links (clause selfhost.session.derived-sessions); the simulated session numbers are only
 a cross-check. -/
-def derivedJson (p : Protocol) (events : Array Json) : Json :=
+def derivedJson (p : Protocol) (events : Array Json) (args : Json := Json.mkObj []) : Json :=
   let guards := p.global.messages.filterMap fun i => i.guard.map (·.text)
-  (Derived.group (Derived.equations guards) (events.map Derived.Ev.ofJson)).json
+  (Derived.group (Derived.equations guards) (events.map Derived.Ev.ofJson) (LeanFM.CallLimits.get args "derivedEvents") (LeanFM.CallLimits.get args "logSessions")).json
 
 /-- Where a simulated stream came from (selfhost.session.event-source): generated, not run. -/
 def simulatedSource (p : Protocol) (seed sessions : Nat) : Json :=
@@ -1533,7 +1533,7 @@ def simulateFull (args : Json) : Except String Json := do
          ("seed", seed), ("instances", instances), ("sessions", instances),
          ("source", simulatedSource p seed instances),
          ("ended", toJson (g.ended.map fun (sid, e) => Json.mkObj [("session", sid), ("ended", e)])),
-         ("tsUnit", "ns"), ("events", Json.arr (stampNs evJson)), ("derivedSessions", derivedJson p evJson), ("diagram", diagramJson p)]
+         ("tsUnit", "ns"), ("events", Json.arr (stampNs evJson)), ("derivedSessions", derivedJson p evJson args), ("diagram", diagramJson p)]
   if let some layer := p.generative then
     if !(p.global.issues p.roles).isEmpty then throw "fix protocol issues before timed generation"
     if (args.getObjVal? "spread").isOk || (args.getObjVal? "loops").isOk then
@@ -1547,7 +1547,7 @@ def simulateFull (args : Json) : Except String Json := do
        ("seed", seed), ("instances", instances), ("sessions", instances),
        ("source", simulatedSource p seed instances),
        ("tsUnit", "ns"), ("events", Json.arr (stampNs (generated.events.map eventJson))), ("deadlineReports", toJson generated.reports),
-       ("derivedSessions", derivedJson p (generated.events.map eventJson)),
+       ("derivedSessions", derivedJson p (generated.events.map eventJson) args),
        ("diagram", diagramJson p)]
   -- a protocol without a sessions block runs as `instances` concurrent copies of itself; a run
   -- under load (conversations) always does, each sessions block inside run once, inline
@@ -1578,7 +1578,7 @@ def simulateFull (args : Json) : Except String Json := do
     , ("seed", seed), ("instances", instances), ("sessions", sessions)
     , ("source", simulatedSource p seed sessions)
     , ("tsUnit", "ns"), ("events", Json.arr (stampNs evJson))
-    , ("derivedSessions", derivedJson p evJson)
+    , ("derivedSessions", derivedJson p evJson args)
     , ("diagram", diagramJson p) ]
 
 /-- A logged event: the fields session_simulate writes (src, dst, act) or from/to; ids, sessions and
@@ -1844,7 +1844,7 @@ def conformEvents (args : Json) : Except String Json := do
       | .error _ => match (Global.allNestedSessions body).findSome? (fun g => (g.nextOwn sofar).toOption) with
         | some steps => steps.isEmpty
         | none => false
-  let derived := LogSessions.derive evs.toArray logKeys starts named marked terminated
+  let derived := LogSessions.derive evs.toArray logKeys starts named marked terminated (LeanFM.CallLimits.get args "logSessions")
   let crossProblems : List String := bif named then LogSessions.crossCheck evs.toArray logKeys else []
   let placeProblems : List String := bif named then [] else LogSessions.unattributedProblems evs.toArray derived
   let streamEvs := LogSessions.stream evs.toArray derived named
@@ -2100,10 +2100,10 @@ def instances (args : Json) : Except String Json := do
   let systems <- Instances.systemsOf p.lean
   let some sys := systems.getLast?
     | throw "the text declares no system; add one after the protocols: system Shop { instance db : Db serial; accept Order (fresh Client, db); }"
-  let n <- natArg args "instances" 2 Instances.maxInstances
+  let n <- natArg args "instances" 2 (LeanFM.CallLimits.get args "instancesTotal")
   let perInstance <- formulas args "perInstance"
   let properties <- formulas args "properties"
-  let r <- Instances.run sys n perInstance properties
+  let r <- Instances.run sys n perInstance properties (LeanFM.CallLimits.get args "instancesTotal") (LeanFM.CallLimits.get args "instanceStates")
   let g := r.graph
   let disproved := r.verdicts.filter (fun x => x.verdict != "proved")
   let verdict := if !r.deadlocks.isEmpty then "deadlock" else if !r.isolation.isEmpty then "isolation"
@@ -2881,12 +2881,15 @@ def explore (args : Json) : Except String Json := do
       -- laid out on the server, as the book draws typestates (selfhost.session.layout)
       , ("layout", (Session.Layout.machineJson states start finals (edges.toList.map fun e =>
           let g := fun (k : String) => (e.getObjValAs? String k).toOption.getD ""
-          (g "from", g "to", g "label", g "kind"))).getD Json.null)
+          (g "from", g "to", g "label", g "kind")) (LeanFM.CallLimits.get args "layoutStates")).getD Json.null)
+      , ("layoutNote", if states.length > LeanFM.CallLimits.get args "layoutStates" then
+          Json.str s!"no layout: {states.length} states, more than {LeanFM.CallLimits.get args "layoutStates"}; {LeanFM.CallLimits.raise "layoutStates" (LeanFM.CallLimits.get args "layoutStates")}"
+        else Json.null)
       , ("typestate", Json.str l.typestate) ]
   -- one node of the outline drawn alone (selfhost.mcp.protocol-view)
   if let .ok v := args.getObjVal? "node" then if v != Json.null then
     let .ok (k : Nat) := fromJson? v | throw "node must be a whole number, the id of a node of the tree session_explore answers"
-    let (nodes, _, _) := Outline.tree text p.name p.drawn (p.roles.map fun r => (r, ""))
+    let (nodes, _, _) := Outline.tree text p.name p.drawn (p.roles.map fun r => (r, "")) (LeanFM.CallLimits.get args "outlineNodes")
     let some n := nodes[k]? | throw s!"node {k} is not in the tree: it has {nodes.size} nodes, 0 to {nodes.size - 1}"
     let used := Outline.partRoles n.part
     let roles := p.roles.filter used.contains
@@ -2921,7 +2924,7 @@ def explore (args : Json) : Except String Json := do
       let sends := (rows.filter (·.direction == "sends")).length
       let receives := (rows.filter (·.direction == "receives")).length
       (r, s!"sends {sends} and receives {receives} kinds of message; open it for its view")
-    let (nodes0, omitted, _) := Outline.tree text p.name p.drawn load
+    let (nodes0, omitted, _) := Outline.tree text p.name p.drawn load (LeanFM.CallLimits.get args "outlineNodes")
     -- the file's requirements, checked on the server before this call (selfhost.requirements.tree)
     let reqs := ((args.getObjValD "_requirements").getArr?).toOption.getD #[]
     -- with rows, the tree is the list: the outline hangs under its protocol's row
@@ -2933,7 +2936,7 @@ def explore (args : Json) : Except String Json := do
       rows ++ outline
     let msgs := (nodes.filter (·.kind == "message")).size
     let incs := (nodes.filter (·.kind == "include")).size
-    let cut := if omitted == 0 then "" else s!"; {omitted} more nodes left out (at most {Outline.maxNodes})"
+    let cut := if omitted == 0 then "" else s!"; {omitted} more nodes left out (at most {LeanFM.CallLimits.get args "outlineNodes"}; {LeanFM.CallLimits.raise "outlineNodes" (LeanFM.CallLimits.get args "outlineNodes")})"
     return fitTo args <| Json.mkObj
       [ ("tool", "session_explore"), ("verdict", "outlined")
       , ("reading", s!"{p.name}: {nodes.size} nodes to browse: {ds.length} protocols defined, {incs} included where used, {msgs} message steps, {p.roles.length} roles{cut}; folded at the start, open a node to see inside")
@@ -2954,7 +2957,7 @@ def diagramAt (args : Json) (entry : Json) : Except String Json := do
   let p ← parseProtocol args
   let n := (entry.getObjValAs? Nat "n").toOption.getD 0
   let path := ((entry.getObjValD "path").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)
-  let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, ""))
+  let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, "")) (LeanFM.CallLimits.get args "outlineNodes")
   let changed := (entry.getObjValAs? String "textHash").toOption != some (toString (hash p.lean))
   let some k := Outline.atPath nodes path
     | throw (s!"diagram {n} drew {" › ".intercalate path}, which the text as it is now no longer has" ++

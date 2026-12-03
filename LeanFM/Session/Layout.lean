@@ -290,7 +290,7 @@ def r1 (f : Float) : Json := toJson ((f * 10).round / 10)
 /-- The layout of a state machine as session_explore answers it: each state's label and box, and
 each edge's route in the order of `edges`. More than `maxStates` states get none. -/
 def machineJson (states : List String) (start : String) (finals : List String)
-    (edges : List (String × String × String × String)) : Option Json := Id.run do
+    (edges : List (String × String × String × String)) (maxStates : Nat := maxStates) : Option Json := Id.run do
   if states.length > maxStates || states.isEmpty then return none
   let idx : Std.HashMap String Nat := (states.zipIdx).foldl (fun m (s, i) => m.insert s i) {}
   let some s0 := idx.get? start | return none
