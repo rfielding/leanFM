@@ -2309,6 +2309,32 @@ def ctl (args : Json) : Except String Json := do
       , ("reading", Json.str s!"{p.name}: {rows.length} properties suggested from the protocol, {proved} proved; pass one as formula to decide it with its path")
       , ("suggestions", Json.arr rows.toArray), ("name", Json.str p.name), ("lean", Json.str p.lean) ]
 
+/-- Several formulas over one protocol, as ctl decides each, with the interleaved state graph built once
+for every formula that needs it (no single thread owns it and it is not composed from the threads), so a
+spec of many scenarios pays for the product once. Each answer is ctl's answer for that formula. -/
+def ctlMany (args : Json) (formulas : List String) : List (Except String Json) :=
+  match parseProtocol args with
+  | .error e => formulas.map fun _ => .error e
+  | .ok p =>
+    let b := SessionCtl.sessionBoundsOf args
+    let threads := SessionCtl.Threads.threads p.name p.global
+    let interleaved (f : String) : Bool :=
+      threads.length > 1 && (SessionCtl.Threads.ownerOf threads (Json.str f) b).isNone &&
+        !SessionCtl.Threads.alwaysCanEnd (Json.str f) b
+    if !(formulas.any interleaved) then formulas.map fun f => ctl (args.setObjVal! "formula" (Json.str f)) else
+    let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
+    let table := conjunctTable p
+    let wheresOf := conjunctsAt table
+    match p.global.draft p.name secretsOf b.maxDraftStates wheresOf with
+    | .error e => formulas.map fun f => if interleaved f then .error e else ctl (args.setObjVal! "formula" (Json.str f))
+    | .ok (d, n) => formulas.map fun f =>
+      if !interleaved f then ctl (args.setObjVal! "formula" (Json.str f)) else do
+      let answer ← SessionCtl.checkFormulaOn p.name d n (Json.str f) b
+      let reading := (answer.getObjValAs? String "reading").toOption.getD ""
+      return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
+        |>.setObjVal! "thread" Json.null
+        |>.setObjVal! "reading" (Json.str s!"{reading} (decided over the interleavings of the protocol's {threads.length} threads: an order between threads is an order of interleavings no participant observes; ask a question across threads of their causes)")
+
 /-- session_ctl's state graph for a formula, built from the protocol; none when the call asks for
 suggestions or faithfulness, which build their own (selfhost.mcp.model-token). -/
 def ctlDraft (args : Json) : Except String (Option (Json × Nat)) := do

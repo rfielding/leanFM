@@ -55,4 +55,14 @@ def threadsOf (lean : String) : List String := match LeanFM.SessionTools.parsePr
   | .ok p => (SessionCtl.Threads.threads p.name p.global).all (·.started SessionCtl.sessionBounds)
   | .error _ => false
 
+-- an order between one thread's own messages is decided over that thread (precedes); across threads it is not
+#guard str (ctl both [("formula", "(precedes (on Ask) (on Answer))")]) "thread" == "Both / branch 1"
+#guard str (ctl both [("formula", "(precedes (on Ask) (on Answer))")]) "verdict" == "proved"
+#guard (ctl both [("formula", "(precedes (on Ask) (on Answer2))")]).getObjValD "thread" == Json.null
+
+-- ctlMany answers each formula as ctl does, the interleaved graph built once for those that need it
+def manyFs := ["(precedes (on Ask) (on Answer))", "(AG (implies (on Ask) (AX (on Answer2))))", "(always (possibly stop))", "(precedes (on Ask) (on Answer2))"]
+#guard (LeanFM.SessionTools.ctlMany (Json.mkObj [("lean", Json.str both)]) manyFs).map (fun r => match r with | .ok j => (str j "verdict", j.getObjValD "thread") | .error e => (e, Json.null)) ==
+  manyFs.map (fun f => let j := ctl both [("formula", Json.str f)]; (str j "verdict", j.getObjValD "thread"))
+
 end LeanFM.SessionCtl.ThreadsTests

@@ -106,6 +106,8 @@ question about the threads above it; it is left to the interleaved model. -/
 partial def oneThreadShape : LeanFM.Logic.Formula → Bool
   | .ag _ | .ef _ => true
   | .not (.ef _) => true
+  -- an order between the thread's own messages (precedes): interleaving never reorders one thread's events
+  | .not (.eu _ _) => true
   | .and fs => fs.all oneThreadShape
   | _ => false
 

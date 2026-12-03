@@ -30,6 +30,15 @@ def loadProtocol (p : Project) (file : String) (protocolName : Option String) : 
 
 /-- A translated formula decided over the protocol: verdict, report, and the messages of the path when
 disproved; a criterion with no formula is sorry, its report saying why. -/
+def fromAnswer (r : Except String Json) : String × String × List String :=
+    match r with
+    | .ok a =>
+      let steps := (((a.getObjValD "evidence").getObjValD "path").getArr?).toOption.getD #[]
+      let msgs := steps.toList.filterMap fun st => (st.getObjValAs? String "message").toOption
+      (get a "verdict", (if (get a "report").isEmpty then get a "reading" else get a "report"),
+        if get a "verdict" == "disproved" then msgs else [])
+    | .error e => ("refused", e, [])
+
 def decide (protoArgs : Json) (tr : Translation) : String × String × List String :=
   match tr.formula with
   | some f =>
