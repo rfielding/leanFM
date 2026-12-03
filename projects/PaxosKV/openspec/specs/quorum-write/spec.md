@@ -38,7 +38,7 @@ The system SHALL NOT let a write's conversation end before the browser is answer
 
 #### Scenario: Unanswered write
 - **WHEN** the browser sends a `PutRequest`
-- **THEN** the conversation SHALL NOT end until the browser is answered
+- **THEN** the web tier SHALL send a `PutResponse` before the conversation ends
 
 ### Requirement: Last committed slot wins
 

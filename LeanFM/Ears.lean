@@ -181,6 +181,7 @@ def droppedException (text : String) : Option String :=
   let u := " " ++ ((upper text).toList.map (fun c => if c.isAlpha then c else ' ') |> String.ofList) ++ " "
   let u := (u.splitOn " ").filter (!·.isEmpty) |> " ".intercalate |> (" " ++ · ++ " ")
   -- before it is an order between messages, not a time bound (selfhost.requirements.ears.shapes)
+  let u := ((u.replace " BEFORE THE CONVERSATION ENDS " " ENDS ").replace " BEFORE THE SESSION ENDS " " ENDS ").replace " BEFORE IT ENDS " " ENDS "
   let u := ((u.replace " BEFORE IT " " ALREADY ").replace " BEFORE THIS " " ALREADY ").replace " BEFORE THAT " " ALREADY "
   let words := ["UNLESS", "EXCEPT", "ONLY IF", "IF POSSIBLE", "WHERE POSSIBLE", "WHEN POSSIBLE", "IF APPLICABLE",
     "WHERE APPLICABLE", "AS NEEDED", "WHEN NEEDED", "IF NEEDED"]
@@ -236,7 +237,10 @@ def anyOn (ms : List String) : String :=
 already or before it (an order), next, else eventually (or, under EARS IF, inevitably). -/
 def shapeFormula (t : String) (ms : List String) (forbid : Bool) (resp : String) (ifPattern : Bool) : String × String :=
   let r := anyOn ms
+  let up := upper resp
+  let beforeEnd := ["BEFORE THE CONVERSATION ENDS", "BEFORE THE SESSION ENDS", "BEFORE IT ENDS"].any fun p => (up.splitOn p).length > 1
   if forbid then (s!"(weaklyImplies (on {t}) (never {r}))", "never")
+  else if beforeEnd then (s!"(stronglyImplies (on {t}) (allUnless (not stop) {r}))", "beforeEnd")
   else if saysWord resp "ALREADY" || ((upper resp).splitOn "BEFORE IT").length > 1 then (s!"(precedes {r} (on {t}))", "before")
   else if saysWord resp "NEXT" then (s!"(stronglyImplies (on {t}) (allNext {r}))", "next")
   else if ifPattern then (s!"(weaklyImplies (on {t}) (inevitably {r}))", "inevitably")
@@ -370,6 +374,7 @@ def earsOf (name : String) (tr : Translation) : String :=
     | "never" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL NOT send {rs}"
     | "before" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL have already sent {rs}"
     | "next" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs} next"
+    | "beforeEnd" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs} before the conversation ends"
     | "inevitably" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL send {rs}"
     | _ => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs}"
   | none =>

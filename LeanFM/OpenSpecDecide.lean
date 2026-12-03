@@ -19,7 +19,7 @@ def get (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.g
 /-- The pattern a scenario's translation is written with, in OpenSpec's words. -/
 def patternName (tr : Translation) : String :=
   match tr.formula, tr.shape with
-  | some _, "never" => "WHEN/THEN NOT" | some _, "before" => "WHEN/THEN already" | some _, "next" => "WHEN/THEN next"
+  | some _, "never" => "WHEN/THEN NOT" | some _, "before" => "WHEN/THEN already" | some _, "next" => "WHEN/THEN next" | some _, "beforeEnd" => "WHEN/THEN before the end"
   | some _, _ => "WHEN/THEN" | none, _ => match tr.pattern with
     | .event => "WHEN/THEN" | .unwanted => "WHEN/THEN NOT" | _ => "no WHEN and THEN"
 
@@ -85,6 +85,17 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let mut perProto : List (String × (Json × String × List String)) := []
   for n in protoNames do
     if let .ok x ← KiroView.loadProtocol r.project file (some n) then perProto := perProto ++ [(n, x)]
+  -- an area no protocol of the file is named for may be one of another specification file's
+  let named (a : String) := perProto.any (norm ·.1 == norm a)
+  let unmatched := ((r.main.map (·.area)).eraseDups).filter (!named ·)
+  if !explicit && !unmatched.isEmpty then
+    let (listed, _) ← ProjectView.protocolFiles r.project
+    for f in (ProjectView.specProtocols r.project listed).toList.filter (· != file) do
+      let some (t, _) ← OpenSpecView.readText r.project f | continue
+      let names := (t.splitOn "\n").filterMap fun l =>
+        if l.startsWith "protocol " then ((l.drop "protocol ".length).toString.splitOn " ").head?.map (·.splitOn "(" |>.headD "") else none
+      for n in names.filter (fun n => unmatched.any (norm · == norm n)) do
+        if let .ok x ← KiroView.loadProtocol r.project f (some n) then perProto := perProto ++ [(n, x)]
   let protocolFor (area : String) : Json × String × List String :=
     if explicit then (protoArgs, protoName, messages) else
     match perProto.find? (norm ·.1 == norm area) with

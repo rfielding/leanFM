@@ -210,12 +210,14 @@ lacks:
 A response can be one of several messages, can have to come next, or can have to have come already.
 LeanFM reads these the same way in a scenario and in EARS, and writes them back the same way:
 \begin{center}
+\footnotesize
 \begin{tabular}{@{}ll@{}}
 \toprule
 the response says & the formula \\
 \midrule
 \texttt{`A` or `B`} & \texttt{(leadsTo (on T) (or (on A) (on B)))} \\
 \texttt{`A` next} & \texttt{(stronglyImplies (on T) (allNext (on A)))} \\
+\texttt{`A` before it ends} & \texttt{(stronglyImplies (on T) (allUnless (not stop) (on A)))} \\
 \texttt{`A` already}, or \texttt{before it} & \texttt{(precedes (on A) (on T))} \\
 \texttt{NOT `A`} & \texttt{(weaklyImplies (on T) (never (on A)))} \\
 \bottomrule
@@ -223,7 +225,19 @@ the response says & the formula \\
 \end{center}
 An order is a guarantee, since it holds when the trigger never comes, so its EARS is written with
 IF. Two messages joined by and stay sorry: and asks for both, which one formula of this kind does not
-say.
+say. A THEN that says MAY or SHOULD stays sorry too: it states a possibility or a
+recommendation, and reading it as SHALL would demand what the requirement only allows.
+
+Before the conversation ends is the weak form of liveness: the answer comes before the run can stop,
+and a run that never stops owes nothing. Actors run until they are shut down, so this is the form
+LeanFM's own projects use. Written plainly as SHALL send, the same requirement would be the strong
+form, and an endless lobby loop disproves it.
+
+Every project under \texttt{projects/} now starts at OpenSpec, one area per protocol, each decided over
+the protocol it is named for, even in another file. Each scenario that translates is proved, with no
+findings. The rest stay sorry, as their LeanFM requirements do, and become questions. One binding
+tried on the way was wrong: no single message starts a Paxos takeover, since its second Prepare can
+come after the acceptance, and the counterexample said so.
 
 \subsection*{Spectra, and contradictions in words}
 

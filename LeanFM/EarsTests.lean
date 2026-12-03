@@ -88,7 +88,7 @@ def wrapped := "### Requirement 1\n\n#### Acceptance Criteria\n\n1. WHEN a clien
 
 -- timing without a number is a bound too: immediately is stronger than eventually
 #guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL immediately send a `Receipt`" }).why == "it states a time bound (immediately), which LeanFM does not translate yet"
-#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent before the session ends"]).formula == none
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent before the shop closes"]).formula == none
 
 -- OpenSpec to EARS (selfhost.requirements.openspec.ears): every scenario, written as EARS and read back,
 -- gives the scenario's own formula or sorry, and keeps its number
@@ -152,4 +152,11 @@ def shapedMd := requirementsMd "shapes" "test" msgs shaped
 -- MAY and SHOULD are no obligation: the scenario stays sorry, saying so
 #guard ((translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` MAY be sent"]).why.splitOn "MAY or SHOULD").length > 1
 #guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` should be sent"]).formula == none
+-- before the conversation ends: the weak liveness of an actor that may run on, never an order
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` or a `Reject` SHALL be sent before the conversation ends"]).formula ==
+  some "(stronglyImplies (on Pay) (allUnless (not stop) (or (on Receipt) (on Reject))))"
+#guard (translate msgs { id := "e", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` before it ends" }).formula ==
+  some "(stronglyImplies (on Pay) (allUnless (not stop) (on Receipt)))"
+#guard let tr := translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent before the session ends"]
+  (translate msgs { id := "x", text := earsOf "x" tr }).formula == tr.formula
 end LeanFM.EarsTests

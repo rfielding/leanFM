@@ -12,7 +12,7 @@ The system SHALL NOT end an upload's conversation before it is finished or rejec
 
 #### Scenario: Unfinished upload
 - **WHEN** the browser sends an `UploadStart`
-- **THEN** the conversation SHALL NOT end until the upload is finished or rejected
+- **THEN** the shard SHALL send an `UploadResponse` or an `UploadRejected` before the conversation ends
 
 ### Requirement: No part is sent before the upload is started
 
