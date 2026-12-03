@@ -34,6 +34,8 @@ implementation Lean of LeanFM.LLMGenerated.LeanFM {
   "FailingWins" => proof "LeanFM.TranslationProofs.failing_wins";
   "DeadlineOnlyOnLiveness" => proof "LeanFM.TranslationProofs.deadline_only_on_liveness";
   "DeadlineNeverProvedByCtl" => proof "LeanFM.TranslationProofs.deadline_never_proved_by_ctl";
+  "AndIsNotOr" => proof "LeanFM.TranslationProofs.and_is_not_or";
+  "ConjecturedStaysConjectured" => proof "LeanFM.TranslationProofs.conjectured_stays_conjectured";
   "ThreadsCompose" => proof "LeanFM.CompositionProofs.composition";
   "BoundsHonest" => proof "LeanFM.LogicProofs.logic_bounds_honest";
   "A page past the end the view was shown can be asked for, and is refused" => proof "LeanFM.DependentProofs.page_bound";

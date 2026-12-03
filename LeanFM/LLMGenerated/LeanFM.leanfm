@@ -204,6 +204,8 @@ requirements {
   FailingWins "A requirement disproved over its protocol is failing whatever evidence answers it" => sorry "a property of RequirementCtl.status, proved for every requirement and evidence";
   DeadlineOnlyOnLiveness "A deadline is kept only on a response that must come; on any other requirement it is no deadline" => sorry "a property of Ears.withDeadline, proved for every translation";
   DeadlineNeverProvedByCtl "A requirement with a deadline is never proved by CTL alone: a proof of its response leaves it sorry" => sorry "a property of KiroView.withDeadlineVerdict, proved for every verdict";
+  AndIsNotOr "A response naming several messages joined by and is never read as one of them or as their or" => sorry "a property of Ears.responsesIn, proved for every text";
+  ConjecturedStaysConjectured "A claim whose evidence is conjectured stands conjectured, never proved or tested, unless it fails" => sorry "a property of RequirementCtl.Checked.standing, proved for every check";
   ThreadsCompose "Threads that share no state can always end together exactly when each can always end on its own machine, for any number of threads" => sorry "a property of interleaving independent machines, proved for every number of threads";
   BoundsHonest "check_ctl, check_protocol and check_reassembly decide only over a complete model checked within its bounds, never over an unobservable atom; no hidden atom is classed observable" => sorry "a property of Logic.ctlOutcome and Logic.atomClass, proved for every task, formula and bound";
 }

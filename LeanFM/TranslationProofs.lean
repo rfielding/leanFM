@@ -94,6 +94,24 @@ theorem deadline_never_proved_by_ctl (d f : String) (o : String × String × Lis
     apply hn
     simp [hd, hp]
 
+/-- A response that names several messages and says and asks for all of them, which one formula of
+these shapes does not say: it is never read as one of them, or as their or. -/
+theorem and_is_not_or (messages : List String) (t : String) (ms : List String)
+    (h : Ears.responsesIn messages t = .ok ms) (h2 : 2 ≤ ms.length) : Ears.saysWord t "AND" = false := by
+  unfold Ears.responsesIn at h
+  split at h
+  · simp at h
+  · simp at h; subst h; simp at h2
+  · split at h
+    · rename_i hw; simp at hw; exact hw.2
+    · simp at h
+
+/-- A claim whose evidence is conjectured stands conjectured, never proved or tested, unless it fails. -/
+theorem conjectured_stays_conjectured (c : Checked) (hv : c.verdict = "conjectured") (hf : c.failing = false) :
+    c.standing = "conjectured" := by
+  unfold Checked.standing
+  simp [hv, hf]
+
 /-- Both, as LeanFM's implementation list names them. -/
 theorem translation_honest :
     (∀ name e f ax req, status req (some (proofCheckedOf name e f ax)) = "proved" → ∀ a ∈ ax, a ∈ standardAxioms) ∧
