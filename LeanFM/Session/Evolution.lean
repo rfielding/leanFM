@@ -1,4 +1,6 @@
 import LeanFM.Session.Calls
+import LeanFM.CallLimits
+import Std.Data.HashSet
 
 /-!
 # Protocol evolution: which roles can change independently (clause selfhost.session.evolution)
@@ -133,9 +135,10 @@ def stuck (roles : List String) (st : List (Local String)) : String :=
   "; ".intercalate parts
 
 /-- Explore every state the composed system can reach; the first stuck one, with its path. -/
-partial def explore (roles : List String) (start : List (Local String)) : Except String (Option Failure) := Id.run do
+partial def explore (roles : List String) (start : List (Local String)) (maxStates : Nat := maxStates) : Except String (Option Failure) := Id.run do
   let keyOf (st : List (Local String)) := "‖".intercalate (st.map key)
-  let mut seen : List String := [keyOf start]
+  -- a set, not a list: membership in a list made exploring n states cost n² comparisons
+  let mut seen : Std.HashSet String := ({} : Std.HashSet String).insert (keyOf start)
   let mut frontier : List (List String × List (Local String)) := [([], start)]
   while !frontier.isEmpty do
     let mut next := []
@@ -146,9 +149,9 @@ partial def explore (roles : List String) (start : List (Local String)) : Except
       for (label, st') in ts do
         let k := keyOf st'
         if !seen.contains k then
-          if seen.length ≥ maxStates then
-            return .error s!"more than {maxStates} states to explore; the check stopped without an answer"
-          seen := k :: seen
+          if seen.size ≥ maxStates then
+            return .error s!"more than {maxStates} states to explore; the check stopped without an answer ({CallLimits.raise "evolutionStates" maxStates})"
+          seen := seen.insert k
           next := (label :: path, st') :: next
     frontier := next.reverse
   return .ok none
@@ -167,7 +170,7 @@ structure RoleCompat where
 old version after the others upgrade? Upgrading first runs its new version with the old version of
 every role of the old protocol; staying behind runs its old version with the new version of every
 role of the new protocol. Each composed system is explored to every reachable state. -/
-def Global.compat (new old : Global String) (newRoles oldRoles : List String) : Except String (List RoleCompat) := do
+def Global.compat (new old : Global String) (newRoles oldRoles : List String) (maxStates : Nat := Evolution.maxStates) : Except String (List RoleCompat) := do
   let ln ← newRoles.mapM fun r => (new.project r).mapError (s!"the new {r}: " ++ ·)
   let lo ← oldRoles.mapM fun r => (old.project r).mapError (s!"the old {r}: " ++ ·)
   let shared := newRoles.filter oldRoles.contains
@@ -175,7 +178,7 @@ def Global.compat (new old : Global String) (newRoles oldRoles : List String) : 
     let i := oldRoles.idxOf r
     let j := newRoles.idxOf r
     { role := r
-      upgradeFirst := Evolution.explore oldRoles (lo.set i ln[j]!)
-      stayBehind := Evolution.explore newRoles (ln.set j lo[i]!) }
+      upgradeFirst := Evolution.explore oldRoles (lo.set i ln[j]!) maxStates
+      stayBehind := Evolution.explore newRoles (ln.set j lo[i]!) maxStates }
 
 end LeanFM.Session

@@ -84,7 +84,7 @@ def durationText (ms : Nat) : String :=
 /-- From each entry edge, the exact probability of reaching a target before the deadline, before the
 next entry and before the session ends. Continuations are enumerated breadth first over (state,
 elapsed ms) with masses merged, each edge's delay outcomes branching. -/
-def entryOutcome (c : Chain) (r : Requirement) (entryLabel : String) (ei : Nat) : EntryOutcome := Id.run do
+def entryOutcome (c : Chain) (r : Requirement) (entryLabel : String) (ei : Nat) (maxExpansions : Nat := maxExpansions) : EntryOutcome := Id.run do
   let isEntry (e : Edge) := e.kind == "message" && e.step == entryLabel
   let isTarget (e : Edge) := (e.kind == "message" || e.kind == "event") && r.targets.contains e.step
   let out := c.edges.toList.zipIdx.foldl (fun acc (e, i) => (acc.modify e.src (·.push i))) (Array.replicate c.states.size (#[] : Array Nat))
@@ -152,13 +152,13 @@ partial def entryLabelOf (body : List Text.Stmt) (id : String) : Option String :
       | _ => none) <|> go rest
   go body
 
-def design (c : Chain) (body : List Text.Stmt) (r : Requirement) : Except String DesignVerdict := do
+def design (c : Chain) (body : List Text.Stmt) (r : Requirement) (maxExpansions : Nat := maxExpansions) : Except String DesignVerdict := do
   if c.edges.any (·.gate.isSome) then
     throw "requirements cannot be analysed with a periodic gate (at next d): its waits depend on absolute time"
   let some label := entryLabelOf body r.entry | throw s!"{r.entry} is not a message id"
   let entries := c.edges.toList.zipIdx.filter (fun (e, _) => e.kind == "message" && e.step == label) |>.map (·.2)
   if entries.isEmpty then throw s!"{r.entry} ({label}) never happens in the chain view"
-  let outs := entries.map (entryOutcome c r label)
+  let outs := entries.map (entryOutcome c r label · maxExpansions)
   -- the worst entry decides: lowest chance for every and at least, highest for at most
   let worst : EntryOutcome := match r.bound with
     | .atMost _ => outs.foldl (fun (b o : EntryOutcome) => if o.hits + o.unresolved > b.hits + b.unresolved then o else b) outs.head!
@@ -182,7 +182,7 @@ def design (c : Chain) (body : List Text.Stmt) (r : Requirement) : Except String
     | .every, "violated" => "an entry can miss: add a branch that answers in time (a timeout), or make it a probability bound"
     | .atLeast _, "violated" | .atMost _, "violated" =>
       "the assumptions cannot meet this bound: change the protocol (a retry, a fallback) or the stated probabilities on the path shown"
-    | _, "undecided" => s!"the enumeration stopped after {maxExpansions} continuations; the interval does not decide the bound"
+    | _, "undecided" => s!"the enumeration stopped after {maxExpansions} continuations; the interval does not decide the bound ({CallLimits.raise "slaExpansions" maxExpansions})"
     | _, _ => ""
   return { req := r, verdict, lo, hi, entries := outs, path, assumptions, need, windowOk, note }
 
@@ -227,8 +227,8 @@ def sameVector (a b : List (String × String × Rat)) : Bool :=
     v.foldl (fun acc (r', u', x) => if r' == r && u' == u then acc + x else acc) 0
   (a ++ b).all fun (r, u, _) => amt a r u == amt b r u
 
-def Execution.make (evs : List Ev) (rewards : List (Nat × List (String × String × Rat))) : Except String Execution := do
-  if evs.length > maxEvents then throw s!"at most {maxEvents} events"
+def Execution.make (evs : List Ev) (rewards : List (Nat × List (String × String × Rat))) (maxEvents : Nat := maxEvents) : Except String Execution := do
+  if evs.length > maxEvents then throw s!"at most {maxEvents} events; {CallLimits.raise "slaEvents" maxEvents}"
   let mut events : Std.HashMap Nat Ev := {}
   for e in evs do
     if events.contains e.ts then throw s!"two events have timestamp {e.ts}: timestamps are event identities and must be unique"

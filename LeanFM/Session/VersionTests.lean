@@ -119,6 +119,10 @@ def lendingV2 := include_str "../../examples/vibecode/lending/Lending-v2.protoco
   "Lookup version 1 -> Lookup version 2: upgrade first: Client; clean upgrade path: Client then Server"
 #guard field (compat (args (lookupText [v1, v2]))) "upgradePath" ==
   Json.mkObj [("clean", true), ("order", Json.arr #["Client", "Server"])]
+-- the states explored are the call's evolutionStates (selfhost.mcp.limits.everywhere): one is too few,
+-- and the answer names the limit
+#guard ((compat (args (lookupText [v1, v2]) [("limits", Json.mkObj [("evolutionStates", (1 : Nat))])])).toOption.map (·.compress)
+  |>.getD "").contains "evolutionStates"
 
 /-! ## The wire: names and versions in the envelope, numbers that survive every version -/
 

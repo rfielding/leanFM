@@ -52,6 +52,11 @@ def registry : List Limit :=
   , ⟨"layoutStates", 400, "states", "states of a state machine given a layout"⟩
   -- a Markov chain's states (selfhost.mcp.limits.everywhere)
   , ⟨"chainStates", 96, "states", "states of the Markov chain session_mdp and the other chain tools build"⟩
+  , ⟨"generativePaths", 4096, "paths", "paths the generative layer expands a protocol's choices, timings and amounts into"⟩
+  , ⟨"conformStates", 512, "states", "protocol states that may explain one session's run in session_conform"⟩
+  , ⟨"slaExpansions", 20000, "continuations", "continuations session_sla enumerates to decide a bound"⟩
+  , ⟨"slaEvents", 20000, "events", "events of the run session_sla checks"⟩
+  , ⟨"evolutionStates", 5000, "states", "states session_compat explores for two versions of a protocol"⟩
   -- lists an answer cuts, and a log window (selfhost.mcp.limits.cuts)
   , ⟨"answerIssues", 64, "items", "issues, unchecked events and isolation problems one answer lists"⟩
   , ⟨"answerSpans", 200, "spans", "spans session_spans lists"⟩

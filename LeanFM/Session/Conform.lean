@@ -252,8 +252,8 @@ structure SessionResult where
   unchecked : List (String × String) := []
   deriving Repr
 
-def checkSession (g : Global String) (sid : String) (evs : List LogEvent) (allowIncomplete : Bool) :
-    SessionResult := Id.run do
+def checkSession (g : Global String) (sid : String) (evs : List LogEvent) (allowIncomplete : Bool)
+    (maxStates : Nat := maxStates) : SessionResult := Id.run do
   let mut states : List State := [{ g, bind := [] }]
   let mut seen : List String := []
   let mut count := 0
@@ -286,7 +286,7 @@ def checkSession (g : Global String) (sid : String) (evs : List LogEvent) (allow
                problem := some (e.id, s!"{what} is not allowed here{causeNote}; the protocol allows {allowedText}") }
     if next.length > maxStates then
       return { session := sid, events := count, complete := false,
-               problem := some (e.id, s!"more than {maxStates} protocol states explain this run; the check stopped without accepting it") }
+               problem := some (e.id, s!"more than {maxStates} protocol states explain this run; the check stopped without accepting it ({CallLimits.raise "conformStates" maxStates})") }
     states := next
     seen := e.id :: seen
     count := count + 1
@@ -429,18 +429,18 @@ partial def Global.allNestedSessions (g : Global String) : List (Global String) 
 /-- Check a log against the protocol, session by session, in the order sessions first appear.
 With `sessions { body }` at the top, each session is checked against the body, or, when it does
 not fit the body, against a `sessions` block nested in it (a service's own session). -/
-def Global.conforms (g : Global String) (log : List LogEvent) (allowIncomplete := false) :
-    List Conform.SessionResult :=
+def Global.conforms (g : Global String) (log : List LogEvent) (allowIncomplete := false)
+    (maxStates : Nat := Conform.maxStates) : List Conform.SessionResult :=
   let body := match g with | .sessions b _ => b | other => other
   -- a session of a nested sessions block (a service's own session) is checked against that block
   let nested := Global.allNestedSessions body
   let ids := (log.map (·.session)).eraseDups
   ids.map fun sid =>
     let evs := log.filter (·.session == sid)
-    let top := Conform.checkSession body sid evs allowIncomplete
+    let top := Conform.checkSession body sid evs allowIncomplete maxStates
     if top.problem.isNone then top else
       match nested.findSome? (fun b =>
-          let r := Conform.checkSession b sid evs allowIncomplete
+          let r := Conform.checkSession b sid evs allowIncomplete maxStates
           if r.problem.isNone then some r else none) with
       | some r => r
       | none => top

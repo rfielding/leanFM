@@ -338,6 +338,7 @@ partial def hasLoop : List Text.Stmt → Bool
 
 def generativeLayer (body : List Text.Stmt) (roles : List String) (args : Json) : Except String (Option Generative.Resolved) := do
   let r ← Generative.resolve body ((args.getObjVal? "overlay").toOption.filter (· != Json.null))
+  let r := { r with pathLimit := LeanFM.CallLimits.get args "generativePaths" }
   if !r.active then return none
   match Generative.compile r roles with
   | .ok _ => return some r
@@ -1080,7 +1081,7 @@ def mdp (args : Json) : Except String Json := do
   let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes") (lim := Text.limitsOf args)
   let layer ← match p.generative with
     | some r => pure r
-    | none => Generative.resolve parsed.body
+    | none => (fun r => { r with pathLimit := LeanFM.CallLimits.get args "generativePaths" }) <$> Generative.resolve parsed.body
   let view := (args.getObjValAs? String "view").toOption.getD "auto"
   if !["auto", "tree", "chain"].contains view then throw "view must be tree, chain or auto"
   if (args.getObjVal? "events").isOk || (args.getObjVal? "walk").isOk then return ← mdpWalk args p layer
@@ -1875,10 +1876,10 @@ def conformEvents (args : Json) : Except String Json := do
     | none => []
   -- each session is checked against the version its events name (selfhost.session.versions)
   let versionIssues := versionProblems p evs
-  let results := if p.versions.isEmpty then p.global.conforms (Actors.linearize evs) allowIncomplete
+  let results := if p.versions.isEmpty then p.global.conforms (Actors.linearize evs) allowIncomplete (LeanFM.CallLimits.get args "conformStates")
     else p.versions.flatMap fun (v, _, g) =>
       let mine := evs.filter fun e => e.version == some v
-      if mine.isEmpty then [] else g.conforms (Actors.linearize mine) allowIncomplete
+      if mine.isEmpty then [] else g.conforms (Actors.linearize mine) allowIncomplete (LeanFM.CallLimits.get args "conformStates")
   -- a keyed session's events all carry its key's value as their session (selfhost.session.envelope)
   let keyProblems := p.keys.flatMap fun (x, f) =>
     let labels := (p.global.messages.filter (·.id == some x)).map (·.label)
@@ -2055,7 +2056,7 @@ def compat (args : Json) : Except String Json := do
   let p := if args.getObjVal? "old" |>.isOk then p else
     { p with name := if p.version == 0 then p.name else s!"{p.name} version {p.version}" }
   let body (g : Global String) := match g with | .sessions b _ => b | other => other
-  let results ← (body p.global).compat (body q.global) p.roles q.roles
+  let results ← (body p.global).compat (body q.global) p.roles q.roles (LeanFM.CallLimits.get args "evolutionStates")
   -- the deployment order: every role upgrading one at a time, every mixture on the way checked
   let path <- Versions.search q.global p.global q.roles p.roles
   let answer (r : Except String (Option Evolution.Failure)) : Json × Bool :=
@@ -2624,12 +2625,12 @@ def sla (args : Json) : Except String Json := do
     throw "the protocol states no requirements: add require per q { every q reaches Reply within 2 seconds; } after it, where q is a message id"
   let layer ← match p.generative with
     | some r => pure r
-    | none => Generative.resolve parsed.body
+    | none => (fun r => { r with pathLimit := LeanFM.CallLimits.get args "generativePaths" }) <$> Generative.resolve parsed.body
   let c ← (Chain.analyse layer (maxStates := LeanFM.CallLimits.get args "chainStates")).mapError fun e =>
     if e.startsWith "every choice needs probabilities" || (e.splitOn "needs probabilities").length > 1 then
       s!"an assumption is missing: requirements are checked against the probabilities stated on every choice ({e})"
     else e
-  let designs ← parsed.requires.mapM (Sla.design c parsed.body)
+  let designs ← parsed.requires.mapM (Sla.design c parsed.body · (LeanFM.CallLimits.get args "slaExpansions"))
   let designJson := designs.map fun d => Json.mkObj
     [ ("requirement", d.req.text), ("entry", d.req.entry), ("bound", boundText d.req.bound),
       ("targets", toJson d.req.targets), ("withinMs", toJson d.req.withinMs), ("window", windowText d.req.window),
@@ -2669,7 +2670,7 @@ def sla (args : Json) : Except String Json := do
       { r with withinMs := r.withinMs.map (· * 1000000),
                window := r.window.map fun w => match w with | .time ms => .time (ms * 1000000) | other => other }
     let parsed : Text.Parsed := { parsed with requires := parsed.requires.map inNs }
-    let x ← Sla.Execution.make (parsedEvs.map (·.1)) (parsedEvs.filterMap fun (e, r) => r.map (e.ts, ·))
+    let x ← Sla.Execution.make (parsedEvs.map (·.1)) (parsedEvs.filterMap fun (e, r) => r.map (e.ts, ·)) (LeanFM.CallLimits.get args "slaEvents")
     let mut perReq := #[]
     for r in parsed.requires do
       let some label := Sla.entryLabelOf parsed.body r.entry | throw s!"{r.entry} is not a message id"

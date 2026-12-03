@@ -1,4 +1,5 @@
 import LeanFM.Session.Text
+import LeanFM.CallLimits
 import LeanFM.Session.Events
 import LeanFM.Session.Conform
 
@@ -156,6 +157,8 @@ structure Resolved where
   body : List Stmt
   active : Bool
   metadata : Json
+  /-- the call's generativePaths (selfhost.mcp.limits.everywhere); the tool that resolves the layer sets it -/
+  pathLimit : Nat := 4096
   deriving Inhabited
 
 def resolve (body : List Stmt) (overlay : Option Json := none) : Except String Resolved := do
@@ -186,18 +189,18 @@ structure Path where
 
 def maxPaths : Nat := 4096
 
-def appendPaths (a b : List Path) : Except String (List Path) := do
-  if a.length * b.length > maxPaths then throw "generative resource limit: more than 4096 paths"
+def appendPaths (a b : List Path) (lim : Nat := maxPaths) : Except String (List Path) := do
+  if a.length * b.length > lim then throw s!"generative resource limit: more than {lim} paths; {CallLimits.raise "generativePaths" lim}"
   return a.flatMap fun x => b.map fun y =>
     { actions := x.actions ++ y.actions, probability := Q.mul x.probability y.probability,
       unknown := x.unknown || y.unknown }
 
 mutual
-partial def expand (ss : List Stmt) : Except String (List Path) := do
+partial def expand (ss : List Stmt) (lim : Nat := maxPaths) : Except String (List Path) := do
   match ss with
   | [] => return [{}]
-  | s :: rest => appendPaths (← expandStmt s) (← expand rest)
-partial def expandStmt (s : Stmt) : Except String (List Path) := do
+  | s :: rest => appendPaths (← expandStmt s lim) (← expand rest lim) lim
+partial def expandStmt (s : Stmt) (lim : Nat := maxPaths) : Except String (List Path) := do
   match s with
   | .msg id label src dst cause route status media guard breach =>
     let i : Interaction String := { id, label, src, dst, cause, route, status, media, guard := guard.map (fun text => { text }), breach }
@@ -206,36 +209,36 @@ partial def expandStmt (s : Stmt) : Except String (List Path) := do
   | .accrue _ => throw "accrue needs the chain view: a rate accrues over time spent in states (view chain, or a session with rec)"
   | .timed t m =>
     checkWeights (t.offsets.map (·.2))
-    let paths ← expandStmt m
+    let paths ← expandStmt m lim
     let mut result := []
     for p in paths do
       -- the message comes first; an amount's transfer may follow it
       let .msg i _ :: tail := p.actions | throw "timing must annotate one message"
       for (d,q) in t.offsets do
-        if result.length ≥ maxPaths then throw "generative resource limit: more than 4096 paths"
+        if result.length ≥ lim then throw s!"generative resource limit: more than {lim} paths; {CallLimits.raise "generativePaths" lim}"
         let timed : Action := .msg i (some { t with offsets := [(d,q)] })
         result := result ++ [{ p with actions := timed :: tail, probability := Q.mul p.probability q }]
     return result
   | .valued a m =>
     checkWeights (a.outcomes.map (·.2))
-    let paths ← expandStmt m
+    let paths ← expandStmt m lim
     let mut result := []
     for p in paths do
       let some (.msg i _) := p.actions.head? | throw "an amount must annotate one message"
       for (n,q) in a.outcomes do
-        if result.length ≥ maxPaths then throw "generative resource limit: more than 4096 paths"
+        if result.length ≥ lim then throw s!"generative resource limit: more than {lim} paths; {CallLimits.raise "generativePaths" lim}"
         let moved : Action := if a.reverse then Action.transfer i.dst i.src a.unit n q else Action.transfer i.src i.dst a.unit n q
         result := result ++ [{ p with actions := p.actions ++ [moved], probability := Q.mul p.probability q }]
     return result
   | .event l r => return [{ actions := [.act r l] }]
   | .clock n refs => return [{ actions := [.clock n refs] }]
   | .obligation o => return [{ actions := [.obligation o] }]
-  | .choice bs => expandStmt (.weighted "" "" [] bs)
+  | .choice bs => expandStmt (.weighted "" "" [] bs) lim
   | .weighted name actor qs bs =>
     let mut result := []
     for (b,i) in bs.zipIdx do
-      let paths ← expand b
-      if result.length + paths.length > maxPaths then throw "generative resource limit: more than 4096 paths"
+      let paths ← expand b lim
+      if result.length + paths.length > lim then throw s!"generative resource limit: more than {lim} paths; {CallLimits.raise "generativePaths" lim}"
       result := result ++ paths.map fun p => { p with
         actions := .decision name actor i ((qs[i]?).getD Q.one) :: p.actions,
         probability := Q.mul p.probability ((qs[i]?).getD Q.one), unknown := p.unknown || qs.isEmpty }
@@ -352,7 +355,7 @@ def reports (s : Schedule) (horizon : Nat) : List Json :=
       [("name", o.name), ("actor", o.actor), ("status", "not-triggered")])
 
 def compile (r : Resolved) (roles : List String) : Except String (List (Path × Schedule)) := do
-  let paths ← expand r.body
+  let paths ← expand r.body r.pathLimit
   let vocabulary := paths.flatMap fun p => p.actions.filterMap fun
     | .msg i _ => some (i.src, i.label)
     | _ => none
@@ -416,7 +419,7 @@ def generate (r : Resolved) (roles : List String) (seed instances maxEvents : Na
 
 /-- Replay one observed session, considering every structural alternative regardless of weight. -/
 def monitor (r : Resolved) (roles : List String) (observed : List Observation) (horizon : Option Nat) : Except String Json := do
-  let paths ← expand r.body
+  let paths ← expand r.body r.pathLimit
   let mut matching : List Schedule := []
   let mut errors := []
   for p in paths do

@@ -38,6 +38,14 @@ def withChain (n : Nat) : Except String Json :=
   mdp (Json.mkObj [("lean", Json.str limitText), ("limits", Json.mkObj [("chainStates", toJson n)])])
 #guard match withChain 2 with | .error e => (e.splitOn "chainStates").length > 1 | .ok j => ((j.getObjValAs? String "reading").toOption.getD "" ++ j.compress).contains "chainStates"
 #guard ok (withChain 200) "drawn"
+-- the generative layer's paths are the call's generativePaths: two branches are more than one, and the
+-- simulation says so, naming the limit; by default it runs
+def twoWays := "protocol P (A, B) { choice at A using declared(\"w\") { probability 1/2: X from A to B; } or { probability 1/2: Y from A to B; } }"
+def simWith (lim : List (String × Json)) : Except String Json :=
+  SessionTools.simulate (Json.mkObj [("lean", Json.str twoWays), ("limits", Json.mkObj lim)])
+#guard match simWith [("generativePaths", (1 : Nat))] with
+  | .error e => (e.splitOn "generativePaths").length > 1 | .ok j => (j.compress.splitOn "generativePaths").length > 1
+#guard (simWith []).toOption.isSome && !((simWith []).toOption.map (·.compress) |>.getD "").contains "generativePaths"
 
 -- a geometric loop that exits with probability 1/4 runs its body 4 times on average
 def geometric := "protocol G (A,B) { loop L { R from A to B amount sample { 1 USD : 1/2; 3 USD : 1/2; }; choice at A using declared(\"stop\") { probability 1/4: Done from A to B; } or { probability 3/4: Again from A to B; continue L; } } }"

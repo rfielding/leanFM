@@ -94,6 +94,11 @@ def observed (r : Except String Json) (k : String) : Json :=
 def withStream (evs : List Json) (extra : List (String × Json) := []) : Except String Json :=
   run simple ([("events", Json.arr evs.toArray)] ++ extra)
 
+-- the events checked are the call's slaEvents (selfhost.mcp.limits.everywhere): ten are refused at five,
+-- naming it, and checked with the default
+#guard match withStream (stream 5 []) [("limits", Json.mkObj [("slaEvents", (5 : Nat))])] with
+  | .error e => (e.splitOn "slaEvents").length > 1 | .ok j => (j.compress.splitOn "slaEvents").length > 1
+#guard !(match withStream (stream 5 []) with | .error e => e | .ok j => j.compress).contains "slaEvents"
 -- 300 entries all answered: met at 95/100 (0.99^300 ≈ 0.049 ≤ 0.05)
 #guard observed (withStream (stream 300 [])) "verdict" == Json.str "met"
 -- 290 of 300: far below 99/100, violated
