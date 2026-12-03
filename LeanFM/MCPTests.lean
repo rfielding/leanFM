@@ -505,6 +505,9 @@ def projectViewTests : IO Unit := do
                                ("Maqam", "spec/Maqam.leanfm", "34 criteria, 23 proved; 0 findings")] do
     let r ← kiroCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"kiro_check over {proj}'s kept EARS: {counts}, as openspec_check over its OpenSpec" (r.contains counts && !r.contains "disproved")
+  let kiroSync ← kiroCall "{\"dir\":\"examples/spxa-sync/.kiro/specs\",\"file\":\"examples/spxa-sync/Sync.leanfm\"}"
+  expect "kiro_check finds two EARS criteria that contradict in words, a WHEN feature and an IF guarantee with one trigger"
+    (kiroSync.contains "sync: criterion 1.1 and criterion 2.1 contradict: when the connection drops unexpectedly")
   let shop ← kiroCall "{\"dir\":\"examples/kiro-shop/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"
   expect "kiro_check over the planted example: disproved criteria are findings with their paths, an unknown message, and three ticked tasks with nothing to show"
     (shop.contains "1 spec, 5 criteria, 1 proved; 7 findings" && shop.contains "checkout: criterion 1.1 is disproved: counterexample: CreateOrder" && shop.contains "checkout 1.2 (event-driven): proved (leadsTo (on Pay) (on Charge))" &&

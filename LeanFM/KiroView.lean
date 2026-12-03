@@ -1,6 +1,7 @@
 import LeanFM.Session.Coverage
 import LeanFM.Ears
 import LeanFM.OpenSpecView
+import LeanFM.OpenSpec
 import LeanFM.SessionTools
 import LeanFM.SpecGame
 
@@ -168,6 +169,16 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
         if let some f := contradiction s!"{feature}: criterion {c.id}" verdict report then findings := findings.push f
         verdicts := verdicts ++ [(c.id, verdict)]
         critJ := critJ.push (criterionJson c.id r.number r.title c.text tr.pattern.name tr verdict report path)
+    -- criteria that contradict in words (selfhost.requirements.openspec.spectra): read as scenarios
+    let asSteps := reqs.flatMap fun r => r.criteria.filterMap fun c =>
+      let (pat, cond, resp) := classify c.text
+      -- the trigger without the THEN and THE SYSTEM that close it, so WHEN and IF forms compare
+      let ws := (cond.splitOn " ").filter (!·.isEmpty)
+      let ws := if ws.length ≥ 2 && (ws.drop (ws.length - 2)).map String.toUpper == ["THE", "SYSTEM"] then ws.take (ws.length - 2) else ws
+      let ws := if (ws.getLast?.map String.toUpper) == some "THEN" then ws.dropLast else ws
+      if pat == .event || pat == .unwanted then some (s!"criterion {c.id}", [s!"WHEN {" ".intercalate ws}", s!"THEN {resp}"]) else none
+    for (a, b, trig, req, forb) in OpenSpec.contradictionsIn asSteps [] do
+      findings := findings.push s!"{feature}: {a} and {b} contradict: when {trig}, the first requires \"{req}\" and the second forbids \"{forb}\"; no system satisfies both (decided from the words alone)"
     for t in tasks.filter (·.done) do
       for ref in t.refs do
         match verdicts.lookup ref with
