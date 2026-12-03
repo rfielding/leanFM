@@ -84,6 +84,12 @@ of its next round the agent reads the CI result of the last push (`gh run list`)
 found. Developing a view, `make serve-dev` reads the view's HTML from `LeanFM/` on each request,
 so an edit shows on reload with no rebuild.
 
+`make test` runs the tests most likely to fail first (new or changed test files, and those that
+failed last time) and stops at their first failure; it caps its own memory at `TEST_MEMORY` (14G)
+where `systemd-run --user` works. Run any other memory-hungry experiment the same way, for example
+`systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 <command>`: an out-of-memory
+kill can take down the programs beside it, the assistant's own included.
+
 The agent stages its work with `git add`, because only the agent knows which new files belong.
 It stages source, specifications, tests, and the generated outputs meant to be read in git (the
 dark book PDF, generated views and reports the book or README points at). It does not stage
