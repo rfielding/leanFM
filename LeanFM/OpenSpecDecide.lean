@@ -140,6 +140,22 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
     specs := specs.push (Json.mkObj [("feature", Json.str area), ("protocolName", Json.str aName), ("protocolFile", Json.str (fileFor area)),
       ("criteria", Json.arr crit.toArray), ("game", gameJ),
       ("tasks", Json.arr (tasks.toArray.map (taskJson byReq)))])
+  -- traceability (selfhost.requirements.openspec.trace): each formula requirement over a protocol an
+  -- area is named for is restated by a requirement of that area with the same sentence
+  let sameSentence (x y : String) : Bool :=
+    let clean (t : String) := ((t.toLower.trimAscii.toString.toList.reverse.dropWhile (fun c => !c.isAlphanum)).reverse.dropWhile (fun c => !c.isAlphanum))
+    clean x == clean y
+  let named : List (String × String) := areas.filterMap fun a =>
+    (perProto.find? (norm ·.1 == norm a)).map fun (n, _, _) => (n, a)
+  for f in ((file :: perProto.map (·.2.1)).eraseDups) do
+    let some (t, _) ← OpenSpecView.readText r.project f | continue
+    let .ok (_, acc) := LeanFM.Session.Text.readText t | continue
+    for (sentence, ptr) in (acc.reqMap.getD #[]).toList do
+      if let .formula pn _ := ptr then
+        if let some area := named.lookup pn then
+          let theirs := (r.main.filter (·.area == area)).map (·.name)
+          if !(theirs.any (sameSentence sentence ·)) then
+            findings := findings.push s!"{area}: the LeanFM requirement \"{sentence}\" over {pn} ({f}) is restated by no OpenSpec requirement of {area}"
   let mut changeSpecs : Array Json := #[]
   for c in openChanges do
     let reqs := c.deltas.flatMap fun d => d.added ++ d.modified

@@ -38,7 +38,7 @@ audio-period: the requirements of OpenSpec area audio-period restated in EARS by
 
 1. IF `Played` is sent THEN THE SYSTEM SHALL NOT send `Skipped`
 
-### Requirement 6: Possibly a block is skipped
+### Requirement 6: Possibly a block is skipped: the device does not wait
 
 #### Acceptance Criteria
 

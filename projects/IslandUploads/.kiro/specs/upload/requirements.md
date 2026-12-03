@@ -19,7 +19,7 @@ upload: the requirements of OpenSpec area upload restated in EARS by openspec_ch
 
 1. IF `UploadPart` is sent THEN THE SYSTEM SHALL have already sent `UploadStarted`
 
-### Requirement 3: Every part is answered next
+### Requirement 3: Every part is answered next, by an acknowledgement or a rejection
 
 #### Acceptance Criteria
 

@@ -28,7 +28,7 @@ The host SHALL show or refuse every page the view asks for.
 - **WHEN** the view asks for a `Page`
 - **THEN** the host SHALL send `Paged` or `Refused`
 
-### Requirement: A page past the end can be asked for, and is refused
+### Requirement: A page past the end the view was shown can be asked for, and is refused
 
 The server MAY be asked for a page past the end the view was shown, and refuses it.
 

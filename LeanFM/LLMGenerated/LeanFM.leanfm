@@ -170,7 +170,7 @@ protocol LeanFMMcp (Agent, Host, View, Server, Disk) {
 
 /- LeanFM's own requirements (clause selfhost.requirements.map): each converts to CTL, or uses sorry.
    The clauses of SelfHosting.lean join this list as sorry entries until one of these replaces them. -/
--- These requirements are restated in OpenSpec in openspec/specs/mcp-call, server-start and leanfm-mcp, each scenario decided over the protocol
+-- These requirements, by their sentences (openspec_check checks it), are restated in OpenSpec in openspec/specs/mcp-call, server-start and leanfm-mcp, each scenario decided over the protocol
 -- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
 -- OpenSpec, EARS, then this file. What only a protocol can say stays here alone: following LeanFMMcp, and the host following MCP's grammar.
 requirements {

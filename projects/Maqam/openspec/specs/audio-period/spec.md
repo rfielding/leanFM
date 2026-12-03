@@ -50,7 +50,7 @@ The system SHALL NOT skip a block it played.
 - **WHEN** the device sends `Played`
 - **THEN** the device SHALL NOT send `Skipped`
 
-### Requirement: Possibly a block is skipped
+### Requirement: Possibly a block is skipped: the device does not wait
 
 The system MAY skip a block: the device does not wait.
 

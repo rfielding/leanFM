@@ -29,7 +29,7 @@ protocol AudioPeriod (Device, Audio) {
    (session_ctl), none vacuous. Whether a block is Played or Skipped is decided by a deadline
    (Block.ts - Pull.ts <= P), which is not CTL yet, so the two timing requirements are sorry: the
    protocol only says a block may be skipped. -/
--- These requirements are restated in OpenSpec in openspec/specs/audio-period, each scenario decided over the protocol
+-- These requirements, by their sentences (openspec_check checks it), are restated in OpenSpec in openspec/specs/audio-period, each scenario decided over the protocol
 -- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
 -- OpenSpec, EARS, then this file. What only a protocol can say stays here alone: following AudioPeriod.
 requirements {

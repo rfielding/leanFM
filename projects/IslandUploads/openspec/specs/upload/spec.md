@@ -22,7 +22,7 @@ The system SHALL NOT accept a part before the upload has started.
 - **WHEN** the browser sends an `UploadPart`
 - **THEN** the shard SHALL already have sent `UploadStarted`
 
-### Requirement: Every part is answered next
+### Requirement: Every part is answered next, by an acknowledgement or a rejection
 
 The system SHALL answer every part at once, by an acknowledgement or a rejection.
 

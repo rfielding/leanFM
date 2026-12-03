@@ -244,7 +244,7 @@ protocol Process (Browser, Shard, Labeler, Celebrity, Extractor, Translator) {
   Processed from Shard to Browser;
 }
 
--- These requirements are restated in OpenSpec in openspec/specs, one area per protocol, each scenario decided over the protocol
+-- These requirements, by their sentences (openspec_check checks it), are restated in OpenSpec in openspec/specs, one area per protocol, each scenario decided over the protocol
 -- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
 -- OpenSpec, EARS, then this file. The SLA is a signal claim over measured samples, which no scenario states.
 requirements {

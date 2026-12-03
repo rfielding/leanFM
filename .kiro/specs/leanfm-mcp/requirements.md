@@ -20,7 +20,7 @@ leanfm-mcp: the requirements of OpenSpec area leanfm-mcp restated in EARS by ope
 
 1. WHEN `Page` is sent THE SYSTEM SHALL send `Paged` or `Refused`
 
-### Requirement 3: A page past the end can be asked for, and is refused
+### Requirement 3: A page past the end the view was shown can be asked for, and is refused
 
 #### Acceptance Criteria
 
