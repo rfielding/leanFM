@@ -452,4 +452,14 @@ def requirementsMd (title intro : String) (messages : List String)
     s!"### Requirement {i + 1}: {name.replace "\n" " "}\n\n#### Acceptance Criteria\n\n" ++ "\n".intercalate crit
   s!"# Requirements Document\n\n## Introduction\n\n{title}: {intro}\n\n## Requirements\n\n" ++ "\n\n".intercalate reqText ++ "\n"
 
+/-- The line a kept EARS file begins with: written by make ears, never by hand. -/
+def earsMark (area : String) : String :=
+  s!"<!-- Written by make ears from openspec/specs/{area}/spec.md through openspec_check; do not edit: change the OpenSpec and run make ears (clause selfhost.requirements.openspec.ears). -->\n"
+
+/-- An OpenSpec area's kept EARS, as make ears writes it and project_init starts it: the mark, then the
+requirements.md of its scenarios. -/
+def keptEars (area : String) (messages : List String) (reqs : List (String × List (String × List String))) : String :=
+  earsMark area ++ requirementsMd area
+    s!"the requirements of OpenSpec area {area} restated in EARS by openspec_check, scenario N.k as criterion N.k" messages reqs
+
 end LeanFM.Ears

@@ -18,11 +18,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, ".lake", "build", "bin", "leanfm-mcp")
 
 
-def mark(area):
-    return (f"<!-- Written by make ears from openspec/specs/{area}/spec.md through openspec_check; do not edit: "
-            f"change the OpenSpec and run make ears (clause selfhost.requirements.openspec.ears). -->\n")
-
-
 def projects():
     """(project name, its root, the protocol file openspec_check decides over, protocolName or None)."""
     out = [("LeanFM", ROOT, "LeanFM/LLMGenerated/LeanFM.leanfm", "McpCall")]
@@ -35,14 +30,22 @@ def projects():
     return out
 
 
-def ears_of(name, file, protocol):
+def external(root):
+    """A project outside the checkout, from its manifest: (name, root, protocol file, None)."""
+    m = json.load(open(os.path.join(root, "manifest.json")))
+    name = m.get("display_name") or os.path.basename(os.path.abspath(root))
+    return (name, os.path.abspath(root), m.get("protocol") or os.path.join("spec", name + ".leanfm"), None)
+
+
+def ears_of(name, file, protocol, root=None):
     args = {"project": name, "file": file}
     if protocol:
         args["protocolName"] = protocol
     reqs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize",
              "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "write-ears", "version": "1"}}},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "openspec_check", "arguments": args}}]
-    r = subprocess.run([BIN, "--stdio"], cwd=ROOT, input="\n".join(json.dumps(x) for x in reqs) + "\n",
+    extra = ["--project", root] if root else []
+    r = subprocess.run([BIN, "--stdio"] + extra, cwd=ROOT, input="\n".join(json.dumps(x) for x in reqs) + "\n",
                        capture_output=True, text=True, timeout=600)
     answer = None
     for line in r.stdout.splitlines():
@@ -60,7 +63,8 @@ def ears_of(name, file, protocol):
     crit = [c for sp in body.get("specs", []) for c in sp.get("criteria", [])]
     counts = (len(crit), sum(c.get("verdict") == "proved" for c in crit), sum(c.get("verdict") == "sorry" for c in crit),
               len(body.get("questions", [])), len(body.get("findings", [])))
-    return ears, agenda(name, body), counts
+    # the agenda's text is openspec_check's (OpenSpec.agendaMd), so make ears and project_init write the same
+    return ears, body.get("agenda", ""), counts
 
 
 def table(rows):
@@ -73,38 +77,21 @@ def table(rows):
     return "\n".join(out) + "\n"
 
 
-def agenda(name, body):
-    """reports/open-questions.md: the questions, then the other sorry scenarios of the main specs, with why."""
-    asked = body.get("questions", [])
-    other = []
-    for spec in body.get("specs", []):
-        for c in spec.get("criteria", []):
-            if c.get("verdict") == "sorry" and "names no message of the protocol" not in c.get("report", ""):
-                other.append(f"{spec['feature']} {c['id']} ({c['title']}): {c['report']}")
-    lines = [f"# {name}: open questions",
-             "",
-             "Written by make ears from openspec_check (clause selfhost.requirements.openspec.ears); do not edit.",
-             "Each line is a requirement that does not convert to CTL yet: the next conversation's agenda.",
-             "",
-             "## Which message is meant",
-             ""]
-    lines += [f"- {q}" for q in asked] or ["- none"]
-    lines += ["", "## Not translated yet", ""]
-    lines += [f"- {o}" for o in other] or ["- none"]
-    return "\n".join(lines) + "\n"
-
-
 def main(check, only=None):
     if not os.path.isfile(BIN):
         sys.exit("write_ears: build leanfm-mcp first (lake build leanfm-mcp)")
     stale, written, rows, kept = [], 0, [], []
     chosen = [p for p in projects() if only is None or os.path.realpath(p[1]) == os.path.realpath(only)]
+    outside = None
     if only is not None and not chosen:
-        sys.exit(f"write_ears: {only} is no project of this checkout with an openspec directory and spec/NAME.leanfm")
+        if not os.path.isfile(os.path.join(only, "manifest.json")) or not os.path.isdir(os.path.join(only, "openspec")):
+            sys.exit(f"write_ears: {only} is no LeanFM project with an openspec directory")
+        chosen, outside = [external(only)], os.path.abspath(only)
     for name, root, file, protocol in chosen:
-        ears, questions, counts = ears_of(name, file, protocol)
+        ears, questions, counts = ears_of(name, file, protocol, outside)
         rows.append((name, counts))
-        kept += [(os.path.join(root, ".kiro", "specs", area, "requirements.md"), mark(area) + md) for area, md in ears]
+        # openspec_check's text carries the mark (Ears.keptEars), so make ears and project_init write the same
+        kept += [(os.path.join(root, ".kiro", "specs", area, "requirements.md"), md) for area, md in ears]
         kept.append((os.path.join(root, "reports", "open-questions.md"), questions))
     if only is None:
         # the book's table needs every project; one project alone leaves it be

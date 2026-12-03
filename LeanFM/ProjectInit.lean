@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import LeanFM.ProjectRoots
+import LeanFM.OpenSpec
 
 /-! # project_init: the script that makes a directory a LeanFM project (clause selfhost.project.init)
 
@@ -78,22 +79,6 @@ protocol Requests (Client, Service) \{
   }
 }
 "
-  let reqs := s!"# Requirements Document
-
-## Introduction
-
-{name}'s requirements, in EARS, over the protocol in {protocolFile name}. Messages are named in backquotes.
-
-## Requirements
-
-### Requirement 1
-
-**User Story:** As a client, I want every request answered, so that I never wait forever.
-
-#### Acceptance Criteria
-
-1. WHEN a client sends a `Request` THE SYSTEM SHALL send a `Reply`
-"
   let tasks := "# Implementation Plan
 
 - [ ] 1. Answer every request
@@ -108,8 +93,9 @@ To add the server to Codex, run in this directory:
 
     codex mcp add leanfm -- {(server checkout).1} {" ".intercalate (server checkout).2}
 
-Call `introduction` first. Write acceptance criteria in .kiro/specs in EARS, naming the messages of
-{protocolFile name} in backquotes, and call `kiro_check` with file {protocolFile name} after each change.
+Call `introduction` first. Write the requirements in openspec/specs as scenarios, naming the messages of
+{protocolFile name} in backquotes, and call `openspec_check` with file {protocolFile name} after each change;
+make ears writes their EARS to .kiro/specs, which `kiro_check` reads the same way.
 "
   let makefile := s!"# {name}: a LeanFM project. Its targets are the ones every LeanFM project answers (make help);
 # each checks the programs it needs before it starts (mk/project.mk in the LeanFM checkout).
@@ -119,7 +105,7 @@ $(error LeanFM is not at $(LEANFM): set LEANFM in this Makefile to your LeanFM c
 endif
 include $(LEANFM)/mk/project.mk
 
-check: need-check
+check: need-check ears-check
 \tpython3 $(LEANFM)/scripts/project_check.py $(LEANFM)
 
 book: need-book
@@ -143,6 +129,9 @@ The service SHALL answer every request.
 - **WHEN** a client sends a `Request`
 - **THEN** the service sends a `Reply`
 "
+  -- the starter EARS is written from the OpenSpec, exactly as make ears writes it (selfhost.requirements.openspec.ears)
+  let reqs := Ears.keptEars name ["Request", "Reply"]
+    ((OpenSpec.requirementsOf name openspecSpec).map fun r => (r.name, r.scenarios))
   let openspecAgents := s!"# OpenSpec in {name}
 
 Write each requirement with SHALL or MUST and at least one scenario. In a scenario, name the messages of
@@ -165,6 +154,7 @@ path that breaks it. Do not tick a task until the scenarios of the requirement i
    (s!".kiro/specs/{name}/requirements.md", reqs), (s!".kiro/specs/{name}/tasks.md", tasks),
    (s!"openspec/specs/{name}/spec.md", openspecSpec), ("openspec/AGENTS.md", openspecAgents),
    (protocolFile name, protocol), ("pipeline.json", pipeline),
+   ("reports/open-questions.md", OpenSpec.agendaMd name [] []),
    (".gitignore", "logs/\n.cache/\nbook/main.aux\nbook/main.log\n")] ++
   (if agents.contains "claude" then [(".mcp.json", mcpConfig checkout true)] else []) ++
   (if agents.contains "kiro" then [(".kiro/settings/mcp.json", mcpConfig checkout false), (".kiro/steering/leanfm.md", steering)] else []) ++

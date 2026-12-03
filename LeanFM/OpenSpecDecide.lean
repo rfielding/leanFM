@@ -155,9 +155,8 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
       ("external", Json.arr external.toArray), ("tasks", Json.arr (c.tasks.toArray.map (taskJson known)))])
   -- the step from OpenSpec to EARS (selfhost.requirements.openspec.ears): one requirements.md per area and change
   let mdOf (reqs : List OpenSpec.Requirement) := reqs.map fun r => (r.name, r.scenarios)
-  let ears := (areas.map fun area => Json.mkObj [("feature", Json.str area), ("requirementsMd", Json.str (Ears.requirementsMd area
-      s!"the requirements of OpenSpec area {area} restated in EARS by openspec_check, scenario N.k as criterion N.k" (protocolFor area).2.2
-      (mdOf (r.main.filter (·.area == area)))))]) ++
+  let ears := (areas.map fun area => Json.mkObj [("feature", Json.str area), ("requirementsMd", Json.str (Ears.keptEars area
+      (protocolFor area).2.2 (mdOf (r.main.filter (·.area == area)))))]) ++
     (openChanges.map fun c => Json.mkObj [("feature", Json.str c.name), ("requirementsMd", Json.str (Ears.requirementsMd c.name
       s!"the ADDED and MODIFIED requirements of OpenSpec change {c.name} restated in EARS by openspec_check, scenario N.k as criterion N.k" messages
       (mdOf (c.deltas.flatMap fun d => d.added ++ d.modified))))])
@@ -185,7 +184,11 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let body := ((((((body.setObjVal! "verdict" (Json.str (if allFindings.isEmpty then "consistent" else "findings"))).setObjVal! "reading" (Json.str reading)).setObjVal!
     "findings" (toJson allFindings)).setObjVal! "file" (Json.str file)).setObjVal! "protocol" (Json.str protoName)).setObjVal!
     "specs" (Json.arr specs)).setObjVal! "changeSpecs" (Json.arr changeSpecs) |>.setObjVal! "unhandled" (toJson unhandled) |>.setObjVal! "ears" (Json.arr ears.toArray)
-    |>.setObjVal! "questions" (toJson questions.toList) |>.setObjVal! "terms" (Json.mkObj (terms.map fun (ph, m) => (ph, Json.str m)))
+    |>.setObjVal! "questions" (toJson questions.toList)
+    |>.setObjVal! "agenda" (Json.str (OpenSpec.agendaMd r.project.name questions.toList
+      (specs.toList.flatMap fun sp => ((((sp.getObjValD "criteria").getArr?).toOption.getD #[]).toList.filterMap fun c =>
+        if get c "verdict" == "sorry" && ((get c "report").splitOn "names no message of the protocol").length == 1
+        then some s!"{get sp "feature"} {get c "id"} ({get c "title"}): {get c "report"}" else none)))) |>.setObjVal! "terms" (Json.mkObj (terms.map fun (ph, m) => (ph, Json.str m)))
   let lines := lines ++ KiroView.gameLines (specs ++ changeSpecs).toList
   return .ok (reading ++ "\n" ++ "\n".intercalate lines ++
     (if allFindings.isEmpty then "" else "\n" ++ "\n".intercalate (allFindings.map ("- " ++ ·))), body)

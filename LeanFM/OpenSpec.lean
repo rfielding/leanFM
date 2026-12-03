@@ -254,6 +254,15 @@ def findings (main : List Requirement) (changes : List Change) (standingOf : Str
           then some s!"change {c.name}: task \"{t.text}\" is ticked, but no LeanFM requirement named {n} backs it" else none
   perReq ++ twice ++ perChange ++ collide ++ tasks ++ contradictions main changes
 
+/-- A project's reports/open-questions.md (selfhost.requirements.openspec.ears): the questions, then the
+scenarios that stay sorry for another reason; written by make ears, started by project_init. -/
+def agendaMd (name : String) (questions others : List String) : String :=
+  let items (xs : List String) := if xs.isEmpty then ["- none"] else xs.map ("- " ++ ·)
+  "\n".intercalate ([s!"# {name}: open questions", "",
+    "Written by make ears from openspec_check (clause selfhost.requirements.openspec.ears); do not edit.",
+    "Each line is a requirement that does not convert to CTL yet: the next conversation's agenda.", "",
+    "## Which message is meant", ""] ++ items questions ++ ["", "## Not translated yet", ""] ++ items others) ++ "\n"
+
 def requirementJson (r : Requirement) : Json :=
   Json.mkObj [("area", Json.str r.area), ("name", Json.str r.name), ("text", Json.str r.text),
     ("scenarios", Json.arr (r.scenarios.toArray.map fun (n, bs) => Json.mkObj [("name", Json.str n), ("steps", toJson bs)]))]

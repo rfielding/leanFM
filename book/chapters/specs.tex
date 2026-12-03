@@ -28,9 +28,9 @@ Adding LeanFM to a project is like \texttt{git init}: one step, and safe to repe
 project only where nothing is yet. Running it again keeps every file. Each MCP configuration it
 writes starts this checkout's server for the new project, so no \texttt{make serve} is needed.
 
-The project begins consistent. Its starter protocol is a request answered by a reply. Its Kiro spec
-has one criterion over that protocol, its OpenSpec spec one scenario saying the same, and its
-\texttt{make check} proves both. LeanFM eats the same food:
+The project begins consistent. Its starter protocol is a request answered by a reply. Its OpenSpec
+spec has one scenario over that protocol, its Kiro spec is that scenario's EARS exactly as
+\texttt{make ears} writes it, and its \texttt{make check} proves both and keeps the EARS current. LeanFM eats the same food:
 its own Kiro steering file is exactly the text the script writes, and a test holds them equal.
 
 \ToolOutput{generated/project-init.tex}
