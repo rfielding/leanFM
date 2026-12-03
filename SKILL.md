@@ -20,6 +20,13 @@ LeanFM gives the criteria a protocol and decides their CTL over it; then the
 implementation specification, then the code. A requirement that will not go
 into EARS or CTL is the next question for the person, never a silent guess.
 
+In practice: write `openspec/specs/<area>/spec.md` with one area per protocol
+(named for it), naming messages in backquotes or binding phrases to messages in
+`openspec/leanfm-terms.json`; run `openspec_check` with the protocol file; then
+`make ears` writes the EARS to `.kiro/specs` and the open questions to
+`reports/open-questions.md`, and `make check` keeps both current. Those
+questions are the agenda for the next conversation.
+
 ## Inputs
 
 Every LeanFM project, including the LeanFM repository itself, always contains

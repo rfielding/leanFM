@@ -264,7 +264,7 @@ selected event as JSON.*
 | Real runs | `session_conform` (a log against the protocol, sessions derived when the log names none), `session_spans` |
 | Questions | `session_ctl` (temporal properties, with witnesses and counterexamples), `check_ctl`, `explain_formula`, `knows` (what an actor can derive) |
 | Security | `check_protocol` (attacks on a security protocol), `check_reassembly` (stream-reassembly evasions) |
-| Requirements | `kiro_check` and `openspec_check` (Kiro's EARS criteria and OpenSpec's scenarios, decided over a protocol; with `system`, judged as a game: conflict cores and blame), `kiro_diagram` and `openspec_diagram` (drawn on the protocol and traced to tasks) |
+| Requirements | `openspec_check` and `kiro_check` (OpenSpec's scenarios, Spectra's included, and EARS criteria, decided over the protocol each area or feature is named for; the EARS step written from the OpenSpec, terms binding phrases to messages, and the questions a step that names no message raises; with `system`, judged as a game: conflict cores and blame), `kiro_diagram` and `openspec_diagram` (drawn on the protocol and traced to tasks); `make ears` keeps each project's EARS in `.kiro/specs` and its open questions in `reports/open-questions.md` |
 | Projects | `project_init` (makes a directory a LeanFM project, like `git init`), `project_view`, `requirements_interrogation`, `code_generation_prompt`, `validate_generated_artifacts`, `classify_requirement`, `server_logs`, `server_info` |
 
 The full list, with every argument, is generated into the book's chapter *Asking LeanFM* from the
