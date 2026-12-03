@@ -164,6 +164,31 @@ def checkPointerKept (text : String) (p : Text.Pointer) : IO Checked := do
     if vs.size > keptVerdicts then vs.extract (vs.size - keptVerdicts) vs.size else vs
   return c
 
+/-- Fill the kept verdicts of a text's formula entries with one batch per protocol (SessionTools.ctlMany,
+its interleaved model built once), so checkPointerKept then finds each: the verdict each gets is the one
+checkPointer would give alone. -/
+def warmFormulas (text : String) (entries : List Text.Pointer) : IO Unit := do
+  let h := hash text
+  let vs ← verdicts.get
+  let known (p : Text.Pointer) := vs.any fun (h', t, e', _) => h' == h && e' == entryKey p && t == text
+  let todo := entries.filter fun p => match p with | .formula .. => !known p | _ => false
+  let protos := (todo.filterMap fun p => match p with | .formula n _ => some n | _ => none).eraseDups
+  for n in protos do
+    let .ok t := Text.textThrough text n | continue
+    let mine := todo.filterMap fun p => match p with | .formula m φ => if m == n then some (p, φ) else none | _ => none
+    let answers := LeanFM.SessionTools.ctlMany (Json.mkObj [("lean", Json.str t)]) (mine.map (·.2))
+    for ((p, φ), a) in mine.zip answers do
+      let compiled : Compiled := { name := n, ruleCount := 1, formulas := [("formula", φ)] }
+      let c : Checked := match a with
+        | .error e => { failed e with ctl := some compiled }
+        | .ok a =>
+          let v := get a "verdict"
+          { verdict := v, met := v == "proved", failing := v != "proved", reading := get a "reading", ctl := some compiled }
+      verdicts.modify fun vs =>
+        let kept := ((vs.find? fun (h', t', _, _) => h' == h && t' == text).map (·.2.1)).getD text
+        let vs := vs.push (h, kept, entryKey p, c)
+        if vs.size > keptVerdicts then vs.extract (vs.size - keptVerdicts) vs.size else vs
+
 /-- The runs of a session_conform answer: a session nested in another (one of its events links, by
 prior or cause, to an event of an earlier session) is part of that session's run, so a run is a root
 session with its descendants, in log order; complete when its root is. Answers each run's root

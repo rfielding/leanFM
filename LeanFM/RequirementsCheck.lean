@@ -30,6 +30,8 @@ def main (args : List String) : IO UInt32 := do
       unless protos.contains f do IO.eprintln s!"{f} is not one of the {name} protocol files"; return 2
   let (files, errs) ← readMapFiles p protos
   let rows := requirementRows p files errs (withClauses := given.isNone) ++ implementationRows files
+  -- each file's formula entries decided in one batch per protocol first (RequirementCtl.warmFormulas)
+  for mf in files do LeanFM.RequirementCtl.warmFormulas mf.text (mf.reqMap.map (·.2))
   let mut failing := 0
   let mut sorries := 0
   for r in rows do

@@ -753,6 +753,8 @@ computed status of every requirement it imports (one it does not name counts as 
 def listSummariesOf (p : Project) (protocols : Array String) (withClauses : Bool := true) : IO (Json × Json) := do
   let (files, errs) ← readMapFiles p protocols
   let rows := requirementRows p files errs withClauses
+  -- each file's formula entries decided in one batch per protocol first (RequirementCtl.warmFormulas)
+  for mf in files do LeanFM.RequirementCtl.warmFormulas mf.text (mf.reqMap.map (·.2))
   let checked ← rows.mapM (checkRow p protocols files)
   let kindN (k : String) := (rows.filter fun r => (r.getObjValAs? String "kind").toOption == some k).size
   let reqs := Json.mkObj [("name", "requirements"), ("count", rows.size),
@@ -805,6 +807,7 @@ def fileRequirements (p : Project) (protocols : Array String) (f : String) : IO 
     | none => pure #[]
     | some _ => do
       let rows := (requirementRows p files #[] (withClauses := false)).filter fun r => (r.getObjValAs? String "file").toOption == some f
+      if let some mf := files.find? (·.path == f) then LeanFM.RequirementCtl.warmFormulas mf.text (mf.reqMap.map (·.2))
       let checked ← rows.mapM (checkRow p protocols files)
       -- evidence rows of implementations whose of resolves to this file
       let irows := (implementationRows files).filter fun r =>
