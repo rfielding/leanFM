@@ -149,9 +149,13 @@ def shapedMd := requirementsMd "shapes" "test" msgs shaped
 #guard ((requirementsOf shapedMd)[0]!.criteria[1]!.text).startsWith "IF `Receipt` is sent THEN THE SYSTEM SHALL have already sent `Pay`"
 #guard ((requirementsOf shapedMd)[0]!.criteria[2]!.text) == "WHEN `Pay` is sent THE SYSTEM SHALL send `Receipt` next"
 
--- MAY and SHOULD are no obligation: the scenario stays sorry, saying so
-#guard ((translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` MAY be sent"]).why.splitOn "MAY or SHOULD").length > 1
-#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` should be sent"]).formula == none
+-- MAY is a possibility (the protocol allows it), never an obligation; SHOULD stays sorry, saying so
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` MAY be sent"]).formula == some "(possibly (and (on Pay) (possibly (on Receipt))))"
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` MAY be sent next"]).formula == some "(possibly (and (on Pay) (someNext (on Receipt))))"
+#guard ((translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` should be sent"]).why.splitOn "SHOULD").length > 1
+#guard (translate msgs { id := "m", text := "WHEN a `Pay` arrives THE SYSTEM SHALL be able to send a `Receipt`" }).formula == some "(possibly (and (on Pay) (possibly (on Receipt))))"
+#guard let tr := translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Reject` MAY be sent next"]
+  (translate msgs { id := "x", text := earsOf "x" tr }).formula == tr.formula
 -- before the conversation ends: the weak liveness of an actor that may run on, never an order
 #guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` or a `Reject` SHALL be sent before the conversation ends"]).formula ==
   some "(stronglyImplies (on Pay) (allUnless (not stop) (or (on Receipt) (on Reject))))"

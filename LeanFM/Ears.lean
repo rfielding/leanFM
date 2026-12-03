@@ -238,8 +238,13 @@ already or before it (an order), next, else eventually (or, under EARS IF, inevi
 def shapeFormula (t : String) (ms : List String) (forbid : Bool) (resp : String) (ifPattern : Bool) : String × String :=
   let r := anyOn ms
   let up := upper resp
+  -- MAY, or be able to: a possibility, a claim that the protocol allows it
+  let may := (saysWord resp "MAY" && !saysWord resp "SHALL" && !saysWord resp "MUST") || (up.splitOn "BE ABLE TO").length > 1
   let beforeEnd := ["BEFORE THE CONVERSATION ENDS", "BEFORE THE SESSION ENDS", "BEFORE IT ENDS"].any fun p => (up.splitOn p).length > 1
   if forbid then (s!"(weaklyImplies (on {t}) (never {r}))", "never")
+  else if may then
+    if saysWord resp "NEXT" then (s!"(possibly (and (on {t}) (someNext {r})))", "mayNext")
+    else (s!"(possibly (and (on {t}) (possibly {r})))", "may")
   else if beforeEnd then (s!"(stronglyImplies (on {t}) (allUnless (not stop) {r}))", "beforeEnd")
   else if saysWord resp "ALREADY" || ((upper resp).splitOn "BEFORE IT").length > 1 then (s!"(precedes {r} (on {t}))", "before")
   else if saysWord resp "NEXT" then (s!"(stronglyImplies (on {t}) (allNext {r}))", "next")
@@ -314,8 +319,8 @@ def translateScenario (messages : List String) (steps : List String) : Translati
   else if !(ss.any (·.1 == "THEN")) then { pattern := .none_, formula := none, why := "it has no THEN step", unknown }
   else if odd all then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown }
   else if let some why := dropped all then { pattern := pat, formula := none, why, unknown }
-  else if saysWord thenText "MAY" || saysWord thenText "SHOULD" then
-    { pattern := pat, formula := none, why := "its THEN says MAY or SHOULD, a possibility or a recommendation rather than an obligation, which LeanFM does not translate yet", unknown }
+  else if saysWord thenText "SHOULD" then
+    { pattern := pat, formula := none, why := "its THEN says SHOULD, a recommendation rather than an obligation or a possibility, which LeanFM does not translate yet", unknown }
   else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
     { pattern := pat, formula := none, why := "a GIVEN naming a message is not translated yet", unknown }
   else match one (part "WHEN"), respMs with
@@ -374,6 +379,8 @@ def earsOf (name : String) (tr : Translation) : String :=
     | "never" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL NOT send {rs}"
     | "before" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL have already sent {rs}"
     | "next" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs} next"
+    | "may" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL be able to send {rs}"
+    | "mayNext" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL be able to send {rs} next"
     | "beforeEnd" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs} before the conversation ends"
     | "inevitably" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL send {rs}"
     | _ => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs}"

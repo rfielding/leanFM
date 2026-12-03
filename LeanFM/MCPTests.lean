@@ -446,9 +446,9 @@ def projectViewTests : IO Unit := do
   expect "a term naming no message of the protocol is a finding, and the terms argument wins over the file"
     (spxBad.contains "term \\\"attempt to reconnect\\\" names Redial, which is no message of Sync")
   -- the projects go through OpenSpec too: each area over the protocol it is named for, every translated scenario proved
-  for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 6 proved; 0 findings"),
-                               ("IslandUploads", "spec/IslandUploads.leanfm", "22 scenarios, 14 proved; 0 findings"),
-                               ("GoServer", "spec/GoServer.leanfm", "42 scenarios, 36 proved; 0 findings"),
+  for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 7 proved; 0 findings"),
+                               ("IslandUploads", "spec/IslandUploads.leanfm", "22 scenarios, 20 proved; 0 findings"),
+                               ("GoServer", "spec/GoServer.leanfm", "42 scenarios, 39 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 18 proved; 0 findings")] do
     let r ← osCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"openspec_check over {proj}'s openspec: {counts}, nothing disproved" (r.contains counts && !r.contains "disproved")

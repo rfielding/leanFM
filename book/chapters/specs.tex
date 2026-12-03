@@ -220,13 +220,15 @@ the response says & the formula \\
 \texttt{`A` before it ends} & \texttt{(stronglyImplies (on T) (allUnless (not stop) (on A)))} \\
 \texttt{`A` already}, or \texttt{before it} & \texttt{(precedes (on A) (on T))} \\
 \texttt{NOT `A`} & \texttt{(weaklyImplies (on T) (never (on A)))} \\
+\texttt{`A` MAY} & \texttt{(possibly (and (on T) (possibly (on A))))} \\
 \bottomrule
 \end{tabular}
 \end{center}
 An order is a guarantee, since it holds when the trigger never comes, so its EARS is written with
 IF. Two messages joined by and stay sorry: and asks for both, which one formula of this kind does not
-say. A THEN that says MAY or SHOULD stays sorry too: it states a possibility or a
-recommendation, and reading it as SHALL would demand what the requirement only allows.
+say. A THEN that says MAY states a possibility: the protocol must allow it, as a feature's trigger must be
+possible, but nothing obliges it. Its EARS says SHALL be able to. A THEN that says SHOULD stays sorry,
+since a recommendation is neither an obligation nor a possibility.
 
 Before the conversation ends is the weak form of liveness: the answer comes before the run can stop,
 and a run that never stops owes nothing. Actors run until they are shut down, so this is the form
