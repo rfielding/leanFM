@@ -1257,7 +1257,7 @@ deriving Repr, Inhabited
 
 /-- The tasks a call may name by id and the message schemas a trace is checked against. The checker
 takes them as an argument and knows none of its own: LeanFM's are LLMGenerated.Catalog.canonical, which
-the tool layer passes, so the checker never depends on LeanFM's specification (LAYERS.md). -/
+the tool layer passes, so the checker never depends on LeanFM's specification (reports/layers.md). -/
 structure Catalog where
   tasks : List TaskRequirement := []
   messages : List MessageSchema := []

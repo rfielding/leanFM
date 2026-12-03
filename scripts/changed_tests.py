@@ -39,7 +39,7 @@ def git_changed():
 def generated(path):
     """Outputs the build writes, checked by what writes them, not by a test of their own."""
     return (path.startswith("book/generated/") or "/book/generated/" in path or path.endswith(".pdf")
-            or path.startswith("reports/") or "/reports/" in path or path in ("SELF_HOSTING_REVIEW.md", "LAYERS.md", "REACH.md")
+            or path.startswith("reports/") or "/reports/" in path or path in ("reports/self-hosting-review.md", "reports/layers.md", "reports/reach.md")
             or path.endswith("spec/tasks.json"))
 
 
@@ -61,7 +61,7 @@ def by_kind(changed):
         runs.append(("the pipeline's order", ["python3", "-I", "scripts/pipeline_order_check.py"]))
     # the outputs CI checks are current, written again when their sources change
     if "LeanFM/LLMGenerated/SelfHosting.lean" in changed:
-        runs.append(("SELF_HOSTING_REVIEW.md written again", ["lake", "env", "lean", "--run", "ReviewSelfHosting.lean"]))
+        runs.append(("reports/self-hosting-review.md written again", ["lake", "env", "lean", "--run", "ReviewSelfHosting.lean"]))
     # a library module's imports keep the graph's shape and layers: an import the wrong way, or a tangle,
     # fails here rather than first in CI (make shape-check, of the long tier); namespaces likewise
     if any((c.startswith("LeanFM/") or "/" not in c) and c.endswith(".lean") for c in changed):
@@ -319,7 +319,7 @@ def self_test():
     bracketed = 'decision "d"\n  ["clause:x"]\n  ["a.lean"]\n  "an inbox Api[8] and [a list]"\n  ["t.py: checks"]'
     assert decisions_in_text(bracketed) == [("d", ["a.lean"], ["t.py: checks"])], "a description holding brackets hides no tests"
     runs, _ = by_kind(["LeanFM/LLMGenerated/SelfHosting.lean", "x/Y.leanfm"])
-    assert ("SELF_HOSTING_REVIEW.md written again", ["lake", "env", "lean", "--run", "ReviewSelfHosting.lean"]) in runs
+    assert ("reports/self-hosting-review.md written again", ["lake", "env", "lean", "--run", "ReviewSelfHosting.lean"]) in runs
     assert any(label.startswith("proofs.json written again") for label, _ in runs), "a requirements map's change writes proofs.json again"
     runs2, _ = by_kind(["LeanFM/MCP.lean"])
     assert any(label == "the book's Lean generators elaborate" for label, _ in runs2), "a library change elaborates the book's generators"

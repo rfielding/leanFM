@@ -3,7 +3,7 @@ version = "0.1.0"
 defaultTargets = ["LeanFMBook"]
 
 # The book's own Lean: the generators that write book/generated, and the modules only they use. It
-# depends on LeanFM by path, so the library keeps only what its programs and tests use (LAYERS.md:
+# depends on LeanFM by path, so the library keeps only what its programs and tests use (reports/layers.md:
 # support). Scripts run from the repository root, so their paths stay as written:
 #   lake -d book/lean env lean --run book/lean/RequirementListsExample.lean
 

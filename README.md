@@ -371,10 +371,10 @@ the next. Review and acceptance happen in git. See [`AGENTS.md`](AGENTS.md) and
 - **Claude Code**: `make claude` starts Claude with the project's history, memory and configuration
   under `.cache/claude/`; [`.mcp.json`](.mcp.json) connects it to `make serve`'s endpoint.
 - **Cursor**: [`.cursor/mcp.json`](.cursor/mcp.json) points Cursor Agent at the same endpoint
-  ([`CURSOR.md`](CURSOR.md)).
+  ([`docs/CURSOR.md`](docs/CURSOR.md)).
 - **The sandbox**: `make check` includes `make spec-check-test`, whose project specification check
   compiles in Linux `bwrap` (the `bubblewrap` package) with working user, PID and network
   namespaces. A missing or denied sandbox is an environment failure, never a reason to skip
   isolation tests.
 
-What LeanFM does not yet do is listed in [`CRITIQUE.md`](CRITIQUE.md).
+What LeanFM does not yet do is listed in [`docs/CRITIQUE.md`](docs/CRITIQUE.md).

@@ -9,7 +9,7 @@ support       what exists to explain or check the other two: tests, proofs, book
 
 A module's layer is read from the import graph and its text alone: reached from a program root
 (Main, Server, McpServer, Validate, Diagrams, LeanFM.CtlRatioMain) or not, and whether it does IO
-(IO.FS, IO.Process, IO.getEnv, a function returning IO, initialize). Writes LAYERS.md: each layer's
+(IO.FS, IO.Process, IO.getEnv, a function returning IO, initialize). Writes reports/layers.md: each layer's
 modules with their lines, and every import that points the wrong way (a layer importing one after it in the order foundational,
 specification, served, support), the list to work through; an umbrella that only re-exports is no layer. --check exits 1 when there is any.
 """
@@ -84,11 +84,11 @@ def main():
         out += [f"- `{m}` ({lines(mods, m)})" for m in ms] + [""]
     out += [f"## Imports that point the wrong way: {len(wrong)}", ""]
     out += [f"- `{m}` ({layer[m]}) imports `{i}` ({layer[i]})" for m, i in sorted(wrong)] or ["- none"]
-    open(os.path.join(ROOT, "LAYERS.md"), "w").write("\n".join(out) + "\n")
+    open(os.path.join(ROOT, "reports", "layers.md"), "w").write("\n".join(out) + "\n")
     for name in ("foundational", "specification", "served", "support"):
         ms = [m for m in layer if layer[m] == name]
         print(f"{name:13s} {len(ms):4d} modules {sum(lines(mods, m) for m in ms):7d} lines")
-    print(f"wrong-way imports: {len(wrong)}; wrote LAYERS.md")
+    print(f"wrong-way imports: {len(wrong)}; wrote reports/layers.md")
     return 1 if ("--check" in sys.argv and wrong) else 0
 
 

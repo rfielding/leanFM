@@ -9,8 +9,8 @@ uses. The roots, generously (a name a script mentions keeps every declaration it
            every name a test file mentions (its #guard lines and examples declare nothing to walk), the theorems the proofs cite, the names LeanFM's specification cites and the Lean names a script
            writes into a driver it compiles (scripts/spec_check.py);
   book     the scripts and modules of the book package (book/lean).
-Writes REACH.md: by module, what only the book reaches (to move into book/lean) and what nothing
-reaches (to delete). Needs `make build` first; takes a few minutes. Read-only apart from REACH.md and
+Writes reports/reach.md: by module, what only the book reaches (to move into book/lean) and what nothing
+reaches (to delete). Needs `make build` first; takes a few minutes. Read-only apart from reports/reach.md and
 .cache/reach/.
 """
 import collections
@@ -112,8 +112,8 @@ def main():
              "book/lean; what nothing reaches can go. Roots are generous, so what is listed is not used. Theorems",
              "(proved facts) and derived instances (they go with their deriving clause) are never listed.", ""]
     lines += section("Only the book package", book_only, 8) + section("Nothing", nobody, 6)
-    open(os.path.join(ROOT, "REACH.md"), "w").write("\n".join(lines))
-    print(f"only the book: {len(book_only)} declarations; nothing: {len(nobody)}; wrote REACH.md")
+    open(os.path.join(ROOT, "reports", "reach.md"), "w").write("\n".join(lines))
+    print(f"only the book: {len(book_only)} declarations; nothing: {len(nobody)}; wrote reports/reach.md")
 
 
 def self_test():

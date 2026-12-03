@@ -58,7 +58,7 @@ alternatives, authentication, correlation and framing in Requirements.lean;
 Implementation.lean selects libraries and runtime machinery that realize them
 and must not override the accepted wire contract. A changed released conversion
 requires a requirements revision and compatibility evidence. Existing
-implementation-owned bindings still need migration; see CRITIQUE.md.
+implementation-owned bindings still need migration; see docs/CRITIQUE.md.
 
 When generating an HTTP adapter, derive OpenAPI from the resolved protobuf
 request/response pairs and accepted requirements-owned HTTP contract. A default

@@ -41,7 +41,7 @@ fi
 step "make validate" make validate
 step "make selfhost-check" make selfhost-check
 step "generated protocol outputs are current" bash -c \
-  'lake -d book/lean env lean --run book/lean/NeedhamSchroeder.lean && git diff --exit-code -- book/generated SELF_HOSTING_REVIEW.md'
+  'lake -d book/lean env lean --run book/lean/NeedhamSchroeder.lean && git diff --exit-code -- book/generated reports/self-hosting-review.md'
 
 echo
 if [ ${#failed[@]} -eq 0 ]; then

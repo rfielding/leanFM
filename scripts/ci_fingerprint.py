@@ -7,7 +7,7 @@ selfhost.build.ci-clean), and the cheap check it runs when it cannot.
                    it: only a change to how things build, or to which modules exist, needs the clean
                    copy.
   outputs-staged   exit 1, showing the difference, when an output CI regenerates and compares
-                   (SELF_HOSTING_REVIEW.md, LeanFM/LLMGenerated/proofs.json, book/generated other
+                   (reports/self-hosting-review.md, LeanFM/LLMGenerated/proofs.json, book/generated other
                    than PDFs) differs between the working tree and the index: CI would regenerate it
                    and fail, as it did when proofs.json was left unstaged.
   --self-test      check both in a scratch repository.
@@ -21,7 +21,7 @@ import tempfile
 SETUP = ["lakefile.toml", "lake-manifest.json", "lean-toolchain", "book/lean/lakefile.toml",
          "book/lean/lake-manifest.json", "scripts/ci_clean.sh", "Makefile"]
 SETUP_DIRS = [".github/workflows", "mk"]
-OUTPUTS = ["SELF_HOSTING_REVIEW.md", "LeanFM/LLMGenerated/proofs.json", "book/generated", ":(exclude)*.pdf"]
+OUTPUTS = ["reports/self-hosting-review.md", "LeanFM/LLMGenerated/proofs.json", "book/generated", ":(exclude)*.pdf"]
 
 
 def git(root, *args, check=True):

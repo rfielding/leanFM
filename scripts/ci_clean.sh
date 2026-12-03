@@ -37,6 +37,6 @@ make validate
 make selfhost-check
 (cd book/lean && lake build)
 lake -d book/lean env lean --run book/lean/NeedhamSchroeder.lean
-git diff --exit-code -- book/generated SELF_HOSTING_REVIEW.md LeanFM/LLMGenerated/proofs.json
+git diff --exit-code -- book/generated reports/self-hosting-review.md LeanFM/LLMGenerated/proofs.json
 echo "$FP" > "$STAMP"
 echo "ok: CI's steps pass in a clean copy"

@@ -3,7 +3,6 @@
 /.lean/
 /.cache/
 /.toolchains/
-/docs/
 /diagrams/
 
 # Local persistence/runtime state

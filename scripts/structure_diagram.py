@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A diagram of LeanFM's Lean code, generated from the import graph (make structure).
 
-Whole code base (no arguments; --all adds the support layer): one panel per layer of LAYERS.md (foundational, specification, served,
+Whole code base (no arguments; --all adds the support layer): one panel per layer of reports/layers.md (foundational, specification, served,
 support); each box is a module family (LeanFM.Session.*, ... or a module of its own),
 labelled with its modules and lines; an arrow is the imports from one family to another, labelled with
 their number; an import that points the wrong way (a layer importing a later one) is red.
