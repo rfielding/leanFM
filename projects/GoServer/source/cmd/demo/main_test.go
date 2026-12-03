@@ -31,6 +31,20 @@ func call(t *testing.T, h http.Handler, path string, body any) map[string]any {
 	}
 	return result
 }
+// SessionIssued echoes its IssueSession's requestId (requestId : Echo Nat in spec/Session.lean).
+func TestSessionIssuedEchoesItsRequestId(t *testing.T) {
+	h := newHandler(goserver.NewServer(), "8081")
+	issued := call(t, h, "/api/issue_session", map[string]any{"identity": "alice", "requestId": 7})
+	if issued["requestId"] != float64(7) || issued["session"] == "" {
+		t.Fatal(issued)
+	}
+	// negative: another request's id is never carried over to the next answer
+	again := call(t, h, "/api/issue_session", map[string]any{"identity": "bob", "requestId": 8})
+	if again["requestId"] != float64(8) {
+		t.Fatal(again)
+	}
+}
+
 func TestBrowserWireFieldsActuallyReachTheCore(t *testing.T) {
 	h := newHandler(goserver.NewServer(), "8081")
 	token := call(t, h, "/api/issue_session", map[string]any{"identity": "alice"})["session"].(string)

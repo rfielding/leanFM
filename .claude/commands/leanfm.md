@@ -14,7 +14,8 @@ or `make serve-dev` running; start it in the background if it is not).
   When the answer's `unhandled.questions` is not empty, put those questions to the person, a few at a
   time with the diagram number of the part each message is in ("Diagram 25: the protocol allows Close,
   and no requirement says what follows it. What must?"). Write a requirement only from their answer;
-  never invent what follows.
+  never invent what follows. A question with `ears` offers the EARS sentence the protocol already proves
+  (its `formula`); show it, and write it as a requirement only when the person accepts it.
 - `diagram N [what to change]`: call `diagram {n: N}`. It answers the file, the part's label path and
   its lines now, redrawn from the current text, and whether the text changed since diagram N was drawn.
   When a change is asked for ("label o: ...", "there needs to be an error handling case"), edit exactly

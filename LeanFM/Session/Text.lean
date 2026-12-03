@@ -119,6 +119,9 @@ over one (`P satisfies φ`, φ an s-expression), or `sorry` with an optional not
 inductive Pointer where
   | protocol (name : String)
   | formula (name : String) (sexpr : String)
+  /-- `P satisfies φ allowing (crashed R) (lost M)`: φ over P with those assumptions dropped
+  (selfhost.mcp.logic.assumptions); each drop as written, `(crashed R)` or `(lost M)` -/
+  | allowing (name : String) (sexpr : String) (drops : List String)
   | sorry_ (note : String)
   /-- a claim about measured values in check_signal's words, checked from `start` when given
   (selfhost.requirements.signal) -/
@@ -128,6 +131,14 @@ inductive Pointer where
   the same names) -/
   | follows (name : String) (api : String) (roles : List String)
   deriving Inhabited, Repr, BEq
+
+/-- A drop as written, `(crashed R)` or `(lost M)`: its kind and name. -/
+def Pointer.dropOf (d : String) : Option (String × String) :=
+  let inner := String.ofList ((d.toList.filter (· != '(')).filter (· != ')'))
+  match (inner.splitOn " ").filter (· != "") with
+  | ["crashed", r] => some ("crashed", r)
+  | ["lost", m] => some ("lost", m)
+  | _ => none
 
 /-- An implementation entry's value (selfhost.implementations.map): evidence for an imported
 requirement, or a pointer for the implementation's own CTL. -/
@@ -1123,6 +1134,14 @@ def pointerOf (stx : Lean.Syntax) : R Pointer := do
       if rest[0].getAtomVal.trimAscii.toString == "⊨" then failAt rest[0] "write satisfies, not ⊨"
       let φ := rest[1].getAtomVal
       if φ.length > (← get).lim.maxBytes then failAt rest "the formula is too long"
+      if rest.getNumArgs ≥ 3 && rest[2].getNumArgs ≥ 2 then
+        let drops := rest[2][1].getArgs.toList.map (·.getAtomVal)
+        if drops.isEmpty then failAt rest[2] "allowing names what the entry drops: (crashed R) or (lost M)"
+        for d in drops do
+          match Pointer.dropOf d with
+          | some _ => pure ()
+          | none => failAt rest[2] s!"allowing {d}: write (crashed R) for a role R or (lost M) for a message M"
+        return .allowing n φ drops
       return .formula n φ
     return .protocol n
   let note := if stx[1].getNumArgs ≥ 1 then (stx[1][0].isStrLit?).getD "" else ""
@@ -1143,7 +1162,7 @@ def requirementsDecl (defs : List Def) (body : Lean.Syntax) : R (Array (String �
       shorts := shorts.push (short, n)
     let p ← pointerOf e[3]
     match p with
-    | .protocol q | .formula q _ =>
+    | .protocol q | .formula q _ | .allowing q _ _ =>
       unless defs.any (·.name == q) do failAt e[3] s!"requirement \"{n}\": no protocol {q} is defined in this file"
     | .follows q api roles =>
       let some main := defs.find? (·.name == q) | failAt e[3] s!"requirement \"{n}\": no protocol {q} is defined in this file"

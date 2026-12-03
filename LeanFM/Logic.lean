@@ -522,6 +522,64 @@ partial def unfold (f : Formula) : Formula :=
 
 end Formula
 
+/-! ## What a default verdict says once assumptions are dropped (selfhost.mcp.logic.assumptions)
+
+Dropping an assumption only adds runs: the default model is part of the larger one, with the same
+start and the same atoms on its states. A part whose path quantifiers are all existential (ECTL) and
+that holds by default still holds: its witness is still there. A part whose path quantifiers are all
+universal (ACTL) and that fails by default still fails: its counterexample is still there. Any other
+part is open: `(always (possibly stop))` failing by default names a state that cannot reach stop, and an
+added step may reach it. Parts combine by Kleene's three-valued logic. -/
+
+/-- A part's standing once assumptions are dropped. -/
+inductive Carried where
+  | holds | fails | open_ (part : Formula)
+deriving Inhabited, Repr, BEq
+
+namespace Formula
+
+/-- Whether an unfolded formula has an existential and a universal path quantifier, counting each
+under the polarity it is read with (not and the condition of implies flip it). Coalition and knowledge
+operators count as both: no default verdict about them carries. -/
+partial def quantifiers (pol : Bool := true) : Formula → Bool × Bool
+  | not f => quantifiers (!pol) f
+  | implies a b => let (e1, a1) := quantifiers (!pol) a; let (e2, a2) := quantifiers pol b; (e1 || e2, a1 || a2)
+  | and fs | or fs => fs.foldl (fun (e, a) f => let (e', a') := quantifiers pol f; (e || e', a || a')) (false, false)
+  | ex f | ef f | eg f => let (e, a) := quantifiers pol f; (e || pol, a || !pol)
+  | ax f | af f | ag f => let (e, a) := quantifiers pol f; (e || !pol, a || pol)
+  | eu x y | ew x y => let (e1, a1) := quantifiers pol x; let (e2, a2) := quantifiers pol y; (e1 || e2 || pol, a1 || a2 || !pol)
+  | au x y | aw x y => let (e1, a1) := quantifiers pol x; let (e2, a2) := quantifiers pol y; (e1 || e2 || !pol, a1 || a2 || pol)
+  | canNext .. | canUntil .. | canAlways .. | knowsThat .. => (true, true)
+  | _ => (false, false)
+
+/-- The standing of a formula once assumptions are dropped, from `decide`, its default verdict for a
+part (some true proved, some false disproved, none neither): and, or, not and implies are read in
+three values, and each other part carries its default verdict only as the comment above says. -/
+partial def carry (decide : Formula → Option Bool) (f : Formula) : Carried :=
+  go f.unfold
+where
+  neg : Carried → Carried
+    | .holds => .fails | .fails => .holds | o => o
+  both (xs : List Carried) : Carried :=
+    if xs.any (· == .fails) then .fails
+    else match xs.find? (fun c => c != .holds) with | some o => o | none => .holds
+  either (xs : List Carried) : Carried :=
+    if xs.any (· == .holds) then .holds
+    else match xs.find? (fun c => c != .fails) with | some o => o | none => .fails
+  go : Formula → Carried
+    | not g => neg (go g)
+    | and gs => both (gs.map go)
+    | or gs => either (gs.map go)
+    | implies a b => either [neg (go a), go b]
+    | g =>
+      let (e, a) := quantifiers true g
+      match decide g with
+      | some true => if a then .open_ g else .holds
+      | some false => if e then .open_ g else .fails
+      | none => .open_ g
+
+end Formula
+
 /-- A coalition operator's DAG name carries its roles, so (can (Shop) ...) and (can (Bank) ...) are
 different nodes (selfhost.logic.atl): can:X, can:U or can:G, then the roles. -/
 def canOpName (kind : String) (rs : List String) : String := "can:" ++ kind ++ ":" ++ "\u0001".intercalate rs
@@ -2533,6 +2591,26 @@ def evidenceJson (m : Model) (e : Evidence) : Json :=
 /-- `.error` is LogicInputRejected; `.ok` is a LogicVerdict body. -/
 abbrev ToolOutcome := Except String Json
 
+/-- The assumptions every CTL answer is checked under (selfhost.mcp.logic.assumptions-stated). Message
+order is none of them: the protocol constrains it and the CTL checks it. -/
+def Assumptions.defaults : List String := ["no message is lost", "no role crashes"]
+
+/-- The sentence a CTL answer's reading begins with. -/
+def Assumptions.sentence : String := s!"Assuming {" and ".intercalate Assumptions.defaults}: "
+
+/-- The sentence for an entry that drops assumptions (selfhost.mcp.logic.assumptions): what it keeps,
+then what it allows, as Assuming no message is lost; Server may crash: -/
+def Assumptions.sentenceDropping (crashed lost : List String) : String :=
+  let kept := (if lost.isEmpty then ["no message is lost"] else []) ++ (if crashed.isEmpty then ["no role crashes"] else [])
+  let dropped := lost.map (s!"{·} may be lost") ++ crashed.map (s!"{·} may crash")
+  let k := " and ".intercalate kept
+  let d := " and ".intercalate dropped
+  s!"Assuming {k}{if !kept.isEmpty && !dropped.isEmpty then "; " else ""}{d}: "
+
+/-- A reading without the sentence, for a report that lists many answers and states it once. -/
+def Assumptions.strip (reading : String) : String :=
+  if reading.startsWith Assumptions.sentence then (reading.drop Assumptions.sentence.length).toString else reading
+
 def verdictJson (tool verdict reading : String) (extra : List (String × Json)) : Json :=
   Json.mkObj ([("tool", Json.str tool), ("verdict", Json.str verdict), ("reading", Json.str reading), ("bounds", boundsJson)] ++ extra)
 
@@ -2726,8 +2804,10 @@ def checkCtlOnIn (t : TaskModel) (built : Thunk (Option Model)) (f : Formula) (b
         [ ("reachableNodes", toJson m.size)
         , ("deadlocks", Json.arr (m.deadlocks.map Json.str).toArray)
         , ("evidence", evJson) ])
-  -- the one answer: its verdict is the outcome's (selfhost.mcp.logic.bounds-honest)
-  return (o, verdictJson "check_ctl" o.verdict reading (common ++ extra))
+  -- the one answer: its verdict is the outcome's (selfhost.mcp.logic.bounds-honest), and it says what
+  -- it assumed (selfhost.mcp.logic.assumptions-stated)
+  return (o, verdictJson "check_ctl" o.verdict (Assumptions.sentence ++ reading)
+    (common ++ extra ++ [("assumptions", Json.arr (Assumptions.defaults.map Json.str).toArray)]))
 
 def checkCtlOn (t : TaskModel) (f : Formula) (b : Bounds := bounds) : Except String (CtlOutcome × Json) :=
   checkCtlOnIn t (Thunk.mk fun _ => buildModel t b) f b

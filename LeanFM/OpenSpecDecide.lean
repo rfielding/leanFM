@@ -1,5 +1,6 @@
 import LeanFM.Session.Coverage
 import LeanFM.KiroView
+import LeanFM.SessionTools.Offer
 
 /-! # OpenSpec scenarios decided over a protocol (clause selfhost.requirements.openspec.scenarios)
 
@@ -199,6 +200,18 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
   let formulas := allCrit.filterMap fun c => (c.getObjValAs? String "formula").toOption
   -- over every protocol the file holds, not only the main one: each area speaks of its own
   let unhandled := allMessages.filter fun m => !(formulas.any fun f => LeanFM.Session.Coverage.named f m)
+  -- each one with what its protocol lets follow it, and the EARS that protocol proves, to accept or correct
+  let protocolOf (m : String) : Option LeanFM.SessionTools.Protocol :=
+    let src := if messages.contains m then some protoArgs else (perProto.find? (·.2.2.2.2.contains m)).map (·.2.2.1)
+    src.bind fun a => (LeanFM.SessionTools.parseProtocol a).toOption
+  let agendaLine (m : String) : String := match protocolOf m with
+    | some p =>
+      let w := LeanFM.SessionTools.followsWords p m
+      s!"`{m}`{if w.isEmpty then "" else " " ++ w}" ++
+        (match LeanFM.SessionTools.offerOf p m with
+         | some (sentence, f) => s!" Offered, proved over {p.name}: {sentence} {f}"
+         | none => "")
+    | none => s!"`{m}`"
   let reading := s!"{parts.headD ""}; over {protoName}: {allCrit.length} scenario{if allCrit.length == 1 then "" else "s"}, {proved} proved; {allFindings.length} finding{if allFindings.length == 1 then "" else "s"}" ++
     String.join ((parts.drop 2).map ("; " ++ ·)) ++
     (if unhandled.isEmpty then "" else s!"; possible, named by no scenario: {", ".intercalate unhandled}")
@@ -215,7 +228,7 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
       (specs.toList.flatMap fun sp => ((((sp.getObjValD "criteria").getArr?).toOption.getD #[]).toList.filterMap fun c =>
         if get c "verdict" == "sorry" && ((get c "report").splitOn "names no message of the protocol").length == 1
         then some s!"{get sp "feature"} {get c "id"} ({get c "title"}): {get c "report"}" else none))
-      (unhandled.map fun m => s!"`{m}`"))) |>.setObjVal! "terms" (Json.mkObj (terms.map fun (ph, m) => (ph, Json.str m)))
+      (unhandled.map agendaLine))) |>.setObjVal! "terms" (Json.mkObj (terms.map fun (ph, m) => (ph, Json.str m)))
   let lines := lines ++ KiroView.gameLines (specs ++ changeSpecs).toList
   return .ok (reading ++ "\n" ++ "\n".intercalate lines ++
     (if allFindings.isEmpty then "" else "\n" ++ "\n".intercalate (allFindings.map ("- " ++ ·))), body)

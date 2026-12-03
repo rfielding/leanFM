@@ -3,8 +3,8 @@
    channel physics and the deployment); Recovery is the restart path that spec/Requirements.lean
    describes as the recover_replica task.
 
-   Every entry holds under LeanFM's default assumptions: messages arrive in order, none is lost and
-   no replica crashes. The replicas' UDP channels do lose and reorder messages (spec/Session.lean,
+   Every entry holds under LeanFM's default assumptions: no message is lost and
+   no replica crashes; message order is the protocol's, its threads interleaving freely. The replicas' UDP channels do lose and reorder messages (spec/Session.lean,
    handles), and a replica may crash; the entries that drop those assumptions wait for
    selfhost.mcp.logic.assumptions and are sorry until then. -/
 

@@ -81,7 +81,7 @@ def checkDraftWith (name : String) (checked : Except String Json) : Except Strin
       s!"no path has it: {(evidence.getObjValAs? String "note").toOption.getD "every reachable state was checked"}"
     else ""
   return answer |>.setObjVal! "report" (Json.str report)
-    |>.setObjVal! "reading" (Json.str s!"{name}: {reading}")
+    |>.setObjVal! "reading" (Json.str s!"{if reading.startsWith LeanFM.Logic.Assumptions.sentence then LeanFM.Logic.Assumptions.sentence else ""}{name}: {LeanFM.Logic.Assumptions.strip reading}")
 
 /-- One session of a protocol as the logic tools' inline task (their draft form): one transition per
 step of Global.stateGraph, with its message, roles and the secret field paths `secretsOf` gives its
@@ -150,7 +150,8 @@ def _root_.LeanFM.Session.Spec.verdicts (s : Spec R) (name : String := "the prot
     match g.checkFormula name p.toJson with
     | .ok a =>
       let verdict := (a.getObjValAs? String "verdict").toOption.getD "unknown"
-      let reading := (a.getObjValAs? String "reading").toOption.getD ""
+      -- a list of verdicts states the assumptions once, not on every line
+      let reading := LeanFM.Logic.Assumptions.strip ((a.getObjValAs? String "reading").toOption.getD "")
       let report := (a.getObjValAs? String "report").toOption.getD ""
       (p, verdict, if report.isEmpty then reading else s!"{reading}; {report}")
     | .error e => (p, "not checked", e)

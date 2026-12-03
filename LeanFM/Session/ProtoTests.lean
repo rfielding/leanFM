@@ -133,7 +133,9 @@ def goEnv := (Proto.ofProto goProto).toOption.getD []
 def goPanel := include_str "../../projects/GoServer/source/cmd/demo/static/session/goserver.leanfm"
 #guard (Text.parse goPanel) matches .ok _
 #guard has (reason (check (Json.mkObj [("lean", Json.str (goPanel.replace "where a.roomId = q.roomId;" "where a.roomID = q.roomId;"))]))) "has no field roomID"
--- GoServer's answers echo their request's requestId, declared once on each answer's type
-#guard (goPanel.splitOn "requestId : Echo Nat").length - 1 == 11
+-- GoServer's answers echo their request's requestId, declared once on each answer's type: all 17 that
+-- carry one but MovePlayed, which a bot's move causes and which states it with a where
+#guard (goPanel.splitOn "requestId : Echo Nat").length - 1 == 17
+#guard !has goPanel "structure SessionIssued where\n  sessionId : Fresh String\n  identity : String\n  claimed : Bool\n  requestId : Nat\n"
 
 end LeanFM.Session.ProtoTests

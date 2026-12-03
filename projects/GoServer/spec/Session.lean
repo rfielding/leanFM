@@ -67,7 +67,7 @@ structure JoinGame where
 structure GameJoined where
   gameId : String
   participants : List String
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure SendRoomChat where
@@ -159,7 +159,7 @@ structure SeatPlanSet where
   seat : Nat
   controller : String
   team : Nat
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure TakeSeat where
@@ -184,7 +184,7 @@ structure LeaveSeat where
 structure SeatLeft where
   gameId : Link String
   seat : Nat
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure StartGame where
@@ -224,7 +224,7 @@ structure AutopilotSet where
   gameId : Link String
   seat : Nat
   on : Bool
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure PlayMove where
@@ -436,7 +436,7 @@ structure SessionIssued where
   sessionId : Fresh String
   identity : String
   claimed : Bool
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 /-- A refused sign-in: a wrong password, a claimed name, or too many attempts (HTTP 401 or 429). -/
@@ -450,7 +450,7 @@ structure SignOut where
   deriving TypeName
 
 structure SignedOut where
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure Applied where deriving TypeName

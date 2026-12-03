@@ -15,7 +15,8 @@ open Lean
 in the answer. -/
 def exceptions : List (String × String) :=
   [("LeanFM.Logic.Dag.addUnsafe", "LeanFM.Logic.Dag.addUnsafe: a cache keyed by pointer address in front of Dag.add, whose own definition (addRef) builds the same DAG; it reads no file, clock or network and changes only how much work is repeated"),
-   ("LeanFM.Session.Conform.Interner.numberUnsafe", "LeanFM.Session.Conform.Interner.number: a cache keyed by pointer address in front of Interner.numberRef, which gives the same numbers; the interner holds every node it numbered, so no address is freed and reused while it is cached; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.long-protocols)"),
+   ("LeanFM.Session.Evolution.Numbers.numberUnsafe", "LeanFM.Session.Evolution.Numbers.number: a cache keyed by pointer address in front of Numbers.numberRef, which gives the same numbers; Numbers holds every local type it numbered, so no address is freed and reused while it is cached; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.long-protocols)"),
+  ("LeanFM.Session.Conform.Interner.numberUnsafe", "LeanFM.Session.Conform.Interner.number: a cache keyed by pointer address in front of Interner.numberRef, which gives the same numbers; the interner holds every node it numbered, so no address is freed and reused while it is cached; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.long-protocols)"),
    ("_private.LeanFM.Session.Grammar.0.LeanFM.Session.Grammar.runImpl", "LeanFM.Session.Grammar.run: reads Lean's built-in token table and runs the protocol grammar's parsers with a placeholder for the environment; it parses, elaborates nothing, and writes nothing")]
 
 /-- What reads the environment while parsing: a category parser, the parser context's environment, or

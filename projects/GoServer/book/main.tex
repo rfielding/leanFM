@@ -504,10 +504,10 @@ the viewer's local searches), and the game result (team scores and winners).
 \chapter{Requirements in CTL}
 \path{spec/GoServer.leanfm} copies GoServer's protocols from the session
 panel's text and lists the requirements over them that convert to CTL.
-LeanFM decides each one: twenty-five are proved and nine are
+LeanFM decides each one: twenty-six are proved and eight are
 \texttt{sorry}. Every proved entry holds under LeanFM's default assumptions:
-messages arrive in order, none is lost and neither the server nor a bot
-crashes.
+no message is lost and neither the server nor a bot crashes. Message order
+is not an assumption: the protocol constrains it, and its threads interleave freely.
 
 Where a requirement reads ``whenever $p$, then $q$'', it is written as
 \texttt{(stronglyImplies p q)}: $p$ can happen, and every time it does, $q$

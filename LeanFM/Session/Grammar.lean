@@ -332,11 +332,12 @@ def sexpr : Parser := { fn := sexprFn }
 @[combinator_parenthesizer sexpr] def sexpr.parenthesizer : Parenthesizer := pure ()
 
 /-- What a requirement points at: `sorry` (with an optional note), a signal claim (STL over measured
-values, `signal (claim) [from "t"]`), a protocol, or `P satisfies φ`. The retired `⊨` is read only so
+values, `signal (claim) [from "t"]`), a protocol, or `P satisfies φ`, with `allowing (crashed R) (lost M)`
+after it for the assumptions the entry drops (selfhost.mcp.logic.assumptions). The retired `⊨` is read only so
 that it can be refused where it stands, naming `satisfies` (selfhost.session.keywords). -/
 def reqPointer : Parser := node `LeanFM.Session.Grammar.reqPointer
   ((W "sorry" >> optionalP strLitP) <|> (W "signal" >> sexpr >> optionalP (W "from" >> strLitP)) <|>
-   (identP >> optionalP (((W "satisfies" <|> " ⊨ ") >> sexpr) <|> (W "follows" >> identP >> optionalP (W "as" >> manyP identP)))))
+   (identP >> optionalP (((W "satisfies" <|> " ⊨ ") >> sexpr >> optionalP (W "allowing" >> manyP sexpr)) <|> (W "follows" >> identP >> optionalP (W "as" >> manyP identP)))))
 /-- `Short "sentence" => pointer;`: an optional short name (an identifier; a SelfHosting clause id
 says which clause the entry formalizes), the requirement in English, and what it reduces to. -/
 def reqEntry : Parser := node `LeanFM.Session.Grammar.reqEntry (optionalP identP >> strLitP >> " => " >> reqPointer >> ";")

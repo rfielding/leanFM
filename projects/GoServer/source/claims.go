@@ -56,6 +56,7 @@ type SessionIssued struct {
 	SessionID string `json:"session"`
 	Identity  string `json:"identity"`
 	Claimed   bool   `json:"claimed"`
+	RequestID uint64 `json:"requestId"` // echo: the IssueSession request's
 }
 
 // NewServerWith uses the given accounts (durable or in memory) for claims and the ranking.

@@ -48,6 +48,26 @@ partial def messages {R : Type} : Global R → List (Interaction R)
   | .sessions b k | .box _ b k => messages b ++ messages k
   | .done => []
 
+/-- Every message of a global type with the ids bound before it on its path, newest first: a branch
+sees what was bound before its choice, and what follows a choice, a parallel block or a session body
+sees what any of them bound as well. -/
+partial def inScope {R : Type} : Global R → List (String × Interaction R) → List (Interaction R × List (String × Interaction R))
+  | .msg i k, env =>
+    (i, env) :: inScope k (match i.id with | some y => (y, i) :: env | none => env)
+  | .act _ _ k, env => inScope k env
+  | .choice bs k, env | .par bs k, env | .join _ bs k, env =>
+    let inner := bs.map (inScope · env)
+    let bound := bs.flatMap boundIn
+    inner.flatten ++ inScope k (bound ++ env)
+  | .loop _ b, env => inScope b env
+  | .var _, _ => []
+  | .sessions b k, env | .box _ b k, env => inScope b env ++ inScope k (boundIn b ++ env)
+  | .done, _ => []
+where
+  /-- the ids a part binds, newest first -/
+  boundIn (g : Global R) : List (String × Interaction R) :=
+    ((messages g).filterMap fun i => i.id.map (·, i)).reverse
+
 /-- A condition split at `and`. -/
 partial def conjuncts : Expr → List Expr
   | .bin "and" a b => conjuncts a ++ conjuncts b
@@ -59,9 +79,11 @@ def Bound.text (b : Bound) : String := " and ".intercalate (b.conjuncts.map (·.
 /-- The dependent bounds of a global type: for each message with an id and a where, the conjuncts
 that read its own id and another id the protocol binds. -/
 def bounds {R : Type} [ToString R] (g : Global R) : List Bound :=
-  let ms := messages g
-  let labelOf : List (String × String) := ms.filterMap fun i => i.id.map (·, i.label)
-  ms.filterMap fun i => do
+  (inScope g []).filterMap fun (i, env) => do
+    -- an id names the message it is bound to on this path, the latest binding first: protocols
+    -- included into one reuse labels (a: for each request), and the first binding anywhere in the
+    -- protocol was another message's
+    let labelOf : List (String × String) := env.map fun (y, j) => (y, j.label)
     -- a message without an id is read through `self`: only its echoes can name it
     let x := i.id.getD "self"
     let written := match i.id, i.guard.bind (fun gd => (Where.parse gd.text).toOption) with
@@ -78,7 +100,7 @@ def bounds {R : Type} [ToString R] (g : Global R) : List Bound :=
     let earlier := ((cs.flatMap fun c => c.paths.map (·.1)).eraseDups.filter (· != x)).filterMap fun y =>
       (labelOf.lookup y).map (y, ·)
     let rolesOf (y : String) : List String :=
-      ms.filter (·.id == some y) |>.flatMap fun j => [toString j.src, toString j.dst]
+      match env.lookup y with | some j => [toString j.src, toString j.dst] | none => []
     let checkable := earlier.all fun (y, _) => (rolesOf y).contains (toString i.dst)
     some { id := x, label := i.label, src := toString i.src, dst := toString i.dst, answers := i.cause.isSome,
            earlier, conjuncts := cs, checkable }
@@ -141,14 +163,30 @@ no own constraints and this one bound, else `Label.Within_id` beside the own `La
 gives a label's Lean name, as the module writing the structures spells it. -/
 def lean (env : Types.Env) (bs : List Bound) (nameOf : String → String := id) : List String :=
   let typed (l : String) := (Types.find env l).isSome
-  bs.flatMap fun b =>
-    let own := match Types.find env b.label with
-      | some m => m.fieldChecks.map fun (n, _, ex) => (n, ex)
-      | none => []
+  -- a bound written twice alike (one protocol included in two places) is written once
+  let sameAs (a b : Bound) := a.label == b.label && a.id == b.id && a.earlier == b.earlier && a.text == b.text
+  let bs := bs.foldl (fun acc b => if acc.any (sameAs · b) then acc else acc ++ [b]) []
+  let ownOf (b : Bound) : List (String × Where.Expr) := match Types.find env b.label with
+    | some m => m.fieldChecks.map fun (n, _, ex) => (n, ex)
+    | none => []
+  let several (b : Bound) := !(ownOf b).isEmpty || (bs.filter (·.label == b.label)).length > 1
+  let base (b : Bound) := if several b then s!"_{b.id}" else ""
+  -- bounds that would share a name add the labels of the earlier messages they read, then a number
+  let withEarlier (b : Bound) :=
+    let clash := bs.filter fun c => c.label == b.label && base c == base b
+    if clash.length ≤ 1 then base b
+    else (if base b == "" then s!"_{b.id}" else base b) ++ String.join (b.earlier.map fun p => s!"_{nameOf p.2}")
+  let suffixes : List String := (List.range bs.length).map fun i =>
+    let b := bs[i]!
+    let mine := withEarlier b
+    let before := ((List.range i).filter fun j => bs[j]!.label == b.label && withEarlier bs[j]! == mine).length
+    let total := (bs.filter fun c => c.label == b.label && withEarlier c == mine).length
+    if total ≤ 1 then mine else s!"{mine}_{before + 1}"
+  (bs.zip suffixes).flatMap fun (b, suffix) =>
+    let own := ownOf b
     let label := nameOf b.label
-    let several := !own.isEmpty || (bs.filter (·.label == b.label)).length > 1
-    let name := if several then s!"{label}.Within_{b.id}" else s!"{label}.Within"
-    let ctor := if several then s!"{label}.within_{b.id}" else s!"{label}.within"
+    let name := s!"{label}.Within{suffix}"
+    let ctor := s!"{label}.within{suffix}"
     if !(typed b.label && b.earlier.all (typed ·.2)) then
       ["", s!"-- {b.label} where {b.text}: a message here carries no fields, so no indexed type is written"] else
     if b.earlier.any (reserved.contains ·.1) then

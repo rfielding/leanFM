@@ -250,6 +250,40 @@ requirements {
       q.getObjValD "label" == Json.str "B" && q.getObjValD "line" == toJson (4 : Nat) &&
       ((q.getObjValAs? String "question").toOption.getD "").startsWith "The protocol allows B, and no requirement says what follows it."
   | .error _ => false
+-- B may end the conversation, so nothing is offered: the question says so and asks
+#guard match protocolView (Json.mkObj [("lean", Json.str handledText)]) with
+  | .ok j => (((j.getObjValD "unhandled").getObjValD "questions").getArrVal? 0).toOption.any fun q =>
+      ((q.getObjValAs? String "question").toOption.getD "").endsWith "The protocol may stop after it. What must?" && q.getObjValD "ears" == Json.null
+  | .error _ => false
+-- what the protocol says follows an unnamed label is offered as EARS, read back to the CTL it means, proved
+def offerText : String := "protocol P (S, T) {
+  A from S to T;
+  choice {
+    B from T to S;
+    D from S to T;
+  } or {
+    C from T to S;
+  }
+}
+
+requirements {
+  AThenC \"A can lead to C\" => P satisfies (leadsTo (on A) (on C));
+}"
+#guard match protocolView (Json.mkObj [("lean", Json.str offerText)]) with
+  | .ok j => (((j.getObjValD "unhandled").getObjValD "questions").getArr?.toOption.getD #[]).any fun q =>
+      q.getObjValD "label" == Json.str "B" && q.getObjValD "ears" == Json.str "WHEN `B` is sent THE SYSTEM SHALL send `D` next" &&
+      q.getObjValD "formula" == Json.str "(stronglyImplies (on B) (allNext (on D)))" && q.getObjValD "verdict" == Json.str "proved"
+  | .error _ => false
+-- negative: D ends the conversation; no offer is made for it
+#guard match protocolView (Json.mkObj [("lean", Json.str offerText)]) with
+  | .ok j => (((j.getObjValD "unhandled").getObjValD "questions").getArr?.toOption.getD #[]).any fun q =>
+      q.getObjValD "label" == Json.str "D" && q.getObjValD "ears" == Json.null
+  | .error _ => false
+-- what follows may come from an included protocol: the offer names it, and its CTL reads back the same
+def includedText : String := "protocol Q (S, T) {\n  R from T to S;\n}\nprotocol P (S, T) {\n  A from S to T;\n  include Q S T;\n}\n"
+#guard match parseProtocol (Json.mkObj [("lean", Json.str includedText), ("protocolName", "P")]) with
+  | .ok p => offerOf p "A" == some ("WHEN `A` is sent THE SYSTEM SHALL send `R` next", "(stronglyImplies (on A) (allNext (on R)))")
+  | .error _ => false
 -- in a run, the unnamed labels it took: a simulated run of handledText takes B in some session
 #guard match protocolView (Json.mkObj [("lean", Json.str handledText), ("source", "simulated"), ("sessions", toJson (20 : Nat))]) with
   | .ok j => (j.getObjValD "unhandled").getObjValD "taken" == toJson ["B"] && (j.getObjValD "unhandled").getObjValD "takenLines" == toJson [4]

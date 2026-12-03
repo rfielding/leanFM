@@ -65,6 +65,20 @@ a Refund message and a deadline, and replacing the sorry with a formula over it.
 to a kind with no transform yet, such as an SLA block, whose claims are probabilistic, is
 a sorry too.
 
+\subsection{What every answer assumes}
+
+Every CTL answer begins by saying what it assumed: \emph{Assuming no message is lost and no role
+crashes}. Message order is not among them. The protocol constrains it and the CTL checks it, step by
+step; messages on concurrent threads are ordered only by their causes.
+
+An entry may drop an assumption, as in \texttt{PlaceOrder satisfies (possibly (on Receipt)) allowing
+(crashed Bank)}. Dropping one only adds runs. A part that claims only that some run exists, proved
+by default, stays proved, since its witness is still a run. A part that claims every run, disproved by
+default, stays disproved. A part that mixes the two carries nothing: \texttt{(always (possibly stop))}
+disproved names a state that cannot reach stop, and an added step might reach it. Until LeanFM builds
+the model with crash and loss steps, any other such entry is sorry, its CTL shown and its open part
+named.
+
 \section{Service levels}\label{sec:service-levels}
 
 Most service levels are claims about measured values, not message order: throughput stays
@@ -442,7 +456,10 @@ Possible should mean handled. For each protocol a formula speaks of, the gate al
 messages the protocol allows that no requirement names. LeanFM's own protocol allows
 \texttt{Close}, the view ending its browsing, and until a requirement says what follows it, the
 gate says so. These are warnings, never failures: the person decides which
-possibilities need a requirement. For LeanFM's own file the gate says:
+possibilities need a requirement. The protocol already says what may follow each one, its transition
+rule, so the gate offers that as EARS with the entry to paste, proved: for \texttt{Close}, WHEN
+\texttt{Close} is sent THE SYSTEM SHALL send \texttt{Done} next. The person accepts or corrects it;
+nothing enters the map without them. For LeanFM's own file the gate says:
 
 \ToolOutput{generated/req-handled.tex}
 

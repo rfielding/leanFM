@@ -1,4 +1,8 @@
 LATEX := pdflatex
+# Reproducible PDFs (clause selfhost.build.reproducible): one fixed date (2026-01-01), as LeanFM's book,
+# so the same sources give the same bytes.
+export SOURCE_DATE_EPOCH := 1767225600
+export FORCE_SOURCE_DATE := 1
 MAIN := main
 DARK := main-dark
 

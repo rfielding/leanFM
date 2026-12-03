@@ -6,8 +6,8 @@
    checked for staleness by source/cmd/demo/main_test.go and elaborated by LeanFM's own tests, so a
    requirements block cannot be appended to it. When the protocol there changes, copy it here again.
 
-   Every entry holds under LeanFM's default assumptions: messages arrive in order, none is lost and
-   the server and bots do not crash. Actors run until shutdown, so "is answered" inside a loop is the
+   Every entry holds under LeanFM's default assumptions: no message is lost and the server and bots do not crash.
+   Message order is not assumed: the protocol constrains it, and its threads interleave freely. Actors run until shutdown, so "is answered" inside a loop is the
    weak form: before the conversation can stop, the answer has come. Claims about message contents
    (seat and turn ownership, clocks, consent, passwords) and the entries that need a crash or a lost
    connection are sorry until LeanFM can decide them. -/
@@ -55,7 +55,7 @@ structure JoinGame where
 structure GameJoined where
   gameId : String
   participants : List String
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure SendRoomChat where
@@ -147,7 +147,7 @@ structure SeatPlanSet where
   seat : Nat
   controller : String
   team : Nat
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure TakeSeat where
@@ -172,7 +172,7 @@ structure LeaveSeat where
 structure SeatLeft where
   gameId : Link String
   seat : Nat
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure StartGame where
@@ -212,7 +212,7 @@ structure AutopilotSet where
   gameId : Link String
   seat : Nat
   on : Bool
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure PlayMove where
@@ -424,7 +424,7 @@ structure SessionIssued where
   sessionId : Fresh String
   identity : String
   claimed : Bool
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 /-- A refused sign-in: a wrong password, a claimed name, or too many attempts (HTTP 401 or 429). -/
@@ -438,7 +438,7 @@ structure SignOut where
   deriving TypeName
 
 structure SignedOut where
-  requestId : Nat
+  requestId : Echo Nat
   deriving TypeName
 
 structure Applied where deriving TypeName
@@ -740,10 +740,9 @@ requirements {
   "Teams merge only with the consent of every person seated in both" => sorry;
   -- data: passwords and claims
   "A claimed name never gets a session without its password" => sorry;
-  -- decidable as (always (implies (or (on <answer>) ...) (where "self.requestId = cause.requestId"))) over every answer
-  -- carrying a requestId; disproved today: AutopilotSet, GameJoined, SeatLeft, SeatPlanSet, SessionIssued and SignedOut
-  -- carry requestId as a plain Nat, untied to their request's (counterexample IssueSession -> SessionIssued); open
-  -- question: should they be Echo Nat, or is the requirement narrower?
+  -- data: every answer that carries a requestId declares it Echo Nat (MovePlayed, which a bot's move causes,
+  -- states it with where p.requestId = m.requestId), so conformance turns away an answer whose id is not its
+  -- request's; CTL speaks of which messages come in what order, not of their values, so the entry stays sorry
   "Every answer carries its request's id" => sorry;
   -- needs a server crash: intended (stronglyImplies (on SessionIssued) ...) over a restart path
   "Claims and rated results survive a restart" => sorry;

@@ -120,6 +120,15 @@ def main : IO Unit := do
   expect "check_ctl answers carry readingIndented"
     (match call "check_ctl" "{\"task\": {\"states\": [\"a\", \"yes\", \"no\"], \"initial\": \"a\", \"terminals\": [\"yes\", \"no\"], \"transitions\": [{\"src\": \"a\", \"dst\": \"yes\", \"message\": \"Yes\"}, {\"src\": \"a\", \"dst\": \"no\", \"message\": \"No\"}]}, \"formula\": \"(outcomes (on Yes) (on No))\"}" with
      | .ok j => has ((j.getObjValAs? String "readingIndented").toOption.getD "") "Yes" | _ => false)
+  -- every CTL answer states its assumptions (selfhost.mcp.logic.assumptions-stated)
+  let yesNo := call "check_ctl" "{\"task\": {\"states\": [\"a\", \"yes\", \"no\"], \"initial\": \"a\", \"terminals\": [\"yes\", \"no\"], \"transitions\": [{\"src\": \"a\", \"dst\": \"yes\", \"message\": \"Yes\"}, {\"src\": \"a\", \"dst\": \"no\", \"message\": \"No\"}]}, \"formula\": \"(possibly (on Yes))\"}"
+  expect "a check_ctl reading begins with the assumptions it was checked under"
+    (match yesNo with
+     | .ok j => ((j.getObjValAs? String "reading").toOption.getD "").startsWith "Assuming no message is lost and no role crashes: " &&
+         j.getObjValD "assumptions" == Json.arr #["no message is lost", "no role crashes"]
+     | _ => false)
+  expect "no reading assumes message order"
+    (match yesNo with | .ok j => !has ((j.getObjValAs? String "reading").toOption.getD "") "in order" | _ => false)
   let pred := explainOf (parseJ "{\"AG\": {\"predicate\": \"cache is consistent\"}}")
   expect "a predicate atom has no s-expression"
     (pred.getObjValD "sexpr" == Json.null && pred.getObjValD "sexprPretty" == Json.null &&

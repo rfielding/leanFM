@@ -94,13 +94,15 @@ func newHandler(s *goserver.ServerCore, port string) http.Handler {
 	})
 	mux.HandleFunc("/api/issue_session", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
-			Identity string `json:"identity"`
-			Password string `json:"password"`
+			Identity  string `json:"identity"`
+			Password  string `json:"password"`
+			RequestID uint64 `json:"requestId"`
 		}
 		if !decode(w, r, &request) {
 			return
 		}
 		issued, err := s.SignIn(request.Identity, request.Password)
+		issued.RequestID = request.RequestID // SessionIssued echoes its request's id
 		switch {
 		case errors.Is(err, goserver.ErrThrottled):
 			writeError(w, 429, err.Error())

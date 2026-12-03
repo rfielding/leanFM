@@ -84,4 +84,12 @@ def httpChoices (k : Nat) : String :=
       !code.isEmpty && (code.splitOn "class S").length < 400
   | .error _ => false
 
+-- session_compat keys its states by numbers, not rendered local types (selfhost.session.no-path-listing):
+-- 300 sequential HTTP choices compare with themselves (7.1 s at 400 before, quadratic)
+#guard match Text.parse (httpChoices 300) none none 100000000 { maxSteps := 2000 } with
+  | .ok r => (match r.global.compat r.global ["C", "S"] ["C", "S"] 100000 with
+       | .ok rs => rs.all fun c => (match c.upgradeFirst, c.stayBehind with | .ok none, .ok none => true | _, _ => false)
+       | .error _ => false)
+  | .error _ => false
+
 end LeanFM.Session.ChoiceContinuationTests

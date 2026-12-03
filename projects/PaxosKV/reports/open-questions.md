@@ -16,7 +16,7 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 
 ## Possible, and named by no scenario: what must follow each?
 
-- `Unavailable`
-- `Propose`
-- `Fsync`
-- `Prepare`
+- `Unavailable` The protocol lets Restarted follow it. Offered, proved over Recovery: WHEN `Unavailable` is sent THE SYSTEM SHALL send `Restarted` next (stronglyImplies (on Unavailable) (allNext (on Restarted)))
+- `Propose` The protocol lets Fsync or Accept follow it. Offered, proved over QuorumWrite: WHEN `Propose` is sent THE SYSTEM SHALL send `Fsync` or `Accept` next (stronglyImplies (on Propose) (allNext (or (on Fsync) (on Accept))))
+- `Fsync` The protocol lets Accept, DurableAccepted, PutResult or PutResponse follow it, or may stop.
+- `Prepare` The protocol lets Promise, Prepare, Accept or DurableAccepted follow it. Offered, proved over Takeover: WHEN `Prepare` is sent THE SYSTEM SHALL send `Promise` or `Prepare` or `Accept` or `DurableAccepted` next (stronglyImplies (on Prepare) (allNext (or (on Promise) (on Prepare) (on Accept) (on DurableAccepted))))

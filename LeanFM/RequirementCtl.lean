@@ -75,7 +75,39 @@ def get (a : Json) (k : String) : String := (a.getObjValAs? String k).toOption.g
 
 /-- The protocol a pointer names, if any. -/
 def pointerProtocol : Text.Pointer → Option String
-  | .protocol n | .formula n _ | .follows n _ _ => some n | .sorry_ _ | .signal _ _ => none
+  | .protocol n | .formula n _ | .allowing n _ _ | .follows n _ _ => some n | .sorry_ _ | .signal _ _ => none
+
+/-- `n satisfies φ allowing drops` (selfhost.mcp.logic.assumptions): each drop names a role or a message
+of n; until LeanFM builds the model with those steps, the entry is decided only where a default verdict
+carries over (Logic.Formula.carry) and is otherwise sorry with its CTL, naming the part left open. -/
+def checkAllowing (text n φ : String) (drops : List String) : Checked :=
+  let compiled : Compiled := { name := n, ruleCount := 1, formulas := [("formula", φ)] }
+  match Text.textThrough text n, LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str text), ("protocolName", Json.str n)]) with
+  | .error e, _ | _, .error e => failed e
+  | .ok t, .ok p =>
+    let ds := drops.filterMap Text.Pointer.dropOf
+    let crashed := ds.filterMap fun (k, x) => if k == "crashed" then some x else none
+    let lost := ds.filterMap fun (k, x) => if k == "lost" then some x else none
+    let labels := p.global.labels
+    match crashed.find? (!p.roles.contains ·), lost.find? (!labels.contains ·) with
+    | some r, _ => failed s!"allowing (crashed {r}): {r} is not a role of {n} (its roles are {", ".intercalate p.roles})"
+    | _, some m => failed s!"allowing (lost {m}): {n} has no message {m}"
+    | none, none =>
+      let decideText (f : String) : Except String Json := LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str t), ("formula", Json.str f)])
+      -- the whole formula first: it parses and names only what the protocol declares, like any entry
+      match decideText φ, LeanFM.Logic.parseShared (Json.str φ) with
+      | .error e, _ | _, .error e => { failed e with ctl := some compiled }
+      | .ok whole, .ok f =>
+        let decide (g : LeanFM.Logic.Formula) : Option Bool :=
+          match decideText (LeanFM.Logic.Dag.ofFormula g).toSexpr with
+          | .ok a => match get a "verdict" with | "proved" => some true | "disproved" => some false | _ => none
+          | .error _ => none
+        let sentence := LeanFM.Logic.Assumptions.sentenceDropping crashed lost
+        let said := LeanFM.Logic.Assumptions.strip (get whole "reading")
+        match f.carry decide with
+        | .holds => { verdict := "proved", met := true, ctl := some compiled, reading := s!"{sentence}{said}; it holds with what it allows too: every part it rests on is proved by a run, and every run of the default model is still a run" }
+        | .fails => { verdict := "disproved", failing := true, ctl := some compiled, reading := s!"{sentence}{said}; it fails with what it allows too: its default counterexample is still a run" }
+        | .open_ g => { verdict := "sorry", usesSorry := true, ctl := some compiled, reading := s!"sorry, needs an assumption LeanFM cannot drop yet ({" ".intercalate drops}): {g.reading} is not decided by the default model; by default, {said}" }
 
 /-- Convert a pointer to CTL and decide it, given the text of the file that defines its protocol. -/
 def checkPointer (text : String) : Text.Pointer → Checked
@@ -113,6 +145,7 @@ def checkPointer (text : String) : Text.Pointer → Checked
       | .ok (some f, k) =>
         { verdict := "breaks", failing := true,
           reading := s!"{n} does not follow {api}: {f.why}; the run: {" -> ".intercalate f.path} ({k} product states)" }
+  | .allowing n φ drops => checkAllowing text n φ drops
   | .formula n φ =>
     match Text.textThrough text n with
     | .error e => failed e
@@ -139,6 +172,7 @@ def keptVerdicts : Nat := 4096
 def entryKey : Text.Pointer → String
   | .protocol n => "protocol\x00" ++ n
   | .formula n φ => "formula\x00" ++ n ++ "\x00" ++ φ
+  | .allowing n φ ds => "allowing\x00" ++ n ++ "\x00" ++ φ ++ "\x00" ++ "\x00".intercalate ds
   | .sorry_ note => "sorry\x00" ++ note
   | .signal c s => "signal\x00" ++ c ++ "\x00" ++ s
   | .follows n a rs => "follows\x00" ++ n ++ "\x00" ++ a ++ "\x00" ++ "\x00".intercalate rs

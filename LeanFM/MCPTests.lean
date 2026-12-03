@@ -155,6 +155,11 @@ def projectFilesTests : IO Unit := do
   expect "a suggesting session_ctl asked again with the same arguments is answered kept, the same"
     (sc s2 "cache" == Json.str "kept" && sc s1 "cache" != Json.str "kept" && sc s1 "suggestions" == sc s2 "suggestions")
   expect "a kept suggestion is never answered for other arguments" (sc s3 "cache" != Json.str "kept")
+  -- every CTL answer states its assumptions (selfhost.mcp.logic.assumptions-stated)
+  let sf ← call "session_ctl" (Json.mkObj [("lean", Json.str ask), ("formula", Json.str "(stronglyImplies (on Q) (inevitably (on A)))")])
+  expect "session_ctl over a formula begins its reading with the assumptions it was checked under"
+    (!rejected sf && ((sc sf "reading").getStr?.toOption.getD "").startsWith "Assuming no message is lost and no role crashes: " &&
+      sc sf "verdict" == Json.str "proved")
   let big := "-- " ++ "".pushn 'x' 70000 ++ "\nprotocol P (A, B) {\n  M from A to B;\n}\n"
   let forged ← call "session_check" (Json.mkObj [("lean", Json.str big), ("_file", "x.leanfm")])
   expect "a client's own _file does not exempt the protocol it sends" (rejected forged && forged.compress.contains "arguments exceed")
@@ -813,7 +818,7 @@ def main : IO Unit := do
     IO.println s!"ok: {label}"
     return text
   let protoText ← summaryOf "MCP check_protocol text is a summary, not a second copy" proto.body
-  assertContains "MCP check_protocol summary gives verdict and reading" protoText "check_protocol disproved: on every path, never Ivo can derive pin_secr"
+  assertContains "MCP check_protocol summary gives verdict and reading" protoText "check_protocol disproved: Assuming no message is lost and no role crashes: on every path, never Ivo can derive pin_secr"
   let badText ← summaryOf "MCP rejection text is a summary" bad.body
   assertContains "MCP rejection summary gives the reason" badText "rejected: "
   let ctlText ← summaryOf "MCP check_ctl text is a summary" ctl.body

@@ -331,7 +331,8 @@ def verdictOf (name : String) (draft formula : Json) (shown : Json) (scope : Str
   match checkDraft name draft formula with
   | .ok a =>
     let verdict := (a.getObjValAs? String "verdict").toOption.getD "unknown"
-    let reading := (a.getObjValAs? String "reading").toOption.getD ""
+    -- a list of verdicts states the assumptions once, not on every line
+    let reading := LeanFM.Logic.Assumptions.strip ((a.getObjValAs? String "reading").toOption.getD "")
     let report := (a.getObjValAs? String "report").toOption.getD ""
     { formula := shown, scope, verdict, why := (if report.isEmpty then reading else s!"{reading}; {report}") ++ note }
   | .error e => { formula := shown, scope, verdict := "not checked", why := e }

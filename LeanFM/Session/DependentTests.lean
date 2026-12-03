@@ -185,4 +185,38 @@ def rpcBody (result : Json) : MCP.Response :=
 #guard MCP.answerLabel "SessionTool" false
   (rpcBody (MCP.logicResult "session_check" (.error "file must be one of the files listed; over its bound"))) == "ToolError"
 
+/-! A label names the message bound to it on the path, not the first message of that label anywhere:
+two included protocols each bind `a`, and the echo of the second is a bound on the second's request -/
+
+def reusedLabel : String :=
+  "structure Ask where\n  requestId : Nat\n  deriving TypeName\n" ++
+  "structure Told where\n  requestId : Echo Nat\n  deriving TypeName\n" ++
+  "structure Set where\n  requestId : Nat\n  deriving TypeName\n" ++
+  "structure Done where\n  requestId : Echo Nat\n  deriving TypeName\n" ++
+  "protocol AskP (C, S) { a: Ask from C to S; Told from S to C cause a; }\n" ++
+  "protocol SetP (C, S) { a: Set from C to S; Done from S to C cause a; }\n" ++
+  "protocol Both (C, S) { include AskP C S; include SetP C S; }\n"
+def reusedArgs : Json := Json.mkObj [("lean", Json.str reusedLabel), ("protocolName", "Both")]
+#guard (boundsOf reusedArgs).any fun b => b.label == "Done" && b.earlier == [("a", "Set")]
+-- negative: the second echo is never read from the first protocol's Ask
+#guard !((boundsOf reusedArgs).any fun b => b.label == "Done" && b.earlier.any (·.2 == "Ask"))
+#guard (boundsOf reusedArgs).any fun b => b.label == "Told" && b.earlier == [("a", "Ask")]
+
+/-! Every indexed form is declared once: one answer label caused by two requests gets two names
+that say which request, and a protocol included twice writes its forms once -/
+
+def twoRequests : String :=
+  "structure Ask where\n  requestId : Nat\n  deriving TypeName\n" ++
+  "structure Put where\n  requestId : Nat\n  deriving TypeName\n" ++
+  "structure No where\n  requestId : Echo Nat\n  deriving TypeName\n" ++
+  "protocol AskP (C, S) { a: Ask from C to S; No from S to C cause a; }\n" ++
+  "protocol PutP (C, S) { a: Put from C to S; No from S to C cause a; }\n" ++
+  "protocol Both (C, S) { include AskP C S; include PutP C S; include AskP C S; }\n"
+def twoTypes : String := match types (Json.mkObj [("lean", Json.str twoRequests), ("protocolName", "Both")]) with
+  | .ok j => (j.getObjValD "leanTypes").getStr?.toOption.getD "" | .error _ => ""
+#guard has twoTypes "structure No.Within_self_Ask (a : Ask) where" && has twoTypes "structure No.Within_self_Put (a : Put) where"
+-- negative: no name declared twice, though AskP is included twice
+#guard (twoTypes.splitOn "structure No.Within_self_Ask ").length == 2
+#guard !has twoTypes "structure No.Within (" && !has twoTypes "structure No.Within_self ("
+
 end LeanFM.Session.DependentTests

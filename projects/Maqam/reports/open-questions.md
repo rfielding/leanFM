@@ -23,20 +23,20 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 
 ## Possible, and named by no scenario: what must follow each?
 
-- `Position`
-- `ReadOrWrite`
-- `Failed`
-- `Render`
-- `Encode`
-- `Encoded`
-- `WriteMp4`
-- `Saved`
-- `EncodeFailed`
-- `RenderFailed`
-- `Ask`
-- `Answer`
-- `LlmFailed`
-- `Download`
-- `Model`
-- `CacheWrite`
-- `DownloadFailed`
+- `Position` The protocol lets Shown follow it. Offered, proved over MaqamLive: WHEN `Position` is sent THE SYSTEM SHALL send `Shown` next (stronglyImplies (on Position) (allNext (on Shown)))
+- `ReadOrWrite` The protocol lets Done or Failed follow it. Offered, proved over MaqamLive: WHEN `ReadOrWrite` is sent THE SYSTEM SHALL send `Done` or `Failed` next (stronglyImplies (on ReadOrWrite) (allNext (or (on Done) (on Failed))))
+- `Failed` The protocol lets LoadFailed follow it. Offered, proved over MaqamLive: WHEN `Failed` is sent THE SYSTEM SHALL send `LoadFailed` next (stronglyImplies (on Failed) (allNext (on LoadFailed)))
+- `Render` The protocol lets Encode follow it. Offered, proved over MaqamLive: WHEN `Render` is sent THE SYSTEM SHALL send `Encode` next (stronglyImplies (on Render) (allNext (on Encode)))
+- `Encode` The protocol lets Encoded or EncodeFailed follow it. Offered, proved over MaqamLive: WHEN `Encode` is sent THE SYSTEM SHALL send `Encoded` or `EncodeFailed` next (stronglyImplies (on Encode) (allNext (or (on Encoded) (on EncodeFailed))))
+- `Encoded` The protocol lets WriteMp4 follow it. Offered, proved over MaqamLive: WHEN `Encoded` is sent THE SYSTEM SHALL send `WriteMp4` next (stronglyImplies (on Encoded) (allNext (on WriteMp4)))
+- `WriteMp4` The protocol lets Written follow it. Offered, proved over MaqamLive: WHEN `WriteMp4` is sent THE SYSTEM SHALL send `Written` next (stronglyImplies (on WriteMp4) (allNext (on Written)))
+- `Saved` The protocol lets RecordDone follow it. Offered, proved over MaqamLive: WHEN `Saved` is sent THE SYSTEM SHALL send `RecordDone` next (stronglyImplies (on Saved) (allNext (on RecordDone)))
+- `EncodeFailed` The protocol lets RenderFailed follow it. Offered, proved over MaqamLive: WHEN `EncodeFailed` is sent THE SYSTEM SHALL send `RenderFailed` next (stronglyImplies (on EncodeFailed) (allNext (on RenderFailed)))
+- `RenderFailed` The protocol lets RecordFailed follow it. Offered, proved over MaqamLive: WHEN `RenderFailed` is sent THE SYSTEM SHALL send `RecordFailed` next (stronglyImplies (on RenderFailed) (allNext (on RecordFailed)))
+- `Ask` The protocol lets Commands, Answer or LlmFailed follow it. Offered, proved over MaqamLive: WHEN `Ask` is sent THE SYSTEM SHALL send `Commands` or `Answer` or `LlmFailed` next (stronglyImplies (on Ask) (allNext (or (on Commands) (on Answer) (on LlmFailed))))
+- `Answer` The protocol lets Explained follow it. Offered, proved over MaqamLive: WHEN `Answer` is sent THE SYSTEM SHALL send `Explained` next (stronglyImplies (on Answer) (allNext (on Explained)))
+- `LlmFailed` The protocol lets AskFailed follow it. Offered, proved over MaqamLive: WHEN `LlmFailed` is sent THE SYSTEM SHALL send `AskFailed` next (stronglyImplies (on LlmFailed) (allNext (on AskFailed)))
+- `Download` The protocol lets Model or DownloadFailed follow it. Offered, proved over MaqamLive: WHEN `Download` is sent THE SYSTEM SHALL send `Model` or `DownloadFailed` next (stronglyImplies (on Download) (allNext (or (on Model) (on DownloadFailed))))
+- `Model` The protocol lets CacheWrite follow it. Offered, proved over MaqamLive: WHEN `Model` is sent THE SYSTEM SHALL send `CacheWrite` next (stronglyImplies (on Model) (allNext (on CacheWrite)))
+- `CacheWrite` The protocol lets Cached follow it. Offered, proved over MaqamLive: WHEN `CacheWrite` is sent THE SYSTEM SHALL send `Cached` next (stronglyImplies (on CacheWrite) (allNext (on Cached)))
+- `DownloadFailed` The protocol lets NamFailed follow it. Offered, proved over MaqamLive: WHEN `DownloadFailed` is sent THE SYSTEM SHALL send `NamFailed` next (stronglyImplies (on DownloadFailed) (allNext (on NamFailed)))

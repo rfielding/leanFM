@@ -47,6 +47,27 @@ def generated(path):
 REQ_CHECK = os.path.join(".lake", "build", "bin", "leanfm-requirements-check")
 
 
+def project_code(path):
+    """The project whose own code a path is (projects/P/source|spec|impl/..., not generated), else None."""
+    parts = path.split("/")
+    if len(parts) > 3 and parts[0] == "projects" and parts[2] in ("source", "spec", "impl") and not generated(path):
+        return parts[1]
+    return None
+
+
+def has_check(project):
+    try:
+        text = open(os.path.join(ROOT, "projects", project, "Makefile")).read()
+    except OSError:
+        return False
+    return re.search(r"^check:", text, re.M) is not None
+
+
+def project_checks(changed):
+    """The projects whose make check a change calls for: those with a check target whose own code changed."""
+    return sorted({p for p in map(project_code, changed) if p and has_check(p)})
+
+
 def by_kind(changed):
     """Checks a changed file's kind calls for: a protocol file its project's requirement list, a book
     chapter the book's listings, the specification its checks, any Lean file the executables' build."""
@@ -60,6 +81,9 @@ def by_kind(changed):
     for p in books:
         if os.path.exists(os.path.join(ROOT, "projects", p, "book", "Makefile")):
             runs.append((f"{p}'s book", ["make", "-C", f"projects/{p}/book"]))
+    # a project's own code is tested by the project's make check, once per project
+    for p in project_checks(changed):
+        runs.append((f"{p}'s make check", ["make", "--no-print-directory", "-C", f"projects/{p}", "check"]))
     # a change to a pipeline stage's file, or to the stages, checks the pipeline's order
     if any(c == "pipeline.json" or "/.kiro/" in "/" + c or c.startswith("openspec/") or "/openspec/" in c or c.endswith(".leanfm") for c in changed):
         runs.append(("the pipeline's order", ["python3", "-I", "scripts/pipeline_order_check.py"]))
@@ -82,7 +106,7 @@ def by_kind(changed):
     for c in changed:
         project_book = c.startswith("projects/") and "/book/" in c and c.endswith(".tex") and \
             os.path.exists(os.path.join(ROOT, "projects", c.split("/")[1], "book", "Makefile"))
-        if (project_book or c.endswith(".leanfm") or (c.startswith("book/") and c.endswith(".tex")) or c.startswith("LeanFM/LLMGenerated/")
+        if (project_book or project_code(c) in project_checks([c]) or c.endswith(".leanfm") or (c.startswith("book/") and c.endswith(".tex")) or c.startswith("LeanFM/LLMGenerated/")
                 or c in ("Main.lean", "Diagrams.lean", "LeanFM.lean", "Validate.lean") or generated(c)):
             covered.add(c)
     return runs, covered
@@ -331,13 +355,21 @@ def self_test():
     assert serial(["python3", "-I", "scripts/keepalive_check.py"]), "a test that starts leanfm-server runs in the serial lane"
     assert not serial(["python3", "-I", "scripts/graph_shape.py", "--self-test"]), "a test that only reads runs in the pool"
     assert not serial(["lake", "env", "lean", "x.lean"]), "a Lean file runs in the pool"
+    assert serial(["make", "--no-print-directory", "-C", "projects/GoServer", "check"]), "a project's make check runs in the serial lane"
     # the tests most likely to fail run first: a changed test file, and one that failed last time
     chosen_r = {"LeanFM/ATests.lean": {"d"}, "LeanFM/BTests.lean": {"d"}, "scripts/c_check.py": {"d"}}
     assert risky_tests(chosen_r, ["LeanFM/ATests.lean", "LeanFM/Logic.lean"], ["scripts/c_check.py (for d)"]) == \
         ["LeanFM/ATests.lean", "scripts/c_check.py"]
     assert risky_tests(chosen_r, ["LeanFM/Logic.lean"], []) == []
+    # a project's own code runs the project's make check, once, and is covered by it; its outputs are not code
+    pruns, pcov = by_kind(["projects/GoServer/source/claims.go", "projects/GoServer/spec/generated/Payload.lean",
+                           "projects/GoServer/source/cmd/demo/static/session/goserver-dark.pdf", "projects/GoServer/README.md"])
+    assert [l for l, _ in pruns if l.endswith("make check")] == ["GoServer's make check"], pruns
+    assert "projects/GoServer/source/claims.go" in pcov and "projects/GoServer/spec/generated/Payload.lean" in pcov
+    assert "projects/GoServer/README.md" not in pcov, "a file outside source/, spec/ and impl/ is not the project's code"
+    assert not any(l.endswith("make check") for l, _ in by_kind(["projects/NoSuch/source/x.go"])[0]), "no Makefile, no check"
     print("ok: changed_tests selects by file and by test, reports the uncovered, ignores planned entries, "
-          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files in their own package, runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output, runs .js with node and runs the tests most likely to fail first")
+          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files in their own package, runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output, runs .js with node, runs a project's make check for its own code and runs the tests most likely to fail first")
 
 
 SAY = threading.Lock()
@@ -385,7 +417,10 @@ def run_one(label, cmd, failed):
 
 def serial(cmd):
     """A test that starts a server (leanfm-server or leanfm-mcp, which append to logs other tests read)
-    runs one at a time; every other test only reads once the build is done, so it runs in parallel."""
+    runs one at a time; every other test only reads once the build is done, so it runs in parallel.
+    A project's make check writes its project's outputs and starts its own servers, so it is serial too."""
+    if cmd[:1] == ["make"] and "-C" in cmd and cmd[cmd.index("-C") + 1].startswith("projects/") and cmd[-1] == "check":
+        return True
     for a in cmd:
         if a.endswith((".py", ".sh", ".js")) and os.path.exists(os.path.join(ROOT, a)):
             text = open(os.path.join(ROOT, a), errors="replace").read()

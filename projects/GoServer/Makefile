@@ -17,6 +17,8 @@ DEP_go_run := make -C $(LEANFM) go-toolchain
 spec-check:
 	cd $(LEANFM) && python3 scripts/spec_check.py $(CURDIR) \
 	  Project.Requirements.requirements Project.Implementation.implementation
+	@# the generated session module compiles: each indexed form declared once (selfhost.session.dependent)
+	cd $(LEANFM) && lake env lean $(CURDIR)/spec/generated/Payload.lean
 
 # State-machine figures for every task, derived from spec/tasks.json into renders/.
 views: need-views

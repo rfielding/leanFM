@@ -3,6 +3,7 @@ import LeanFM.Session.Load
 import LeanFM.Session.Deadlines
 import LeanFM.Session.Coverage
 import LeanFM.Drawing.Chart
+import LeanFM.SessionTools.Offer
 
 /-! protocol_view's runs (clauses selfhost.mcp.protocol-view, selfhost.session.load,
 selfhost.session.deadlines, selfhost.requirements.handled): a run through the roles as queues, its
@@ -406,8 +407,16 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
         let firstLine (l : String) : Json := match nodes.toList.find? (fun n => isUnnamed n && (n.message == l || n.label.startsWith (l ++ " at "))) with
           | some n => toJson n.first
           | none => Json.null
-        let questions := r.unnamed.map fun l => Json.mkObj [("label", Json.str l), ("line", firstLine l),
-          ("question", Json.str s!"The protocol allows {l}, and no requirement says what follows it. What must? For example (leadsTo (on {l}) (on ...)).")]
+        -- what the protocol already says may follow each label (its transition rule), offered as EARS
+        let questions := r.unnamed.map fun l =>
+          let w := followsWords p l
+          let said := if w.isEmpty then "" else " " ++ w
+          match offerOf p l with
+          | some (sentence, f) => Json.mkObj [("label", Json.str l), ("line", firstLine l),
+              ("question", Json.str s!"The protocol allows {l}, and no requirement says what follows it.{said} Is this required? {sentence}"),
+              ("ears", Json.str sentence), ("formula", Json.str f), ("verdict", "proved")]
+          | none => Json.mkObj [("label", Json.str l), ("line", firstLine l),
+              ("question", Json.str s!"The protocol allows {l}, and no requirement says what follows it.{said} What must?")]
         -- in a run, the unnamed labels it took: possibilities exercised with nothing said of what follows
         let ranLabels := (made.map fun c => c.evs.filterMap fun e => (e.getObjValAs? String "label").toOption).getD []
         let taken := r.unnamed.filter ranLabels.contains

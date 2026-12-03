@@ -555,6 +555,7 @@ open LeanFM.Session.Text in
 def pointerFields : Pointer → List (String × Json)
   | .protocol n => [("kind", "protocol"), ("name", Json.str n), ("viewer", "explore")]
   | .formula n φ => [("kind", "formula"), ("name", Json.str n), ("formula", Json.str φ), ("viewer", "ctl")]
+  | .allowing n φ ds => [("kind", "allowing"), ("name", Json.str n), ("formula", Json.str φ), ("allowing", toJson ds), ("viewer", "ctl")]
   | .sorry_ note => [("kind", "sorry"), ("text", Json.str note), ("viewer", "text")]
   | .signal c start => [("kind", "signal"), ("claim", Json.str c), ("from", Json.str start), ("viewer", "text")]
   | .follows n a rs => [("kind", "follows"), ("name", Json.str n), ("api", Json.str a), ("roles", toJson rs), ("viewer", "text")]
@@ -685,6 +686,7 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
   let fileOf (path : String) := files.find? (·.path == path)
   let ptr : Option Pointer := match kind with
     | "protocol" => some (.protocol (g "name")) | "formula" => some (.formula (g "name") (g "formula"))
+    | "allowing" => some (.allowing (g "name") (g "formula") (((row.getObjValD "allowing").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)))
     | "sorry" => some (.sorry_ (g "text")) | "signal" => some (.signal (g "claim") (g "from"))
     | "follows" => some (.follows (g "name") (g "api") (((row.getObjValD "roles").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)))
     | _ => none

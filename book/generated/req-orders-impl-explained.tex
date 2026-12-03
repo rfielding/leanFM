@@ -21,12 +21,12 @@ refines PlaceOrder by ShopImpl
 
 "Stock is reserved before a quote"
     precedes(Reserved, Quote)
-    on every path, Quote was just delivered never holds unless Reserved was just delivered has held at or before that point (Quote was just delivered need not hold at all)
+    ShopImpl: on every path, Quote was just delivered never holds unless Reserved was just delivered has held at or before that point (Quote was just delivered need not hold at all)
     -> proved
 
 "A payment is recorded before the receipt"
     precedes(Recorded, Receipt)
-    on every path, Receipt was just delivered never holds unless Recorded was just delivered has held at or before that point (Receipt was just delivered need not hold at all)
+    ShopImpl: on every path, Receipt was just delivered never holds unless Recorded was just delivered has held at or before that point (Receipt was just delivered need not hold at all)
     -> proved
 
 hint 1: Implement the code as Go, with net/http and no web framework

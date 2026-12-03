@@ -126,8 +126,8 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
 }
 
 /- The requirements over MaqamLive that convert to CTL, each decided by LeanFM (session_ctl), none
-   vacuous. They hold under LeanFM's default assumptions: messages arrive in order, none is lost
-   and no thread crashes. The live loop runs until the performer quits, so "is answered" is the
+   vacuous. They hold under LeanFM's default assumptions: no message is lost
+   and no thread crashes; message order is the protocol's, its threads interleaving freely. The live loop runs until the performer quits, so "is answered" is the
    weak form: no stop before the answer. The sorry entries are claims about values, files,
    blocking or failures (spec/Requirements.lean), which are not message order. -/
 -- These requirements, by their sentences (openspec_check checks it), are restated in OpenSpec in openspec/specs/maqam-live (and audio-period, from AudioPeriod.leanfm), each scenario decided over the protocol
@@ -167,6 +167,6 @@ requirements {
   -- blocking and crashing are not messages of MaqamLive
   "The audio callback never blocks" => sorry;
   "No input crashes the app" => sorry;
-  -- needs a failed worker thread: (stronglyImplies (on Record) (allUnless (not stop) (or (on RecordDone) (on RecordFailed)))) with the Recorder allowed to crash
-  "A request is answered when its worker thread dies" => sorry;
+  -- a failed worker thread is the Recorder crashing; sorry with its CTL until LeanFM models the crash
+  "A request is answered when its worker thread dies" => MaqamLive satisfies (stronglyImplies (on Record) (allUnless (not stop) (or (on RecordDone) (on RecordFailed)))) allowing (crashed Recorder);
 }

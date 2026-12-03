@@ -38,7 +38,7 @@ message JoinGame {
 message GameJoined {
   string game_id = 1;
   repeated string participants = 2;
-  uint64 request_id = 3;
+  uint64 request_id = 3; // echo
 }
 message SendRoomChat {
   string session_id = 1; // link
@@ -131,7 +131,7 @@ message SeatPlanSet {
   uint32 seat = 2;
   string controller = 3;
   uint32 team = 4;
-  uint64 request_id = 5;
+  uint64 request_id = 5; // echo
 }
 message TakeSeat {
   string session_id = 1; // link
@@ -152,7 +152,7 @@ message LeaveSeat {
 message SeatLeft {
   string game_id = 1; // link
   uint32 seat = 2;
-  uint64 request_id = 3;
+  uint64 request_id = 3; // echo
 }
 message StartGame {
   string session_id = 1; // link
@@ -174,7 +174,7 @@ message AutopilotSet {
   string game_id = 1; // link
   uint32 seat = 2;
   bool on = 3;
-  uint64 request_id = 4;
+  uint64 request_id = 4; // echo
 }
 message PlayMove {
   string session_id = 1; // link
@@ -376,7 +376,7 @@ message SessionIssued {
   string session_id = 1; // fresh
   string identity = 2;
   bool claimed = 3;
-  uint64 request_id = 4;
+  uint64 request_id = 4; // echo
 }
 // A refused sign-in: a wrong password, a claimed name, or too many attempts (HTTP 401 or 429).
 message SignInRefused {
@@ -408,7 +408,7 @@ message SignOut {
   uint64 request_id = 2;
 }
 message SignedOut {
-  uint64 request_id = 1;
+  uint64 request_id = 1; // echo
 }
 message GetRanking {
   string session_id = 1; // link

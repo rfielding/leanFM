@@ -5,22 +5,22 @@
 
 "Every order is answered"
     leadsTo(CreateOrder, Receipt ∨ PaymentDeclined ∨ SoldOut)
-    it is possible that eventually CreateOrder was just delivered, and on every path, whenever CreateOrder was just delivered, eventually (Receipt was just delivered or PaymentDeclined was just delivered or SoldOut was just delivered)
+    PlaceOrder: it is possible that eventually CreateOrder was just delivered, and on every path, whenever CreateOrder was just delivered, eventually (Receipt was just delivered or PaymentDeclined was just delivered or SoldOut was just delivered)
     -> proved
 
 "Every payment is charged to the bank"
     leadsTo(Pay, Charge)
-    it is possible that eventually Pay was just delivered, and on every path, whenever Pay was just delivered, eventually Charge was just delivered
+    PlaceOrder: it is possible that eventually Pay was just delivered, and on every path, whenever Pay was just delivered, eventually Charge was just delivered
     -> proved
 
 "No receipt without a charge"
     precedes(Charged, Receipt)
-    on every path, Receipt was just delivered never holds unless Charged was just delivered has held at or before that point (Receipt was just delivered need not hold at all)
+    PlaceOrder: on every path, Receipt was just delivered never holds unless Charged was just delivered has held at or before that point (Receipt was just delivered need not hold at all)
     -> proved
 
 "A sold-out order is never charged"
     always (SoldOut → never Charge)
-    on every path, always (if SoldOut was just delivered then (on every path, never Charge was just delivered))
+    PlaceOrder: on every path, always (if SoldOut was just delivered then (on every path, never Charge was just delivered))
     -> proved
 
 "Refunds within 30 days"

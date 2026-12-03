@@ -19,7 +19,7 @@ subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.Logic" [label="Logic
-≈3800 lines", fillcolor="#bfdbfe"];
+≈3900 lines", fillcolor="#bfdbfe"];
   "LeanFM.Session.Conform" [label="Conform
 ≈600 lines", fillcolor="#bfdbfe"];
   "LeanFM.Session.Diagram" [label="Diagram
@@ -51,6 +51,10 @@ subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#
   "LeanFM.SessionTools" [label="SessionTools
 ≈4200 lines", fillcolor="#bfdbfe"];
 }
+subgraph level_10 { rank=same; "level 10" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
+  "LeanFM.RequirementCtl" [label="RequirementCtl
+≈400 lines", fillcolor="#bbf7d0"];
+}
 subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.ProjectView" [label="ProjectView
 ≈1300 lines", fillcolor="#bbf7d0"];
@@ -66,7 +70,8 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
 "level 4" -> "level 5" [style=invis];
 "level 5" -> "level 7" [style=invis];
 "level 7" -> "level 9" [style=invis];
-"level 9" -> "level 11" [style=invis];
+"level 9" -> "level 10" [style=invis];
+"level 10" -> "level 11" [style=invis];
 "level 11" -> "level 12" [style=invis];
 "LeanFM.LLMGenerated" -> "LeanFM.Logic";
 "LeanFM.LLMGenerated" -> "LeanFM.Session.Diagram" [style=dashed];
@@ -76,7 +81,8 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
 "LeanFM.Logic" -> "LeanFM.Signal";
 "LeanFM.MCP" -> "LeanFM.ProjectView";
 "LeanFM.ProjectView" -> "LeanFM.LLMGenerated";
-"LeanFM.ProjectView" -> "LeanFM.SessionTools" [style=dashed];
+"LeanFM.ProjectView" -> "LeanFM.RequirementCtl";
+"LeanFM.RequirementCtl" -> "LeanFM.SessionTools";
 "LeanFM.Session.Chain" -> "LeanFM.Session.Diagram" [style=dashed];
 "LeanFM.Session.Chain" -> "LeanFM.Session.Generative" [style=dashed];
 "LeanFM.Session.Conform" -> "LeanFM.Session.Global";

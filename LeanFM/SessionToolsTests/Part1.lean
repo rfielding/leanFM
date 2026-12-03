@@ -158,7 +158,7 @@ def leakyOver (f : String) : Except String Json := ctl (Json.mkObj [("lean", Jso
 -- a proof that leans on a condition that never happens is vacuous, not proved (selfhost.mcp.logic.vacuity)
 #guard verdict (ctlOver "(always (implies (and (on Quote) (on Pay)) (on Receipt)))") == "vacuous"
 #guard (reason (ctlOver "(always (implies (and (on Quote) (on Pay)) (on Receipt)))") == "") &&
-  (((field (ctlOver "(always (implies (and (on Quote) (on Pay)) (on Receipt)))") "reading").getStr?.toOption.getD "").startsWith "PlaceOrder: proved only because (Quote was just delivered and Pay was just delivered) never happens")
+  (((field (ctlOver "(always (implies (and (on Quote) (on Pay)) (on Receipt)))") "reading").getStr?.toOption.getD "").startsWith "Assuming no message is lost and no role crashes: PlaceOrder: proved only because (Quote was just delivered and Pay was just delivered) never happens")
 #guard (((field (ctlOver "(always (implies (and (on Quote) (on Pay)) (on Receipt)))") "vacuousParts").getArr?).toOption.getD #[]).size == 1
 #guard verdict (ctlOver "(precedes (on Quote) (and (on Pay) (on Quote)))") == "vacuous"
 #guard verdict (ctlOver "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined)))))") == "proved"

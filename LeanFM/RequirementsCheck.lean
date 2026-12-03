@@ -1,5 +1,6 @@
 import LeanFM.ProjectView
 import LeanFM.Session.Coverage
+import LeanFM.SessionTools.Offer
 
 /-! The requirements gate (clauses selfhost.requirements.map, selfhost.implementations.map):
 every entry of every requirements map and implementation block of the LeanFM project (or the
@@ -54,5 +55,10 @@ def main (args : List String) : IO UInt32 := do
         unless r.unnamed.isEmpty do
           unhandled := unhandled + r.unnamed.length
           IO.eprintln s!"warning: {f.path}: {r.name}: requirements name {r.named.length} of its {r.labels.length} labels; possible, named by none: {", ".intercalate r.unnamed}"
+          -- what the protocol already says follows each, as a map entry to accept or correct
+          if let .ok p := LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str f.text), ("protocolName", Json.str r.name)]) then
+            for l in r.unnamed do
+              if let some (sentence, φ) := LeanFM.SessionTools.offerOf p l then
+                IO.eprintln s!"  offer for {l}, proved: \"{sentence}\" => {r.name} satisfies {φ};"
   IO.println s!"{name}: {rows.size} entries in {files.size} files; {failing} failing; {proved.length} proved in Lean; {sorries} use sorry{if strict then " (strict: each is an error)" else " (warnings)"}; {unhandled} possible label{if unhandled == 1 then "" else "s"} no requirement names (warnings)"
   return if failing > 0 || (strict && sorries > 0) then 1 else 0

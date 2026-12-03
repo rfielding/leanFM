@@ -12,7 +12,7 @@
  "readingIndented":
  "on every path, never LogicInputRejected was just delivered",
  "reading":
- "on every path, never LogicInputRejected was just delivered",
+ "Assuming no message is lost and no role crashes: on every path, never LogicInputRejected was just delivered",
  "reachableNodes": 4,
  "notation": "never LogicInputRejected",
  "mode": "never",
@@ -23,7 +23,8 @@
    {"state": "interpreting", "message": "LogicConsultRequested"},
    {"state": "rejected", "message": "LogicInputRejected"}],
   "kind": "counterexample"},
- "deadlocks": []}
+ "deadlocks": [],
+ "assumptions": ["no message is lost", "no role crashes"]}
 \end{lstlisting}
 
 \medskip\noindent\textbf{A requirement over hidden state (\texttt{classify\_requirement})}\par\nopagebreak

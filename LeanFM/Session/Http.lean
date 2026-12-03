@@ -70,12 +70,27 @@ answered at least once) and the cause of each message with an id seen so far, fo
 structure HttpState (R : Type) where
   pending : List (String × R × R × String × Bool) := []
   causes : List (String × Option String) := []
+  /-- the number of `causes`: equal lists have equal numbers, so states are compared without
+  writing the list out (selfhost.session.no-path-listing) -/
+  causesKey : Nat := 0
+
+/-- Numbers for lists of causes: a list is the number of its tail with the newest (id, cause). -/
+abbrev CauseKeys := StateM (Std.HashMap (Nat × String × String) Nat)
+
+def causeKey (tail : Nat) (id : String) (cause : Option String) : CauseKeys Nat := do
+  let m ← get
+  let k := (tail, id, cause.getD "\u0000")
+  match m.get? k with
+  | some n => pure n
+  | none => let n := m.size + 1; set (m.insert k n); pure n
 
 /-- Replay one message from a state: the state after it and the cuts it makes. -/
 def replayStep (isHttp : R → R → Bool) (mayCall : R → R → Bool) (streams : R → R → Bool)
-    (st : HttpState R) (i : Interaction R) : HttpState R × List String :=
-  let st := match i.id with | some id => { st with causes := (id, i.cause) :: st.causes } | none => st
-  if !isHttp i.src i.dst then (st, []) else
+    (st : HttpState R) (i : Interaction R) : CauseKeys (HttpState R × List String) := do
+  let st ← match i.id with
+    | some id => do pure { st with causes := (id, i.cause) :: st.causes, causesKey := ← causeKey st.causesKey id i.cause }
+    | none => pure st
+  if !isHttp i.src i.dst then return (st, [])
   let chain : List String :=
     let rec go (fuel : Nat) (c : Option String) : List String :=
       match fuel, c with
@@ -88,7 +103,7 @@ def replayStep (isHttp : R → R → Bool) (mayCall : R → R → Bool) (streams
   -- message to its sender
   match inChain.find? (fun (_, caller, callee, _, _) => callee == i.src && caller == i.dst) with
   | some (p, caller, callee, _, _) =>
-    ({ st with pending := if streams caller callee
+    return ({ st with pending := if streams caller callee
         then pending.map (fun e => if e.1 == p then (e.1, e.2.1, e.2.2.1, e.2.2.2.1, true) else e)
         else pending.filter (·.1 != p) }, [])
   | none =>
@@ -97,7 +112,7 @@ def replayStep (isHttp : R → R → Bool) (mayCall : R → R → Bool) (streams
       else match inChain.find? (fun (_, _, callee, _, _) => callee == i.src) with
         | some (p, caller, _, _, _) => [s!"{i.label} answers {p}, which {caller} sent to {i.src}, but goes to {i.dst}"]
         | none => [s!"{i.label} is a request from {i.src} to {i.dst}, which {i.src} may not call"]
-    ({ st with pending := pending ++ [((i.id.getD i.label), i.src, i.dst, i.label, false)] }, cuts)
+    return ({ st with pending := pending ++ [((i.id.getD i.label), i.src, i.dst, i.label, false)] }, cuts)
 
 /-- The states without repeats: two paths that leave the same requests pending and saw the same
 messages with ids are one state from here on, so a long protocol is not replayed path by path. -/
@@ -105,7 +120,7 @@ def dedupeHttp (sts : List (HttpState R)) : List (HttpState R) := Id.run do
   let mut keys : Std.HashSet String := {}
   let mut out : Array (HttpState R) := #[]
   for st in sts do
-    let k := toString (st.pending.map fun (a, b, c, d, e) => (a, toString b, toString c, d, e)) ++ "|" ++ toString st.causes
+    let k := toString (st.pending.map fun (a, b, c, d, e) => (a, toString b, toString c, d, e)) ++ "|" ++ toString st.causesKey
     if !keys.contains k then
       keys := keys.insert k
       out := out.push st
@@ -115,32 +130,32 @@ def dedupeHttp (sts : List (HttpState R)) : List (HttpState R) := Id.run do
 into a loop, and the cuts found, each once in the order found. Each part is walked once with the
 distinct states that reach it (selfhost.session.no-path-listing), as the paths through it were. -/
 partial def replayAll (isHttp : R → R → Bool) (mayCall : R → R → Bool) (streams : R → R → Bool) :
-    List (HttpState R) → Global R → List (HttpState R) × List (HttpState R) × List String
-  | sts, .msg i k =>
-    let rs := sts.map (replayStep isHttp mayCall streams · i)
-    let (fin, back, cuts) := replayAll isHttp mayCall streams (dedupeHttp (rs.map (·.1))) k
-    (fin, back, rs.flatMap (·.2) ++ cuts)
+    List (HttpState R) → Global R → CauseKeys (List (HttpState R) × List (HttpState R) × List String)
+  | sts, .msg i k => do
+    let rs ← sts.mapM (replayStep isHttp mayCall streams · i)
+    let (fin, back, cuts) ← replayAll isHttp mayCall streams (dedupeHttp (rs.map (·.1))) k
+    pure (fin, back, rs.flatMap (·.2) ++ cuts)
   | sts, .act _ _ k => replayAll isHttp mayCall streams sts k
-  | sts, .choice bs k =>
-    let rs := bs.map (replayAll isHttp mayCall streams sts)
-    let (fin, back, cuts) := replayAll isHttp mayCall streams (dedupeHttp (rs.flatMap (·.1))) k
-    (fin, dedupeHttp (rs.flatMap (·.2.1) ++ back), rs.flatMap (·.2.2) ++ cuts)
+  | sts, .choice bs k => do
+    let rs ← bs.mapM (replayAll isHttp mayCall streams sts)
+    let (fin, back, cuts) ← replayAll isHttp mayCall streams (dedupeHttp (rs.flatMap (·.1))) k
+    pure (fin, dedupeHttp (rs.flatMap (·.2.1) ++ back), rs.flatMap (·.2.2) ++ cuts)
   | sts, .par bs k | sts, .join _ bs k => inOrder sts (bs ++ [k])
   | sts, .loop _ b => replayAll isHttp mayCall streams sts b
-  | sts, .sessions b k =>
-    let (f1, b1, c1) := replayAll isHttp mayCall streams sts k
-    let (f2, b2, c2) := inOrder sts [b, k]
-    (dedupeHttp (f1 ++ f2), dedupeHttp (b1 ++ b2), c1 ++ c2)
+  | sts, .sessions b k => do
+    let (f1, b1, c1) ← replayAll isHttp mayCall streams sts k
+    let (f2, b2, c2) ← inOrder sts [b, k]
+    pure (dedupeHttp (f1 ++ f2), dedupeHttp (b1 ++ b2), c1 ++ c2)
   | sts, .box _ b k => inOrder sts [b, k]
-  | sts, .var _ => ([], sts, [])
-  | sts, .done => (sts, [], [])
+  | sts, .var _ => pure ([], sts, [])
+  | sts, .done => pure (sts, [], [])
 where
-  inOrder (sts : List (HttpState R)) : List (Global R) → List (HttpState R) × List (HttpState R) × List String
-    | [] => (sts, [], [])
-    | g :: rest =>
-      let (fin, back, cuts) := replayAll isHttp mayCall streams sts g
-      let (f2, b2, c2) := inOrder fin rest
-      (f2, dedupeHttp (back ++ b2), cuts ++ c2)
+  inOrder (sts : List (HttpState R)) : List (Global R) → CauseKeys (List (HttpState R) × List (HttpState R) × List String)
+    | [] => pure (sts, [], [])
+    | g :: rest => do
+      let (fin, back, cuts) ← replayAll isHttp mayCall streams sts g
+      let (f2, b2, c2) ← inOrder fin rest
+      pure (f2, dedupeHttp (back ++ b2), cuts ++ c2)
 
 /-- Cuts when some responses are streams. `streams a b` says that a response from `b` to `a` may
 be a stream (server-sent events, chunked transfer): any number of messages travel back on the
@@ -149,7 +164,7 @@ run reaching the end of the protocol leaves without any response is a cut too: o
 request gets one. Replayed over the distinct states that reach each part, not path by path. -/
 def httpCutsStreaming (g : Global R) (isHttp : R → R → Bool) (mayCall : R → R → Bool)
     (streams : R → R → Bool) : List String :=
-  let (fin, _, cuts) := replayAll isHttp mayCall streams [{}] g
+  let (fin, _, cuts) := (replayAll isHttp mayCall streams [{}] g).run' {}
   let unanswered := fin.flatMap fun st =>
     (st.pending.filterMap fun (k, a, b, l, answered) => if answered then none else some (k, a, b, l)).map fun (k, caller, callee, label) =>
       let name := if k == label then label else s!"{label} ({k})"

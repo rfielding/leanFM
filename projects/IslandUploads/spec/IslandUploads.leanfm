@@ -5,8 +5,8 @@
    spec/Session.lean, is a String here because a condition reads single values. ForwardDirect, the
    negative example of spec/Session.lean that the HTTP check must reject, is left out.
 
-   Every entry holds under LeanFM's default assumptions: messages arrive in order, none is lost or
-   duplicated, no role crashes and the islands are not partitioned. The shard-to-shard channels do
+   Every entry holds under LeanFM's default assumptions: no message is lost or
+   duplicated (message order is the protocol's, its threads interleaving freely), no role crashes and the islands are not partitioned. The shard-to-shard channels do
    time out, duplicate, reorder and partition (spec/Session.lean, handles and the deployment), so
    the entries that need those assumptions dropped are sorry until LeanFM can drop them; so are the
    claims about payload values, policy decisions and state across sessions, which no message order

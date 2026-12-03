@@ -173,6 +173,36 @@ def curve : Json := (Json.parse "[{\"t\": 2.5, \"total\": 19000}, {\"t\": 6.5, \
   | .ok (_, a) => a.impls.toList.map (·.entries) == [[("sla", .samples "reports/curve.json")]]
   | .error _ => false
 
+/-! An entry may drop assumptions (selfhost.mcp.logic.assumptions): `allowing (crashed R) (lost M)`.
+Until LeanFM builds those models, a default verdict carries only where it must: an all-existential part
+proved, an all-universal part disproved; anything else is sorry with its CTL. -/
+
+#guard (mapOf (withMap "  \"r\" => PlaceOrder satisfies (possibly (on Receipt)) allowing (crashed Bank) (lost Charge);\n")).toOption ==
+  some [("r", .allowing "PlaceOrder" "(possibly (on Receipt))" ["(crashed Bank)", "(lost Charge)"])]
+-- negative: a drop of no known kind is refused where it stands
+#guard refused (withMap "  \"r\" => PlaceOrder satisfies (possibly (on Receipt)) allowing (sleeps Bank);\n") "write (crashed R) for a role R or (lost M)"
+def allowing (φ : String) (drops : List String) : Checked := checkPointer (withMap "") (.allowing "PlaceOrder" φ drops)
+def has (s part : String) : Bool := (s.splitOn part).length > 1
+-- a run that exists by default still exists when the bank may crash: proved, saying what it allows
+#guard (allowing "(possibly (on Receipt))" ["(crashed Bank)"]).verdict == "proved"
+#guard (allowing "(possibly (on Receipt))" ["(crashed Bank)"]).reading.startsWith "Assuming no message is lost; Bank may crash: "
+-- a default counterexample to an every-run claim is still a run: disproved
+#guard (allowing "(inevitably (on Receipt))" ["(crashed Bank)"]).verdict == "disproved"
+-- an every-run claim proved by default is open once runs are added: sorry with its CTL, never proved
+#guard let c := allowing "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined)))))" ["(crashed Bank)"]
+  c.verdict == "sorry" && c.usesSorry && c.ctl.isSome && has c.reading "needs an assumption LeanFM cannot drop yet ((crashed Bank))"
+-- stronglyImplies: its possibly part carries, so it waits only on its always part, which it names
+#guard let c := allowing "(stronglyImplies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined))))" ["(lost Charge)"]
+  c.verdict == "sorry" && has c.reading "on every path, always" && c.reading.startsWith "sorry"
+-- negative: a mixed part (always possibly) is never carried, proved or not
+#guard (allowing "(always (possibly stop))" ["(crashed Bank)"]).verdict == "sorry"
+-- negative: a drop must name a role or message of the protocol
+#guard has (allowing "(possibly (on Receipt))" ["(crashed Auditor)"]).reading "Auditor is not a role of PlaceOrder"
+#guard (allowing "(possibly (on Receipt))" ["(lost Refund)"]).failing
+-- the quantifiers counted under their polarity
+#guard (LeanFM.Logic.Formula.quantifiers true (.ag (.ef .terminal))) == (true, true)
+#guard (LeanFM.Logic.Formula.quantifiers true (.not (.ag (.after "A")))) == (true, false)
+
 end LeanFM.Session.RequirementMapsTests
 
 -- the two block words stay identifiers in a module that imports the library, so a project's own

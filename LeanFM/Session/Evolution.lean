@@ -96,6 +96,55 @@ partial def moves (fuel : Nat := 32) : Local String → List (Step × Local Stri
 
 def key (l : Local String) : String := l.render
 
+/-- Numbers for local types (selfhost.session.long-protocols): a node is numbered by its
+constructor, data and children's numbers, so two local types get the same number exactly when
+they are the same tree, as `key` renders them; a state is compared by its roles' numbers, which
+cost O(1) to hash, where its rendered text grew with the protocol. -/
+structure Numbers where
+  index : Std.HashMap (String × String × Array Nat) Nat := {}
+  memo : Std.HashMap USize Nat := {}
+  keep : Array (Local String) := #[]
+  deriving Inhabited
+
+def Numbers.node (it : Numbers) (tag data : String) (kids : Array Nat) : Numbers × Nat :=
+  match it.index.get? (tag, data, kids) with
+  | some i => (it, i)
+  | none => let i := it.index.size; ({ it with index := it.index.insert (tag, data, kids) i }, i)
+
+/-- The plain definition: every part walked, shared or not (used for its meaning). -/
+partial def Numbers.numberRef (it : Numbers) : Local String → Numbers × Nat
+  | l => step it l numberRef
+where
+  step (it : Numbers) (l : Local String) (rec : Numbers → Local String → Numbers × Nat) : Numbers × Nat :=
+    let many := fun (it : Numbers) (ls : List (Local String)) =>
+      ls.foldl (fun (acc : Numbers × Array Nat) x => let (it, i) := rec acc.1 x; (it, acc.2.push i)) (it, #[])
+    match l with
+    | .done => it.node "." "" #[]
+    | .send r lab k => let (it, a) := rec it k; it.node "!" s!"{r},{lab}" #[a]
+    | .recv r lab k => let (it, a) := rec it k; it.node "?" s!"{r},{lab}" #[a]
+    | .act lab k => let (it, a) := rec it k; it.node "#" lab #[a]
+    | .select bs k => let (it, ids) := many it (bs ++ [k]); it.node "+" (toString bs.length) ids
+    | .offer bs k => let (it, ids) := many it (bs ++ [k]); it.node "&" (toString bs.length) ids
+    | .par bs k => let (it, ids) := many it (bs ++ [k]); it.node "p" (toString bs.length) ids
+    | .join n bs k => let (it, ids) := many it (bs ++ [k]); it.node "j" s!"{n},{bs.length}" ids
+    | .loop n b => let (it, a) := rec it b; it.node "l" n #[a]
+    | .var n => it.node "v" n #[]
+    | .sessions b k => let (it, ids) := many it [b, k]; it.node "s" "" ids
+
+/-- The same, numbering each part shared in memory once, and holding it so its address stays its own. -/
+unsafe def Numbers.numberUnsafe (it : Numbers) (l : Local String) : Numbers × Nat :=
+  let rec go (it : Numbers) (l : Local String) : Numbers × Nat :=
+    let p := ptrAddrUnsafe l
+    match it.memo.get? p with
+    | some i => (it, i)
+    | none =>
+      let (it, i) := numberRef.step it l go
+      ({ it with memo := it.memo.insert p i, keep := it.keep.push l }, i)
+  go it l
+
+@[implemented_by Numbers.numberUnsafe]
+def Numbers.number (it : Numbers) (l : Local String) : Numbers × Nat := it.numberRef l
+
 def maxStates : Nat := 5000
 
 structure Failure where
@@ -143,9 +192,13 @@ def stuck (roles : List String) (st : List (Local String)) : String :=
 
 /-- Explore every state the composed system can reach; the first stuck one, with its path. -/
 partial def explore (roles : List String) (start : List (Local String)) (maxStates : Nat := maxStates) : Except String (Option Failure) := Id.run do
-  let keyOf (st : List (Local String)) := "‖".intercalate (st.map key)
+  -- a state is its roles' numbers (Numbers), not their rendered text, which grew with the protocol
+  let keyOf (nums : Numbers) (st : List (Local String)) : Numbers × List Nat :=
+    st.foldr (fun l (acc : Numbers × List Nat) => let (n, i) := acc.1.number l; (n, i :: acc.2)) (nums, [])
+  let (n0, k0) := keyOf {} start
+  let mut nums := n0
   -- a set, not a list: membership in a list made exploring n states cost n² comparisons
-  let mut seen : Std.HashSet String := ({} : Std.HashSet String).insert (keyOf start)
+  let mut seen : Std.HashSet (List Nat) := ({} : Std.HashSet (List Nat)).insert k0
   let mut frontier : List (List String × List (Local String)) := [([], start)]
   while !frontier.isEmpty do
     let mut next := []
@@ -154,7 +207,8 @@ partial def explore (roles : List String) (start : List (Local String)) (maxStat
       if ts.isEmpty && !(st.all nullable) then
         return .ok (some { path := path.reverse, reason := stuck roles st })
       for (label, st') in ts do
-        let k := keyOf st'
+        let (n', k) := keyOf nums st'
+        nums := n'
         if !seen.contains k then
           if seen.size ≥ maxStates then
             return .error s!"more than {maxStates} states to explore; the check stopped without an answer ({CallLimits.raise "evolutionStates" maxStates})"
