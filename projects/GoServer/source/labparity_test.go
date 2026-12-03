@@ -111,15 +111,26 @@ func TestAutopilotPlaysMySeatAndGivesItBack(t *testing.T) {
 	if c := code(s.Handle(PlayMove{SessionID: tb.alice, GameID: tb.game, MoveNo: 1, Kind: "pass", RequestID: tb.id()})); c != "not_your_turn" {
 		t.Fatalf("alice moved for bob: %q", c)
 	}
-	// Bob moves, then alice takes her seat back during her own turn.
-	s.Handle(PlayMove{SessionID: tb.bob, GameID: tb.game, MoveNo: 1, Kind: "place", X: 0, Y: 0, RequestID: tb.id()})
+	// Bob moves, then alice takes her seat back during her own turn. The bot's move is random, so
+	// Bob and alice play points it did not take (a fixed (0,0) failed when the bot had played there).
+	free := func(x, y uint32) (uint32, uint32) {
+		if st.Moves[0].X == x && st.Moves[0].Y == y {
+			return x + 1, y
+		}
+		return x, y
+	}
+	bx, by := free(0, 0)
+	if c := code(s.Handle(PlayMove{SessionID: tb.bob, GameID: tb.game, MoveNo: 1, Kind: "place", X: bx, Y: by, RequestID: tb.id()})); c != "" {
+		t.Fatalf("bob could not move at (%d,%d): %q", bx, by, c)
+	}
 	s.Handle(SetAutopilot{SessionID: tb.alice, GameID: tb.game, On: false, RequestID: tb.id()})
 	time.Sleep(80 * time.Millisecond) // a discarded bot result must not land
 	st = tb.state(t, tb.alice)
 	if st.MoveNo != 2 || st.Seats[0].Controller != CtlPerson {
 		t.Fatalf("bot played after take-back: %+v", st.Moves)
 	}
-	if got, ok := s.Handle(PlayMove{SessionID: tb.alice, GameID: tb.game, MoveNo: 2, Kind: "place", X: 4, Y: 4, RequestID: tb.id()}).(MovePlayed); !ok || got.Seat != 1 {
+	ax, ay := free(4, 4)
+	if got, ok := s.Handle(PlayMove{SessionID: tb.alice, GameID: tb.game, MoveNo: 2, Kind: "place", X: ax, Y: ay, RequestID: tb.id()}).(MovePlayed); !ok || got.Seat != 1 {
 		t.Fatalf("alice could not move after take-back: %#v", got)
 	}
 }
