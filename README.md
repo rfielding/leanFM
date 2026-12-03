@@ -113,7 +113,7 @@ your machine, `make setup-help` writes a prompt for whatever assistant you use (
 `AGENT=codex` runs one with it). The script is generated from
 one list, `LeanFM/Deps.lean`, and the MCP tool `setup_script` answers the same script:
 
-<!-- deps: generated from LeanFM/Deps.lean by SetupScript.lean -->
+<!-- deps: generated from LeanFM/Deps.lean by scripts/lean/SetupScript.lean -->
 | Program | For | Needed by |
 |---|---|---|
 | git | the repository | build |

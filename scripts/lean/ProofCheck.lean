@@ -7,7 +7,7 @@ whether the theorem exists and which axioms it rests on, writing proofs.json bes
 file. A theorem resting on sorryAx is not free of sorry. For every function a pure entry names, it
 walks what the function can reach (purityWalk) and writes the problems and declared exceptions under
 `pure Name`. The server reads proofs.json; it never checks a theorem itself.
-Usage: lake env lean --run ProofCheck.lean (make selfhost-check runs it). -/
+Usage: lake env lean --run scripts/lean/ProofCheck.lean (make selfhost-check runs it). -/
 
 open Lean
 

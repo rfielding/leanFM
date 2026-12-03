@@ -13,7 +13,7 @@ The region from `--@begin Checkout` to `--@end Checkout` is also what LeanFM's t
 check the constraints they can read on every logged message, fill them in simulated ones, give them
 to OpenAPI as bounds and to generated code as checks, and carry the theorems through unread.
 
-Run from the LeanFM root: `lake env lean ConstructorsExample.lean`. Every `theorem` is checked and
+Run from the LeanFM root: `lake env lean examples/ConstructorsExample.lean`. Every `theorem` is checked and
 every `#guard` runs when the file is elaborated. -/
 
 namespace ConstructorsExample

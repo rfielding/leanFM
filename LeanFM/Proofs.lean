@@ -10,4 +10,4 @@ import LeanFM.DependentProofs
 import LeanFM.CompositionProofs
 
 /-! The theorems LeanFM's implementations name as evidence (clause selfhost.requirements.proofs):
-ProofCheck.lean imports this module and checks each one with Lean's kernel. -/
+scripts/lean/ProofCheck.lean imports this module and checks each one with Lean's kernel. -/

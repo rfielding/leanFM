@@ -60,7 +60,7 @@ def hazards : List Hazard :=
       hazard := "protocol text with an antiquotation ($(e) where a name belongs, %$(e) after a token) sent Lean's term parser to the placeholder environment the grammar runs with, and one request crashed the server"
       never := "a request whose text reaches a parser that reads the environment"
       control := "the grammar uses Lean's forms without antiquotations throughout (selfhost.session.grammar-safe); ProofCheck walks what its parsers can reach and fails on any environment reader"
-      test := "LeanFM/Session/GrammarTests.lean: every antiquotation form is a parse error; ProofCheck.lean --self-test: the grammar reaches no environment reader" }
+      test := "LeanFM/Session/GrammarTests.lean: every antiquotation form is a parse error; scripts/lean/ProofCheck.lean --self-test: the grammar reaches no environment reader" }
   , { id := "connections.exhaustion", status := "mitigated"
       hazard := "clients hold open connections until the server runs out of file handles"
       never := "more than LEANFM_MAX_CONNECTIONS connections are open at once"

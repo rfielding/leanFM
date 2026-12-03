@@ -652,7 +652,7 @@ def readSamples (p : Project) (f : String) : IO (Except String (String × Json))
   | .ok _ => return .error s!"samples {f}: expected a JSON array of samples or event lines"
   | .error _ => return .ok ("log", Json.str text)
 
-/-- proofs.json beside an implementation file (selfhost.requirements.proofs): what ProofCheck.lean
+/-- proofs.json beside an implementation file (selfhost.requirements.proofs): what scripts/lean/ProofCheck.lean
 found for each theorem the file's proof entries name. Read only; none when it is not there. -/
 def readProofs (p : Project) (implFile : String) : IO (Option Json) := do
   let dir := "/".intercalate ((implFile.splitOn "/").dropLast)

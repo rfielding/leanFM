@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LeanFM's setup (clause selfhost.setup), generated from LeanFM/Deps.lean by SetupScript.lean: do not edit.
+# LeanFM's setup (clause selfhost.setup), generated from LeanFM/Deps.lean by scripts/lean/SetupScript.lean: do not edit.
 # Usage: ./setup.sh [build|book|check|videos|tla|spectra|all] [--check] [--quiet] [--list]
 #   installs what the target needs and is missing (build unless named; book and check include build);
 #   --check only reports what is missing, and exits 1 when something is; --quiet says nothing when

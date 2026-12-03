@@ -1,10 +1,10 @@
 import LeanFM.Deps
 
 /-! Writes ./setup.sh and README.md's install table from LeanFM/Deps.lean (clause selfhost.setup).
-Usage: lake env lean --run SetupScript.lean [--check]; --check writes nothing and fails when either
+Usage: lake env lean --run scripts/lean/SetupScript.lean [--check]; --check writes nothing and fails when either
 is not what the list generates. -/
 
-def begin_ := "<!-- deps: generated from LeanFM/Deps.lean by SetupScript.lean -->\n"
+def begin_ := "<!-- deps: generated from LeanFM/Deps.lean by scripts/lean/SetupScript.lean -->\n"
 def end_ := "<!-- deps: end -->\n"
 
 def readme (old : String) : Option String :=

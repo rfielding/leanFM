@@ -213,10 +213,10 @@ requirements-check:
 
 selfhost-check:
 	lake build LeanFM.LLMGenerated.Requirements LeanFM.LLMGenerated.SelfHostingTests LeanFM.Proofs LeanFM.Logic LeanFM.MCP
-	lake env lean --run ProofCheck.lean --self-test
-	lake env lean --run ProofCheck.lean
+	lake env lean --run scripts/lean/ProofCheck.lean --self-test
+	lake env lean --run scripts/lean/ProofCheck.lean
 	lake env lean --run LeanFM/RequirementsCheck.lean
-	lake env lean --run ReviewSelfHosting.lean
+	lake env lean --run scripts/lean/ReviewSelfHosting.lean
 	python3 -I scripts/changed_tests.py --files-exist
 
 video-check:
@@ -477,7 +477,7 @@ keepalive-check: build
 .PHONY: setup-script deps-check
 setup-script:
 	lake build LeanFM.Deps
-	lake env lean --run SetupScript.lean
+	lake env lean --run scripts/lean/SetupScript.lean
 
 deps-check:
 	python3 -I scripts/deps_check.py --self-test
@@ -523,7 +523,7 @@ book-listings-check: build book-lean
 
 .PHONY: constructors-check
 constructors-check:
-	lake env lean ./ConstructorsExample.lean
+	lake env lean examples/ConstructorsExample.lean
 
 # The short tier: test what changed (clause selfhost.build.changed-tests); make check is the long tier.
 .PHONY: test

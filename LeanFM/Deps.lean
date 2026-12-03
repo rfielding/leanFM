@@ -3,7 +3,7 @@ import Lean.Data.Json
 /-! Every program outside the repository that LeanFM's make targets and scripts need, in one list
 (clause selfhost.setup), and the setup script generated from it.
 
-`./setup.sh` is `script`, written by SetupScript.lean and tracked in git; tool setup_script answers
+`./setup.sh` is `script`, written by scripts/lean/SetupScript.lean and tracked in git; tool setup_script answers
 the same text. Each entry has a shell test that succeeds when the program is present, so the script
 installs only what is missing. -/
 
@@ -104,7 +104,7 @@ def shQuote (s : String) : String := "'" ++ s.replace "'" "'\\''" ++ "'"
 /-- The setup script: installs what a target needs and its tests find missing. -/
 def script : String := Id.run do
   let mut out := "#!/usr/bin/env bash
-# LeanFM's setup (clause selfhost.setup), generated from LeanFM/Deps.lean by SetupScript.lean: do not edit.
+# LeanFM's setup (clause selfhost.setup), generated from LeanFM/Deps.lean by scripts/lean/SetupScript.lean: do not edit.
 # Usage: ./setup.sh [build|book|check|videos|tla|spectra|all] [--check] [--quiet] [--list]
 #   installs what the target needs and is missing (build unless named; book and check include build);
 #   --check only reports what is missing, and exits 1 when something is; --quiet says nothing when

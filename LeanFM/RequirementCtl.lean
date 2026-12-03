@@ -267,7 +267,7 @@ def proofChecked (name : String) (proofs : Option Json) : Checked :=
       else { verdict := "proof", met := true,
              reading := s!"proof {name}: checked by Lean's kernel, free of sorry; its axioms: {if axioms.isEmpty then "none" else ", ".intercalate axioms}" }
 
-/-- Pure evidence (selfhost.requirements.proofs): ProofCheck.lean's walk of what the function can reach,
+/-- Pure evidence (selfhost.requirements.proofs): scripts/lean/ProofCheck.lean's walk of what the function can reach,
 read from proofs.json under `pure Name`. -/
 def pureChecked (name : String) (proofs : Option Json) (kind : String := "pure") : Checked :=
   let what := if kind == "pure" then "take none of Lean's ways out of purity (no IO in a type, nothing unsafe, extern or implemented outside LeanFM)"

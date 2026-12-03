@@ -32,7 +32,7 @@ local macro "W" s:str : term => `(nonReservedSymbolNoAntiquot $s)
 Lean's `ident`, `strLit` and `numLit` also accept an antiquotation (`$x`, `$(e)`), whose term is read
 by `termParser`, a category parser that reads the environment. The grammar runs with no environment
 (see `run`), so submitted text such as `from $(1 + 2) to B` reached it and crashed the server; these
-forms never parse an antiquotation, and ProofCheck.lean checks that no parser of this module can reach a
+forms never parse an antiquotation, and scripts/lean/ProofCheck.lean checks that no parser of this module can reach a
 category parser or the environment (selfhost.session.text, hazard parser.environment). -/
 def identP : Parser := identNoAntiquot
 def strLitP : Parser := strLitNoAntiquot

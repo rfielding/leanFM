@@ -24,8 +24,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORK = os.path.join(ROOT, ".cache", "reach")
 PRODUCT = ["Server", "McpServer", "Validate", "Diagrams", "Main", "LeanFM.CtlRatioMain", "keep"]
-CHECKS = ["ProofCheck.lean", "ReviewSelfHosting.lean", "SetupScript.lean",
-          "ConstructorsExample.lean", "Validate.lean", "LeanFM/RequirementsCheck.lean"]
+CHECKS = ["scripts/lean/ProofCheck.lean", "scripts/lean/ReviewSelfHosting.lean", "scripts/lean/SetupScript.lean",
+          "examples/ConstructorsExample.lean", "Validate.lean", "LeanFM/RequirementsCheck.lean"]
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.'!?]*")
 
 

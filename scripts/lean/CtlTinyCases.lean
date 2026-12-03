@@ -4,7 +4,7 @@ import LeanFM.CTL
 is a model (states 0..n-1, each one's successors, deadlocks allowed, and two atoms a and b), a
 formula over the six constructors, and the states LeanFM.CTL.label gives for it. scripts/ctl_tiny.py
 labels the same cases with its own checker and compares (make ctl-tiny-check). Run as
-`lake env lean --run CtlTinyCases.lean [count]`. -/
+`lake env lean --run scripts/lean/CtlTinyCases.lean [count]`. -/
 
 open LeanFM
 

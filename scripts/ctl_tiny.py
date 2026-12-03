@@ -7,7 +7,7 @@ Paths that end at a deadlock end there: EX is false at a deadlock, and AU needs 
 progress. Each until is one least fixpoint, iterated until a step changes nothing.
 
     python3 scripts/ctl_tiny.py --self-test      the checker on hand-made models
-    python3 scripts/ctl_tiny.py --against-lean   the same random cases as LeanFM.CTL.label (CtlTinyCases.lean)
+    python3 scripts/ctl_tiny.py --against-lean   the same random cases as LeanFM.CTL.label (scripts/lean/CtlTinyCases.lean)
 """
 import json
 import os
@@ -74,10 +74,10 @@ def self_test():
 
 
 def against_lean(count):
-    r = subprocess.run(["lake", "env", "lean", "--run", "CtlTinyCases.lean", str(count)], cwd=ROOT,
+    r = subprocess.run(["lake", "env", "lean", "--run", "scripts/lean/CtlTinyCases.lean", str(count)], cwd=ROOT,
                        capture_output=True, text=True)
     if r.returncode != 0:
-        sys.exit("ctl_tiny: CtlTinyCases.lean did not run:\n" + r.stderr[-2000:])
+        sys.exit("ctl_tiny: scripts/lean/CtlTinyCases.lean did not run:\n" + r.stderr[-2000:])
     cases = [json.loads(line) for line in r.stdout.splitlines() if line.startswith("{")]
     if len(cases) != count:
         sys.exit(f"ctl_tiny: expected {count} cases, read {len(cases)}")
