@@ -24,6 +24,11 @@ def wide (b : Nat) : String :=
   let roles := ", ".intercalate ("S" :: (List.range b).map (s!"R{·}"))
   s!"protocol Wide ({roles}) \{\n  parallel \{\n" ++ "  } and {\n".intercalate ((List.range b).map branch) ++ "  }\n}"
 
+def interleaved' (lean : String) (f : String) : String := match LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str lean)]) with
+  | .ok p => match p.global.checkFormula p.name (Json.str f) with
+    | .ok a => str a "verdict"
+    | .error e => e
+  | .error e => e
 -- two branches: proved from three threads' own machines, naming the theorem, the product not built
 def two := ctl (wide 2) canEnd
 #guard str two "verdict" == "proved" && str two "theorem" == "LeanFM.CompositionProofs.composition"
@@ -50,8 +55,11 @@ def stuckAnswer := ctl stuck canEnd
 def one := ctl "protocol One (A, B) {\n  q: Ask from A to B;\n  Answer from B to A cause q;\n}" canEnd
 #guard str one "verdict" == "proved" && one.getObjValD "theorem" == Json.null
 
--- only (always (possibly stop)) is composed: (possibly stop) is decided as before
-#guard (ctl (wide 2) "(possibly stop)").getObjValD "theorem" == Json.null
+-- (possibly stop) is composed too: the product can end exactly when each thread can (can_end_all)
+#guard let a := ctl (wide 8) "(possibly stop)"; str a "verdict" == "proved" && str a "theorem" == "LeanFM.CompositionProofs.composition" && has a "reading" "can end"
+#guard str (ctl stuck "(possibly stop)") "verdict" == interleaved' stuck "(possibly stop)"
+-- any other formula is not composed
+#guard (ctl (wide 2) "(inevitably stop)").getObjValD "theorem" == Json.null
 
 -- where the product is small enough to build, the composed verdict agrees with it (EG evidence beside
 -- the proof): LeanFM's own protocol and the examples of several threads
@@ -61,5 +69,6 @@ def interleaved (lean : String) : String := match LeanFM.SessionTools.parseProto
     | .error e => e
   | .error e => e
 #guard [wide 2, wide 3, stuck].all fun l => str (ctl l canEnd) "verdict" == interleaved l
+#guard [wide 2, wide 3].all fun l => str (ctl l "(possibly stop)") "verdict" == interleaved' l "(possibly stop)"
 
 end LeanFM.SessionCtl.CompositionTests

@@ -139,7 +139,8 @@ be made one thread at a time. Adding a thread is the same theorem once more: $b+
 thread beside the product of $b$, and induction does the rest.
 
 So \texttt{session\_ctl} decides \texttt{(always (possibly stop))} from the threads' own machines
-and names the theorem in its answer. GoServer's 14 threads take 75 milliseconds this way, where
+and names the theorem in its answer, and \texttt{(possibly stop)} the same way: the product can end
+exactly when each thread can. GoServer's 14 threads take 75 milliseconds this way, where
 the product's 10{,}715 states took 14 seconds. Eight branches of four places each are 65{,}536
 interleaved states, past what a check explores by default. Composed, they are 34 states, and they
 are proved. When a thread cannot end on its own, the answer names it and decides the question over

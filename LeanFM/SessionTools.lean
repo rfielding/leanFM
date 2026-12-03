@@ -2257,7 +2257,7 @@ def ctl (args : Json) : Except String Json := do
     -- (always (possibly stop)) over threads that share no state: each thread's own machine decides it
     -- (selfhost.session.threads-compose, proved for any number of threads), the product never built
     let mut brokenThread : Option String := none
-    if threads.length > 1 && SessionCtl.Threads.alwaysCanEnd formula b then
+    if let some claim := (if threads.length > 1 then SessionCtl.Threads.composedClaim formula b else none) then
       let answers ← threads.mapM fun th => do pure (th, ← th.body.checkFormula th.name formula secretsOf b wheresOf)
       let verdictOf := fun (a : Json) => (a.getObjValAs? String "verdict").toOption.getD ""
       let statesOf := fun (a : Json) => (a.getObjValAs? Nat "states").toOption.getD 0
@@ -2272,7 +2272,7 @@ def ctl (args : Json) : Except String Json := do
           |>.setObjVal! "thread" Json.null |>.setObjVal! "threads" (Json.arr rows.toArray)
           |>.setObjVal! "theorem" (Json.str SessionCtl.Threads.compositionTheorem) |>.setObjVal! "evidence" Json.null
           |>.setObjVal! "path" (Json.arr #[]) |>.setObjVal! "report" (Json.str "")
-          |>.setObjVal! "reading" (Json.str s!"{p.name} can always end: each of its {threads.length} threads can always end on its own machine ({", ".intercalate (answers.map fun (th, a) => s!"{th.name}: {statesOf a} states")}; {total} in all), and threads that share no state can always end together exactly when each can alone, for any number of threads ({SessionCtl.Threads.compositionTheorem}); the interleaved product was not built")
+          |>.setObjVal! "reading" (Json.str s!"{p.name} {claim}: each of its {threads.length} threads {claim} on its own machine ({", ".intercalate (answers.map fun (th, a) => s!"{th.name}: {statesOf a} states")}; {total} in all), and threads that share no state {claim} together exactly when each can alone, for any number of threads ({SessionCtl.Threads.compositionTheorem}); the interleaved product was not built")
     match SessionCtl.Threads.ownerOf threads formula b with
     | some th =>
       -- every message the formula names is one thread's: decided over that thread's own machine

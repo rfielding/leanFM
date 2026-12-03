@@ -127,14 +127,22 @@ def ownerOf (ts : List Thread) (formula : Json) (b : LeanFM.Logic.Bounds) : Opti
   | [t] => if ls.all t.labels.contains && t.started b then some t else none
   | _ => none
 
-/-- Whether a formula is (always (possibly stop)), the claim the composition theorem decides from each
-thread's own machine (clause selfhost.session.threads-compose). -/
-def alwaysCanEnd (formula : Json) (b : LeanFM.Logic.Bounds) : Bool :=
+/-- The claim a composed formula makes, in words: (always (possibly stop)) can always end, (possibly
+stop) can end; none for any other formula. -/
+def composedClaim (formula : Json) (b : LeanFM.Logic.Bounds) : Option String :=
   match LeanFM.Logic.parseShared formula b with
   | .ok f => match f.unfold with
-    | .ag (.ef .terminal) => true
-    | _ => false
-  | .error _ => false
+    | .ag (.ef .terminal) => some "can always end"
+    | .ef .terminal => some "can end"
+    | _ => none
+  | .error _ => none
+
+/-- Whether a formula is one the composition theorem decides from each thread's own machine: (always
+(possibly stop)) or (possibly stop) (clause selfhost.session.threads-compose). -/
+def alwaysCanEnd (formula : Json) (b : LeanFM.Logic.Bounds) : Bool :=
+  (composedClaim formula b).isSome
+
+
 
 /-- The theorem a composed verdict names as its evidence. -/
 def compositionTheorem : String := "LeanFM.CompositionProofs.composition"

@@ -106,6 +106,14 @@ theorem possibly_left (P : S → Prop) : Possibly (prod A B) (fun p => P p.1) �
   ⟨fun ⟨_, hs, hp⟩ => ⟨_, (reach_split hs).1, hp⟩,
    fun ⟨s, hs, hp⟩ => ⟨(s, B.init), reach_prod_iff.2 ⟨hs, .refl _⟩, hp⟩⟩
 
+/-- Two threads can end (EF done) exactly when each can, from where it starts. -/
+theorem can_end_prod : CanEnd (prod A B) (prod A B).init ↔ CanEnd A A.init ∧ CanEnd B B.init := by
+  constructor
+  · rintro ⟨⟨x, y⟩, hr, hd⟩
+    exact ⟨⟨x, (reach_prod_iff.1 hr).1, hd.1⟩, ⟨y, (reach_prod_iff.1 hr).2, hd.2⟩⟩
+  · rintro ⟨⟨x, hx, hdx⟩, ⟨y, hy, hdy⟩⟩
+    exact ⟨(x, y), reach_prod_iff.2 ⟨hx, hy⟩, hdx, hdy⟩
+
 /-! ## Any number of threads: from `b` to `b + 1`
 
 The threads of a protocol are machines over one type of state (a place in a protocol). `b` of them
@@ -148,6 +156,22 @@ theorem always_can_end_all (l : List (Sys S)) :
     · intro h
       exact ⟨h A (List.mem_cons_self ..), fun B hB => h B (List.mem_cons_of_mem _ hB)⟩
 
+/-- Any number of independent threads can end together exactly when each can end on its own machine. -/
+theorem can_end_all (l : List (Sys S)) :
+    CanEnd (prodAll l) (prodAll l).init ↔ ∀ A ∈ l, CanEnd A A.init := by
+  induction l with
+  | nil => exact ⟨fun _ _ h => (nomatch h), fun _ => ⟨(), .refl _, trivial⟩⟩
+  | cons A r ih =>
+    show CanEnd (prod A (prodAll r)) (prod A (prodAll r)).init ↔ _
+    rw [can_end_prod, ih]
+    constructor
+    · rintro ⟨ha, hr⟩ B hB
+      rcases List.mem_cons.1 hB with rfl | hB
+      · exact ha
+      · exact hr B hB
+    · intro h
+      exact ⟨h A (List.mem_cons_self ..), fun B hB => h B (List.mem_cons_of_mem _ hB)⟩
+
 /-- The evidence session_ctl names when it decides that a protocol of several threads can always end
 from each thread's own machine: the two-thread theorems, the step from `b` to `b + 1`, and the
 theorem for any number of threads. -/
@@ -157,8 +181,9 @@ theorem composition :
     (∀ {S T : Type} (A : Sys S) (B : Sys T) (P : S → Prop), Possibly (prod A B) (fun p => P p.1) ↔ Possibly A P) ∧
     (∀ {S : Type} (A : Sys S) (r : List (Sys S)),
       AlwaysCanEnd (prodAll (A :: r)) ↔ AlwaysCanEnd A ∧ AlwaysCanEnd (prodAll r)) ∧
-    (∀ {S : Type} (l : List (Sys S)), AlwaysCanEnd (prodAll l) ↔ ∀ A ∈ l, AlwaysCanEnd A) :=
+    (∀ {S : Type} (l : List (Sys S)), AlwaysCanEnd (prodAll l) ↔ ∀ A ∈ l, AlwaysCanEnd A) ∧
+    (∀ {S : Type} (l : List (Sys S)), CanEnd (prodAll l) (prodAll l).init ↔ ∀ A ∈ l, CanEnd A A.init) :=
   ⟨fun _ _ => always_can_end_prod, fun _ _ P => always_left P, fun _ _ P => possibly_left P,
-   always_can_end_cons, always_can_end_all⟩
+   always_can_end_cons, always_can_end_all, can_end_all⟩
 
 end LeanFM.CompositionProofs
