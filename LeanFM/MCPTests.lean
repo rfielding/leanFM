@@ -517,6 +517,10 @@ def projectViewTests : IO Unit := do
   let kiroSync ← kiroCall "{\"dir\":\"examples/spxa-sync/.kiro/specs\",\"file\":\"examples/spxa-sync/Sync.leanfm\"}"
   expect "kiro_check finds two EARS criteria that contradict in words, a WHEN feature and an IF guarantee with one trigger"
     (kiroSync.contains "sync: criterion 1.1 and criterion 2.1 contradict: when the connection drops unexpectedly")
+  -- deadlines (selfhost.requirements.ears.deadlines): the response decided by CTL, the time left to runs
+  expect "a deadline whose response is proved stays sorry, pointing at an obligation; one whose response may never come is disproved"
+    (kiroSync.contains "its deadline, within 2 seconds, is checked over runs" &&
+     kiroSync.contains "deadlines: criterion 2.1 is disproved")
   let shop ← kiroCall "{\"dir\":\"examples/kiro-shop/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"
   expect "kiro_check over the planted example: disproved criteria are findings with their paths, an unknown message, and three ticked tasks with nothing to show"
     (shop.contains "1 spec, 5 criteria, 1 proved; 7 findings" && shop.contains "checkout: criterion 1.1 is disproved: counterexample: CreateOrder" && shop.contains "checkout 1.2 (event-driven): proved (leadsTo (on Pay) (on Charge))" &&

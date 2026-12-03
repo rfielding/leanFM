@@ -137,6 +137,27 @@ def quoted (t : String) : List String :=
   ((List.range parts.length).filter (· % 2 == 1)).filterMap fun i =>
     if i + 1 < parts.length then some (trimmed parts[i]!) else none
 
+/-- A response's deadline (selfhost.requirements.ears.deadlines): `within N unit` taken off the text,
+answered as the deadline as written (such as 200 ms) and the text without it; none when the text
+says no such thing. -/
+def deadlineOf (text : String) : Option (String × String) := Id.run do
+  let units := ["ms", "millisecond", "milliseconds", "s", "sec", "secs", "second", "seconds", "minute", "minutes",
+    "min", "mins", "hour", "hours", "h", "day", "days", "week", "weeks"]
+  let toks := (text.splitOn " ").filter (!·.isEmpty)
+  let clean (w : String) := String.ofList (w.toLower.toList.filter fun c => c.isAlphanum || c == '.')
+  for (w, i) in toks.zipIdx do
+    if clean w != "within" then continue
+    let n := clean (toks[i + 1]?.getD "")
+    let digits := n.toList.takeWhile fun c => c.isDigit || c == '.'
+    if digits.isEmpty || !(digits.head!.isDigit) then continue
+    let rest := String.ofList (n.toList.drop digits.length)
+    if units.contains rest then
+      return some (n, " ".intercalate (toks.take i ++ toks.drop (i + 2)))
+    let u := clean (toks[i + 2]?.getD "")
+    if rest.isEmpty && units.contains u then
+      return some (s!"{String.ofList digits} {u}", " ".intercalate (toks.take i ++ toks.drop (i + 3)))
+  return none
+
 /-- A time bound or a count the text states, which the translation would drop: "within 2 seconds", "every
 5 minutes", "after 30 s", "at least 3 times". Decided without it, a proof would claim more than was
 checked, so such a criterion stays sorry (none when the text states none). Read from the words alone:
@@ -212,6 +233,8 @@ structure Translation where
   next or before (selfhost.requirements.ears.shapes) -/
   responses : List String := []
   shape : String := ""
+  /-- the response's deadline, when it states one (within 200 ms), checked over runs, not by CTL -/
+  deadline : String := ""
   deriving Repr, Inhabited
 
 /-! ### Response shapes (clause selfhost.requirements.ears.shapes) -/
@@ -315,7 +338,21 @@ def shaped (messages : List String) (pat : Pattern) (unknown : List String) (tri
   | .error e, _ => { pattern := pat, formula := none, why := s!"its {trigWord} {e}", unknown }
   | _, .error e => { pattern := pat, formula := none, why := s!"its {respWord} {e}", unknown }
 
+/-- A translation with its deadline kept: on a liveness shape, the formula stays and carries the
+deadline; on any other, it stays sorry, saying so. -/
+def withDeadline (dl : Option String) (tr : Translation) : Translation :=
+  match dl with
+  | none => tr
+  | some d =>
+    if tr.formula.isNone then tr
+    else if ["eventually", "beforeEnd", "inevitably", "fromStart"].contains tr.shape then { tr with deadline := d }
+    else { tr with formula := none, why := s!"it states a time bound (within {d}), which fits only a response that must come; this one is a {tr.shape}" }
+
 def translate (messages : List String) (c : Criterion) : Translation :=
+  match deadlineOf c.text with
+  | some (d, rest) => withDeadline (some d) (translateBody messages { c with text := rest })
+  | none => translateBody messages c
+where translateBody (messages : List String) (c : Criterion) : Translation :=
   let (pat, cond, resp) := classify c.text
   let unknown := (quoted c.text).filter (!messages.contains ·)
   match pat with
@@ -348,6 +385,11 @@ def stepsOf (steps : List String) : List (String × String) := Id.run do
 /-- A scenario translated: WHEN `T` THEN `R` is (leadsTo (on T) (on R)), a feature; a THEN that says NOT
 or never makes it (weaklyImplies (on T) (never (on R))), a guarantee. Anything else stays sorry. -/
 def translateScenario (messages : List String) (steps : List String) : Translation :=
+  -- a THEN step's deadline is kept apart (selfhost.requirements.ears.deadlines)
+  let found := steps.findSome? deadlineOf
+  let steps := steps.map fun st => match deadlineOf st with | some (_, rest) => rest | none => st
+  withDeadline (found.map (·.1)) (scenarioBody messages steps)
+where scenarioBody (messages : List String) (steps : List String) : Translation :=
   let ss := stepsOf steps
   let all := String.intercalate " " (ss.map (·.2))
   let unknown := (quoted all).filter (!messages.contains ·)
@@ -409,6 +451,8 @@ the criterion back (translate) gives the scenario's formula. -/
 translate, a sentence naming it and why (no EARS pattern, so it reads back as sorry). -/
 def earsOf (name : String) (tr : Translation) : String :=
   let rs := " or ".intercalate ((if tr.responses.isEmpty then [tr.response] else tr.responses).map fun m => s!"`{m}`")
+  -- a deadline written after the response, as within N unit
+  let rs := if tr.deadline.isEmpty then rs else s!"{rs} within {tr.deadline}"
   match tr.formula with
   | some _ =>
     match tr.shape with

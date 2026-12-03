@@ -79,7 +79,13 @@ def decideAll (protoArgs : Json) (trs : List Translation) : List (String × Stri
   let formulas := trs.filterMap (·.formula)
   let decided := formulas.zip ((SessionTools.ctlMany protoArgs formulas).map fromAnswer)
   trs.map fun tr => match tr.formula with
-    | some f => (decided.lookup f).getD (decide protoArgs tr)
+    | some f =>
+      let (v, report, path) := (decided.lookup f).getD (decide protoArgs tr)
+      -- a deadline is a matter of runs (selfhost.requirements.ears.deadlines): a proof of the
+      -- response leaves the requirement sorry; a disproof stays, since what may never come cannot come in time
+      if !tr.deadline.isEmpty && v == "proved" then
+        ("sorry", s!"the response is proved to follow ({f}); its deadline, within {tr.deadline}, is checked over runs: state it in the protocol as an obligation requiring the response within {tr.deadline}, and run it (protocol_view with source simulated or actual)", [])
+      else (v, report, path)
     | none => ("sorry", tr.why, [])
 
 /-- One decided criterion as kiro_check and openspec_check answer it, and kiro_diagram draws it. -/

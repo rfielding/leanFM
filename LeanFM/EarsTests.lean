@@ -44,11 +44,21 @@ def msgs := ["Pay", "Receipt", "Forged", "Reject"]
 -- NOTHING and NOTE are not NOT
 #guard !(forbids "the shop sends a NOTE") && forbids "the shop does not answer" && !(forbids "nothing else")
 
--- a time bound or a count stays sorry: decided without it, a proof would claim more than was checked
-#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` within 2 seconds" }).why == "it states a time bound (2 seconds), which LeanFM does not translate yet"
-#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` within 500ms" }).formula == none
+-- a deadline (within N unit) is kept apart, the response decided by CTL (selfhost.requirements.ears.deadlines)
+#guard let tr := translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` within 2 seconds" }
+  tr.formula == some "(leadsTo (on Pay) (on Receipt))" && tr.deadline == "2 seconds"
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` within 500ms" }).deadline == "500ms"
+-- a deadline on a prohibition or an order is no deadline: sorry, saying so
+#guard ((translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL NOT send a `Reject` within 2 seconds" }).why.splitOn "fits only a response that must come").length > 1
+-- any other time bound or a count stays sorry: decided without it, a proof would claim more than was checked
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent after 30 s"]).why == "it states a time bound (30 s), which LeanFM does not translate yet"
 #guard (translate msgs { id := "x", text := "IF a `Forged` call arrives 3 times THEN THE SYSTEM SHALL send a `Reject`" }).why == "it states a count (3 times), which LeanFM does not translate yet"
-#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent within 1.5 s"]).why == "it states a time bound (1.5 s), which LeanFM does not translate yet"
+#guard let tr := translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent within 1.5 s"]
+  tr.formula == some "(leadsTo (on Pay) (on Receipt))" && tr.deadline == "1.5 s"
+-- written as EARS, the deadline is kept and read back
+#guard let tr := translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent within 1.5 s"]
+  let back := translate msgs { id := "x", text := earsOf "x" tr }
+  back.formula == tr.formula && back.deadline == "1.5 s"
 #guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent at least once"]).formula == none
 -- a number that is not a bound does not count: an amount, a status code, a requirement number
 #guard (translate msgs { id := "x", text := "WHEN a `Pay` of 12 dollars arrives THE SYSTEM SHALL send a `Receipt` with status 200" }).formula == some "(leadsTo (on Pay) (on Receipt))"
@@ -106,7 +116,7 @@ def md := requirementsMd "shop" "test" msgs scenarios
 -- a feature is written with WHEN, a guarantee with IF, and an untranslated scenario says why, never as EARS
 #guard ((requirementsOf md)[0]!.criteria.map (·.text)) ==
   ["WHEN `Pay` is sent THE SYSTEM SHALL send `Receipt`", "IF `Forged` is sent THEN THE SYSTEM SHALL NOT send `Receipt`"]
-#guard ((requirementsOf md)[1]!.criteria.map (fun c => (classify c.text).1)) == [.none_, .none_, .none_]
+#guard ((requirementsOf md)[1]!.criteria.map (fun c => (classify c.text).1)) == [.none_, .none_, .event]
 #guard ((requirementsOf md)[1]!.criteria[0]!.text.splitOn "a GIVEN naming a message is not translated yet").length > 1
 
 -- terms (selfhost.requirements.openspec.terms): a bound phrase, without case and as whole words, names its message

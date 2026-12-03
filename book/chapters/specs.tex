@@ -222,6 +222,7 @@ the response says & the formula \\
 \texttt{NOT `A`} & \texttt{(weaklyImplies (on T) (never (on A)))} \\
 \texttt{`A` MAY} & \texttt{(possibly (and (on T) (possibly (on A))))} \\
 \texttt{NOT `A` until `B`} & \texttt{(stronglyImplies (on T) (allUnless (not (on A)) (on B)))} \\
+\texttt{`A` within 200 ms} & the response's formula, its deadline left to runs \\
 \midrule
 WHEN it starts, \texttt{`A`} & \texttt{(inevitably (on A))} \\
 WHEN it ends, last \texttt{`A`} & \texttt{(always (implies stop (on A)))} \\
@@ -235,6 +236,11 @@ IF. Two messages joined by and stay sorry: and asks for both, which one formula 
 say. A THEN that says MAY states a possibility: the protocol must allow it, as a feature's trigger must be
 possible, but nothing obliges it. Its EARS says SHALL be able to. A THEN that says SHOULD stays sorry,
 since a recommendation is neither an obligation nor a possibility.
+
+A deadline says two things. That the response follows is decided over the protocol, and a disproof
+is a finding, since a response that may never come cannot come in time. How soon is a matter of runs:
+proved, the requirement stays sorry, pointing at an obligation that requires the response within that
+time, which the protocol view measures over a simulated or recorded run.
 
 Before the conversation ends is the weak form of liveness: the answer comes before the run can stop,
 and a run that never stops owes nothing. Actors run until they are shut down, so this is the form
