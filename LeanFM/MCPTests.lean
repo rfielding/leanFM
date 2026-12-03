@@ -449,7 +449,7 @@ def projectViewTests : IO Unit := do
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 7 proved; 0 findings"),
                                ("IslandUploads", "spec/IslandUploads.leanfm", "22 scenarios, 20 proved; 0 findings"),
                                ("GoServer", "spec/GoServer.leanfm", "42 scenarios, 39 proved; 0 findings"),
-                               ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 18 proved; 0 findings")] do
+                               ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 22 proved; 0 findings")] do
     let r ← osCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"openspec_check over {proj}'s openspec: {counts}, nothing disproved" (r.contains counts && !r.contains "disproved")
   -- openspec_check with file (selfhost.requirements.openspec.scenarios): scenarios decided over a protocol

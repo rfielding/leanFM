@@ -163,4 +163,13 @@ def shapedMd := requirementsMd "shapes" "test" msgs shaped
   some "(stronglyImplies (on Pay) (allUnless (not stop) (on Receipt)))"
 #guard let tr := translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent before the session ends"]
   (translate msgs { id := "x", text := earsOf "x" tr }).formula == tr.formula
+-- NOT `Y` until `Z`: Y not sent unless Z comes first, in scenarios and EARS alike, and written back
+#guard (translateScenario msgs ["WHEN a `Reject` is sent", "THEN the shop SHALL NOT send a `Receipt` until the next `Pay`"]).formula ==
+  some "(stronglyImplies (on Reject) (allUnless (not (on Receipt)) (on Pay)))"
+#guard (translate msgs { id := "u", text := "WHEN a `Reject` is sent THE SYSTEM SHALL NOT send a `Receipt` until a `Pay` arrives" }).formula ==
+  some "(stronglyImplies (on Reject) (allUnless (not (on Receipt)) (on Pay)))"
+#guard let tr := translateScenario msgs ["WHEN a `Reject` is sent", "THEN no `Receipt` is NOT sent until a `Pay`"]
+  (translate msgs { id := "x", text := earsOf "x" tr }).formula == tr.formula
+-- until without a negation before it is not this shape
+#guard (translateScenario msgs ["WHEN a `Reject` is sent", "THEN a `Receipt` is sent until a `Pay`"]).formula != some "(stronglyImplies (on Reject) (allUnless (not (on Receipt)) (on Pay)))"
 end LeanFM.EarsTests

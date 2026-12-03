@@ -227,6 +227,18 @@ def responsesIn (messages : List String) (t : String) : Except String (List Stri
   | [m] => .ok [m]
   | ms => if saysWord t "OR" && !saysWord t "AND" then .ok ms else .error "names two messages"
 
+/-- NOT `Y` until `Z`: the forbidden message (named before until, in a clause that forbids it) and the
+releasing one (named after until), each one message of the protocol. -/
+def untilShape (messages : List String) (t : String) : Option (String × String) :=
+  match (upper t).splitOn " UNTIL " with
+  | [_, _] =>
+    let cut := (t.toList.take ((upper t).splitOn " UNTIL ").head!.length) |> String.ofList
+    let rest := (t.drop (cut.length + 7)).toString
+    match (quoted cut).filter messages.contains, (quoted rest).filter messages.contains with
+    | [y], [z] => if forbids cut then some (y, z) else none
+    | _, _ => none
+  | _ => none
+
 /-- on(m) for one message, their or for several. -/
 def anyOn (ms : List String) : String :=
   match ms with
@@ -264,6 +276,12 @@ def translate (messages : List String) (c : Criterion) : Translation :=
   | .event | .unwanted =>
     if odd c.text then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown } else
     if let some why := dropped c.text then { pattern := pat, formula := none, why, unknown } else
+    match one cond, untilShape messages resp with
+    | .ok t, some (y, z) =>
+      if forbidsMessage cond t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
+      { pattern := pat, formula := some s!"(stronglyImplies (on {t}) (allUnless (not (on {y})) (on {z})))", why := "", unknown,
+        trigger := t, response := y, responses := [y, z], shape := "until" }
+    | _, _ =>
     match one cond, responsesIn messages resp with
     | .ok t, .ok ms =>
       if forbidsMessage cond t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
@@ -323,7 +341,13 @@ def translateScenario (messages : List String) (steps : List String) : Translati
     { pattern := pat, formula := none, why := "its THEN says SHOULD, a recommendation rather than an obligation or a possibility, which LeanFM does not translate yet", unknown }
   else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
     { pattern := pat, formula := none, why := "a GIVEN naming a message is not translated yet", unknown }
-  else match one (part "WHEN"), respMs with
+  else match one (part "WHEN"), untilShape messages thenText with
+    | .ok t, some (y, z) =>
+      if forbidsMessage (part "WHEN") t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
+      { pattern := .event, formula := some s!"(stronglyImplies (on {t}) (allUnless (not (on {y})) (on {z})))", why := "", unknown,
+        trigger := t, response := y, responses := [y, z], shape := "until" }
+    | _, _ =>
+    match one (part "WHEN"), respMs with
     | .ok t, .ok ms =>
       if forbidsMessage (part "WHEN") t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
       let (f, shape) := shapeFormula t ms guarantee thenText false
@@ -379,6 +403,7 @@ def earsOf (name : String) (tr : Translation) : String :=
     | "never" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL NOT send {rs}"
     | "before" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL have already sent {rs}"
     | "next" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs} next"
+    | "until" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL NOT send `{tr.responses.headD ""}` until `{tr.responses.getLastD ""}`"
     | "may" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL be able to send {rs}"
     | "mayNext" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL be able to send {rs} next"
     | "beforeEnd" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs} before the conversation ends"

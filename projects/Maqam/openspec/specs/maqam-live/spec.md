@@ -20,7 +20,7 @@ The system SHALL NOT send the audio a phrase between showing a command and the n
 
 #### Scenario: Shown command
 - **WHEN** the app sends `Shown`
-- **THEN** the audio SHALL get no phrase until the performer's next command
+- **THEN** the app SHALL NOT send a `Phrase` until the performer's next `Command`
 
 ### Requirement: A rejected command changes nothing
 
@@ -28,7 +28,7 @@ The system SHALL NOT send the audio a phrase after rejecting a command, until th
 
 #### Scenario: Rejected command
 - **WHEN** the app sends `Rejected`
-- **THEN** the audio SHALL get no phrase until the performer's next command
+- **THEN** the app SHALL NOT send a `Phrase` until the performer's next `Command`
 
 ### Requirement: Every command is answered
 
@@ -60,7 +60,7 @@ The system SHALL NOT resync the audio after a failed load, until the next save o
 
 #### Scenario: Failed load
 - **WHEN** the app sends `LoadFailed`
-- **THEN** the audio SHALL get no resync until the performer's next session request
+- **THEN** the app SHALL NOT send `Resync` until the performer's next `Session`
 
 ### Requirement: Every recording is answered
 
@@ -108,7 +108,7 @@ The system SHALL NOT apply anything after rolling back an LLM edit, until the ne
 
 #### Scenario: Rolled back
 - **WHEN** the app sends `RolledBack`
-- **THEN** nothing SHALL be applied until the performer's next prompt
+- **THEN** the app SHALL NOT send `Apply` until the performer's next `Prompt`
 
 ### Requirement: Every NAM fetch is answered
 

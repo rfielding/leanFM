@@ -19,7 +19,7 @@ def get (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.g
 /-- The pattern a scenario's translation is written with, in OpenSpec's words. -/
 def patternName (tr : Translation) : String :=
   match tr.formula, tr.shape with
-  | some _, "never" => "WHEN/THEN NOT" | some _, "before" => "WHEN/THEN already" | some _, "next" => "WHEN/THEN next" | some _, "beforeEnd" => "WHEN/THEN before the end" | some _, "may" => "WHEN/THEN MAY" | some _, "mayNext" => "WHEN/THEN MAY next"
+  | some _, "never" => "WHEN/THEN NOT" | some _, "before" => "WHEN/THEN already" | some _, "next" => "WHEN/THEN next" | some _, "beforeEnd" => "WHEN/THEN before the end" | some _, "until" => "WHEN/THEN NOT until" | some _, "may" => "WHEN/THEN MAY" | some _, "mayNext" => "WHEN/THEN MAY next"
   | some _, _ => "WHEN/THEN" | none, _ => match tr.pattern with
     | .event => "WHEN/THEN" | .unwanted => "WHEN/THEN NOT" | _ => "no WHEN and THEN"
 
