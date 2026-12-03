@@ -23,7 +23,7 @@
   "artifacts": {
     "spec/Requirements.lean": "2a6c3807b1562e467207cfac0da5d8d2bad6a83eee08357ff9ef53ace69c8e32",
     "spec/Requirements.proto": "d9e6b9c6cf55feda224156796cd224d3e46ef9d0541295b5c3a8cce1fc1ee2d7",
-    "book/main.tex": "cccecd8145b7ca09c4b3ebec4b8d9fe1e0d5efd4c328bb36da31a58a4d8c76d7",
+    "book/main.tex": "5166c3b884887f796d30f5ddcab526624c3df620b9a034ed2dede5e922b63546",
     "spec/Implementation.lean": "edb8a4af17a45e64ba0de846deffa3a7fba9bef7138370461a15252d0350cb4d"
   },
   "task_count": 8,
