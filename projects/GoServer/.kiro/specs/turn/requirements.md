@@ -12,3 +12,9 @@ turn: the requirements of OpenSpec area turn restated in EARS by openspec_check,
 #### Acceptance Criteria
 
 1. WHEN the conversation starts THE SYSTEM SHALL send `Applied` or `Stale` or `ClockRanOut` or `Passed`
+
+### Requirement 2: A turn never ends twice
+
+#### Acceptance Criteria
+
+1. The scenario "One end per turn" does not go into EARS yet: its WHEN names no message of the protocol

@@ -726,9 +726,10 @@ requirements {
   "A seat is asked for before any play" => SeatP satisfies (precedes (on TakeSeat) (or (on PlayMove) (or (on SetAutopilot) (or (on ProposeMerge) (on RespondMerge)))));
   "Every request about a game is answered or refused" => SeatP satisfies (and (stronglyImplies (on PlayMove) (allUnless (not stop) (or (on MovePlayed) (on RequestRejected)))) (and (stronglyImplies (on SetAutopilot) (allUnless (not stop) (or (on AutopilotSet) (on RequestRejected)))) (and (stronglyImplies (on ProposeMerge) (allUnless (not stop) (or (on MergeProposed) (on RequestRejected)))) (and (stronglyImplies (on RespondMerge) (allUnless (not stop) (or (on MergeResponded) (on RequestRejected)))) (stronglyImplies (on GetGameState) (allUnless (not stop) (or (on GameState) (on RequestRejected))))))));
   "A move is played or refused" => PlayMoveP satisfies (stronglyImplies (on PlayMove) (inevitably (or (on MovePlayed) (on RequestRejected))));
-  -- intended: Turn satisfies (always (implies <turn ends> (allNext (never <turn ends>)))); the checker repeats the last
-  -- event of a finished conversation (counterexample ClockRanOut -> ClockRanOut), so this waits for a stop-aware next
-  "A turn never ends twice" => sorry;
+  -- a turn's end is Applied, Stale, ClockRanOut or Passed; after one, either the turn has stopped or no end follows: the
+  -- checker repeats a finished conversation's last step, so a plain allNext would see the end again (ClockRanOut ->
+  -- ClockRanOut), and "or stop" is the stop-aware next the claim means
+  "A turn never ends twice" => Turn satisfies (always (implies (or (on Applied) (on Stale) (on ClockRanOut) (on Passed)) (or stop (allNext (never (or (on Applied) (on Stale) (on ClockRanOut) (on Passed)))))));
   -- data: seat, turn and move number
   "A person moves only for their own seat, in turn, with the current move number" => sorry;
   -- data: turnSeq against the current turn revision
