@@ -283,38 +283,46 @@ def shapeFormula (t : String) (ms : List String) (forbid : Bool) (resp : String)
   else if ifPattern then (s!"(weaklyImplies (on {t}) (inevitably {r}))", "inevitably")
   else (s!"(leadsTo (on {t}) {r})", "eventually")
 
-def translate (messages : List String) (c : Criterion) : Translation :=
-  let (pat, cond, resp) := classify c.text
-  let names := quoted c.text
-  let unknown := names.filter (!messages.contains ·)
+/-- The shared core of both translators (selfhost.requirements.ears.shapes, .conversation): a trigger and
+a response read by shape, in order: the conversation itself, NOT `Y` until `Z`, then the response's
+shapes. `forbids` says whether the response forbids one of the given messages; `trigWord` and
+`respWord` name the two parts in a reason (its trigger, or its WHEN). An order or a prohibition is a
+guarantee, so its pattern is unwanted behavior. -/
+def shaped (messages : List String) (pat : Pattern) (unknown : List String) (trig resp : String)
+    (forbids : List String → Bool) (ifPattern : Bool) (trigWord respWord : String) : Translation :=
   let one (part : String) : Except String String :=
     match (quoted part).filter messages.contains with
     | [m] => .ok m
     | [] => .error "names no message of the protocol"
     | _ => .error "names two messages"
+  if let some (f, shape, ms) := conversationShape messages trig resp then
+    { pattern := pat, formula := some f, why := "", unknown, response := ms.headD "", responses := ms, shape } else
+  match one trig, untilShape messages resp with
+  | .ok t, some (y, z) =>
+    if forbidsMessage trig t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
+    { pattern := pat, formula := some s!"(stronglyImplies (on {t}) (allUnless (not (on {y})) (on {z})))", why := "", unknown,
+      trigger := t, response := y, responses := [y, z], shape := "until" }
+  | _, _ =>
+  match one trig, responsesIn messages resp with
+  | .ok t, .ok ms =>
+    if forbidsMessage trig t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
+    -- NOT or never in a clause naming a response: a prohibition, so a guarantee that it never follows,
+    -- whatever the pattern; never read as if it required it
+    let forbid := forbids ms
+    let (f, shape) := shapeFormula t ms forbid resp ifPattern
+    { pattern := if forbid || shape == "before" then .unwanted else pat, formula := some f, why := "", unknown,
+      trigger := t, response := ms.headD "", responses := ms, shape }
+  | .error e, _ => { pattern := pat, formula := none, why := s!"its {trigWord} {e}", unknown }
+  | _, .error e => { pattern := pat, formula := none, why := s!"its {respWord} {e}", unknown }
+
+def translate (messages : List String) (c : Criterion) : Translation :=
+  let (pat, cond, resp) := classify c.text
+  let unknown := (quoted c.text).filter (!messages.contains ·)
   match pat with
   | .event | .unwanted =>
     if odd c.text then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown } else
     if let some why := dropped c.text then { pattern := pat, formula := none, why, unknown } else
-    if let some (f, shape, ms) := conversationShape messages cond resp then
-      { pattern := pat, formula := some f, why := "", unknown, response := ms.headD "", responses := ms, shape } else
-    match one cond, untilShape messages resp with
-    | .ok t, some (y, z) =>
-      if forbidsMessage cond t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
-      { pattern := pat, formula := some s!"(stronglyImplies (on {t}) (allUnless (not (on {y})) (on {z})))", why := "", unknown,
-        trigger := t, response := y, responses := [y, z], shape := "until" }
-    | _, _ =>
-    match one cond, responsesIn messages resp with
-    | .ok t, .ok ms =>
-      if forbidsMessage cond t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
-      -- SHALL NOT, or NOT or never in a clause naming a response: a prohibition, so a guarantee that it
-      -- never follows, whatever the pattern; never read as if it required it
-      let forbid := ms.any (forbidsMessage resp ·)
-      let (f, shape) := shapeFormula t ms forbid resp (pat == .unwanted)
-      { pattern := if forbid then .unwanted else pat, formula := some f, why := "", unknown, trigger := t,
-        response := ms.headD "", responses := ms, shape }
-    | .error e, _ => { pattern := pat, formula := none, why := s!"its trigger {e}", unknown }
-    | _, .error e => { pattern := pat, formula := none, why := s!"its response {e}", unknown }
+    shaped messages pat unknown cond resp (fun ms => ms.any (forbidsMessage resp ·)) (pat == .unwanted) "trigger" "response"
   | .none_ => { pattern := pat, formula := none, why := "it follows no EARS pattern", unknown }
   | p => { pattern := p, formula := none, why := s!"LeanFM does not translate the {p.name} pattern yet", unknown }
 
@@ -344,17 +352,12 @@ def translateScenario (messages : List String) (steps : List String) : Translati
   let all := String.intercalate " " (ss.map (·.2))
   let unknown := (quoted all).filter (!messages.contains ·)
   let part (k : String) := String.intercalate " " ((ss.filter (·.1 == k)).map (·.2))
-  let one (text : String) : Except String String :=
-    match (quoted text).filter messages.contains with
-    | [m] => .ok m
-    | [] => .error "names no message of the protocol"
-    | _ => .error "names two messages"
   let thenText := part "THEN"
-  let respMs := responsesIn messages thenText
-  let guarantee := match respMs with
-    | .ok ms => (ss.filter (·.1 == "THEN")).any fun (_, st) => ms.any (forbidsMessage st ·)
-    | .error _ => false
-  let pat : Pattern := if guarantee then .unwanted else .event
+  -- a THEN step that forbids one of the response's messages makes the scenario a guarantee
+  let forbids (ms : List String) := (ss.filter (·.1 == "THEN")).any fun (_, st) => ms.any (forbidsMessage st ·)
+  let pat : Pattern := match responsesIn messages thenText with
+    | .ok ms => if forbids ms then .unwanted else .event
+    | .error _ => .event
   if !(ss.any (·.1 == "WHEN")) then { pattern := .none_, formula := none, why := "it has no WHEN step", unknown }
   else if !(ss.any (·.1 == "THEN")) then { pattern := .none_, formula := none, why := "it has no THEN step", unknown }
   else if odd all then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown }
@@ -363,22 +366,7 @@ def translateScenario (messages : List String) (steps : List String) : Translati
     { pattern := pat, formula := none, why := "its THEN says SHOULD, a recommendation rather than an obligation or a possibility, which LeanFM does not translate yet", unknown }
   else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
     { pattern := pat, formula := none, why := "a GIVEN naming a message is not translated yet", unknown }
-  else if let some (f, shape, ms) := conversationShape messages (part "WHEN") thenText then
-    { pattern := pat, formula := some f, why := "", unknown, response := ms.headD "", responses := ms, shape }
-  else match one (part "WHEN"), untilShape messages thenText with
-    | .ok t, some (y, z) =>
-      if forbidsMessage (part "WHEN") t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
-      { pattern := .event, formula := some s!"(stronglyImplies (on {t}) (allUnless (not (on {y})) (on {z})))", why := "", unknown,
-        trigger := t, response := y, responses := [y, z], shape := "until" }
-    | _, _ =>
-    match one (part "WHEN"), respMs with
-    | .ok t, .ok ms =>
-      if forbidsMessage (part "WHEN") t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
-      let (f, shape) := shapeFormula t ms guarantee thenText false
-      { pattern := if shape == "before" then .unwanted else pat, formula := some f, why := "", unknown, trigger := t,
-        response := ms.headD "", responses := ms, shape }
-    | .error e, _ => { pattern := pat, formula := none, why := s!"its WHEN {e}", unknown }
-    | _, .error e => { pattern := pat, formula := none, why := s!"its THEN {e}", unknown }
+  else shaped messages pat unknown (part "WHEN") thenText forbids false "WHEN" "THEN"
 
 /-! ## Terms (clause selfhost.requirements.openspec.terms)
 
