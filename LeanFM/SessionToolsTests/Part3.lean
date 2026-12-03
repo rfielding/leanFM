@@ -119,6 +119,15 @@ def thirteen : String := "protocol P (" ++ ", ".intercalate ((List.range 13).map
 #guard verdict (sim r#", "maxEvents": 601"#) == "rejected"
 #guard (big.toOption.map (·.compress.length)).getD 0 ≤ limits.maxResult
 #guard !(strs (field big "omitted")).isEmpty || (big.toOption.map (·.compress.length)).getD 0 ≤ limits.maxResult
+-- the answer's size and the run's are the call's limits (selfhost.mcp.limits.answer): a refusal names
+-- the limit; raised, the same arguments run; a smaller resultChars fits the answer smaller, saying so
+#guard (reason (sim r#", "instances": 201"#)).contains "\"limits\": {\"simulateInstances\": 400}"
+#guard verdict (sim r#", "instances": 201, "limits": {"simulateInstances": 300}"#) == "generated"
+#guard verdict (sim r#", "maxEvents": 601, "limits": {"simulateEvents": 700}"#) == "generated"
+#guard verdict (sim r#", "loops": 9"#) == "rejected" && verdict (sim r#", "loops": 9, "limits": {"simulateLoops": 9}"#) == "generated"
+def smallFit := sim r#", "seed": 3, "instances": 20, "limits": {"resultChars": 4000}"#
+#guard (smallFit.toOption.map (·.compress.length)).getD 0 ≤ 4000 && !(strs (field smallFit "omitted")).isEmpty
+#guard (strs (field (sim r#", "seed": 3, "instances": 20"#) "omitted")).isEmpty
 
 -- the light theme is a real theme
 #guard ((field (call diagram (withProtocol placeOrder r#", "theme": "light""#)) "svg").getStr?.toOption.getD "").contains "#ffffff"

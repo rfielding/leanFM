@@ -316,7 +316,7 @@
 <title>LeanFM.SessionTools</title>
 <path fill="#bfdbfe" stroke="#000000" stroke-width="1.4" d="M570.5,-490C570.5,-490 484.5,-490 484.5,-490 478.5,-490 472.5,-484 472.5,-478 472.5,-478 472.5,-460 472.5,-460 472.5,-454 478.5,-448 484.5,-448 484.5,-448 570.5,-448 570.5,-448 576.5,-448 582.5,-454 582.5,-460 582.5,-460 582.5,-478 582.5,-478 582.5,-484 576.5,-490 570.5,-490"/>
 <text text-anchor="middle" x="527.5" y="-474" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">SessionTools</text>
-<text text-anchor="middle" x="527.5" y="-457" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈4100 lines</text>
+<text text-anchor="middle" x="527.5" y="-457" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈4200 lines</text>
 </g>
 <!-- LeanFM.SessionTools&#45;&gt;LeanFM.Session.SkeletonTs -->
 <g id="edge37" class="edge">

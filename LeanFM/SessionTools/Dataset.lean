@@ -74,7 +74,7 @@ def dataset (args : Json) : Except String Json := do
   let notEnded := n - ((sum.getObjValAs? Nat "ended").toOption.getD 0)
   let endNote := if notEnded == 0 then "" else s!"; {notEnded} did not end (cut at the event limit or stuck)"
   let pathsNote := match sum.getObjValAs? String "pathsNote" with | .ok t => if t.isEmpty then "" else s!" ({t})" | .error _ => ""
-  return fit <| (sum.mergeObj (Json.mkObj
+  return fitTo args <| (sum.mergeObj (Json.mkObj
     [ ("tool", "session_dataset"), ("verdict", "generated")
     , ("reading", s!"{p.name}: {n} sessions, {events} events (seed {seed}); {distinct} distinct paths{pathsNote}{if pathsNote.isEmpty then top else ""}{endNote}; {basisText}")
     , ("name", p.name), ("roles", Json.arr (p.roles.map Json.str).toArray)

@@ -726,7 +726,7 @@ def mayCallPairs (args : Json) : Except String (Option (List (String × String))
 
 /-- The answer kept under the result limit: the SVG goes first, then the shapes, then events from
 the end, each omission said in `omitted`. -/
-def fit (body : Json) : Json := Id.run do
+def fit (body : Json) (maxResult : Nat := limits.maxResult) : Json := Id.run do
   let mut b := body
   let mut omitted : List String := []
   -- the SVG first (the view draws from the shapes in diagram), then per-role and per-call detail
@@ -734,7 +734,7 @@ def fit (body : Json) : Json := Id.run do
   -- session_types gives) and the protocol text's echo (the caller sent it, or named the example);
   -- the shapes last, since without them the view has no drawing at all
   for key in ["svg", "projections", "calls", "types", "openapi", "proto", "lean", "diagram"] do
-    if b.compress.length > limits.maxResult && (b.getObjVal? key).isOk && b.getObjValD key != Json.null then
+    if b.compress.length > maxResult && (b.getObjVal? key).isOk && b.getObjValD key != Json.null then
       if key == "openapi" && !(b.getObjVal? "openapiYaml").isOk && !(b.getObjVal? "code").isOk then continue
       b := b.setObjVal! key Json.null
       omitted := omitted ++ [match key with
@@ -743,14 +743,17 @@ def fit (body : Json) : Json := Id.run do
         | "proto" => "proto (session_types gives it)"
         | "lean" => "lean (the protocol text you sent, or the example you named)"
         | k => k]
-  if b.compress.length > limits.maxResult then
+  if b.compress.length > maxResult then
     if let .ok (.arr evs) := b.getObjVal? "events" then
       let mut n := evs.size
-      while n > 0 && (b.setObjVal! "events" (Json.arr (evs.extract 0 n))).compress.length > limits.maxResult do
+      while n > 0 && (b.setObjVal! "events" (Json.arr (evs.extract 0 n))).compress.length > maxResult do
         n := n / 2
       b := b.setObjVal! "events" (Json.arr (evs.extract 0 n))
       omitted := omitted ++ [s!"events after the first {n}"]
   if omitted.isEmpty then b else b.setObjVal! "omitted" (Json.arr (omitted.map Json.str).toArray)
+
+/-- `fit` to the call's resultChars (selfhost.mcp.limits.answer). -/
+def fitTo (args body : Json) : Json := fit body (LeanFM.CallLimits.get args "resultChars")
 
 def check (args : Json) : Except String Json := do
   let p ← parseProtocol args
@@ -773,7 +776,7 @@ def check (args : Json) : Except String Json := do
       s!"{messageCount g} message{if messageCount g == 1 then "" else "s"}, " ++
       s!"{g.calls.length} top-level call{if g.calls.length == 1 then "" else "s"}"
     else s!"{p.name}: {problems.length} issue{if problems.length == 1 then "" else "s"}: {problems.head!}"
-  return fit <| Json.mkObj
+  return fitTo args <| Json.mkObj
     [ ("tool", "session_check"), ("verdict", verdict), ("reading", reading), ("name", p.name)
     , ("lean", p.lean), ("protocol", args.getObjValD "protocol"), ("overlay", args.getObjValD "overlay"), ("generative", generativeJson p)
     , ("roles", Json.arr (p.roles.map Json.str).toArray)
@@ -793,7 +796,7 @@ def check (args : Json) : Except String Json := do
 def diagram (args : Json) : Except String Json := do
   let p ← parseProtocol args
   let m := annotatedModel p
-  return fit <| Json.mkObj
+  return fitTo args <| Json.mkObj
     [ ("tool", "session_diagram"), ("verdict", "drawn")
     , ("reading", s!"{p.name}: sequence diagram of {messageCount p.global} messages across {p.roles.length} lifelines")
     , ("name", p.name), ("roles", Json.arr (p.roles.map Json.str).toArray)
@@ -820,24 +823,24 @@ def distributionJson (ms : List (String × String × List (Rat × Rat))) : Json 
 /-- An MDP answer within the response limit: when it is too large, drop the redundant parts in order
 (the drawing's shapes, which repeat its SVG; then the per-state, per-edge and per-node detail, which
 the text report summarizes) and say which were dropped; refuse only if it still does not fit. -/
-def fitMdp (result0 : Json) : Except String Json := do
+def fitMdp (result0 : Json) (maxResult : Nat := limits.maxResult) : Except String Json := do
   -- "= ≈ 0.35" reads as "≈ 0.35", and "×≈ 8.89" as "≈ ×8.89"
   let tidy (t : String) : String := (t.replace " = ~" " ~").replace "x~" "~x"
   let result := match result0.getObjValAs? String "report" with
     | .ok t => result0.setObjVal! "report" (Json.str (tidy t))
     | .error _ => result0
-  if result.compress.length ≤ limits.maxResult then return result
+  if result.compress.length ≤ maxResult then return result
   let mut r := result
   let mut dropped : List String := []
   for (keys, what) in [(["diagram"], "the drawing's shapes (its svg is kept)"),
                        (["states", "edges", "nodes", "terminals"], "the per-state, per-edge and per-node detail (the report keeps the numbers)"),
                        (["distributionSvg"], "the histogram drawing"),
                        (["distribution"], "the full distribution data (the report summarizes it)")] do
-    if r.compress.length > limits.maxResult then
+    if r.compress.length > maxResult then
       for k in keys do
         if (r.getObjVal? k).isOk then r := r.setObjVal! k Json.null
       dropped := dropped ++ [what]
-  if r.compress.length > limits.maxResult then throw "MDP output exceeds response limit; simplify the session"
+  if r.compress.length > maxResult then throw s!"MDP output exceeds response limit; simplify the session, or {LeanFM.CallLimits.raise "resultChars" maxResult}"
   let note := "To fit the response limit, this answer leaves out " ++ " and ".intercalate dropped ++ "."
   let report := (r.getObjValAs? String "report").toOption.getD ""
   return (r.setObjVal! "omitted" (toJson dropped)).setObjVal! "report" (Json.str (report ++ "\n" ++ note))
@@ -893,7 +896,7 @@ def mdpChain (args : Json) (p : Protocol) (layer : Generative.Resolved)
       ("eventSource", provenance.eventSource), ("reducer", "Build the state graph; solve v = start + vQ over transient states with exact rationals; traversals = visits times probability; balances = Σ traversals times mean amount"),
       ("unit", "expected counts and amounts as exact rationals, per complete session"),
       ("boundary", "One session from start until it ends, which happens with probability 1 (otherwise the tool refuses); delays are after the previous step (after d); absolute times and deadlines are not used")])]
-  fitMdp (extra.foldl (fun r (k, v) => r.setObjVal! k v) result)
+  fitMdp (extra.foldl (fun r (k, v) => r.setObjVal! k v) result) (LeanFM.CallLimits.get args "resultChars")
 
 /-- session_mdp with optimize: the best branch at every open choice for one role's objective,
 by exact policy iteration (selfhost.session.mdp.optimize). -/
@@ -1068,7 +1071,7 @@ def mdpHorizon (args : Json) (p : Protocol) (layer : Generative.Resolved) (text 
       ("reducer", "Solve the start's segment and the cycle between gates as absorbing chains; combine with exact geometric sums over the periods; the gate's wait fills each period"),
       ("unit", "expected counts, milliseconds and amounts per role and unit, exact, over the horizon"),
       ("boundary", s!"{h.periods} whole periods of {h.periodMs} ms from the session's start; a partial period after them is not counted")])]
-  fitMdp result
+  fitMdp result (LeanFM.CallLimits.get args "resultChars")
 
 /-- Native decision view under the resolved policy (selfhost.session.mdp, .mdp.loops). -/
 def mdp (args : Json) : Except String Json := do
@@ -1123,13 +1126,23 @@ def mdp (args : Json) : Except String Json := do
     ("provenance", Json.mkObj [("prompt", provenance.prompt), ("question", provenance.question),
       ("eventSource", provenance.eventSource), ("reducer", provenance.reducer), ("unit", provenance.unit),
       ("boundary", "One complete finite sequential session, including zero-mass paths; obligations observed until each terminal time")])]
-  fitMdp result
+  fitMdp result (LeanFM.CallLimits.get args "resultChars")
 
 def natArg (args : Json) (key : String) (dflt maxV : Nat) : Except String Nat :=
   match args.getObjVal? key with
   | .error _ => .ok dflt
   | .ok v => match v.getNat? with
     | .ok n => if n ≤ maxV then .ok n else .error s!"{key} is at most {maxV}"
+    | .error _ => .error s!"{key} must be a natural number"
+
+/-- natArg bounded by one of the call's limits (selfhost.mcp.limits.answer): a value above it is
+refused naming the limit and how to raise it. -/
+def limitArg (args : Json) (key : String) (dflt : Nat) (limit : String) : Except String Nat :=
+  let maxV := LeanFM.CallLimits.get args limit
+  match args.getObjVal? key with
+  | .error _ => .ok (min dflt maxV)
+  | .ok v => match v.getNat? with
+    | .ok n => if n ≤ maxV then .ok n else .error s!"{key} is at most {maxV}; {LeanFM.CallLimits.raise limit maxV}"
     | .error _ => .error s!"{key} must be a natural number"
 
 /-- Whether a protocol already serves instances itself. -/
@@ -1498,10 +1511,10 @@ run through queues (selfhost.session.load) reads it whole. -/
 def simulateFull (args : Json) : Except String Json := do
   let p ← parseProtocol args
   let seed ← natArg args "seed" 1 4294967295
-  let instances ← natArg args "instances" 8 limits.maxInstances
-  let spread ← natArg args "spread" 40 limits.maxSpread
-  let loops ← natArg args "loops" 4 limits.maxLoops
-  let maxEvents ← natArg args "maxEvents" 300 limits.maxEvents
+  let instances ← limitArg args "instances" 8 "simulateInstances"
+  let spread ← limitArg args "spread" 40 "simulateSpread"
+  let loops ← limitArg args "loops" 4 "simulateLoops"
+  let maxEvents ← limitArg args "maxEvents" 300 "simulateEvents"
   -- loops, rates and gates: generate walks of the chain (selfhost.session.generate.chain)
   if let some layer := p.generative then
     if hasLoop layer.body then
@@ -1571,7 +1584,7 @@ def simulateFull (args : Json) : Except String Json := do
 /-- A logged event: the fields session_simulate writes (src, dst, act) or from/to; ids, sessions and
 causes may be strings or numbers. -/
 
-def simulate (args : Json) : Except String Json := fit <$> simulateFull args
+def simulate (args : Json) : Except String Json := fitTo args <$> simulateFull args
 
 def maxFields : Nat := 64
 
@@ -1798,7 +1811,7 @@ def conformEvents (args : Json) : Except String Json := do
   -- One that is not is reported with every dangling link and not replayed.
   let linked ← match Linked.check evs with
     | .ok l => pure l
-    | .error dangling => return fit (danglingAnswer p args dangling)
+    | .error dangling => return fitTo args (danglingAnswer p args dangling)
   let evs := linked.events
   -- sessions are named on every event, or on none and derived from causes and the declared session
   -- key, never from prev or a where equation (selfhost.session.log-sessions)
@@ -1900,7 +1913,7 @@ def conformEvents (args : Json) : Except String Json := do
     else s!"{p.name}: " ++ (if results.length == 1 then "its one session breaks"
       else s!"{bad.length} of {results.length} sessions {if bad.length == 1 then "breaks" else "break"}") ++ s!" the protocol; first: {problems.head!}"
   let deadlines ← if bad.isEmpty && keyProblems.isEmpty then deadlineReports p args evs else pure Json.null
-  return fit <| Json.mkObj
+  return fitTo args <| Json.mkObj
     [ ("tool", "session_conform"), ("source", givenSource evs.length), ("secretFields", secretFields evs), ("deadlineReports", deadlines), ("verdict", verdict), ("reading", reading), ("name", p.name)
     , ("roles", Json.arr (p.roles.map Json.str).toArray)
     , ("lean", p.lean), ("protocol", args.getObjValD "protocol"), ("overlay", args.getObjValD "overlay"), ("generative", generativeJson p)
@@ -2102,7 +2115,7 @@ def instances (args : Json) : Except String Json := do
     | "disproved" => let v := disproved.head!; s!"{sys.name}: {disproved.length} propert{if disproved.length == 1 then "y" else "ies"} not proved; first, {v.formula.compress} for {v.scope}: {v.verdict}: {v.why}"
     | _ => s!"{sys.name}: {count} instances interleaved over {g.keys.size} states: no deadlock, every step isolated" ++
       (if r.verdicts.isEmpty then "" else s!", {r.verdicts.length} propert{if r.verdicts.length == 1 then "y" else "ies"} proved")
-  return fit <| Json.mkObj
+  return fitTo args <| Json.mkObj
     [ ("tool", "session_instances"), ("verdict", Json.str verdict), ("reading", Json.str reading), ("name", Json.str sys.name)
     , ("instances", Json.arr (g.insts.map fun i => Json.mkObj
         [("id", Json.str i.id), ("protocol", Json.str i.protocolName),
@@ -2222,7 +2235,7 @@ def faithful (p : Protocol) (fa : Json) (args : Json := Json.mkObj []) : Except 
       let small := d.treeSize (Logic.treeLimit + 1) ≤ Logic.treeLimit
       Json.mkObj ([("name", Json.str n), ("formula", Json.str d.toSexpr), ("sexprPretty", Json.str d.toSexprPretty), ("subformulas", toJson d.size)] ++
         (if small then [("notation", Json.str f.symbols), ("readingIndented", Json.str d.toReadingIndented)] else []))
-    return fit <| Json.mkObj (base ++
+    return fitTo args <| Json.mkObj (base ++
       [ ("verdict", Json.str "rules")
       , ("reading", Json.str s!"{p.name}: {count} typestates over {nodes} checker nodes, lookahead {lookahead}{threadsReading}; {rs.length} rules (the start and one per typestate: in it each next typestate is possible and nothing else is){if rs.length > shown.length then s!", the first {shown.length} listed ({CallLimits.raise "faithfulRules" maxRules})" else ""}. Faithfulness is decided as one bisimulation check: pass faithful a task or lean to compare a model with this protocol.{bitsReading}")
       , ("rules", Json.arr (shown.map row).toArray), ("ruleCount", toJson rs.length)
@@ -2320,7 +2333,7 @@ def ctl (args : Json) : Except String Json := do
           ("verdict", Json.str (get "verdict")), ("reading", Json.str (get "reading")), ("report", Json.str (get "report"))]
       | .error e => Json.mkObj [("name", Json.str n), ("formula", f), ("verdict", "not checked"), ("reading", Json.str e)]
     let proved := (rows.filter fun r => (r.getObjValAs? String "verdict").toOption == some "proved").length
-    return fit <| Json.mkObj
+    return fitTo args <| Json.mkObj
       [ ("tool", "session_ctl"), ("verdict", "suggested")
       , ("reading", Json.str s!"{p.name}: {rows.length} properties suggested from the protocol, {proved} proved; pass one as formula to decide it with its path")
       , ("suggestions", Json.arr rows.toArray), ("name", Json.str p.name), ("lean", Json.str p.lean) ]
@@ -2435,7 +2448,7 @@ def openapi (args : Json) : Except String Json := do
   -- falls back to compact JSON
   let docYaml := openApiYaml doc ++ "\n"
   let large := docYaml.length > 20000
-  let tooLarge := docYaml.length > limits.maxResult - 10000
+  let tooLarge := docYaml.length + 10000 > LeanFM.CallLimits.get args "resultChars"
   let (code, language) := if tooLarge then (doc.compress, "json") else (docYaml, "yaml")
   let head : List (String × Json) := [("tool", Json.str "session_openapi"), ("verdict", Json.str "generated"),
     ("name", Json.str p.name), ("role", Json.str role),
@@ -2445,7 +2458,7 @@ def openapi (args : Json) : Except String Json := do
   let docPart : List (String × Json) := if large then [] else [("openapi", doc)]
   let tail : List (String × Json) := [("unrouted", Json.arr (unrouted.map Json.str).toArray),
     ("language", Json.str language), ("code", Json.str code), ("lean", Json.str p.lean)]
-  return fit <| Json.mkObj (head ++ docPart ++ tail)
+  return fitTo args <| Json.mkObj (head ++ docPart ++ tail)
 
 /-- Each label sent with a media type, and the type (selfhost.session.openapi). -/
 def mediaLabels (p : Protocol) : List (String × String) :=
@@ -2528,7 +2541,7 @@ def skeleton (args : Json) : Except String Json := do
     | other => throw s!"language {other} is not supported; use python or typescript"
   let starts := ", ".intercalate (p.roles.map Skeleton.snake)
   let what := if language == "python" then "a Python" else "a TypeScript"
-  return fit <| Json.mkObj
+  return fitTo args <| Json.mkObj
     [ ("tool", "session_skeleton"), ("verdict", "generated")
     , ("reading", s!"{p.name}: {what} module with each role's typestate as classes; start functions {starts}")
     , ("name", p.name), ("roles", Json.arr (p.roles.map Json.str).toArray)
@@ -2809,7 +2822,7 @@ def explore (args : Json) : Except String Json := do
     let proto ← Session.Types.proto p.types labels (Skeleton.snake p.name) p.labelHistory (mediaLabels p)
     let field := (Session.Types.payloadNumbers labels p.labelHistory).lookup label
     let declared := (Session.Types.find p.types label).isSome
-    return fit <| Json.mkObj
+    return fitTo args <| Json.mkObj
       [ ("tool", "session_explore"), ("verdict", "described"), ("message", Json.str label)
       , ("reading", s!"{label}: {m.fields.length} field{if m.fields.length == 1 then "" else "s"}" ++
           (if declared then "" else " (no structure declares it, so it carries nothing)") ++
@@ -2860,7 +2873,7 @@ def explore (args : Json) : Except String Json := do
     let states := ([start] ++ (methods.map fun (x : Prod Nat (Method String)) => s!"S{x.1}") ++ named).eraseDups.filter (· != "")
     if states.contains "End" then finals := (finals ++ ["End"]).eraseDups
     if states.length > 400 then throw s!"{role}'s state machine has {states.length} states; at most 400 are drawn"
-    return fit <| Json.mkObj
+    return fitTo args <| Json.mkObj
       [ ("tool", "session_explore"), ("verdict", "states"), ("role", Json.str role), ("name", p.name)
       , ("reading", s!"{p.name} as {role}: a state machine of {states.length} states and {edges.size} transitions, from its typestate")
       , ("start", Json.str start), ("finals", Json.arr (finals.map Json.str).toArray)
@@ -2885,7 +2898,7 @@ def explore (args : Json) : Except String Json := do
     -- the labels from the main protocol down to the part, and the text's hash: what a diagram's
     -- number is resolved by after an edit renumbers the tree (selfhost.mcp.diagrams)
     let path := Outline.labelPath nodes k
-    return fit <| Json.mkObj
+    return fitTo args <| Json.mkObj
       [ ("tool", "session_explore"), ("verdict", "drawn"), ("node", toJson k), ("kind", Json.str n.kind), ("label", Json.str n.label)
       , ("path", Json.arr (path.map Json.str).toArray), ("textHash", Json.str (toString (hash text)))
       , ("reading", if used.isEmpty then s!"{n.label}: no messages or events to draw{lines}"
@@ -2896,7 +2909,7 @@ def explore (args : Json) : Except String Json := do
   | some (q, d) =>
     let name := q.name
     let m := annotatedModel q
-    return fit <| Json.mkObj
+    return fitTo args <| Json.mkObj
       [ ("tool", "session_explore"), ("verdict", "drawn"), ("focus", Json.str name)
       , ("reading", s!"{name}: sequence diagram of {messageCount q.global} messages across {q.roles.length} lifelines (lines {d.first} to {d.last})")
       , ("name", p.name), ("roles", Json.arr (q.roles.map Json.str).toArray), ("first", toJson d.first), ("last", toJson d.last)
@@ -2921,7 +2934,7 @@ def explore (args : Json) : Except String Json := do
     let msgs := (nodes.filter (·.kind == "message")).size
     let incs := (nodes.filter (·.kind == "include")).size
     let cut := if omitted == 0 then "" else s!"; {omitted} more nodes left out (at most {Outline.maxNodes})"
-    return fit <| Json.mkObj
+    return fitTo args <| Json.mkObj
       [ ("tool", "session_explore"), ("verdict", "outlined")
       , ("reading", s!"{p.name}: {nodes.size} nodes to browse: {ds.length} protocols defined, {incs} included where used, {msgs} message steps, {p.roles.length} roles{cut}; folded at the start, open a node to see inside")
       , ("name", p.name), ("roles", Json.arr (p.roles.map Json.str).toArray), ("lean", Json.str text)

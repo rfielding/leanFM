@@ -37,6 +37,12 @@ def registry : List Limit :=
   , ⟨"draftTransitions", 16384, "transitions", "transitions of a check_ctl draft"⟩
   , ⟨"modelNodes", 4096, "nodes", "checker-model nodes check_ctl builds"⟩
   , ⟨"ctlFormulaNodes", 256, "subformulas", "distinct subformulas of a check_ctl formula"⟩
+  -- an answer's size and a simulated run's (selfhost.mcp.limits.answer)
+  , ⟨"resultChars", 90000, "characters", "one tool's answer, text and structured content together, fitted by leaving parts out (an MCP host accepts 100000)"⟩
+  , ⟨"simulateInstances", 200, "sessions", "sessions one session_simulate runs"⟩
+  , ⟨"simulateEvents", 600, "events", "events of one simulated session"⟩
+  , ⟨"simulateLoops", 8, "turns", "turns of a loop in a simulated session"⟩
+  , ⟨"simulateSpread", 5000, "ms", "time between simulated session starts"⟩
   -- a protocol's shape (selfhost.mcp.limits.protocol), in the text and the JSON form alike
   , ⟨"protocolSteps", 200, "steps", "steps of one protocol block, and of a protocol built whole"⟩
   , ⟨"protocolDepth", 24, "levels", "statements nested in a protocol"⟩

@@ -53,7 +53,7 @@ def actor (args : Json) : Except String Json := do
     s!"; serves {plural serves "route"}, calls {plural calls.length "route"}; peers: " ++
     (if peers.isEmpty then "none" else ", ".intercalate peers) ++
     (match problem with | some e => s!"; it has no local type: {e}" | none => "")
-  return fit <| Json.mkObj
+  return fitTo args <| Json.mkObj
     [ ("tool", "session_actor"), ("verdict", if problem.isSome then "issues" else "projected"), ("reading", reading)
     , ("name", p.name), ("role", Json.str role), ("roles", Json.arr (p.roles.map Json.str).toArray)
     , ("lean", p.lean), ("overlay", args.getObjValD "overlay")

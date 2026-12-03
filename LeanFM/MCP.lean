@@ -645,7 +645,7 @@ def logicSummary (name : String) (body : Json) : String :=
 
 /-- LogicVerdict or LogicInputRejected, carried as an MCP tool result: a one-line text summary for
 people and the whole answer once, as structuredContent. -/
-def logicResult (name : String) (outcome : LeanFM.Logic.ToolOutcome) : Json :=
+def logicResult (name : String) (outcome : LeanFM.Logic.ToolOutcome) (maxResult : Nat := LeanFM.SessionTools.limits.maxResult) : Json :=
   let (body, isError) := match outcome with
     | .ok json => (json, false)
     | .error reason => (Json.mkObj [("tool", name), ("verdict", "rejected"), ("reason", reason)], true)
@@ -661,7 +661,7 @@ def logicResult (name : String) (outcome : LeanFM.Logic.ToolOutcome) : Json :=
   -- over its limit; when generated code would be sent twice and that is too much, the protocol
   -- text's echo goes first, then the code leaves the text and stays in structuredContent, which
   -- the view draws from
-  let over (t : String) (b : Json) : Bool := t.length + b.compress.length > LeanFM.SessionTools.limits.maxResult
+  let over (t : String) (b : Json) : Bool := t.length + b.compress.length > maxResult
   let body := if over text body && body.getObjValD "lean" != Json.null then body.setObjVal! "lean" Json.null else body
   let text := match body.getObjValAs? String "code" with
     | .ok code => if over text body then
@@ -678,11 +678,12 @@ def refusedResult (name : String) (r : LeanFM.Refusal) : Json :=
   res.setObjVal! "structuredContent" ((res.getObjValD "structuredContent").setObjVal! "refusal" (Json.str r.kind.code))
 
 def toolResult (name : String) (arguments : Json := Json.mkObj []) : Except String Json :=
+  let room := LeanFM.CallLimits.get arguments "resultChars"
   match LeanFM.SessionTools.runAll name arguments with
-  | some outcome => .ok (logicResult name outcome)
+  | some outcome => .ok (logicResult name outcome room)
   | none =>
   match LeanFM.Logic.run LeanFM.LLMGenerated.Catalog.canonical name arguments with
-  | some outcome => .ok (logicResult name outcome)
+  | some outcome => .ok (logicResult name outcome room)
   | none =>
   match name with
   | "validate_generated_artifacts" => .ok <| textContent
@@ -690,7 +691,7 @@ def toolResult (name : String) (arguments : Json := Json.mkObj []) : Except Stri
        LeanFM.LLMGenerated.Implementation.validationReport)
   | "requirements_interrogation" => .ok <| textContent LeanFM.requirementsInterrogationChecklist
   | "code_generation_prompt" => .ok <| textContent LeanFM.codeGenerationSystemPrompt
-  | "reduce_run" => .ok (logicResult name (LeanFM.Reduce.check arguments))
+  | "reduce_run" => .ok (logicResult name (LeanFM.Reduce.check arguments) room)
   | _ => .error s!"unknown tool: {name}"
 
 def keptSuggestionCount : Nat := 64
