@@ -310,6 +310,8 @@ def translateScenario (messages : List String) (steps : List String) : Translati
   else if !(ss.any (·.1 == "THEN")) then { pattern := .none_, formula := none, why := "it has no THEN step", unknown }
   else if odd all then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown }
   else if let some why := dropped all then { pattern := pat, formula := none, why, unknown }
+  else if saysWord thenText "MAY" || saysWord thenText "SHOULD" then
+    { pattern := pat, formula := none, why := "its THEN says MAY or SHOULD, a possibility or a recommendation rather than an obligation, which LeanFM does not translate yet", unknown }
   else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
     { pattern := pat, formula := none, why := "a GIVEN naming a message is not translated yet", unknown }
   else match one (part "WHEN"), respMs with

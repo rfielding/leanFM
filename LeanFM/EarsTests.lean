@@ -149,4 +149,7 @@ def shapedMd := requirementsMd "shapes" "test" msgs shaped
 #guard ((requirementsOf shapedMd)[0]!.criteria[1]!.text).startsWith "IF `Receipt` is sent THEN THE SYSTEM SHALL have already sent `Pay`"
 #guard ((requirementsOf shapedMd)[0]!.criteria[2]!.text) == "WHEN `Pay` is sent THE SYSTEM SHALL send `Receipt` next"
 
+-- MAY and SHOULD are no obligation: the scenario stays sorry, saying so
+#guard ((translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` MAY be sent"]).why.splitOn "MAY or SHOULD").length > 1
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` should be sent"]).formula == none
 end LeanFM.EarsTests

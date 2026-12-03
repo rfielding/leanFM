@@ -445,6 +445,11 @@ def projectViewTests : IO Unit := do
   let spxBad ← osCall "{\"dir\":\"examples/spxa-sync\",\"file\":\"examples/spxa-sync/Sync.leanfm\",\"terms\":{\"attempt to reconnect\":\"Redial\"}}"
   expect "a term naming no message of the protocol is a finding, and the terms argument wins over the file"
     (spxBad.contains "term \\\"attempt to reconnect\\\" names Redial, which is no message of Sync")
+  -- the projects go through OpenSpec too: each area over the protocol it is named for, every translated scenario proved
+  for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 5 proved; 0 findings"),
+                               ("IslandUploads", "spec/IslandUploads.leanfm", "22 scenarios, 13 proved; 0 findings")] do
+    let r ← osCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
+    expect s!"openspec_check over {proj}'s openspec: {counts}, nothing disproved" (r.contains counts && !r.contains "disproved")
   -- openspec_check with file (selfhost.requirements.openspec.scenarios): scenarios decided over a protocol
   let ownSpec ← osCall "{\"file\":\"LeanFM/LLMGenerated/LeanFM.leanfm\",\"protocolName\":\"McpCall\"}"
   expect "openspec_check decides LeanFM's own scenarios over McpCall and reports its one honest finding"

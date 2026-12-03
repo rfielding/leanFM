@@ -75,6 +75,22 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let game ← match KiroView.gameArgs args with
     | .ok g => pure g
     | .error e => return .error e
+  -- an area named for a protocol of the file is decided over it (selfhost.requirements.openspec.spectra)
+  let lean := (protoArgs.getObjValAs? String "lean").toOption.getD ""
+  let protoNames : List String := match LeanFM.Session.Text.readText lean with
+    | .ok (defs, _) => defs.map (·.name)
+    | .error _ => []
+  let norm (x : String) := String.ofList (x.toLower.toList.filter Char.isAlphanum)
+  let explicit := (args.getObjValAs? String "protocolName").toOption.isSome
+  let mut perProto : List (String × (Json × String × List String)) := []
+  for n in protoNames do
+    if let .ok x ← KiroView.loadProtocol r.project file (some n) then perProto := perProto ++ [(n, x)]
+  let protocolFor (area : String) : Json × String × List String :=
+    if explicit then (protoArgs, protoName, messages) else
+    match perProto.find? (norm ·.1 == norm area) with
+    | some (_, x) => x
+    | none => (protoArgs, protoName, messages)
+  let allMessages := (messages ++ perProto.flatMap (·.2.2.2)).eraseDups
   -- terms: leanfm-terms.json in the OpenSpec directory, and the terms argument, which wins per phrase
   let termsOf (j : Json) : List (String × String) := match j with
     | .obj kvs => kvs.toList.filterMap fun (k, v) => v.getStr?.toOption.map (k, ·)
@@ -84,8 +100,8 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
     | none => pure []
   let argTerms := termsOf (args.getObjValD "terms")
   let merged := argTerms ++ fileTerms.filter fun (ph, _) => !argTerms.any (·.1 == ph)
-  let terms := merged.filter fun (_, m) => messages.contains m
-  let termFindings := (merged.filter fun (_, m) => !messages.contains m).map fun (ph, m) =>
+  let terms := merged.filter fun (_, m) => allMessages.contains m
+  let termFindings := (merged.filter fun (_, m) => !allMessages.contains m).map fun (ph, m) =>
     s!"term \"{ph}\" names {m}, which is no message of {protoName}"
   let bindReq (rq : OpenSpec.Requirement) : OpenSpec.Requirement :=
     { rq with scenarios := rq.scenarios.map fun (n, st) => (n, st.map (Ears.bindTerms terms)) }
@@ -100,14 +116,15 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let areas := (r.main.map (·.area)).eraseDups
   for area in areas do
     let reqs := r.main.filter (·.area == area)
-    let (crit, byReq, fs, qs) := decideAll protoArgs protoName messages area "" reqs
+    let (aArgs, aName, aMsgs) := protocolFor area
+    let (crit, byReq, fs, qs) := decideAll aArgs aName aMsgs area "" reqs
     questions := questions ++ qs.toArray
     findings := findings ++ fs.toArray
     -- qualified by area, so a change's task naming a main-spec requirement never lands on the change's own N.k
     mainByReq := mainByReq ++ byReq.map fun (n, ids) => (n, ids.map fun (i, v) => (s!"{area} {i}", v))
     let names := reqs.map (·.name)
     let tasks := openChanges.flatMap fun c => c.tasks.filter fun t => (quotedNames t.text).any names.contains
-    let (gameJ, gameFs) ← match KiroView.gameOf protoArgs game area crit.toArray with
+    let (gameJ, gameFs) ← match KiroView.gameOf aArgs game area crit.toArray with
       | .ok x => pure x
       | .error e => return .error e
     findings := findings ++ gameFs.toArray
@@ -140,7 +157,7 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   -- the step from OpenSpec to EARS (selfhost.requirements.openspec.ears): one requirements.md per area and change
   let mdOf (reqs : List OpenSpec.Requirement) := reqs.map fun r => (r.name, r.scenarios)
   let ears := (areas.map fun area => Json.mkObj [("feature", Json.str area), ("requirementsMd", Json.str (Ears.requirementsMd area
-      s!"the requirements of OpenSpec area {area} restated in EARS by openspec_check, scenario N.k as criterion N.k" messages
+      s!"the requirements of OpenSpec area {area} restated in EARS by openspec_check, scenario N.k as criterion N.k" (protocolFor area).2.2
       (mdOf (r.main.filter (·.area == area)))))]) ++
     (openChanges.map fun c => Json.mkObj [("feature", Json.str c.name), ("requirementsMd", Json.str (Ears.requirementsMd c.name
       s!"the ADDED and MODIFIED requirements of OpenSpec change {c.name} restated in EARS by openspec_check, scenario N.k as criterion N.k" messages
