@@ -100,18 +100,21 @@ def leanfm_mcp_run():
                 if time.time() > end: raise SystemExit("FAIL: the viewer never drew the protocol")
                 time.sleep(0.5)
             # the View asks to load a file the project does not list: LeanFMMcp's NotListed, then Refused
-            refused = pg.evaluate("""async () => {
+            # queued behind the view's own requests (oneAtATime), as the view's are: the view may still be
+            # paging after Drawn, and the child session takes one Browse round at a time (CI caught a
+            # Load sent while a Page was in flight)
+            refused = pg.evaluate("""async () => oneAtATime(async () => {
               const load = await hostEvent("Load", null, viewSession);
               const a = await mcp("tools/call", { name: "session_check", arguments: { project: "LeanFM", file: "not/listed.leanfm" } }, load, viewSession);
               await hostEvent(a && !a.isError ? "Drawn" : "Refused", load, viewSession);
               return !!(a && a.isError);
-            }""")
+            })""")
             if not refused: raise SystemExit("FAIL: a file the project does not list was not refused")
             # a project view over its answerChars limit: LeanFMMcp's TooLarge, then Failed to the agent; then
             # the conversation ends as LeanFMMcp says: Close, Done, Quit, Bye, ByeDone
             too_large = pg.evaluate("""async () => {
               ended = true;
-              await hostEvent("Close", null, viewSession);
+              await oneAtATime(() => hostEvent("Close", null, viewSession));
               await hostEvent("Done", openEvent);
               const open = await hostEvent("Open");
               let failed = false;
