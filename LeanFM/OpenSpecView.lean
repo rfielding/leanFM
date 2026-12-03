@@ -133,7 +133,10 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
     | .ok r => pure r
     | .error e => return .error e
   let (p, dir, main, changes, read, cut) := (r.project, r.dir, r.main, r.changes, r.read, r.cut)
-  let st ← standings p
+  -- the standings are read only for a ticked task that names a requirement: checking every requirement
+  -- of the project is the costly part, and most calls have no such task
+  let needs := changes.any fun c => !c.archived && c.tasks.any fun t => t.done && !(quotedNames t.text).isEmpty
+  let st ← if needs then standings p else pure []
   let fs := findings main changes (fun n => st.lookup n)
   let openN := (changes.filter (!·.archived)).length
   let fromText := match r.dirFrom with | some y => s!" (from {y})" | none => ""
