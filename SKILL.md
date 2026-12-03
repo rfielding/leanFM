@@ -8,6 +8,18 @@ description: Argue a software design into checked LeanFM requirements and implem
 Use LeanFM as the durable memory and visualization engine for a requirements
 argument. The conversation is provisional; checked artifacts are authoritative.
 
+The workflow runs left to right, each step checked before the next:
+
+    chat -> book -> OpenSpec -> EARS -> LeanFM -> CTL -> implementation -> code
+
+The book states the system in plain words; OpenSpec (any tool that keeps its
+files, such as Spectra's `spxa`) records the requirements and their changes;
+each requirement is restated as an EARS criterion (WHEN is a feature, written
+with strong implication; IF is a guarantee, written with weak implication);
+LeanFM gives the criteria a protocol and decides their CTL over it; then the
+implementation specification, then the code. A requirement that will not go
+into EARS or CTL is the next question for the person, never a silent guess.
+
 ## Inputs
 
 Every LeanFM project, including the LeanFM repository itself, always contains
@@ -172,7 +184,7 @@ Every requirements file ends in a map, `requirements { "name" => pointer; }`,
 where a pointer is a protocol (it converts to its faithful rules), `P satisfies (φ)` (it
 converts to φ) or `sorry` (it does not convert yet). An implementation is a
 block `implementation Name of Module.Name { ... }` against those requirements:
-evidence for each (`conform "log"`, `test "name"`, `sorry`), CTL of its own for
+evidence for each (`conform "log"`, `test "name"`, `proof "Theorem"`, `conjecture "assumption"`, `sorry`), CTL of its own for
 behaviour no client observes, `refines P by Q`, and `hint "..."` for choices
 such as the language, which convert to true. Keep frameworks, languages and
 unobservable behaviour out of the requirements and in an implementation.

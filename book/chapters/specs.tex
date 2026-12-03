@@ -9,11 +9,15 @@ breaks it.
 The workflow runs left to right, each step checked before the next:
 
 \begin{center}
-chat $\to$ book $\to$ Kiro or OpenSpec $\to$ LeanFM $\to$ CTL $\to$ implementation $\to$ code
+chat $\to$ book $\to$ OpenSpec $\to$ EARS $\to$ LeanFM $\to$ CTL $\to$ implementation $\to$ code
 \end{center}
 
-\noindent The book says in plain words what the system must do. The spec tool turns it into numbered
-requirements. LeanFM gives them a protocol and decides each one over it. Only then is code written.
+\noindent The book says in plain words what the system must do. OpenSpec records it as requirements
+and the changes to them; any tool that keeps OpenSpec's files will do, such as Spectra's
+\texttt{spxa}. Each requirement is then restated in EARS, which says which kind it is: a WHEN
+criterion is a feature, an IF criterion a guarantee. LeanFM gives the criteria a protocol and turns
+each into CTL by its kind, then decides it over the protocol. Only then is the implementation
+specified and the code written. Kiro reads and writes the same EARS, so its specs enter at that step.
 This chapter shows the three tools that join the spec tools to LeanFM; later parts explain the
 protocol language and the logic behind each verdict.
 
