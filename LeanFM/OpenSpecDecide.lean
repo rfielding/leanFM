@@ -31,11 +31,9 @@ def decideAll (protoArgs : Json) (protoName : String) (messages : List String) (
   let mut questions : Array String := #[]
   let mut byReq : Array (String × List (String × String)) := #[]
   let mut fs : Array String := #[]
-  -- every scenario's formula decided in one batch, the interleaved model built once (SessionTools.ctlMany)
-  let trs := reqs.map fun r => r.scenarios.map fun (_, steps) => translateScenario messages steps
-  let formulas := (trs.flatMap id).filterMap (·.formula)
-  let answers := SessionTools.ctlMany protoArgs formulas
-  let decided : List (String × (String × String × List String)) := formulas.zip (answers.map KiroView.fromAnswer)
+  -- every scenario decided in one batch, the interleaved model built once (KiroView.decideAll)
+  let trs := (reqs.flatMap fun r => r.scenarios.map fun (_, steps) => translateScenario messages steps)
+  let decided := trs.zip (KiroView.decideAll protoArgs trs) |>.map fun (tr, o) => (tr.formula, o)
   for (r, i) in reqs.zipIdx do
     let mut mine : Array (String × String) := #[]
     for ((sname, steps), k) in r.scenarios.zipIdx do
@@ -49,7 +47,7 @@ def decideAll (protoArgs : Json) (protoName : String) (messages : List String) (
       for u in tr.unknown do
         fs := fs.push s!"{whose}: scenario {id} ({r.name} / {sname}) names `{u}`, which is no message of {protoName}"
       let (verdict, report, path) := match tr.formula with
-        | some f => (decided.lookup f).getD (KiroView.decide protoArgs tr)
+        | some f => ((decided.find? (·.1 == some f)).map (·.2)).getD (KiroView.decide protoArgs tr)
         | none => ("sorry", tr.why, [])
       if let some f := KiroView.contradiction s!"{whose}: scenario {id} ({r.name} / {sname})" verdict report then
         fs := fs.push (f ++ after)

@@ -72,6 +72,16 @@ def decide (protoArgs : Json) (tr : Translation) : String × String × List Stri
     | .error e => ("refused", e, [])
   | none => ("sorry", tr.why, [])
 
+/-- Several translations decided over one protocol in one batch (SessionTools.ctlMany, the interleaved
+model built once): each one's verdict, report and path, as decide gives it alone; a translation with no
+formula is sorry, its report saying why. -/
+def decideAll (protoArgs : Json) (trs : List Translation) : List (String × String × List String) :=
+  let formulas := trs.filterMap (·.formula)
+  let decided := formulas.zip ((SessionTools.ctlMany protoArgs formulas).map fromAnswer)
+  trs.map fun tr => match tr.formula with
+    | some f => (decided.lookup f).getD (decide protoArgs tr)
+    | none => ("sorry", tr.why, [])
+
 /-- One decided criterion as kiro_check and openspec_check answer it, and kiro_diagram draws it. -/
 def criterionJson (id requirement title text pattern : String) (tr : Translation) (verdict report : String) (path : List String) : Json :=
   Json.mkObj [("id", Json.str id), ("requirement", Json.str requirement), ("title", Json.str title),
@@ -153,9 +163,9 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
       | none => pure []
     let mut verdicts : List (String × String) := []
     let mut critJ : Array Json := #[]
-    -- the feature's formulas decided in one batch, the interleaved model built once (SessionTools.ctlMany)
-    let formulas := (reqs.flatMap fun r => r.criteria.map (translate messages ·)).filterMap (·.formula)
-    let decided := formulas.zip ((SessionTools.ctlMany protoArgs formulas).map fromAnswer)
+    -- the feature's criteria decided in one batch, the interleaved model built once (decideAll)
+    let trsAll := reqs.flatMap fun r => r.criteria.map (translate messages ·)
+    let decided := trsAll.zip (decideAll protoArgs trsAll) |>.map fun (tr, o) => (tr.formula, o)
     for r in reqs do
       for c in r.criteria do
         let tr := translate messages c
@@ -164,7 +174,7 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
         for u in tr.unknown do
           findings := findings.push s!"{feature}: criterion {c.id} names `{u}`, which is no message of {protoName}"
         let (verdict, report, path) := match tr.formula with
-          | some f => (decided.lookup f).getD (decide protoArgs tr)
+          | some f => ((decided.find? (·.1 == some f)).map (·.2)).getD (decide protoArgs tr)
           | none => ("sorry", tr.why, [])
         if let some f := contradiction s!"{feature}: criterion {c.id}" verdict report then findings := findings.push f
         verdicts := verdicts ++ [(c.id, verdict)]
