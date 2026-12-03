@@ -1,0 +1,59 @@
+import LeanFM.RequirementCtl
+import LeanFM.Ears
+
+/-! # Two of the translation's "never"s, proved (clauses selfhost.requirements.conjectures and
+selfhost.requirements.ears.shapes)
+
+Proof evidence meets a requirement only when its theorem exists, is free of sorry and rests on Lean's
+standard axioms alone, so a theorem proved from a project's own axiom, a conjecture, is never reported
+as proved. And a response that forbids its message is always read as a guarantee that the message never
+follows, whatever else the response says, so a prohibition is never read as a feature that requires
+it. -/
+
+namespace LeanFM.TranslationProofs
+open LeanFM LeanFM.RequirementCtl
+
+/-- Proof evidence meets its requirement only when the theorem exists, is free of sorry, and every
+axiom it rests on is one of Lean's standard three. -/
+theorem proof_met_only_standard (name : String) (e f : Bool) (ax : List String) :
+    (proofCheckedOf name e f ax).met = true → e = true ∧ f = true ∧ ∀ a ∈ ax, a ∈ standardAxioms := by
+  intro h
+  unfold proofCheckedOf at h
+  cases e <;> cases f <;> simp [failed] at h
+  refine ⟨rfl, rfl, ?_⟩
+  split at h
+  · contradiction
+  · rename_i hown
+    intro a ha
+    have hnil : List.filter (fun x => !standardAxioms.contains x) ax = [] := by
+      simpa [List.isEmpty_iff] using hown
+    have := List.filter_eq_nil_iff.mp hnil a ha
+    simpa using this
+
+/-- So a requirement answered by proof evidence stands proved only from the standard axioms: a
+conjecture stated as a Lean axiom never makes it proved. -/
+theorem conjecture_never_proved (name : String) (e f : Bool) (ax : List String) (req : Checked) :
+    status req (some (proofCheckedOf name e f ax)) = "proved" → ∀ a ∈ ax, a ∈ standardAxioms := by
+  intro h
+  unfold status at h
+  by_cases hm : (proofCheckedOf name e f ax).met = true
+  · exact (proof_met_only_standard name e f ax hm).2.2
+  · simp only [Option.map_some, Option.getD_some, hm] at h
+    repeat' (split at h)
+    all_goals (first | exact absurd h (by decide) | simp_all)
+
+/-- A response that forbids one of its messages is read as the guarantee that it never follows, with
+weak implication, whatever the response's other words say. -/
+theorem prohibition_is_guarantee (t : String) (ms : List String) (resp : String) (ifPattern : Bool) :
+    Ears.shapeFormula t ms true resp ifPattern =
+      (s!"(weaklyImplies (on {t}) (never {Ears.anyOn ms}))", "never") := by
+  simp [Ears.shapeFormula]
+
+/-- Both, as LeanFM's implementation list names them. -/
+theorem translation_honest :
+    (∀ name e f ax req, status req (some (proofCheckedOf name e f ax)) = "proved" → ∀ a ∈ ax, a ∈ standardAxioms) ∧
+    (∀ t ms resp ifPattern, Ears.shapeFormula t ms true resp ifPattern =
+      (s!"(weaklyImplies (on {t}) (never {Ears.anyOn ms}))", "never")) :=
+  ⟨conjecture_never_proved, prohibition_is_guarantee⟩
+
+end LeanFM.TranslationProofs

@@ -1,5 +1,5 @@
 {"readonly LeanFM.MCP.dispatchWith":
- {"reached": 7361,
+ {"reached": 7362,
   "problems": [],
   "exists": true,
   "exceptions":
@@ -13,6 +13,14 @@
   "exists": true,
   "exceptions":
   ["LeanFM.Logic.Dag.addUnsafe: a cache keyed by pointer address in front of Dag.add, whose own definition (addRef) builds the same DAG; it reads no file, clock or network and changes only how much work is repeated"]},
+ "LeanFM.TranslationProofs.prohibition_is_guarantee":
+ {"sorryFree": true,
+  "exists": true,
+  "axioms": ["propext", "Classical.choice", "Quot.sound"]},
+ "LeanFM.TranslationProofs.conjecture_never_proved":
+ {"sorryFree": true,
+  "exists": true,
+  "axioms": ["propext", "Classical.choice", "Quot.sound"]},
  "LeanFM.StartupProofs.startup_checked":
  {"sorryFree": true,
   "exists": true,

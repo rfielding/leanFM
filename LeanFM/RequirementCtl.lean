@@ -284,18 +284,10 @@ def conjectureChecked (statement : String) : Checked :=
   { verdict := "conjectured",
     reading := s!"rests on the conjecture: {statement}; neither proved nor tested, so if the conjecture is false the requirement may fail" }
 
-/-- `proof "Name"` (selfhost.requirements.proofs): judged from proofs.json, which the build writes by
-checking each theorem with Lean's kernel. The server never compiles or runs the theorem. -/
-def proofChecked (name : String) (proofs : Option Json) : Checked :=
-  match proofs with
-  | none => { verdict := "sorry", usesSorry := true, reading := s!"proof {name}: the proofs were not checked (no proofs.json beside the implementation; make selfhost-check writes it)" }
-  | some j =>
-    match j.getObjVal? name with
-    | .error _ => { verdict := "sorry", usesSorry := true, reading := s!"proof {name}: proofs.json has no line for it; make selfhost-check checks it" }
-    | .ok line =>
-      let exists_ := (line.getObjValD "exists") == Json.bool true
-      let free := (line.getObjValD "sorryFree") == Json.bool true
-      let axioms := ((line.getObjValD "axioms").getArr?).toOption.getD #[] |>.toList.filterMap (·.getStr?.toOption)
+/-- Proof evidence judged from what the kernel found of the theorem: whether it exists, whether it is
+free of sorry, and the axioms it rests on. LeanFM.TranslationProofs proves it never meets a requirement
+from an axiom beyond the standard three (selfhost.requirements.conjectures). -/
+def proofCheckedOf (name : String) (exists_ free : Bool) (axioms : List String) : Checked :=
       if !exists_ then failed s!"proof {name}: no such theorem in LeanFM.Proofs"
       else if !free then failed s!"proof {name} rests on sorry (its axioms: {", ".intercalate axioms})"
       else
@@ -308,6 +300,18 @@ def proofChecked (name : String) (proofs : Option Json) : Checked :=
           { verdict := "conjectured",
             reading := s!"proof {name}: checked by Lean's kernel, free of sorry, but it rests on {ownText}, {what} beyond Lean's standard three: proved from {which}, so it stands conjectured" }
         else { verdict := "proof", met := true, reading := s!"proof {name}: checked by Lean's kernel, free of sorry; its axioms: {if axioms.isEmpty then "none" else ", ".intercalate axioms}" }
+
+/-- `proof "Name"` (selfhost.requirements.proofs): judged from proofs.json, which the build writes by
+checking each theorem with Lean's kernel. The server never compiles or runs the theorem. -/
+def proofChecked (name : String) (proofs : Option Json) : Checked :=
+  match proofs with
+  | none => { verdict := "sorry", usesSorry := true, reading := s!"proof {name}: the proofs were not checked (no proofs.json beside the implementation; make selfhost-check writes it)" }
+  | some j =>
+    match j.getObjVal? name with
+    | .error _ => { verdict := "sorry", usesSorry := true, reading := s!"proof {name}: proofs.json has no line for it; make selfhost-check checks it" }
+    | .ok line =>
+      proofCheckedOf name ((line.getObjValD "exists") == Json.bool true) ((line.getObjValD "sorryFree") == Json.bool true)
+        (((line.getObjValD "axioms").getArr?).toOption.getD #[] |>.toList.filterMap (·.getStr?.toOption))
 
 /-- Pure evidence (selfhost.requirements.proofs): scripts/lean/ProofCheck.lean's walk of what the function can reach,
 read from proofs.json under `pure Name`. -/
