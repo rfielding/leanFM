@@ -152,6 +152,9 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
       | none => pure []
     let mut verdicts : List (String × String) := []
     let mut critJ : Array Json := #[]
+    -- the feature's formulas decided in one batch, the interleaved model built once (SessionTools.ctlMany)
+    let formulas := (reqs.flatMap fun r => r.criteria.map (translate messages ·)).filterMap (·.formula)
+    let decided := formulas.zip ((SessionTools.ctlMany protoArgs formulas).map fromAnswer)
     for r in reqs do
       for c in r.criteria do
         let tr := translate messages c
@@ -159,7 +162,9 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
           named := named ++ messages.filter fun m => LeanFM.Session.Coverage.named f m && !named.contains m
         for u in tr.unknown do
           findings := findings.push s!"{feature}: criterion {c.id} names `{u}`, which is no message of {protoName}"
-        let (verdict, report, path) := decide protoArgs tr
+        let (verdict, report, path) := match tr.formula with
+          | some f => (decided.lookup f).getD (decide protoArgs tr)
+          | none => ("sorry", tr.why, [])
         if let some f := contradiction s!"{feature}: criterion {c.id}" verdict report then findings := findings.push f
         verdicts := verdicts ++ [(c.id, verdict)]
         critJ := critJ.push (criterionJson c.id r.number r.title c.text tr.pattern.name tr verdict report path)

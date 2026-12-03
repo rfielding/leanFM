@@ -274,6 +274,14 @@ written down.
 
 \subsection*{From OpenSpec to EARS}
 
+\noindent\texttt{make ears} keeps this step in each project. It writes the EARS of every area to a
+\texttt{requirements.md} under \texttt{.kiro/specs}, one folder per area, marked as written from the
+OpenSpec, and \texttt{make check} fails when one is stale. \texttt{kiro\_check} reads a feature named for
+a protocol over that protocol, as \texttt{openspec\_check} reads an area. Over the kept EARS it finds
+exactly what \texttt{openspec\_check} found over the OpenSpec: GoServer's 42 criteria, 39 proved, no
+findings.
+
+
 The workflow's step from OpenSpec to EARS is written by \texttt{openspec\_check} itself, so the EARS a
 person reads is exactly what LeanFM decides. For each area and each open change it answers a
 \texttt{requirements.md} as Kiro writes one, scenario $N.k$ as criterion $N.k$. A feature is written
