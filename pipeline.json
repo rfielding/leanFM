@@ -1,5 +1,5 @@
 {
-  "about": "The order the pipeline runs in (clause selfhost.build.pipeline): every file of a stage is last modified no earlier than every file of the stages it follows. Checked by make pipeline-check.",
+  "about": "The order the pipeline runs in (clause selfhost.build.pipeline): every file of a stage is last modified no earlier than every file of the stages it follows. Checked by make pipeline-check. EARS that make ears writes from the OpenSpec is derived, so it is ordered through the OpenSpec it comes from, not listed itself.",
   "stages": [
     {
       "name": "the examples' Kiro and OpenSpec specifications",
@@ -21,7 +21,7 @@
     {
       "name": "LeanFM's own Kiro and OpenSpec specifications",
       "files": [
-        ".kiro/specs",
+        ".kiro/specs/kiro-check",
         "openspec"
       ]
     },
@@ -35,16 +35,12 @@
       ]
     },
     {
-      "name": "the projects' OpenSpec specifications and their EARS",
+      "name": "the projects' OpenSpec specifications",
       "files": [
         "projects/PaxosKV/openspec",
         "projects/IslandUploads/openspec",
         "projects/GoServer/openspec",
-        "projects/Maqam/openspec",
-        "projects/PaxosKV/.kiro/specs",
-        "projects/IslandUploads/.kiro/specs",
-        "projects/GoServer/.kiro/specs",
-        "projects/Maqam/.kiro/specs"
+        "projects/Maqam/openspec"
       ]
     },
     {
