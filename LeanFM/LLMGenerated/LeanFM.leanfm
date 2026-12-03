@@ -202,6 +202,8 @@ requirements {
   ProhibitionsAreGuarantees "A response that forbids its message is always read as a guarantee that it never follows, never as a feature that requires it" => sorry "a property of Ears.shapeFormula, proved for every input";
   MayIsPossibility "A response that says MAY, and neither SHALL nor MUST, is read as a possibility, never as an obligation" => sorry "a property of Ears.shapeFormula, proved for every input";
   FailingWins "A requirement disproved over its protocol is failing whatever evidence answers it" => sorry "a property of RequirementCtl.status, proved for every requirement and evidence";
+  DeadlineOnlyOnLiveness "A deadline is kept only on a response that must come; on any other requirement it is no deadline" => sorry "a property of Ears.withDeadline, proved for every translation";
+  DeadlineNeverProvedByCtl "A requirement with a deadline is never proved by CTL alone: a proof of its response leaves it sorry" => sorry "a property of KiroView.withDeadlineVerdict, proved for every verdict";
   ThreadsCompose "Threads that share no state can always end together exactly when each can always end on its own machine, for any number of threads" => sorry "a property of interleaving independent machines, proved for every number of threads";
   BoundsHonest "check_ctl, check_protocol and check_reassembly decide only over a complete model checked within its bounds, never over an unobservable atom; no hidden atom is classed observable" => sorry "a property of Logic.ctlOutcome and Logic.atomClass, proved for every task, formula and bound";
 }

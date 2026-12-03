@@ -23,6 +23,12 @@
   "axioms": ["propext", "Classical.choice", "Quot.sound"]},
  "LeanFM.TranslationProofs.failing_wins":
  {"sorryFree": true, "exists": true, "axioms": ["propext"]},
+ "LeanFM.TranslationProofs.deadline_only_on_liveness":
+ {"sorryFree": true, "exists": true, "axioms": ["propext"]},
+ "LeanFM.TranslationProofs.deadline_never_proved_by_ctl":
+ {"sorryFree": true,
+  "exists": true,
+  "axioms": ["propext", "Classical.choice", "Quot.sound"]},
  "LeanFM.TranslationProofs.conjecture_never_proved":
  {"sorryFree": true,
   "exists": true,

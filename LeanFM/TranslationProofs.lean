@@ -1,5 +1,6 @@
 import LeanFM.RequirementCtl
 import LeanFM.Ears
+import LeanFM.KiroView
 
 /-! # Two of the translation's "never"s, proved (clauses selfhost.requirements.conjectures and
 selfhost.requirements.ears.shapes)
@@ -65,6 +66,33 @@ theorem failing_wins (req : Checked) (ev : Option Checked) (h : req.failing = tr
     status req ev = "failing" := by
   unfold status
   simp [h]
+
+/-- A deadline survives only on a response that must come: a translation read without one (as the
+readers give it) carries a deadline afterwards only when its shape is a liveness shape. -/
+theorem deadline_only_on_liveness (d : String) (tr : Ears.Translation) (h0 : tr.deadline = "")
+    (h : (Ears.withDeadline (some d) tr).deadline ≠ "") :
+    tr.shape ∈ ["eventually", "beforeEnd", "inevitably", "fromStart"] := by
+  simp only [Ears.withDeadline] at h
+  by_cases hn : tr.formula.isNone = true
+  · simp [hn, h0] at h
+  · by_cases hc : ["eventually", "beforeEnd", "inevitably", "fromStart"].contains tr.shape = true
+    · simpa using hc
+    · have hc' : ¬(tr.shape = "eventually" ∨ tr.shape = "beforeEnd" ∨ tr.shape = "inevitably" ∨ tr.shape = "fromStart") := by
+        simpa using hc
+      simp [hn] at h
+      simp only [hc', ↓reduceIte] at h
+      exact absurd h0 h
+
+/-- A requirement with a deadline is never proved by CTL alone: a proof of its response leaves it sorry. -/
+theorem deadline_never_proved_by_ctl (d f : String) (o : String × String × List String) (hd : d ≠ "") :
+    (KiroView.withDeadlineVerdict d f o).1 ≠ "proved" := by
+  unfold KiroView.withDeadlineVerdict
+  split
+  · simp
+  · rename_i hn
+    intro hp
+    apply hn
+    simp [hd, hp]
 
 /-- Both, as LeanFM's implementation list names them. -/
 theorem translation_honest :

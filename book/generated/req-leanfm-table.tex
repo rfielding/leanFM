@@ -31,6 +31,8 @@ requirement & kind & CTL & run & Lean & standing \\
 \textbf{ProhibitionsAreGuarantees}: A response that forbids its message is always read as a guarantee that it never follows, never as a feature that requires it & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
 \textbf{MayIsPossibility}: A response that says MAY, and neither SHALL nor MUST, is read as a possibility, never as an obligation & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
 \textbf{FailingWins}: A requirement disproved over its protocol is failing whatever evidence answers it & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
+\textbf{DeadlineOnlyOnLiveness}: A deadline is kept only on a response that must come; on any other requirement it is no deadline & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
+\textbf{DeadlineNeverProvedByCtl}: A requirement with a deadline is never proved by CTL alone: a proof of its response leaves it sorry & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
 \textbf{ThreadsCompose}: Threads that share no state can always end together exactly when each can always end on its own machine, for any number of threads & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
 \textbf{BoundsHonest}: check\_ctl, check\_protocol and check\_reassembly decide only over a complete model checked within its bounds, never over an unobservable atom; no hidden atom is classed observable & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
 \bottomrule

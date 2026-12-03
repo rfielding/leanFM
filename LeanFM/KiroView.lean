@@ -72,6 +72,14 @@ def decide (protoArgs : Json) (tr : Translation) : String × String × List Stri
     | .error e => ("refused", e, [])
   | none => ("sorry", tr.why, [])
 
+/-- A decided verdict with the translation's deadline taken into account (selfhost.requirements.ears.deadlines):
+a proof of the response leaves a requirement with a deadline sorry, its deadline checked over runs;
+any other verdict stands. -/
+def withDeadlineVerdict (deadline formula : String) (o : String × String × List String) : String × String × List String :=
+  if !deadline.isEmpty && o.1 == "proved" then
+    ("sorry", s!"the response is proved to follow ({formula}); its deadline, within {deadline}, is checked over runs: state it in the protocol as an obligation requiring the response within {deadline}, and run it (protocol_view with source simulated or actual)", [])
+  else o
+
 /-- Several translations decided over one protocol in one batch (SessionTools.ctlMany, the interleaved
 model built once): each one's verdict, report and path, as decide gives it alone; a translation with no
 formula is sorry, its report saying why. -/
@@ -80,12 +88,9 @@ def decideAll (protoArgs : Json) (trs : List Translation) : List (String × Stri
   let decided := formulas.zip ((SessionTools.ctlMany protoArgs formulas).map fromAnswer)
   trs.map fun tr => match tr.formula with
     | some f =>
-      let (v, report, path) := (decided.lookup f).getD (decide protoArgs tr)
-      -- a deadline is a matter of runs (selfhost.requirements.ears.deadlines): a proof of the
-      -- response leaves the requirement sorry; a disproof stays, since what may never come cannot come in time
-      if !tr.deadline.isEmpty && v == "proved" then
-        ("sorry", s!"the response is proved to follow ({f}); its deadline, within {tr.deadline}, is checked over runs: state it in the protocol as an obligation requiring the response within {tr.deadline}, and run it (protocol_view with source simulated or actual)", [])
-      else (v, report, path)
+      -- a deadline is a matter of runs: a proof of the response leaves the requirement sorry; a
+      -- disproof stays, since what may never come cannot come in time
+      withDeadlineVerdict tr.deadline f ((decided.lookup f).getD (decide protoArgs tr))
     | none => ("sorry", tr.why, [])
 
 /-- One decided criterion as kiro_check and openspec_check answer it, and kiro_diagram draws it. -/

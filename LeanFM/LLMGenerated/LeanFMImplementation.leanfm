@@ -32,6 +32,8 @@ implementation Lean of LeanFM.LLMGenerated.LeanFM {
   "ProhibitionsAreGuarantees" => proof "LeanFM.TranslationProofs.prohibition_is_guarantee";
   "MayIsPossibility" => proof "LeanFM.TranslationProofs.may_is_possibility";
   "FailingWins" => proof "LeanFM.TranslationProofs.failing_wins";
+  "DeadlineOnlyOnLiveness" => proof "LeanFM.TranslationProofs.deadline_only_on_liveness";
+  "DeadlineNeverProvedByCtl" => proof "LeanFM.TranslationProofs.deadline_never_proved_by_ctl";
   "ThreadsCompose" => proof "LeanFM.CompositionProofs.composition";
   "BoundsHonest" => proof "LeanFM.LogicProofs.logic_bounds_honest";
   "A page past the end the view was shown can be asked for, and is refused" => proof "LeanFM.DependentProofs.page_bound";
