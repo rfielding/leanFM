@@ -145,6 +145,19 @@ def conformWith (lim : Json) : Except String Json :=
 #guard let r := conformWith (Json.mkObj [("logSessions", (2 : Nat))])
   ((field r "sessions").getArr?.toOption.map (·.size)) == some 2 && ((field r "sessionsOmitted").getStr?.toOption.getD "").contains "logSessions"
 #guard field (conformWith (Json.mkObj [])) "sessionsOmitted" == Json.null
+-- a list cut at answerIssues says how many it left out; a log window over logWindowLines is refused
+-- naming it (selfhost.mcp.limits.cuts)
+def dangle (id : String) : Json := Json.mkObj [("id", Json.str id), ("session", "s"), ("from", "Client"), ("to", "Shop"),
+  ("label", "Order"), ("cause", Json.str ("missing-" ++ id)), ("ts", "1")]
+def dangling (lim : Json) : Except String Json :=
+  conform (Json.mkObj [("protocol", parse! placeOrder), ("events", Json.arr #[dangle "a", dangle "b", dangle "c"]), ("limits", lim)])
+#guard let r := dangling (Json.mkObj [("answerIssues", (1 : Nat))])
+  ((field r "issues").getArr?.toOption.map (·.size)) == some 1 && ((field r "issuesOmitted").getStr?.toOption.getD "").contains "answerIssues"
+#guard let r := dangling (Json.mkObj [])
+  ((field r "issues").getArr?.toOption.map (·.size)) == some 3 && field r "issuesOmitted" == Json.null
+#guard (reason (conform (Json.mkObj [("protocol", parse! placeOrder), ("log", ""), ("lastLines", (100001 : Nat))]))).contains "logWindowLines"
+#guard !(reason (conform (Json.mkObj [("protocol", parse! placeOrder), ("log", ""), ("lastLines", (100001 : Nat)),
+  ("limits", Json.mkObj [("logWindowLines", (200000 : Nat))])]))).contains "logWindowLines"
 
 -- the light theme is a real theme
 #guard ((field (call diagram (withProtocol placeOrder r#", "theme": "light""#)) "svg").getStr?.toOption.getD "").contains "#ffffff"

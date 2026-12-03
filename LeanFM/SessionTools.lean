@@ -1692,16 +1692,23 @@ def deadlineReports (p : Protocol) (args : Json) (evs : List LogEvent) : Except 
     return Json.mkObj [("session", id), ("report", report)]
   return toJson result
 
+/-- A list an answer cuts at one of the call's limits (selfhost.mcp.limits.cuts): the first `limit`
+items, and the note saying how many were left out (null when none were), under `name`Omitted. -/
+def cutAt (args : Json) (limit name : String) (xs : List Json) : List (String × Json) :=
+  let n := LeanFM.CallLimits.get args limit
+  [(name, Json.arr (xs.take n).toArray),
+   (name ++ "Omitted", if xs.length > n then Json.str s!"{xs.length - n} {name} after the first {n} are not listed; {LeanFM.CallLimits.raise limit n}" else Json.null)]
+
 /-- session_conform's answer for a log that is not linked: every dangling link, nothing replayed. -/
 def danglingAnswer (p : Protocol) (args : Json) (dangling : List String) : Json :=
   let n := dangling.length
-  Json.mkObj
-    [ ("tool", "session_conform"), ("verdict", "violates")
+  Json.mkObj <|
+    ([ ("tool", "session_conform"), ("verdict", "violates")
     , ("reading", s!"{p.name}: {n} link{if n == 1 then "" else "s"} name{if n == 1 then "s" else ""} an event that is not in the log; first: {dangling.headD ""}")
     , ("name", p.name), ("roles", Json.arr (p.roles.map Json.str).toArray), ("lean", p.lean)
     , ("protocol", args.getObjValD "protocol")
-    , ("issues", Json.arr ((dangling.take 64).map Json.str).toArray)
-    , ("unchecked", Json.arr #[]), ("sessions", Json.arr #[]), ("diagram", diagramJson p) ]
+    ] : List (String × Json)) ++ cutAt args "answerIssues" "issues" (dangling.map Json.str) ++
+    [ ("unchecked", Json.arr #[]), ("sessions", Json.arr #[]), ("diagram", diagramJson p) ]
 
 /-- The secret field paths a log carries (a segment ending in _secr), each once with the first event
 carrying it: information that the log is sensitive, never a reason to refuse it (selfhost.session.conform). -/
@@ -1735,7 +1742,7 @@ def conformLog (args : Json) (log : String) (conformEvents : Json → Except Str
   let lastLines := (args.getObjValAs? Nat "lastLines").toOption
   if lastLines.isSome && ((args.getObjVal? "fromLine").isOk || (args.getObjVal? "lineCount").isOk) then
     throw "give lastLines, or fromLine and lineCount, not both"
-  if lastLines.any (fun c => c == 0 || c > 100000) then throw "lastLines is from 1 to 100000"
+  if lastLines.any (fun c => c == 0 || c > LeanFM.CallLimits.get args "logWindowLines") then throw s!"lastLines is from 1 to {LeanFM.CallLimits.get args "logWindowLines"}; {LeanFM.CallLimits.raise "logWindowLines" (LeanFM.CallLimits.get args "logWindowLines")}"
   let total := (EventLog.window log 1 (some 0)).2.1
   let fromLine := match given, lastLines with
     | some w, _ => (w.getObjValAs? Nat "fromLine").toOption.getD 1
@@ -1743,7 +1750,7 @@ def conformLog (args : Json) (log : String) (conformEvents : Json → Except Str
     | none, none => (args.getObjValAs? Nat "fromLine").toOption.getD 1
   if fromLine == 0 then throw "fromLine counts from 1"
   let count := if lastLines.isSome then none else (args.getObjValAs? Nat "lineCount").toOption
-  if count.any (fun c => c == 0 || c > 100000) then throw "lineCount is from 1 to 100000"
+  if count.any (fun c => c == 0 || c > LeanFM.CallLimits.get args "logWindowLines") then throw s!"lineCount is from 1 to {LeanFM.CallLimits.get args "logWindowLines"}; {LeanFM.CallLimits.raise "logWindowLines" (LeanFM.CallLimits.get args "logWindowLines")}"
   let fingerprint := match given with
     | some w => w.getObjValD "logFingerprint"
     | none => Json.str (LogIndex.fingerprint (log.toUTF8.extract 0 LogIndex.fingerprintBytes))
@@ -1913,13 +1920,12 @@ def conformEvents (args : Json) : Except String Json := do
     else s!"{p.name}: " ++ (if results.length == 1 then "its one session breaks"
       else s!"{bad.length} of {results.length} sessions {if bad.length == 1 then "breaks" else "break"}") ++ s!" the protocol; first: {problems.head!}"
   let deadlines ← if bad.isEmpty && keyProblems.isEmpty then deadlineReports p args evs else pure Json.null
-  return fitTo args <| Json.mkObj
-    [ ("tool", "session_conform"), ("source", givenSource evs.length), ("secretFields", secretFields evs), ("deadlineReports", deadlines), ("verdict", verdict), ("reading", reading), ("name", p.name)
+  return fitTo args <| Json.mkObj <|
+    ([ ("tool", "session_conform"), ("source", givenSource evs.length), ("secretFields", secretFields evs), ("deadlineReports", deadlines), ("verdict", verdict), ("reading", reading), ("name", p.name)
     , ("roles", Json.arr (p.roles.map Json.str).toArray)
     , ("lean", p.lean), ("protocol", args.getObjValD "protocol"), ("overlay", args.getObjValD "overlay"), ("generative", generativeJson p)
-    , ("issues", Json.arr ((problems.take 64).map Json.str).toArray)
-    , ("unchecked", Json.arr ((unchecked.take 64).map Json.str).toArray)
-    , ("sessionsOmitted", if results.length > LeanFM.CallLimits.get args "logSessions" then
+    ] : List (String × Json)) ++ cutAt args "answerIssues" "issues" (problems.map Json.str) ++ cutAt args "answerIssues" "unchecked" (unchecked.map Json.str) ++
+    [ ("sessionsOmitted", if results.length > LeanFM.CallLimits.get args "logSessions" then
         Json.str s!"{results.length - LeanFM.CallLimits.get args "logSessions"} sessions after the first {LeanFM.CallLimits.get args "logSessions"} are not listed; {LeanFM.CallLimits.raise "logSessions" (LeanFM.CallLimits.get args "logSessions")}"
       else Json.null)
     , ("sessions", Json.arr ((results.take (LeanFM.CallLimits.get args "logSessions")).map fun r => Json.mkObj
@@ -1982,9 +1988,9 @@ def spans (args : Json) : Except String Json := do
     then s!"{p.name}: {all.length} call{if all.length == 1 then "" else "s"} in {roots.length} tree{if roots.length == 1 then "" else "s"}" ++
       (if rootText.isEmpty then "" else "; " ++ "; ".intercalate (rootText.take 4))
     else s!"{p.name}: {issues.length} problem{if issues.length == 1 then "" else "s"}; first: {issues.head!}"
-  return Json.mkObj [("tool", "session_spans"), ("verdict", Json.str verdict), ("reading", Json.str reading), ("name", Json.str p.name),
-    ("spans", Json.arr ((reports.take 200).map spanJson).toArray), ("timelines", Json.arr (timelines.take 20).toArray),
-    ("issues", Json.arr ((issues.take 64).map Json.str).toArray), ("lean", Json.str p.lean)]
+  return Json.mkObj <| ([("tool", "session_spans"), ("verdict", Json.str verdict), ("reading", Json.str reading), ("name", Json.str p.name),
+    ("lean", Json.str p.lean)] : List (String × Json)) ++ cutAt args "answerSpans" "spans" (reports.map spanJson) ++
+    cutAt args "answerTimelines" "timelines" timelines ++ cutAt args "answerIssues" "issues" (issues.map Json.str)
 
 /-- What may happen next in one session: the walk-through in the view calls this after each step. -/
 def next (args : Json) : Except String Json := do
@@ -2118,8 +2124,8 @@ def instances (args : Json) : Except String Json := do
     | "disproved" => let v := disproved.head!; s!"{sys.name}: {disproved.length} propert{if disproved.length == 1 then "y" else "ies"} not proved; first, {v.formula.compress} for {v.scope}: {v.verdict}: {v.why}"
     | _ => s!"{sys.name}: {count} instances interleaved over {g.keys.size} states: no deadlock, every step isolated" ++
       (if r.verdicts.isEmpty then "" else s!", {r.verdicts.length} propert{if r.verdicts.length == 1 then "y" else "ies"} proved")
-  return fitTo args <| Json.mkObj
-    [ ("tool", "session_instances"), ("verdict", Json.str verdict), ("reading", Json.str reading), ("name", Json.str sys.name)
+  return fitTo args <| Json.mkObj <|
+    ([ ("tool", "session_instances"), ("verdict", Json.str verdict), ("reading", Json.str reading), ("name", Json.str sys.name)
     , ("instances", Json.arr (g.insts.map fun i => Json.mkObj
         [("id", Json.str i.id), ("protocol", Json.str i.protocolName),
          ("actors", Json.mkObj (i.actors.map fun (r, a) => (r, Json.str a)))]).toArray)
@@ -2127,8 +2133,8 @@ def instances (args : Json) : Except String Json := do
         [("name", Json.str sh.name), ("role", Json.str sh.role), ("actor", Json.str s!"{sh.role}/{sh.name}"), ("serial", Json.bool sh.serial)]).toArray)
     , ("states", toJson g.keys.size), ("steps", toJson g.edges.size), ("deadlockedStates", toJson g.deadlocks.length)
     , ("deadlocks", Json.arr (r.deadlocks.map Json.str).toArray)
-    , ("isolation", Json.arr ((r.isolation.take 64).map Json.str).toArray)
-    , ("properties", Json.arr (r.verdicts.map fun v => Json.mkObj
+    ] : List (String × Json)) ++ cutAt args "answerIssues" "isolation" (r.isolation.map Json.str) ++
+    [ ("properties", Json.arr (r.verdicts.map fun v => Json.mkObj
         [("formula", v.formula), ("scope", Json.str v.scope), ("verdict", Json.str v.verdict), ("reading", Json.str v.why)]).toArray)
     , ("lean", Json.str p.lean) ]
 

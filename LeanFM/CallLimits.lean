@@ -50,6 +50,11 @@ def registry : List Limit :=
   , ⟨"instanceStates", 2000, "states", "states of session_instances' instances interleaved"⟩
   , ⟨"outlineNodes", 1500, "nodes", "nodes of session_explore's and protocol_view's tree"⟩
   , ⟨"layoutStates", 400, "states", "states of a state machine given a layout"⟩
+  -- lists an answer cuts, and a log window (selfhost.mcp.limits.cuts)
+  , ⟨"answerIssues", 64, "items", "issues, unchecked events and isolation problems one answer lists"⟩
+  , ⟨"answerSpans", 200, "spans", "spans session_spans lists"⟩
+  , ⟨"answerTimelines", 20, "timelines", "timelines session_spans lists"⟩
+  , ⟨"logWindowLines", 100000, "lines", "lastLines or lineCount of a log session_conform reads"⟩
   -- server_logs (selfhost.mcp.limits.logs)
   , ⟨"logLines", 2000, "lines", "newest lines one server_logs call returns"⟩
   , ⟨"logGrepChars", 200, "characters", "a server_logs grep"⟩
