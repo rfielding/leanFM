@@ -20,7 +20,7 @@ world: `SecrecyBreach` when Bob has committed to a run with Alice and Ivo can de
 `Impersonation` when Bob has committed to Alice although Alice never ran with Bob. LeanFM's
 `check_ctl` decides `never` of each. For the 1978 protocol both fail, and the counterexample is
 Lowe's attack (1995). With Lowe's fix, Bob names himself in his reply, and both hold on every
-reachable state. The secrecy requirement is also asked directly with a `knows` atom, without a
+reachable state. The secrecy requirement is also asked directly with a `derives` atom, without a
 flag, and must agree.
 
 Run: `lake env lean --run NeedhamSchroeder.lean`
@@ -60,7 +60,7 @@ def name (n : String) : Pat := .lit (.atom n)
 def na := Msg.atom "na"
 def nb := Msg.atom "nb"
 /-- Bob's nonce in the declared protocol, named as a secret: a name ending in _secr is the only mark, so
-`knows(Ivo, nb_secr)` is a question LeanFM accepts and `knows(Ivo, nb)` is not. -/
+`derives(Ivo, nb_secr)` is a question LeanFM accepts and `derives(Ivo, nb)` is not. -/
 def nbSecr := Msg.atom "nb_secr"
 def ni := Msg.atom "ni"
 
@@ -110,7 +110,7 @@ Bob's nonce. -/
 def secrecyByKnows : Json :=
   Json.mkObj [("never", Json.mkObj [("and", Json.arr #[
     Json.mkObj [("claimed", "commit(B, A)")],
-    Json.mkObj [("knows", Json.mkObj [("actor", "Ivo"), ("term", termJson nbSecr)])]])])]
+    Json.mkObj [("derives", Json.mkObj [("actor", "Ivo"), ("term", termJson nbSecr)])]])])]
 
 def original := (declared .original).explore
 def lowe := (declared .lowe).explore
@@ -124,7 +124,7 @@ def ask (v : Variant) (f : Json) : Json :=
 #guard verdict (ask .lowe (formulas[0]!).2.2) == "proved"
 #guard verdict (ask .lowe (formulas[1]!).2.2) == "proved"
 #guard verdict (ask .lowe (formulas[2]!).2.2) == "proved"
--- Asked with a knows atom instead of a flag, secrecy gets the same verdicts.
+-- Asked with a derives atom instead of a flag, secrecy gets the same verdicts.
 #guard verdict (ask .original secrecyByKnows) == "disproved"
 #guard verdict (ask .lowe secrecyByKnows) == "proved"
 
@@ -133,7 +133,7 @@ def report : IO Unit := do
     [("Needham–Schroeder (1978)", .original, original), ("with Lowe's fix (1995)", .lowe, lowe)]
   for (title, v, m) in runs do
     IO.println s!"{title}: {m.states.size} states, {m.edges.length} transitions"
-    for (key, reading, f) in formulas ++ [("secrecy, as a knows atom", "the same, without a flag", secrecyByKnows)] do
+    for (key, reading, f) in formulas ++ [("secrecy, as a derives atom", "the same, without a flag", secrecyByKnows)] do
       let r := ask v f
       IO.println s!"  {key}: {verdict r}  ({reading})"
       for step in walk r do IO.println s!"      {step}"
@@ -344,7 +344,7 @@ def writeBook : IO Unit := do
     "\\begin{tabular}{p{0.52\\textwidth}ll}\n\\toprule\n" ++
     s!"LeanFM \\texttt\{check\\_ctl} & 1978 ({original.states.size} states) & Lowe ({lowe.states.size} states) \\\\\n\\midrule\n" ++
     "\n".intercalate ((formulas.map fun (_, r, f) => row r f) ++
-      [row "the same secrecy, as \\texttt{never (claimed commit(B, A) and knows(Ivo, nb\\_secr))}" secrecyByKnows]) ++
+      [row "the same secrecy, as \\texttt{never (claimed commit(B, A) and derives(Ivo, nb\\_secr))}" secrecyByKnows]) ++
     "\n\\bottomrule\n\\end{tabular}\n"
 
 end NeedhamSchroeder

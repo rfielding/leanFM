@@ -28,7 +28,7 @@ def twice : Stats := (({} : Stats).record listed "session_sla" (answer "met") 50
 def proto : Stats :=
   (({} : Stats).record listed "check_protocol" (answer "leaked" [("states", toJson 250), ("transitions", toJson 900),
     ("secrets", Json.arr #[Json.mkObj [("term", "passwd_secr")], Json.mkObj [("term", "h(passwd_secr)")]]),
-    ("roles", Json.arr #["Zorblax"]), ("formula", "never knows(Ivo, passwd_secr)")]) 1000).record listed "check_protocol" (answer "resource-limit") 1000
+    ("roles", Json.arr #["Zorblax"]), ("formula", "never derives(Ivo, passwd_secr)")]) 1000).record listed "check_protocol" (answer "resource-limit") 1000
 #guard has proto.render "leanfm_check_states_explored_bucket{tool=\"check_protocol\",verdict=\"leaked\",le=\"1000\"} 1"
 #guard has proto.render "leanfm_check_states_explored_bucket{tool=\"check_protocol\",verdict=\"leaked\",le=\"100\"} 0"
 #guard has proto.render "leanfm_check_transitions_explored_sum{tool=\"check_protocol\",verdict=\"leaked\"} 900"

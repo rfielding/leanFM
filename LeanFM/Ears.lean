@@ -235,6 +235,8 @@ structure Translation where
   shape : String := ""
   /-- the response's deadline, when it states one (within 200 ms), checked over runs, not by CTL -/
   deadline : String := ""
+  /-- the role an ability names (canEnsure, canPrevent: selfhost.logic.atl) -/
+  role : String := ""
   deriving Repr, Inhabited
 
 /-! ### Response shapes (clause selfhost.requirements.ears.shapes) -/
@@ -306,6 +308,26 @@ def shapeFormula (t : String) (ms : List String) (forbid : Bool) (resp : String)
   else if ifPattern then (s!"(weaklyImplies (on {t}) (inevitably {r}))", "inevitably")
   else (s!"(leadsTo (on {t}) {r})", "eventually")
 
+/-- An ability (selfhost.logic.atl): a response that says the role can ensure or can prevent its
+messages (SHALL be able to ensure, can prevent), with the role named before it (THE `Shop` ...), in
+the response or at the end of the trigger part; none when the response says no ability. -/
+def canPhrase (trig resp : String) : Option (String × Option String) :=
+  let up := upper resp
+  let has := fun (p : String) => (up.splitOn p).length > 1
+  let kind := if has "ABLE TO ENSURE" || has "CAN ENSURE" then some "ensure"
+    else if has "ABLE TO PREVENT" || has "CAN PREVENT" then some "prevent" else none
+  kind.map fun k =>
+    -- the word after the last THE, in the response before its verb, else in the trigger part
+    let subjectIn := fun (t : String) =>
+      let parts := (upper t).splitOn "THE "
+      if parts.length < 2 then none else
+      let tail := (t.drop (t.length - parts.getLast!.length)).toString
+      let w := ((tail.splitOn " ").headD "").toList.filter (fun c => c.isAlphanum || c == '_' || c == '-')
+      if w.isEmpty then none else some (String.ofList w)
+    let verbAt := ["SHALL", "CAN ", "ABLE"].filterMap (fun v => let ps := up.splitOn v; if ps.length > 1 then some ps.head!.length else none)
+    let before := (resp.take (verbAt.foldl min resp.length)).toString
+    (k, (subjectIn before).orElse fun _ => subjectIn trig)
+
 /-- The shared core of both translators (selfhost.requirements.ears.shapes, .conversation): a trigger and
 a response read by shape, in order: the conversation itself, NOT `Y` until `Z`, then the response's
 shapes. `forbids` says whether the response forbids one of the given messages; `trigWord` and
@@ -320,6 +342,20 @@ def shaped (messages : List String) (pat : Pattern) (unknown : List String) (tri
     | _ => .error "names two messages"
   if let some (f, shape, ms) := conversationShape messages trig resp then
     { pattern := pat, formula := some f, why := "", unknown, response := ms.headD "", responses := ms, shape } else
+  -- an ability: the role can ensure (eventually) or prevent (never) the response, whatever the others
+  -- do; a feature, so its trigger must be possible (stronglyImplies)
+  if let some (kind, subj) := canPhrase trig resp then
+    match one trig, responsesIn messages resp, subj with
+    | .ok t, .ok ms, some r =>
+      if forbids ms then { pattern := pat, formula := none, why := "it negates an ability, which LeanFM does not translate yet", unknown } else
+      let goal := if kind == "ensure" then s!"(eventually {anyOn ms})" else s!"(never {anyOn ms})"
+      { pattern := pat, formula := some s!"(stronglyImplies (on {t}) (can ({r}) {goal}))", why := "",
+        unknown := unknown.filter (· != r), trigger := t, response := ms.headD "", responses := ms,
+        shape := if kind == "ensure" then "canEnsure" else "canPrevent", role := r }
+    | .ok _, .ok _, none => { pattern := pat, formula := none, why := s!"it says a role can {kind}, but names no role: write THE `Role` SHALL be able to {kind} ...", unknown }
+    | .error e, _, _ => { pattern := pat, formula := none, why := s!"its {trigWord} {e}", unknown }
+    | _, .error e, _ => { pattern := pat, formula := none, why := s!"its {respWord} {e}", unknown }
+  else
   match one trig, untilShape messages resp with
   | .ok t, some (y, z) =>
     if forbidsMessage trig t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
@@ -466,6 +502,8 @@ def earsOf (name : String) (tr : Translation) : String :=
     | "until" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL NOT send `{tr.responses.headD ""}` until `{tr.responses.getLastD ""}`"
     | "may" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL be able to send {rs}"
     | "mayNext" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL be able to send {rs} next"
+    | "canEnsure" => s!"WHEN `{tr.trigger}` is sent THE `{tr.role}` SHALL be able to ensure {rs}"
+    | "canPrevent" => s!"WHEN `{tr.trigger}` is sent THE `{tr.role}` SHALL be able to prevent {rs}"
     | "beforeEnd" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs} before the conversation ends"
     | "inevitably" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL send {rs}"
     | _ => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs}"

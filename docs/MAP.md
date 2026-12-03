@@ -111,7 +111,7 @@ This is the newest layer, and what the book's first chapters describe.
 | `Topology.lean` | 132 | Interfaces, scopes and the deployment tree |
 | `Http.lean` | 55 | The HTTP call discipline: cut and un-cut |
 | `Spec.lean` | 89 | Properties, assumptions, and what each channel handles |
-| `Knowledge.lean` | 237 | Dolev–Yao terms, `Derives`, `analz`/`synth`, `knows` (proved sound) |
+| `Knowledge.lean` | 237 | Dolev–Yao terms, `Derives`, `analz`/`synth`, `knows` (the derivability the derives atom and tool ask; proved sound) |
 | `Attack.lean` | 434 | Protocols as role scripts, sessions, fresh values, the inline defender, model generation |
 | `Reassembly.lean` | 187 | Stream reassembly evasion search (first-wins and last-wins overlap policies) |
 
@@ -122,7 +122,7 @@ directly by `Logic.lean` and `book/lean/NeedhamSchroeder.lean`.
 
 | Module | Lines | What it is |
 |---|---|---|
-| `Logic.lean` | 1610 | All MCP logic tools: `explain_formula`, `check_ctl`, `check_trace`, `classify_requirement`, `knows`, `check_protocol`, `check_reassembly`; JSON formula parser; fixed-point CTL evaluator |
+| `Logic.lean` | 1610 | All MCP logic tools: `explain_formula`, `check_ctl`, `check_trace`, `classify_requirement`, `derives` (once `knows`), `check_protocol`, `check_reassembly`; JSON formula parser; fixed-point CTL evaluator |
 | `MCP.lean` | 291 | JSON-RPC dispatch at `POST /mcp`: resources, prompts, tool schemas, result wrapping |
 | `Overlay.lean` | 233 | Probability and time overlays (declared and measured) over task models |
 | `LogicTests.lean` | 438 | Logic tests: `make validate` |

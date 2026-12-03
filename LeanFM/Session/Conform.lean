@@ -309,6 +309,8 @@ structure NextStep where
   cause : Option String := none
   /-- the innermost group the message is written in (selfhost.session.group): shown, never compared -/
   group : Option String := none
+  /-- marked breach (selfhost.logic.deontic): shown to the logic as the atom violated, never compared -/
+  breach : Bool := false
   deriving Repr, Inhabited
 
 /-- Steps are equal by what a run must do (label, roles, act, cause); the group backpointer is left out,
@@ -318,7 +320,7 @@ instance : BEq NextStep where
 
 /-- The steps a protocol state allows next, with causes resolved through the run's bindings. -/
 partial def nextOf (bind : List (String × String)) (fuel : Nat := 32) : Global String → List NextStep
-  | .msg i _ => [{ label := i.label, src := i.src, dst := i.dst, cause := i.cause.bind (fun y => bind.lookup y), group := i.group }]
+  | .msg i _ => [{ label := i.label, src := i.src, dst := i.dst, cause := i.cause.bind (fun y => bind.lookup y), group := i.group, breach := i.breach }]
   | .act r l _ => [{ label := l, src := r, dst := r, isAct := true }]
   | .choice bs => bs.flatMap (nextOf bind fuel)
   | .par bs k => bs.flatMap (nextOf bind fuel) ++ (if bs.all nullable then nextOf bind fuel k else [])

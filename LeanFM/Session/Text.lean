@@ -45,6 +45,8 @@ namespace LeanFM.Session.Text
 inductive Stmt where
   | msg (id : Option String) (label src dst : String) (cause route : Option String)
       (status : Option Nat) (media : Option String) (guard : Option String)
+      -- breach: marked breach (selfhost.logic.deontic); the atom violated holds after it
+      (breach : Bool)
   | timed (time : Generative.TimeExpr) (message : Stmt)
   | valued (amount : Generative.Amount) (message : Stmt)
   | accrue (as : List Generative.Accrual)
@@ -253,7 +255,7 @@ partial def withEchoes (env : Types.Env) : Global String → Global String
 partial def mediaOf : List Stmt → List (String × Option String)
   | [] => []
   | s :: rest => (match s with
-    | .msg _ label _ _ _ _ _ media _ => [(label, media)]
+    | .msg _ label _ _ _ _ _ media _ _ => [(label, media)]
     | .timed _ m | .valued _ m => mediaOf [m]
     | .weighted _ _ _ bs | .choice bs | .par bs | .join _ bs => bs.flatMap mediaOf
     | .loop _ b | .sessions b | .group _ b => mediaOf b
@@ -264,7 +266,7 @@ partial def mediaOf : List Stmt → List (String × Option String)
 partial def conditions : List Stmt → List (String × String)
   | [] => []
   | s :: rest => (match s with
-    | .msg _ label _ _ _ _ _ _ (some g) => [(label, g)]
+    | .msg _ label _ _ _ _ _ _ (some g) _ => [(label, g)]
     | .timed _ m | .valued _ m => conditions [m]
     | .weighted _ _ _ bs | .choice bs | .par bs | .join _ bs => bs.flatMap conditions
     | .loop _ b | .sessions b | .group _ b => conditions b
@@ -282,7 +284,7 @@ partial def scopedConditions (scope : List (String × List String)) :
   | s :: rest =>
     let (here, scope') : List (String × String × List (String × List String)) × List (String × List String) :=
       match s with
-      | .msg id label _ _ _ _ _ _ g =>
+      | .msg id label _ _ _ _ _ _ g _ =>
         let sc := match id with | some x => (x, [label]) :: scope | none => scope
         ((match g with | some t => [(label, t, sc)] | none => []), sc)
       | .timed _ m | .valued _ m => scopedConditions scope [m]
@@ -313,7 +315,7 @@ where
     | .ok e => (e.mapIds r).render
     | .error _ => text
   go : Stmt → Stmt
-    | .msg id l a b cause route status media guard => .msg (id.map r) l a b (cause.map r) route status media (guard.map rg)
+    | .msg id l a b cause route status media guard br => .msg (id.map r) l a b (cause.map r) route status media (guard.map rg) br
     | .timed t m => .timed (rt t) (go m)
     | .valued a m => .valued a (go m)
     | .clock name refs => .clock name (refs.map r)
@@ -659,7 +661,9 @@ def msgStmt (stx : Syntax) : R Stmt := do
   let as ← match opt stx[10] 0 with | some a => amounts a | none => pure []
   let time ← match opt stx[11] 0 with | some t => pure (some (← timing t)) | none => pure none
   let guard ← match opt stx[12] 1 with | some c => pure (some (← condText c)) | none => pure none
-  let message := Stmt.msg id label src dst cause route status media guard
+  -- breach (selfhost.logic.deontic): a mark only, it changes no rule
+  let breach := (opt stx[13] 0).isSome
+  let message := Stmt.msg id label src dst cause route status media guard breach
   let message := as.foldl (fun m a => .valued a m) message
   return match time with | some t => .timed t message | none => message
 
@@ -1341,13 +1345,13 @@ partial def build (c : Ctx) (ss : List Stmt) (i : Nat := 0) : B (Global String) 
       | .ok r => if r != who then bfail here "declared choice actor does not match its decider"
       | .error e => bfail here e
       return Global.andThen (.choice gs) (← next ())
-    | .msg id label src dst cause route status media guard =>
+    | .msg id label src dst cause route status media guard breach =>
       let src' ← role here src
       let dst' ← role here dst
       let g : Option Guard := guard.map fun t => { text := t }
       let i : Interaction String :=
         { id := id, label := label, src := src', dst := dst', cause := cause, route := route,
-          status := status, media := media, guard := g, group := c.group }
+          status := status, media := media, guard := g, group := c.group, breach := breach }
       return .msg i (← next ())
     | .event label r => return .act (← role here r) label (← next ())
     | .choice bs => return Global.andThen (.choice (← nest here bs)) (← next ())
@@ -1827,15 +1831,15 @@ partial def writeBranches (ind kw sep : String) (bs : List (List Stmt)) : List S
 partial def writeAnnotated (ind : String) (t : Option Generative.TimeExpr) (as : List Generative.Amount) : Stmt → List String
   | .timed t' m => writeAnnotated ind (some t') as m
   | .valued a' m => writeAnnotated ind t (a' :: as) m
-  | .msg id label src dst cause route status media guard =>
-    (writeStmt ind (.msg id label src dst cause route status media none)).map fun line =>
+  | .msg id label src dst cause route status media guard breach =>
+    (writeStmt ind (.msg id label src dst cause route status media none false)).map fun line =>
       (line.dropEnd 1).toString ++
         (match as with
          | [] => ""
          | [a] => if a.reverse then " amount { " ++ showAmount a ++ "; }" else " amount " ++ showAmount a
          | _ => " amount { " ++ " ".intercalate (as.map fun a => showAmount a ++ ";") ++ " }") ++
         (t.map timeText).getD "" ++
-        (guard.map (" where " ++ ·)).getD "" ++ ";"
+        (guard.map (" where " ++ ·)).getD "" ++ (if breach then " breach" else "") ++ ";"
   | .event label r => [ind ++ showIdent label ++ " at " ++ showIdent r ++ (t.map timeText).getD "" ++ ";"]
   | _ => []
 
@@ -1855,14 +1859,14 @@ partial def writeStmt (ind : String) : Stmt → List String
       (if weights.isEmpty then [] else [ind ++ "  probability " ++ (weights[i]!).text ++ ":"]) ++ writeStmts (ind ++ "  ") b
     [ind ++ "choice at " ++ showIdent actor ++ " using declared(" ++ showString name ++ ") {"] ++
       List.flatten (decorated.zipIdx |>.map fun (lines,i) => (if i == 0 then [] else [ind ++ "} or {"]) ++ lines) ++ [ind ++ "}"]
-  | .msg id label src dst cause route status media guard =>
+  | .msg id label src dst cause route status media guard breach =>
     [ind ++ (match id with | some i => showIdent i ++ ": " | none => "") ++ showIdent label ++
       " from " ++ showIdent src ++ " to " ++ showIdent dst ++
       (match cause with | some c => " cause " ++ showIdent c | none => "") ++
       (match route with | some r => " route " ++ showString r | none => "") ++
       (match status with | some s => s!" status {s}" | none => "") ++
       (match media with | some m => " media " ++ showString m | none => "") ++
-      (match guard with | some g => " where " ++ g | none => "") ++ ";"]
+      (match guard with | some g => " where " ++ g | none => "") ++ (if breach then " breach" else "") ++ ";"]
   | .event label r => [ind ++ showIdent label ++ " at " ++ showIdent r ++ ";"]
   | .accrue as =>
     match as with

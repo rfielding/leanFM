@@ -92,7 +92,7 @@ labels within d, declares d for each pair (the label of message id, each require
 def declared (body : List Text.Stmt) : List Declared :=
   let ss := flat body
   let labelOf (id : String) : Option String := ss.findSome? fun
-    | .msg (some i) l _ _ _ _ _ _ _ => if i == id then some l else none
+    | .msg (some i) l _ _ _ _ _ _ _ _ => if i == id then some l else none
     | _ => none
   let clocks : List (String × List String) := ss.filterMap fun
     | .clock n refs => some (n, refs)

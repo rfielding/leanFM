@@ -70,6 +70,8 @@ structure Interaction (R : Type) where
   /-- The fields it echoes from its cause (selfhost.session.identity.echo): each equals the field of
   its name in the message this one answers. A condition, like a where conjunct; set from the types. -/
   echoes : List String := []
+  /-- marked breach (selfhost.logic.deontic): the atom violated holds after it; no other rule reads it -/
+  breach : Bool := false
   deriving Repr
 
 inductive Global (R : Type) where

@@ -300,6 +300,7 @@ partial def stmt (roles : List String) (j : Json) : W Stmt := do
     return .msg (str j "id") l ((str j "from").getD "") ((str j "to").getD "") (str j "cause") (str j "route")
       ((j.getObjVal? "status").toOption.bind (·.getNat?.toOption))
       ((str j "media").filter Session.Text.validMedia) (str j "where")
+      ((j.getObjValAs? Bool "breach").toOption.getD false)
   if let some l := str j "event" then return .event l ((str j "at").getD "")
   if (j.getObjVal? "choice").isOk then return .choice (← branchesOf roles j "choice")
   if (j.getObjVal? "parallel").isOk then return .par (← branchesOf roles j "parallel")
@@ -567,7 +568,7 @@ where
       let note := " - ".intercalate (pending.toList ++ amounts.map amountNote ++ (time.map timeNote).toList)
       modify (·.push note)
       let tagged := match core with
-        | .msg id label src dst cause route status media guard => Text.Stmt.msg id (label ++ tag ++ toString k) src dst cause route status media guard
+        | .msg id label src dst cause route status media guard br => Text.Stmt.msg id (label ++ tag ++ toString k) src dst cause route status media guard br
         | .event label role => .event (label ++ tag ++ toString k) role
         | other => other
       -- the annotations wrap the tagged step again, in the order the parser wrote them
@@ -3458,7 +3459,7 @@ protocol PlaceOrder (Client, Shop, Bank) {
 
 | statement | meaning |
 |---|---|
-| `x: Label from A to B cause y route \"...\" status 201 media \"image/png\" where e;` | a message; `x:`, `cause`, `route`, `status`, `media` and `where` are optional; `media` says the body is raw bytes of that type instead of JSON, so the message's fields travel as `Header`, `PathParam` or `QueryParam`; `cause y` names an earlier id, and a response's cause chain reaches its request |
+| `x: Label from A to B cause y route \"...\" status 201 media \"image/png\" where e breach;` | a message; `x:`, `cause`, `route`, `status`, `media`, `where` and `breach` are optional; `breach` marks a message that breaks the rules the protocol still allows (a failing role, an attacker), read by the logic's violated atom and permitted, forbidden and obliged, and by nothing else; `media` says the body is raw bytes of that type instead of JSON, so the message's fields travel as `Header`, `PathParam` or `QueryParam`; `cause y` names an earlier id, and a response's cause chain reaches its request |
 | `Label at A;` | something a role does on its own |
 | `choice { ... } or { ... }` | exactly one branch happens; the role that sends the first message of every branch decides (`select` in its local type); the others learn the branch from what reaches them (`offer`) |
 | `parallel { ... } and { ... }` | branches run concurrently; what follows waits for all |

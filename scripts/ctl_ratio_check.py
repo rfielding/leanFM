@@ -10,6 +10,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join(ROOT, "book", "generated", "ctl-ratio.json")
+MODES = os.path.join(ROOT, "book", "generated", "ctl-ratio-modes.json")
 
 
 def failures(j):
@@ -50,15 +51,21 @@ def main():
     if "--self-test" in sys.argv:
         self_test()
         return 0
-    if not os.path.exists(PATH):
-        print(f"FAIL: {os.path.relpath(PATH, ROOT)} is missing; run make ctl-ratio")
-        return 1
-    bad = failures(json.load(open(PATH)))
-    for b in bad:
-        print("FAIL: ctl-ratio:", b, "(rerun make ctl-ratio; if it still fails, the checker is no longer linear)")
-    if not bad:
-        print("ok: the committed ratio test finds the checker's time linear in |f|")
-    return 1 if bad else 0
+    status = 0
+    # CTL alone, then the modes beyond it (can, knowsThat) over a model with senders and receivers
+    for path, what in [(PATH, "CTL"), (MODES, "CTL with can and knowsThat")]:
+        if not os.path.exists(path):
+            print(f"FAIL: {os.path.relpath(path, ROOT)} is missing; run make ctl-ratio")
+            status = 1
+            continue
+        bad = failures(json.load(open(path)))
+        for b in bad:
+            print(f"FAIL: {os.path.basename(path)}:", b, "(rerun make ctl-ratio; if it still fails, the checker is no longer linear)")
+        if bad:
+            status = 1
+        else:
+            print(f"ok: the committed ratio test finds the checker's time linear in |f| ({what})")
+    return status
 
 
 if __name__ == "__main__":

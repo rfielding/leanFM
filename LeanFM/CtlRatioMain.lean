@@ -11,10 +11,15 @@ def sizes : List Nat := [100, 300, 1000, 3000, 10000, 30000]
 def perSize : Nat := 5
 def states : Nat := 2000
 
-/-- `leanfm-ctl-ratio [DIR/]`: the outputs go to DIR (book/generated/ unless given), so a video's capture
-measures afresh without touching the book's committed run. -/
-def main (args : List String) : IO UInt32 := do
-  let some m := model states | IO.eprintln "ctl-ratio: the random model could not be built"; return 1
+/-- `leanfm-ctl-ratio [--modes] [DIR/]`: the outputs go to DIR (book/generated/ unless given), so a
+video's capture measures afresh without touching the book's committed run. With --modes the formulas
+also use the coalition and knowledge operators over a model whose steps have senders and receivers,
+and the outputs are named ctl-ratio-modes. -/
+def main (args0 : List String) : IO UInt32 := do
+  let modes := args0.contains "--modes"
+  let args := args0.filter (· != "--modes")
+  let name := if modes then "ctl-ratio-modes" else "ctl-ratio"
+  let some m := model states (withRoles := modes) | IO.eprintln "ctl-ratio: the random model could not be built"; return 1
   -- fail at the first assumption: the timings mean nothing over a model smaller than its states
   if m.size < states then
     IO.eprintln s!"ctl-ratio: the random model has {m.size} nodes, fewer than its {states} states; nothing was timed"
@@ -22,13 +27,13 @@ def main (args : List String) : IO UInt32 := do
   let mut checksum := 0
   -- warm-up: one formula of each size, untimed
   for s in sizes do
-    checksum := checksum + ((Model.sat m (formula s 99)).filter id).size
+    checksum := checksum + ((Model.sat m (formula s 99 modes)).filter id).size
   let mut pts : Array Point := #[]
   for s in sizes do
     let mut total : Float := 0
     let mut measured := 0
     for k in [0:perSize] do
-      let f := formula s (UInt64.ofNat (1000 * s + k))
+      let f := formula s (UInt64.ofNat (1000 * s + k)) modes
       measured := measured + dagSize f
       let t0 ← IO.monoNanosNow
       let r := Model.sat m f
@@ -48,17 +53,17 @@ def main (args : List String) : IO UInt32 := do
     ("points", Json.arr (pts.map fun p => Json.mkObj [("asked", toJson p.asked), ("size", toJson p.size), ("ms", Json.str (fmt p.ms 4))])),
     ("orders", Json.arr (rs.toArray.map fun o => Json.mkObj [("order", Json.str o.name), ("slope", Json.str (fmt o.slope 3)),
       ("spread", Json.str (fmt o.spread 5)), ("reading", Json.str (reading o.slope)), ("ratios", toJson (o.ratios.map (fmt · 6)))]))]
-  IO.FS.writeFile (out ++ "ctl-ratio.json") (j.pretty ++ "\n")
+  IO.FS.writeFile (out ++ name ++ ".json") (j.pretty ++ "\n")
   let rows := pts.toList.map fun p => s!"{p.size} & {fmt p.ms 3} \\\\"
   let slopes := rs.map fun o => s!"${o.name.replace "lg" "\\lg"}$ & {fmt o.spread 3} & {fmt o.slope} & {reading o.slope} \\\\"
-  IO.FS.writeFile (out ++ "ctl-ratio.tex") (
+  IO.FS.writeFile (out ++ name ++ ".tex") (
     s!"\\noindent Model: {m.size} nodes. Sizes: {pts[0]!.size} to {pts.back!.size} distinct subformulas, {perSize} formulas at each. Order found: ${(found rs).replace "lg" "\\lg"}$.\n" ++
     "\\begin{center}\\begin{tabular}{rr}\n$|f|$ & average finish (ms) \\\\ \\hline\n" ++ "\n".intercalate rows ++
     "\n\\end{tabular}\\qquad\\begin{tabular}{lrrl}\norder $g$ & spread & slope & the ratio \\\\ \\hline\n" ++ "\n".intercalate slopes ++
     "\n\\end{tabular}\\end{center}\n")
-  for (name, d) in [("ctl-ratio-scatter", scatter pts.toList), ("ctl-ratio-test", ratioChart pts.toList rs)] do
-    IO.FS.writeFile s!"{out}{name}-light.svg" (d.svg .light)
-    IO.FS.writeFile s!"{out}{name}-dark.svg" (d.svg .dark)
+  for (chart, d) in [(name ++ "-scatter", scatter pts.toList), (name ++ "-test", ratioChart pts.toList rs)] do
+    IO.FS.writeFile s!"{out}{chart}-light.svg" (d.svg .light)
+    IO.FS.writeFile s!"{out}{chart}-dark.svg" (d.svg .dark)
   let bad := failures rs
   for b in bad do IO.eprintln s!"ctl-ratio: {b}"
   return if bad.isEmpty then 0 else 1

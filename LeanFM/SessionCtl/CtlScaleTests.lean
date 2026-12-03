@@ -100,6 +100,7 @@ def refused (s : String) (b : Bounds := bounds) : Bool := (parseFormula (Json.st
 #guard refused "#1=(and #1# stop)"
 #guard refused "(AG #.(launch))"
 #guard refused "(AG [x])"
+#guard refused "(derives A k)"
 #guard refused "(knows A k)"
 #guard refused "(AG (after))"
 #guard refused "(AG stop) (EF stop)"

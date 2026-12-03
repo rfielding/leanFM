@@ -33,4 +33,34 @@ def yesNo := play small ["Shop"] defaultMaxStrategies [("1", "(leadsTo (on Req) 
 -- the strategy limit: past it nothing is concluded
 #guard (reading (play small ["Shop"] 2 [("1", "(leadsTo (on Req) (on Yes))")])).startsWith "3 strategies for Shop, over the limit of 2"
 
+-- ATL decides the always and inevitably criteria exactly, cut or not (selfhost.logic.atl): Shop can
+-- keep No from ever happening and make Yes come, while Client cannot; leadsTo is no shape it decides
+def atlOf' (r : Except String (Json × List String)) : String :=
+  match r with
+  | .ok (j, _) => (j.getObjValD "atl").compress
+  | .error e => e
+#guard atlOf' (play small ["Shop"] defaultMaxStrategies [("1", "(never (on No))"), ("2", "(inevitably (on Yes))"), ("3", "(leadsTo (on Req) (on Yes))")]) ==
+  "[{\"formula\":\"(can (Shop) (always (not (on No))))\",\"id\":\"1\",\"verdict\":\"proved\"},{\"formula\":\"(can (Shop) (eventually (on Yes)))\",\"id\":\"2\",\"verdict\":\"proved\"}]"
+#guard match play small ["Client"] defaultMaxStrategies [("1", "(never (on No))")] with
+  | .ok (j, _) => (j.getObjValD "atl").compress.contains "\"verdict\":\"disproved\""
+  | .error _ => false
+-- past the strategy limit the search concludes nothing, but ATL's verdicts stand, and a defeated
+-- criterion is a finding
+#guard match play small ["Client"] 0 [("1", "(never (on No))")] with
+  | .ok (j, fs) => (j.getObjValAs? Bool "cut").toOption == some true &&
+      ((j.getObjValAs? String "reading").toOption.getD "").endsWith "ATL still decides 1 criterion alone exactly, and the environment defeats 1" &&
+      fs.any (·.endsWith "(decided by ATL)")
+  | .error _ => false
+-- ATL never contradicts the search: what ATL disproves, no strategy realizes alone
+def agrees (r : Except String (Json × List String)) : Bool :=
+  match r with
+  | .ok (j, _) =>
+    let alone := ((j.getObjValD "alone").getArr?).toOption.getD #[]
+    let atl := ((j.getObjValD "atl").getArr?).toOption.getD #[]
+    atl.all fun a => (a.getObjValAs? String "verdict").toOption != some "disproved" ||
+      alone.any fun x => (x.getObjValAs? String "id").toOption == (a.getObjValAs? String "id").toOption && (x.getObjValAs? Bool "realizable").toOption == some false
+  | .error _ => false
+#guard agrees (play small ["Client"] defaultMaxStrategies [("1", "(never (on No))"), ("2", "(inevitably (on Yes))")])
+#guard agrees (play small ["Shop"] defaultMaxStrategies [("1", "(never (on No))"), ("2", "(inevitably (on Yes))")])
+
 end LeanFM.SpecGameTests

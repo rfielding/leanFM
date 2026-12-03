@@ -159,6 +159,48 @@ def main : IO Unit := do
         if mine != ref then throw <| IO.userError s!"disagreement on {t.id}: {fs}"
         compared := compared + 1
   expect s!"fixpoint labelling agrees with LeanFM.CTL ({compared} checks)" (compared > 0)
+  -- the derivation atom is derives; its earlier name knows is refused naming derives and knowsThat
+  expect "knows is refused naming derives" ((reasonOf (call "check_ctl" "{\"task\": \"mcp_logic_consult\", \"formula\": {\"EF\": {\"knows\": {\"actor\": \"Agent\", \"term\": {\"atom\": \"x_secr\"}}}}}")).contains "knows is now derives")
+  expect "(knows ...) is refused naming derives" (match parseSexpr "(knows Agent x)" with | .error e => e.contains "knowsThat" | .ok _ => false)
+  -- selfhost.logic.knows-that: A asks B, B tells C yes or no, C tells A; A sees neither Yes nor No.
+  -- The union-find classes agree with a search over silent steps at every node
+  let relay := parseJ "{\"states\": [\"s0\", \"s1\", \"s2\", \"s3\", \"s4\", \"s5\"], \"initial\": \"s0\", \"terminals\": [\"s4\", \"s5\"], \"transitions\": [{\"src\": \"s0\", \"dst\": \"s1\", \"message\": \"Ask\", \"from\": \"A\", \"to\": \"B\"}, {\"src\": \"s1\", \"dst\": \"s2\", \"message\": \"Yes\", \"from\": \"B\", \"to\": \"C\"}, {\"src\": \"s1\", \"dst\": \"s3\", \"message\": \"No\", \"from\": \"B\", \"to\": \"C\"}, {\"src\": \"s2\", \"dst\": \"s4\", \"message\": \"Tell\", \"from\": \"C\", \"to\": \"A\"}, {\"src\": \"s3\", \"dst\": \"s5\", \"message\": \"Tell2\", \"from\": \"C\", \"to\": \"A\"}]}"
+  match (parseDraft relay).toOption.bind (buildModel ·) with
+  | none => throw <| IO.userError "the relay builds no model"
+  | some m =>
+    let cases : List (String × Bool) := [
+      ("(always (implies (on Yes) (knowsThat A (on Yes))))", false), ("(always (implies (on Yes) (knowsThat C (on Yes))))", true),
+      ("(always (implies (on Tell) (knowsThat A (on Tell))))", true), ("(always (implies (on Ask) (knowsThat B (on Ask))))", true),
+      ("(knowsThat A (possibly (on Tell)))", true), ("(always (implies (on Ask) (knowsThat A (possibly (on Tell)))))", false)]
+    for (fs, want) in cases do
+      let f := (parseSexpr fs).toOption.getD .ff
+      let lin := Model.sat m f
+      if lin != Model.satTree m f then throw <| IO.userError s!"knowsThat disagrees with the search on {fs}"
+      expect s!"{fs} reads back from JSON" ((parseFormula f.toJson).toOption == some f)
+      expect s!"{fs} is {want}" (Model.get lin 0 == want)
+      expect s!"{fs} reads back" ((parseSexpr (Dag.ofFormula f).toSexpr).toOption == some f)
+  -- selfhost.logic.atl: the linear coalition evaluation (satE) agrees with the fixpoint labelling
+  -- (satTree) at every node of a game where A and B each own choices and one state is both's
+  let game := parseJ "{\"states\": [\"s0\", \"s1\", \"s2\", \"done\", \"bad\"], \"initial\": \"s0\", \"terminals\": [\"done\", \"bad\"], \"transitions\": [{\"src\": \"s0\", \"dst\": \"s1\", \"message\": \"Left\", \"from\": \"A\", \"to\": \"B\"}, {\"src\": \"s0\", \"dst\": \"s2\", \"message\": \"Right\", \"from\": \"A\", \"to\": \"B\"}, {\"src\": \"s1\", \"dst\": \"done\", \"message\": \"Win\", \"from\": \"B\", \"to\": \"A\"}, {\"src\": \"s1\", \"dst\": \"s0\", \"message\": \"Back\", \"from\": \"B\", \"to\": \"A\"}, {\"src\": \"s2\", \"dst\": \"done\", \"message\": \"Win2\", \"from\": \"A\", \"to\": \"B\"}, {\"src\": \"s2\", \"dst\": \"bad\", \"message\": \"Lose\", \"from\": \"B\", \"to\": \"A\"}]}"
+  match (parseDraft game).toOption.bind (buildModel ·) with
+  | none => throw <| IO.userError "the coalition game builds no model"
+  | some m =>
+    let cases : List (String × Bool) := [
+      ("(can (A) (eventually (or (on Win) (on Win2))))", false), ("(can (A B) (eventually (on Win)))", true),
+      ("(can (B) (never (on Win2)))", false), ("(can (A) (never (on Lose)))", true),
+      ("(can (A) (next (on Left)))", true), ("(can (B) (next (on Left)))", false),
+      ("(can (A) (until (not (on Lose)) stop))", true), ("(can (A) (until (not (on Lose)) (on Win2)))", false), ("(can (B) (always (not stop)))", false),
+      -- at s2 A may wait: B can move there, and some role always moves, so B sends Lose
+      ("(can (A) (eventually (on Lose)))", true), ("(can (A) (next (on Right)))", true)]
+    for (fs, want) in cases do
+      let f := (parseSexpr fs).toOption.getD .ff
+      let lin := Model.sat m f
+      let ref := Model.satTree m f
+      if lin != ref then throw <| IO.userError s!"coalition evaluation disagrees with the labelling on {fs}"
+      expect s!"{fs} reads back from JSON" ((parseFormula f.toJson).toOption == some f)
+      expect s!"{fs} is {want}" (Model.get lin 0 == want)
+      -- written back as the reader reads it
+      expect s!"{fs} reads back" ((parseSexpr (Dag.ofFormula f).toSexpr).toOption == some f)
   let draftChain := fun (n : Nat) =>
     let states := (List.range n).map (fun i => "\"s" ++ toString i ++ "\"")
     let trs := (List.range (n - 1)).map fun i =>
@@ -345,33 +387,34 @@ def main : IO Unit := do
   let ask := fun (evs : List Json) (atEv : String) (q : Option Json) =>
     let base := [("events", Json.arr evs.toArray), ("actor", Json.str "Ivo"), ("at", Json.str atEv),
       ("initial", Json.arr ivo.toArray)]
-    (run LeanFM.LLMGenerated.Catalog.canonical "knows" (Json.mkObj (base ++ (match q with | some j => [("query", j)] | none => [])))).getD (.error "no tool")
-  expect "knows: before Alice answers, Ivo cannot derive nb" (verdictOf (ask lowe "e3" (some (at_ "nb"))) == "disproved")
+    (run LeanFM.LLMGenerated.Catalog.canonical "derives" (Json.mkObj (base ++ (match q with | some j => [("query", j)] | none => [])))).getD (.error "no tool")
+  expect "derives: before Alice answers, Ivo cannot derive nb" (verdictOf (ask lowe "e3" (some (at_ "nb"))) == "disproved")
   let leaked := ask lowe "e5" (some (at_ "nb"))
-  expect "knows: after Alice answers, Ivo can derive nb" (verdictOf leaked == "proved")
-  expect "knows: the derivation names the delivering event and the key used" (match leaked with
+  expect "derives: after Alice answers, Ivo can derive nb" (verdictOf leaked == "proved")
+  expect "derives: the derivation names the delivering event and the key used" (match leaked with
     | .ok j => let d := ((j.getObjValD "evidence").getObjValD "derivation").compress
                d.contains "\"held\":\"e5\"" && d.contains "opened {nb}pk(I) with sk(I)"
     | _ => false)
-  expect "knows: Ivo learns na from Alice's first message" (match ask lowe "e5" none with
+  expect "derives: Ivo learns na from Alice's first message" (match ask lowe "e5" none with
     | .ok j => verdictOf (.ok j) == "derived" && (j.getObjValD "holds").compress.contains "{\"from\":\"e1\",\"how\":\"first part of na, A\",\"term\":\"na\"}"
     | _ => false)
   -- an event outside the causal past never contributes; the same event inside it does
   let leak := ev "z" "Mallory" "Ivo" [] (json% {sk: "A"})
-  expect "knows: a concurrent leak of sk(A) does not count" (verdictOf (ask (leak :: lowe) "e3" (some (at_ "nb"))) == "disproved")
+  expect "derives: a concurrent leak of sk(A) does not count" (verdictOf (ask (leak :: lowe) "e3" (some (at_ "nb"))) == "disproved")
   let linked := leak :: lowe.map (fun e => if (e.getObjValD "id") == Json.str "e3" then e.setObjVal! "causeIds" (json% ["e2", "z"]) else e)
-  expect "knows: the same leak in the causal past opens Bob's reply" (verdictOf (ask linked "e3" (some (at_ "nb"))) == "proved")
+  expect "derives: the same leak in the causal past opens Bob's reply" (verdictOf (ask linked "e3" (some (at_ "nb"))) == "proved")
   let one := fun (t q : Json) (init : List Json) =>
+    -- knows, the tool's earlier name, is still answered
     (run LeanFM.LLMGenerated.Catalog.canonical "knows" (Json.mkObj [("events", Json.arr #[ev "m" "Bob" "Ivo" [] t]), ("actor", Json.str "Ivo"),
       ("at", Json.str "m"), ("initial", Json.arr init.toArray), ("query", q)])).getD (.error "no tool")
-  expect "knows: a signature opens with the public key" (verdictOf (one (enc (json% {sk: "B"}) (at_ "m")) (at_ "m") [pkT "B"]) == "proved")
-  expect "knows: a public-key ciphertext stays closed without the private key" (verdictOf (one (enc (pkT "B") (at_ "m")) (at_ "m") [pkT "B"]) == "disproved")
-  expect "knows: a hash is never inverted" (verdictOf (one (json% {hash: $(at_ "pw")}) (at_ "pw") []) == "disproved")
-  expect "knows: a hash can be recomputed from its input" (verdictOf (one (at_ "pw") (json% {hash: $(at_ "pw")}) []) == "proved")
-  expect "knows: a malformed term is rejected" (verdictOf (one (json% {atom: 3}) (at_ "m") []) == "rejected")
-  expect "knows: a term with two constructors is rejected" (verdictOf (one (json% {atom: "a", key: "k"}) (at_ "m") []) == "rejected")
-  expect "knows: an unknown event is rejected" (verdictOf (ask lowe "e9" none) == "rejected")
-  -- logic-knows-atom: knowledge as a state label inside check_ctl
+  expect "derives: a signature opens with the public key" (verdictOf (one (enc (json% {sk: "B"}) (at_ "m")) (at_ "m") [pkT "B"]) == "proved")
+  expect "derives: a public-key ciphertext stays closed without the private key" (verdictOf (one (enc (pkT "B") (at_ "m")) (at_ "m") [pkT "B"]) == "disproved")
+  expect "derives: a hash is never inverted" (verdictOf (one (json% {hash: $(at_ "pw")}) (at_ "pw") []) == "disproved")
+  expect "derives: a hash can be recomputed from its input" (verdictOf (one (at_ "pw") (json% {hash: $(at_ "pw")}) []) == "proved")
+  expect "derives: a malformed term is rejected" (verdictOf (one (json% {atom: 3}) (at_ "m") []) == "rejected")
+  expect "derives: a term with two constructors is rejected" (verdictOf (one (json% {atom: "a", key: "k"}) (at_ "m") []) == "rejected")
+  expect "derives: an unknown event is rejected" (verdictOf (ask lowe "e9" none) == "rejected")
+  -- logic-knows-atom: derivability as a state label inside check_ctl (the derives atom)
   let nsDraft := fun (lowe : Bool) =>
     let m2 := if lowe then json% {tuple: [$(at_ "na"), $(at_ "nb_secr"), $(at_ "B")]} else json% {tuple: [$(at_ "na"), $(at_ "nb_secr")]}
     let tr := fun (src dst msg frm to_ : String) (t : Json) =>
@@ -389,12 +432,12 @@ def main : IO Unit := do
                            tr "s1" "s2" "IvoAsAlice" "Ivo" "Bob" (enc (pkT "B") (json% {tuple: [$(at_ "na"), $(at_ "A")]})),
                            tr "s2" "s3" "BobReplies" "Bob" "Alice" (enc (pkT "A") m2)] ++ toAlice),
            knowledge: {Net: {initial: $(ivo), seesAll: true}}}
-  let breach := json% {never: {and: [{on: "BobFinishes"}, {knows: {actor: "Net", term: {atom: "nb_secr"}}}]}}
+  let breach := json% {never: {and: [{on: "BobFinishes"}, {derives: {actor: "Net", term: {atom: "nb_secr"}}}]}}
   let nsRes := call "check_ctl" ((Json.mkObj [("task", nsDraft false), ("formula", breach)]).compress)
-  expect "knows atom: the 1978 protocol leaks Bob's nonce" (verdictOf nsRes == "disproved")
-  expect "knows atom: the counterexample shows the network holding nb" (match nsRes with
+  expect "derives atom: the 1978 protocol leaks Bob's nonce" (verdictOf nsRes == "disproved")
+  expect "derives atom: the counterexample shows the network holding nb" (match nsRes with
     | .ok j => ((lastStep (.ok j)).getObjValD "holds").compress.contains "\"nb_secr\"" | _ => false)
-  expect "knows atom: with Lowe's fix the leak is gone"
+  expect "derives atom: with Lowe's fix the leak is gone"
     (verdictOf (call "check_ctl" ((Json.mkObj [("task", nsDraft true), ("formula", breach)]).compress)) == "proved")
   -- one state, two histories: reached with and without a leak, it is two nodes of the model
   let fork := json% {id: "fork", states: ["s0", "s1", "s2"], initial: "s0", terminals: ["s2"],
@@ -403,26 +446,26 @@ def main : IO Unit := do
                   {src: "s1", dst: "s2", message: "Sealed", «from»: "X", to: "Eve", term: {enc: {key: {key: "k"}, body: {atom: "s_secr"}}}}],
     knowledge: {Eve: {initial: []}}}
   let at2 := fun (f : Json) => verdictOf (call "check_ctl" ((Json.mkObj [("task", fork), ("formula", f)]).compress))
-  expect "knows atom: some history reaches the end knowing s"
-    (at2 (json% {EF: {and: [{"at": "s2"}, {knows: {actor: "Eve", term: {atom: "s_secr"}}}]}}) == "proved")
-  expect "knows atom: another reaches it without knowing s"
-    (at2 (json% {EF: {and: [{"at": "s2"}, {not: {knows: {actor: "Eve", term: {atom: "s_secr"}}}}]}}) == "proved")
-  expect "knows atom: so it is not true on every path"
-    (at2 (json% {AG: {implies: [{"at": "s2"}, {knows: {actor: "Eve", term: {atom: "s_secr"}}}]}}) == "disproved")
-  -- asking whether an actor knows a term is a secrecy question: the term must be marked first
+  expect "derives atom: some history reaches the end knowing s"
+    (at2 (json% {EF: {and: [{"at": "s2"}, {derives: {actor: "Eve", term: {atom: "s_secr"}}}]}}) == "proved")
+  expect "derives atom: another reaches it without knowing s"
+    (at2 (json% {EF: {and: [{"at": "s2"}, {not: {derives: {actor: "Eve", term: {atom: "s_secr"}}}}]}}) == "proved")
+  expect "derives atom: so it is not true on every path"
+    (at2 (json% {AG: {implies: [{"at": "s2"}, {derives: {actor: "Eve", term: {atom: "s_secr"}}}]}}) == "disproved")
+  -- asking whether an actor can derive a term is a secrecy question: the term must be marked first
   let unmarked := fun (f : Json) => call "check_ctl" ((Json.mkObj [("task", fork), ("formula", f)]).compress)
-  expect "knows atom: a term not named _secr is rejected, naming the _secr name to give it"
-    (verdictOf (unmarked (json% {EF: {knows: {actor: "Eve", term: {key: "k"}}}})) == "rejected" &&
-     has (reasonOf (unmarked (json% {EF: {knows: {actor: "Eve", term: {key: "k"}}}}))) "k, which is not marked secret: name it with _secr (k_secr)")
-  expect "knows atom: a name ending in _secr is marked, inside a compound term too"
-    (verdictOf (unmarked (json% {EF: {knows: {actor: "Eve", term: {hash: {atom: "pw_secr"}}}}})) == "disproved" &&
-     at2 (json% {EF: {knows: {actor: "Eve", term: {pair: [{atom: "s_secr"}, {key: "k"}]}}}}) == "proved")
-  expect "knows atom: a draft cannot mark secrets in a list; naming is the only mark"
+  expect "derives atom: a term not named _secr is rejected, naming the _secr name to give it"
+    (verdictOf (unmarked (json% {EF: {derives: {actor: "Eve", term: {key: "k"}}}})) == "rejected" &&
+     has (reasonOf (unmarked (json% {EF: {derives: {actor: "Eve", term: {key: "k"}}}}))) "k, which is not marked secret: name it with _secr (k_secr)")
+  expect "derives atom: a name ending in _secr is marked, inside a compound term too"
+    (verdictOf (unmarked (json% {EF: {derives: {actor: "Eve", term: {hash: {atom: "pw_secr"}}}}})) == "disproved" &&
+     at2 (json% {EF: {derives: {actor: "Eve", term: {pair: [{atom: "s_secr"}, {key: "k"}]}}}}) == "proved")
+  expect "derives atom: a draft cannot mark secrets in a list; naming is the only mark"
     (has (reasonOf (call "check_ctl" ((Json.mkObj [("task", fork.setObjVal! "secrets" (json% [{atom: "s_secr"}])), ("formula", json% {EF: "stop"})]).compress))) "name each secret with _secr")
-  expect "knows atom: an undeclared actor is rejected"
-    (at2 (json% {EF: {knows: {actor: "Mallory", term: {atom: "s_secr"}}}}) == "rejected")
-  expect "knows atom: canonical tasks declare no knowledge"
-    (verdictOf (call "check_ctl" "{\"task\": \"mcp_logic_consult\", \"formula\": {\"EF\": {\"knows\": {\"actor\": \"Agent\", \"term\": {\"atom\": \"x\"}}}}}") == "rejected")
+  expect "derives atom: an undeclared actor is rejected"
+    (at2 (json% {EF: {derives: {actor: "Mallory", term: {atom: "s_secr"}}}}) == "rejected")
+  expect "derives atom: canonical tasks declare no knowledge"
+    (verdictOf (call "check_ctl" "{\"task\": \"mcp_logic_consult\", \"formula\": {\"EF\": {\"derives\": {\"actor\": \"Agent\", \"term\": {\"atom\": \"x\"}}}}}") == "rejected")
   -- logic-protocol: Needham-Schroeder declared as data, the attacker generated
   let v := fun (x : String) => json% {var: $(x)}
   let encP := fun (k b : Json) => json% {enc: {key: $(k), body: $(b)}}
@@ -448,7 +491,7 @@ def main : IO Unit := do
     , ("domain", json% [$(at_ "na"), $(at_ "nb_secr"), $(at_ "ni")])
     , ("domains", json% {x: [$(at_ "A"), $(at_ "B"), $(at_ "I")]})
     , ("formula", f) ]
-  let secrecy := json% {never: {and: [{claimed: "commit(B, A)"}, {knows: {actor: "Ivo", term: {atom: "nb_secr"}}}]}}
+  let secrecy := json% {never: {and: [{claimed: "commit(B, A)"}, {derives: {actor: "Ivo", term: {atom: "nb_secr"}}}]}}
   let agreement := json% {never: {and: [{claimed: "commit(B, A)"}, {not: {claimed: "running(A, B)"}}]}}
   let proto := fun (lowe : Bool) (f : Json) => (run LeanFM.LLMGenerated.Catalog.canonical "check_protocol" (nsArgs lowe f)).getD (.error "no tool")
   let attack := proto false secrecy
@@ -637,7 +680,7 @@ def main : IO Unit := do
   rReject "check_reassembly: a signature with the decoy mark is rejected" (json% {signature: "A.B"}) "may not contain ."
   rReject "check_reassembly: an unknown policy is rejected" (json% {box: "middle"}) "\"first\""
   rReject "check_reassembly: an unknown mode is rejected" (json% {mode: "loud"}) "blocking"
-  expect "knows: a dangling reference is rejected" (verdictOf (ask [ev "e1" "A" "Ivo" ["e0"] (at_ "x")] "e1" none) == "rejected")
+  expect "derives: a dangling reference is rejected" (verdictOf (ask [ev "e1" "A" "Ivo" ["e0"] (at_ "x")] "e1" none) == "rejected")
   expect "oversized arguments rejected"
     (verdictOf ((run LeanFM.LLMGenerated.Catalog.canonical "explain_formula" (Json.mkObj [("formula", Json.str (String.ofList (List.replicate 70000 'x')))])).getD (.error "")) == "rejected")
   -- the secret atom over a draft (decision logic-ctl-model): a transition carries secret field paths

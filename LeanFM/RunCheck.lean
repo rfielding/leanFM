@@ -65,6 +65,11 @@ partial def unjudged : Formula → Option String
   | .not g | .ex g | .ax g | .ef g | .af g | .eg g | .ag g => unjudged g
   | .and fs | .or fs => fs.findSome? unjudged
   | .implies a b | .eu a b | .au a b | .ew a b | .aw a b => (unjudged a).orElse fun _ => unjudged b
+  -- a strategy is about every way the others can move, which one run does not show (selfhost.logic.atl)
+  | g@(.canNext ..) | g@(.canUntil ..) | g@(.canAlways ..) =>
+    some ("(can ...) speaks of strategies over the protocol, which one run cannot show: " ++ g.toJson.compress)
+  | g@(.knowsThat ..) =>
+    some ("knowsThat speaks of the states a role cannot tell apart, which one run cannot show: " ++ g.toJson.compress)
   | g => some g.toJson.compress
 
 /-- `out[i] = b[i] or (a[i] and out[i+1])`, ending in `endV`: until (strong end) or unless (weak). -/

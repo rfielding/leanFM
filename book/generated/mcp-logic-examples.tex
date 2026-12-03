@@ -97,7 +97,7 @@ sequenceDiagram
     LeanFMServer->>Agent: e2 LogicVerdict
 \end{lstlisting}
 
-\medskip\noindent\textbf{Who can derive what (\texttt{knows})}\par\nopagebreak
+\medskip\noindent\textbf{Who can derive what (\texttt{derives})}\par\nopagebreak
 \begin{lstlisting}[language=JSON,breaklines=true]
 {"query": {"atom": "nb"},
  "initial": [{"sk": "I"}],
@@ -121,7 +121,7 @@ sequenceDiagram
 \begin{lstlisting}[language=JSON,breaklines=true]
 {"visible": ["e1", "e2"],
  "verdict": "proved",
- "tool": "knows",
+ "tool": "derives",
  "reading": "Ivo can derive nb at e2",
  "query": "nb",
  "holds":

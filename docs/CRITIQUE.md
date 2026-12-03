@@ -101,11 +101,12 @@ roles as scripts with every channel the attacker's, up to four sessions per role
 (eight threads), variables binding names and nonces from declared domains,
 never whole ciphertexts; attacks needing unboundedly many sessions are out of
 reach. Marked secrets (`_secr`, or listed in `secrets`) each get an
-unconditional never-knows verdict, with the keys that protect them and warnings
+unconditional never-derives verdict, with the keys that protect them and warnings
 for unmarked names that look secret; secrecy relative to a peer is still a
-formula. `knows` is derivability of a term; knowing that a fact holds (`K_a` over
-indistinguishable states, CTLK) and belief (claims as beliefs, BAN-style) are
-not operators. Randomness, key compromise and side channels have no rules.
+formula. `derives` (once `knows`) is derivability of a term; knowing that a fact holds is
+`knowsThat`, over states joined by steps the role does not see (memoryless, so
+linear; perfect recall is not an operator), and belief (claims as beliefs,
+BAN-style) is not an operator. Randomness, key compromise and side channels have no rules.
 `check_reassembly` covers two overlap policies on streams up to four bytes. A
 symbolic model is not a computational cryptographic proof.
 

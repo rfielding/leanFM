@@ -12,7 +12,7 @@ def logicViewMimeType : String := "text/html;profile=mcp-app"
 def logicViewHtml : String := include_str "MCPView.html"
 
 /-- The tools whose results the view draws. -/
-def logicViewTools : List String := ["check_protocol", "check_ctl", "check_reassembly", "knows"]
+def logicViewTools : List String := ["check_protocol", "check_ctl", "check_reassembly", "derives"]
 
 /-- `_meta` for a tool definition that the view draws. -/
 def logicViewToolMeta : Json :=

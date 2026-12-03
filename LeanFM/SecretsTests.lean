@@ -57,8 +57,8 @@ def login (sealed : Bool) (extra : List (String × Json) := []) : Json := loginW
 #guard field (check (login false [("formula", json% {EF: {claimed: "login(Client)"}})])) "verdict" == Json.str "proved"
 #guard secretVerdict (check (login false [("formula", json% {EF: {claimed: "login(Client)"}})])) "hpasswd_secr" == "leaked"
 -- a formula asks knows about a secret by its name; an unmarked term is refused
-#guard field (check (login false [("formula", json% {never: {knows: {actor: "Ivo", term: {atom: "hpasswd_secr"}}}})])) "verdict" == Json.str "disproved"
-#guard errorHas (check (hashed false [("formula", json% {EF: {knows: {actor: "Ivo", term: {atom: "Client"}}}})])) "Client, which is not marked secret: name it with _secr (Client_secr)"
+#guard field (check (login false [("formula", json% {never: {derives: {actor: "Ivo", term: {atom: "hpasswd_secr"}}}})])) "verdict" == Json.str "disproved"
+#guard errorHas (check (hashed false [("formula", json% {EF: {derives: {actor: "Ivo", term: {atom: "Client"}}}})])) "Client, which is not marked secret: name it with _secr (Client_secr)"
 
 -- refusals: naming is the only mark, so there is no secrets list; at most 16 secrets; something to ask
 #guard errorHas (check (login false [("secrets", json% [{hash: {atom: "passwd_secr"}}])])) "secrets is not an argument: name each secret with _secr"

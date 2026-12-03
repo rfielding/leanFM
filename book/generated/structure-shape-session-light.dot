@@ -19,7 +19,7 @@ subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.Logic" [label="Logic
-≈3200 lines", fillcolor="#bfdbfe"];
+≈3800 lines", fillcolor="#bfdbfe"];
   "LeanFM.Session.Conform" [label="Conform
 ≈400 lines", fillcolor="#bfdbfe"];
   "LeanFM.Session.Diagram" [label="Diagram

@@ -27,7 +27,7 @@ subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.Logic" [label="Logic
-≈3200 lines", fillcolor="#bfdbfe"];
+≈3800 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_4 { rank=same; "level 4" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.LLMGenerated" [label="LLMGenerated

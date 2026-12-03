@@ -119,6 +119,62 @@ $14{,}757$ distinct subformulas. LeanFM's tests check the evaluator against the 
 semantics at every node, for every formula of depth two over every operator, on a
 draft with a loop, a choice, an ending and a deadlock and on every canonical task.
 
+\section{What a role can force}\label{sec:atl}
+
+CTL asks about some path or every path. A protocol is also a game: each step is the move of the
+role that sends it. Some questions are about strategies, not paths. Can the Shop make sure no card
+is charged, whatever the client and the bank do? Can the Shop make sure of a receipt? These are
+questions in ATL, the logic of what a group of roles can force.
+
+\texttt{(can (Shop) (never (on Charge)))} reads ``the Shop can make sure, whatever the others do,
+that Charge never happens''. Over PlaceOrder it is proved: the Shop answers SoldOut. \texttt{(can
+(Shop) (eventually (on Receipt)))} is disproved, because the Bank may decline. With the Bank on the
+same side, \texttt{(can (Shop Bank) (eventually (on Receipt)))} is proved. The goal is one of
+\texttt{next}, \texttt{eventually}, \texttt{until}, \texttt{always} and \texttt{never}.
+
+A step another role sends must stay inside the goal. Where only the group can move, one of its own
+steps must. Where another role can also move, the group may wait, since no role is made to send. A
+step no one sends, such as waiting at the end, counts as another role's. A proved answer gives the
+strategy, the group's move at each state it reaches. A disproved one gives the run the others can
+force. Each
+operator is one backward pass over the steps, counting the other roles' steps left at each
+state, like AU. The cost stays linear in the model times the formula, which is the rule for any
+logic LeanFM adds. A recorded run shows one path, so a run is never judged against \texttt{can}.
+
+\section{What a role can know}\label{sec:knows-that}
+
+A role acts on what it has seen. A shop that sends a receipt should know the charge went through. A
+client should not learn that the bank declined before the shop tells it. \texttt{(knowsThat R f)}
+says that f holds at every state R cannot tell apart from this one.
+
+Two states look the same to R when steps R neither sends nor receives join them. R has seen
+nothing in between. Over PlaceOrder, after paying, the Client cannot tell Charge, Charged and
+Declined apart. So \texttt{(always (implies (on Declined) (not (knowsThat Client (on
+Declined)))))} is proved, and so is \texttt{(always (implies (on Charged) (knowsThat Shop (on
+Charged))))}.
+
+The classes are found once per role by joining the ends of each silent step, and the operator is
+then one pass, so the check stays linear. This is knowledge without memory. A role may know more
+from its earlier messages than this credits it with. So a proof is knowledge the role really has. A
+disproof means only that it cannot be sure from what it saw since its last message, and the answer
+names the state it cannot tell apart.
+
+\section{What a role may and must do}\label{sec:deontic}
+
+A protocol may model misbehaviour openly: a role that leaks, an attacker, a step that breaks a
+rule. Writing \texttt{breach} after a message marks it. The runs stay the same; only the logic reads
+the mark. The atom \texttt{violated} holds just after a breach message.
+
+Three words then say what honest runs may and must do. \texttt{(permitted f)} says some run reaches f
+with no breach on the way. \texttt{(forbidden f)} says none does. \texttt{(obliged f)} says f or a
+breach comes before the conversation stops; a conversation that never stops is no failure. Each is
+read as the CTL it means, so the cost is CTL's.
+
+In a shop that may log the card to a \texttt{Log} before charging, with that message marked
+\texttt{breach}, two claims are proved: \texttt{(forbidden (on LogCard))} and
+\texttt{(permitted (on Receipt))}. The claim \texttt{(obliged (on Receipt))} is disproved, because a
+declined payment stops without a receipt and without a breach.
+
 \section{Formulas that share}
 
 A formula travels to LeanFM as JSON or as an s-expression. JSON is a tree and cannot
@@ -170,6 +226,19 @@ barely separate $n$ from $n \lg n$, because $\lg |f|$ changes slowly over two de
 separates them clearly, since it counts every point's distance from flat and not only the trend.
 The times are this machine's, so the book keeps the committed run. \texttt{make check} holds that
 run to the result: if $n^2$ stopped falling or $1$ stopped climbing, the check would fail.
+
+The same test runs again with the operators beyond CTL. Each step of the model gets a sender and
+a receiver among three roles, and the formulas may also use \texttt{can} (section~\ref{sec:atl})
+and \texttt{knowsThat} (section~\ref{sec:knows-that}). The order found is again $n$, and
+\texttt{make check} holds this run to the same three conditions.
+
+\input{generated/ctl-ratio-modes.tex}
+
+\begin{figure}[H]
+\centering
+\AccessibleFigure{The ratio test with can and knowsThat in the formulas. The line for n stays flat. The lines for 1 and lg n climb. The line for n squared falls.}{\ThemedDiagram{width=\textwidth}{ctl-ratio-modes-test}}
+\caption{The ratio test with \texttt{can} and \texttt{knowsThat}, from \texttt{make ctl-ratio}.}
+\end{figure}
 
 \section{The protocols LeanFM carries}
 

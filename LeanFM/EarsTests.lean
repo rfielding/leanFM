@@ -193,4 +193,17 @@ def shapedMd := requirementsMd "shapes" "test" msgs shaped
   tr.formula.isSome && (translate msgs { id := "x", text := earsOf "x" tr }).formula == tr.formula
 -- a trigger naming a message is never read as the conversation's
 #guard (translateScenario msgs ["WHEN a `Pay` starts", "THEN a `Receipt` SHALL be sent"]).formula == some "(leadsTo (on Pay) (on Receipt))"
+-- abilities (selfhost.logic.atl): a role that can ensure or prevent its messages, a feature (strong)
+#guard (translate msgs { id := "a", text := "WHEN a `Pay` arrives THE `Shop` SHALL be able to ensure a `Receipt`" }).formula ==
+  some "(stronglyImplies (on Pay) (can (Shop) (eventually (on Receipt))))"
+#guard (translate msgs { id := "a", text := "WHEN a `Pay` arrives THE Bank SHALL be able to prevent a `Receipt`" }).formula ==
+  some "(stronglyImplies (on Pay) (can (Bank) (never (on Receipt))))"
+#guard (translate msgs { id := "a", text := "WHEN a `Pay` arrives THE `Shop` SHALL be able to ensure a `Receipt`" }).unknown == []
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN the Shop can ensure a `Receipt`"]).formula ==
+  some "(stronglyImplies (on Pay) (can (Shop) (eventually (on Receipt))))"
+-- a negated ability is sorry, never read as its opposite
+#guard (translate msgs { id := "a", text := "WHEN a `Pay` arrives THE `Shop` SHALL NOT be able to ensure a `Receipt`" }).formula == none
+-- and the EARS written back reads back to the same formula
+#guard let tr := translate msgs { id := "a", text := "WHEN a `Pay` arrives THE `Shop` SHALL be able to prevent a `Receipt`" }
+  (translate msgs { id := "a", text := earsOf "a" tr }).formula == tr.formula
 end LeanFM.EarsTests

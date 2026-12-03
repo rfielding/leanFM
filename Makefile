@@ -131,6 +131,7 @@ check-steps: $(CHECK_STEPS)
 ctl-ratio: build
 	lake build leanfm-ctl-ratio
 	.lake/build/bin/leanfm-ctl-ratio
+	.lake/build/bin/leanfm-ctl-ratio --modes
 	python3 scripts/svg_to_pdf.py book/generated/ctl-ratio-*.svg
 
 # The book's own Lean package (book/lean): its generators and the modules only they use, built against

@@ -26,8 +26,13 @@ def Rng.below (r : Rng) (n : Nat) : Rng × Nat :=
 
 def labels : Array String := #["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7"]
 
-/-- One fixed random model: `n` states, two steps out of each, a few terminals. -/
-def model (n : Nat) (seed : UInt64 := 7) : Option Model := Id.run do
+/-- The roles of the modes run: each step of its model is sent by one and received by another. -/
+def roles : Array String := #["A", "B", "C"]
+
+/-- One fixed random model: `n` states, two steps out of each, a few terminals. With `withRoles`, each
+step also gets a sender and a different receiver among `roles`, for the coalition and knowledge
+operators. -/
+def model (n : Nat) (seed : UInt64 := 7) (withRoles : Bool := false) : Option Model := Id.run do
   let mut r : Rng := { s := seed }
   let mut ts : Array Json := #[]
   for i in [0:n] do
@@ -35,7 +40,14 @@ def model (n : Nat) (seed : UInt64 := 7) : Option Model := Id.run do
       let (r1, d) := r.below n
       let (r2, l) := r1.below labels.size
       r := r2
-      ts := ts.push (Json.mkObj [("src", Json.str s!"s{i}"), ("dst", Json.str s!"s{d}"), ("message", Json.str labels[l]!)])
+      let base := [("src", Json.str s!"s{i}"), ("dst", Json.str s!"s{d}"), ("message", Json.str labels[l]!)]
+      if withRoles then
+        let (r3, a) := r.below roles.size
+        let (r4, b) := r3.below (roles.size - 1)
+        r := r4
+        ts := ts.push (Json.mkObj (base ++ [("from", Json.str roles[a]!), ("to", Json.str roles[(a + 1 + b) % roles.size]!)]))
+      else
+        ts := ts.push (Json.mkObj base)
   let draft := Json.mkObj [("id", "ratio"), ("states", toJson ((List.range n).map (s!"s{·}"))), ("initial", "s0"),
     ("terminals", toJson ((List.range n).filter (· % 97 == 50) |>.map (s!"s{·}"))), ("transitions", Json.arr ts)]
   match parseDraft draft { bounds with maxDraftStates := n, maxDraftTransitions := 2 * n } with
@@ -44,20 +56,25 @@ def model (n : Nat) (seed : UInt64 := 7) : Option Model := Id.run do
 
 /-- A random formula of about `size` nodes. Each new node's children are drawn from the nodes made so
 far; the root is the conjunction of every node no other node uses, so every node is reachable. -/
-def formula (size : Nat) (seed : UInt64) : Formula := Id.run do
+def formula (size : Nat) (seed : UInt64) (modes : Bool := false) : Formula := Id.run do
   let mut r : Rng := { s := seed }
   let mut pool : Array Formula := (labels.map Formula.after) ++ #[.terminal]
   let mut used : Array Bool := Array.replicate pool.size false
   while pool.size < size do
-    let (r1, op) := r.below 10
+    let (r1, op) := r.below (if modes then 14 else 10)
     let (r2, a) := r1.below pool.size
     let (r3, b) := r2.below pool.size
-    r := r3
+    -- the modes run also draws a role (and a second one, for a coalition of two)
+    let (r4, x) := if modes then r3.below roles.size else (r3, 0)
+    let (r5, y) := if modes then r4.below 2 else (r4, 0)
+    r := r5
     let fa := pool[a]!
     let fb := pool[b]!
+    let rs := if y == 0 then [roles[x]!] else [roles[x]!, roles[(x + 1) % roles.size]!]
     let f : Formula := match op with
       | 0 => .ex fa | 1 => .ax fa | 2 => .ef fa | 3 => .af fa | 4 => .eg fa | 5 => .ag fa
-      | 6 => .not fa | 7 => .and [fa, fb] | 8 => .eu fa fb | _ => .or [fa, fb]
+      | 6 => .not fa | 7 => .and [fa, fb] | 8 => .eu fa fb | 9 => .or [fa, fb]
+      | 10 => .canNext rs fa | 11 => .canUntil rs fa fb | 12 => .canAlways rs fa | _ => .knowsThat roles[x]! fa
     used := (used.set! a true).set! b true
     pool := pool.push f
     used := used.push false

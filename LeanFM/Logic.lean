@@ -202,6 +202,17 @@ inductive Formula where
   | au (a b : Formula)
   | ew (a b : Formula)
   | aw (a b : Formula)
+  /-- ATL (selfhost.logic.atl): the roles can make the next state satisfy f, whatever the others do -/
+  | canNext (roles : List String) (f : Formula)
+  /-- the roles can keep a until b holds, whatever the others do (eventually b is until true b) -/
+  | canUntil (roles : List String) (a b : Formula)
+  /-- the roles can keep f forever, whatever the others do (never f is always not f) -/
+  | canAlways (roles : List String) (f : Formula)
+  /-- knowledge without memory (selfhost.logic.knows-that): f holds at every state the role cannot tell
+  apart from this one, joined by steps it neither sends nor receives -/
+  | knowsThat (role : String) (f : Formula)
+  /-- the step just taken was marked breach in the protocol (selfhost.logic.deontic) -/
+  | violated
 deriving Repr, Inhabited, BEq
 
 /-- The primitive a word unfolds to; a word given the wrong number of formulas (which the readers
@@ -223,6 +234,8 @@ partial def size : Formula → Nat
   | word _ fs => 1 + (fs.map size).foldl (· + ·) 0
   | transition a bs => 1 + size a + (bs.map size).foldl (· + ·) 0
   | implies a b | stronglyImplies a b | ifEver a b | eu a b | au a b | ew a b | aw a b => 1 + size a + size b
+  | canNext _ f | canAlways _ f | knowsThat _ f => 1 + size f
+  | canUntil _ a b => 1 + size a + size b
   | _ => 1
 
 partial def toJson : Formula → Json
@@ -235,11 +248,12 @@ partial def toJson : Formula → Json
   | transition a bs => Json.mkObj [("transition", Json.arr ((a :: bs).map toJson).toArray)]
   | final m => Json.mkObj [("final", m)]
   | terminal => "stop"
+  | violated => "violated"
   | field m n v => Json.mkObj [("field", Json.mkObj [("message", m), ("name", n), ("value", v)])]
   | predicate t => Json.mkObj [("predicate", t)]
   | derived n => Json.mkObj [("derived", n)]
   | unsupported op => Json.mkObj [(op, Json.null)]
-  | knows a t => Json.mkObj [("knows", Json.mkObj [("actor", Json.str a), ("term", LeanFM.Session.Attack.termJson t)])]
+  | knows a t => Json.mkObj [("derives", Json.mkObj [("actor", Json.str a), ("term", LeanFM.Session.Attack.termJson t)])]
   | claimed c => Json.mkObj [("claimed", Json.str c)]
   | secret a b f => Json.mkObj [("secret", Json.mkObj ((a.toList.map (("from", Json.str ·))) ++ (b.toList.map (("to", Json.str ·))) ++ (f.toList.map (("field", Json.str ·)))))]
   | whereAtom c => Json.mkObj [("where", Json.str c)]
@@ -266,6 +280,10 @@ partial def toJson : Formula → Json
   | au a b => Json.mkObj [("AU", Json.arr #[toJson a, toJson b])]
   | ew a b => Json.mkObj [("EW", Json.arr #[toJson a, toJson b])]
   | aw a b => Json.mkObj [("AW", Json.arr #[toJson a, toJson b])]
+  | canNext rs f => Json.mkObj [("can", Json.mkObj [("roles", Json.arr (rs.map Json.str).toArray), ("next", toJson f)])]
+  | canUntil rs a b => Json.mkObj [("can", Json.mkObj [("roles", Json.arr (rs.map Json.str).toArray), ("until", Json.arr #[toJson a, toJson b])])]
+  | canAlways rs f => Json.mkObj [("can", Json.mkObj [("roles", Json.arr (rs.map Json.str).toArray), ("always", toJson f)])]
+  | knowsThat r f => Json.mkObj [("knowsThat", Json.mkObj [("role", Json.str r), ("that", toJson f)])]
 
 def isAtomic : Formula → Bool
   | tt | ff | atState _ | after _ | terminal | field .. | predicate _ | derived _ | unsupported _ | knows .. | claimed _ | secret .. | whereAtom _ => true
@@ -282,6 +300,7 @@ partial def reading : Formula → String
   | transition a bs => "on every path, whenever " ++ paren a ++ ", the next step is one of these, each possible: " ++ "; ".intercalate (bs.map paren)
   | final m => "on every path, once the conversation is just after " ++ m ++ " it may stop and nothing else can happen"
   | terminal => "the conversation may stop"
+  | violated => "a breach was just committed"
   | field m n v => "the last message was " ++ m ++ " with " ++ n ++ " = " ++ v
   | predicate t => "\"" ++ t ++ "\" holds (a predicate text, not an observable event)"
   | derived n => "the derived predicate " ++ n ++ " holds"
@@ -313,6 +332,12 @@ partial def reading : Formula → String
   | au a b => "on every path, " ++ paren a ++ " holds until " ++ paren b ++ " (and " ++ paren b ++ " does happen)"
   | ew a b => "on some path, " ++ paren a ++ " holds unless " ++ paren b ++ " (" ++ paren b ++ " need not happen)"
   | aw a b => "on every path, " ++ paren a ++ " holds unless " ++ paren b ++ " (" ++ paren b ++ " need not happen)"
+  | canNext rs f => " and ".intercalate rs ++ " can make sure, whatever the others do, that at the next step " ++ paren f
+  | canUntil rs .tt b => " and ".intercalate rs ++ " can make sure, whatever the others do, that eventually " ++ paren b
+  | canUntil rs a b => " and ".intercalate rs ++ " can make sure, whatever the others do, that " ++ paren a ++ " holds until " ++ paren b ++ " (and " ++ paren b ++ " does happen)"
+  | canAlways rs (.not f) => " and ".intercalate rs ++ " can make sure, whatever the others do, that never " ++ paren f
+  | canAlways rs f => " and ".intercalate rs ++ " can make sure, whatever the others do, that always " ++ paren f
+  | knowsThat r f => r ++ " knows, from what it has seen since its last message, that " ++ paren f
 partial def paren (f : Formula) : String :=
   if f.isAtomic then reading f else "(" ++ reading f ++ ")"
 end
@@ -331,11 +356,12 @@ partial def symbols : Formula → String
   | transition a bs => "transition(" ++ ", ".intercalate ((a :: bs).map stateSym) ++ ")"
   | final m => "final(" ++ m ++ ")"
   | terminal => "stop"
+  | violated => "violated"
   | field m n v => m ++ "." ++ n ++ " = " ++ v
   | predicate t => "\"" ++ t ++ "\""
   | derived n => n
   | unsupported op => op
-  | knows a t => "K_" ++ a ++ " " ++ t.render
+  | knows a t => "derives(" ++ a ++ ", " ++ t.render ++ ")"
   | claimed c => c
   | secret a b f => "secret" ++ (match f with | some x => "(" ++ x ++ ")" | none => "") ++
       (if a.isNone && b.isNone then "" else " " ++ a.getD "" ++ "→" ++ b.getD "")
@@ -364,6 +390,12 @@ partial def symbols : Formula → String
   | au a b => symbolsArg a ++ " allUntil " ++ symbolsArg b
   | ew a b => symbolsArg a ++ " someUnless " ++ symbolsArg b
   | aw a b => symbolsArg a ++ " allUnless " ++ symbolsArg b
+  | canNext rs f => "⟨⟨" ++ ",".intercalate rs ++ "⟩⟩next " ++ symbolsArg f
+  | canUntil rs .tt b => "⟨⟨" ++ ",".intercalate rs ++ "⟩⟩eventually " ++ symbolsArg b
+  | canUntil rs a b => "⟨⟨" ++ ",".intercalate rs ++ "⟩⟩(" ++ symbolsArg a ++ " until " ++ symbolsArg b ++ ")"
+  | canAlways rs (.not f) => "⟨⟨" ++ ",".intercalate rs ++ "⟩⟩never " ++ symbolsArg f
+  | canAlways rs f => "⟨⟨" ++ ",".intercalate rs ++ "⟩⟩always " ++ symbolsArg f
+  | knowsThat r f => "K_" ++ r ++ " " ++ symbolsArg f
 /-- A transition's state written as in the table: a bare name, Name stop, start or start stop. -/
 partial def stateSym (f : Formula) : String :=
   match f with
@@ -448,6 +480,8 @@ partial def mode : Formula → String
   | precedes .. => "never"
   | word w fs => mode (w.apply fs)
   | transition .. | final _ => "always"
+  | canNext .. | canUntil .. | canAlways .. => "strategy"
+  | knowsThat .. => "knowledge"
   | _ => "compound"
 
 partial def subformulas (f : Formula) : List Formula :=
@@ -459,6 +493,8 @@ partial def subformulas (f : Formula) : List Formula :=
     | word _ fs => fs.flatMap subformulas
     | transition a bs => subformulas a ++ bs.flatMap subformulas
     | implies a b | stronglyImplies a b | ifEver a b | eu a b | au a b | ew a b | aw a b => subformulas a ++ subformulas b
+    | canNext _ g | canAlways _ g | knowsThat _ g => subformulas g
+    | canUntil _ a b => subformulas a ++ subformulas b
     | _ => []
 
 /-- Every word and function replaced by the CTL primitives it means, all the way down
@@ -479,9 +515,24 @@ partial def unfold (f : Formula) : Formula :=
   | eg g => eg (unfold g) | ag g => ag (unfold g)
   | eu a b => eu (unfold a) (unfold b) | au a b => au (unfold a) (unfold b)
   | ew a b => ew (unfold a) (unfold b) | aw a b => aw (unfold a) (unfold b)
+  | canNext rs g => canNext rs (unfold g) | canAlways rs g => canAlways rs (unfold g)
+  | canUntil rs a b => canUntil rs (unfold a) (unfold b)
+  | knowsThat r g => knowsThat r (unfold g)
   | g => g
 
 end Formula
+
+/-- A coalition operator's DAG name carries its roles, so (can (Shop) ...) and (can (Bank) ...) are
+different nodes (selfhost.logic.atl): can:X, can:U or can:G, then the roles. -/
+def canOpName (kind : String) (rs : List String) : String := "can:" ++ kind ++ ":" ++ "\u0001".intercalate rs
+
+/-- The kind (X, U or G) and roles of a coalition operator's DAG name. -/
+def canOp? (op : String) : Option (String × List String) :=
+  if op.startsWith "can:" then
+    match (op.drop 4).toString.splitOn ":" with
+    | k :: rest => some (k, (":".intercalate rest).splitOn "\u0001")
+    | [] => none
+  else none
 
 /-! ## Shared subformulas (selfhost.session.ctl-scale)
 
@@ -528,6 +579,10 @@ def shape : Formula → String × List Formula × Option String
   | .final m => ("final", [.state m true], none)
   | .eu a b => ("EU", [a, b], none) | .au a b => ("AU", [a, b], none)
   | .ew a b => ("EW", [a, b], none) | .aw a b => ("AW", [a, b], none)
+  | .canNext rs g => (canOpName "X" rs, [g], none)
+  | .canUntil rs a b => (canOpName "U" rs, [a, b], none)
+  | .canAlways rs g => (canOpName "G" rs, [g], none)
+  | .knowsThat r g => ("knowsThat:" ++ r, [g], none)
   | f => ("atom", [], some (reprStr f))
 
 def size (d : Dag) : Nat := d.ops.size
@@ -590,11 +645,13 @@ def treeSize (d : Dag) (cap : Nat) : Nat := Id.run do
 /-- A name as the s-expression reader reads it: bare when it is a plain run, quoted otherwise. -/
 def nameText (s : String) : String :=
   let plain := !s.isEmpty && s.toList.all (fun c => c.isAlphanum || "_.:/@$-".toList.contains c)
-    && !["stop", "start", "true", "false"].contains s
+    && !["stop", "start", "true", "false", "violated"].contains s
   if plain then s else "\"" ++ (s.replace "\\" "\\\\" |>.replace "\"" "\\\"") ++ "\""
 
 /-- The atoms' retired names, refused naming their replacements (selfhost.mcp.logic.on). -/
 def retiredAfter : String := "after is now on: write (on M), read on delivery of M"
+/-- knows is now derives (selfhost.logic.knows-that): the atom asks what an actor can build, not what it knows. -/
+def retiredKnows : String := "knows is now derives: write {\"derives\": {\"actor\": A, \"term\": t}} for what A can build from what it has seen; for what a role knows to be true, write (knowsThat R f)"
 def retiredTerminal : String := "terminal is now stop: write stop, where the conversation may stop"
 
 def atomText : Formula → String
@@ -604,6 +661,7 @@ def atomText : Formula → String
   | .atState x => s!"(at {nameText x})"
   | .claimed c => s!"(claimed {nameText c})"
   | .terminal => "stop"
+  | .violated => "violated"
   | .secret a b f => "(secret" ++ (a.map (" from " ++ nameText ·)).getD "" ++ (b.map (" to " ++ nameText ·)).getD "" ++
       (f.map (" field " ++ nameText ·)).getD "" ++ ")"
   | .whereAtom c => s!"(where {nameText c})"
@@ -640,6 +698,20 @@ partial def flatAt (d : Dag) (parents : Array Nat) (i : Nat) (labels : Std.HashM
     else
       let (parts, labels) := (d.kids[i]!).foldl (fun (acc : Array String × Std.HashMap Nat Nat) k =>
         let (t, l) := flatAt d parents k acc.2 core; (acc.1.push t, l)) (#[], labels)
+      if op.startsWith "knowsThat:" then
+        (pre ++ "(knowsThat " ++ nameText (op.drop 10).toString ++ " " ++ " ".intercalate parts.toList ++ ")", labels)
+      else
+      match canOp? op with
+      | some (kind, rs) =>
+        -- (can (Role ...) (goal ...)) as the reader reads it (selfhost.logic.atl)
+        let roles := "(" ++ " ".intercalate (rs.map nameText) ++ ")"
+        let goal := match kind, parts.toList with
+          | "X", [g] => "(next " ++ g ++ ")"
+          | "U", ["true", g] => "(eventually " ++ g ++ ")"
+          | "U", [a, g] => "(until " ++ a ++ " " ++ g ++ ")"
+          | _, gs => "(always " ++ " ".intercalate gs ++ ")"
+        (pre ++ "(can " ++ roles ++ " " ++ goal ++ ")", labels)
+      | none =>
       -- every formula is written in words; the primitives only when asked for (unfolded)
       let head := if core then op else Word.ofCore op
       (pre ++ "(" ++ " ".intercalate (head :: parts.toList) ++ ")", labels)
@@ -662,7 +734,7 @@ partial def toSexprPretty (d : Dag) (width : Nat := sexprWidth) (core : Bool := 
   let rec go (i indent close : Nat) (labels : Std.HashMap Nat Nat) : String × Std.HashMap Nat Nat :=
     let (flat, after) := flatAt d parents i labels core
     let op := d.ops[i]!
-    if indent + flat.length + close ≤ width || labels.contains i || op == "atom" || op == "true" || op == "false" || op == "transition" || op == "final" then
+    if indent + flat.length + close ≤ width || labels.contains i || op == "atom" || op == "true" || op == "false" || op == "transition" || op == "final" || (canOp? op).isSome || op.startsWith "knowsThat:" then
       (flat, after)
     else
       let shared := (parents[i]?.getD 0) ≥ 2
@@ -680,6 +752,14 @@ partial def toSexprPretty (d : Dag) (width : Nat := sexprWidth) (core : Bool := 
 atomic); the sentences of `Formula.reading`, with a repeated part said once ("whenever that holds"). -/
 def readOp (op : String) (p : Array String) : String :=
   let part := fun (k : Nat) => p[k]?.getD "?"
+  if op.startsWith "knowsThat:" then (op.drop 10).toString ++ " knows, from what it has seen since its last message, that " ++ part 0 else
+  if let some (kind, rs) := canOp? op then
+    let who := " and ".intercalate rs ++ " can make sure, whatever the others do, that "
+    match kind with
+    | "X" => who ++ "at the next step " ++ part 0
+    | "U" => if part 0 == "true" then who ++ "eventually " ++ part 1 else who ++ part 0 ++ " holds until " ++ part 1 ++ " (and it does happen)"
+    | _ => who ++ "always " ++ part 0
+  else
   match Word.coreOf op with
   | "not" => "it is not the case that " ++ part 0
   | "never" => "on every path, never " ++ part 0
@@ -709,6 +789,14 @@ def readOp (op : String) (p : Array String) : String :=
 and whether they are a bulleted list. -/
 def readClauses (op : String) (ks : Array Nat) : List (String × List Nat × Bool) :=
   let k := fun (i : Nat) => ks[i]?.toList
+  if op.startsWith "knowsThat:" then [((op.drop 10).toString ++ " knows, from what it has seen since its last message, that:", k 0, false)] else
+  if let some (kind, rs) := canOp? op then
+    let who := " and ".intercalate rs ++ " can make sure, whatever the others do, that "
+    match kind with
+    | "X" => [(who ++ "at the next step:", k 0, false)]
+    | "U" => [(who ++ "this holds:", k 0, false), ("until this does (and it does happen):", k 1, false)]
+    | _ => [(who ++ "always:", k 0, false)]
+  else
   match Word.coreOf op with
   | "not" => [("it is not the case that:", k 0, false)]
   | "never" => [("on every path, never:", k 0, false)]
@@ -788,7 +876,7 @@ partial def toReadingIndented (d : Dag) (width : Nat := sexprWidth) : String :=
 /-- The first atom kind the s-expression form refuses, if the formula has one. -/
 def sexprBlocker (d : Dag) : Option String :=
   d.atomList.findSome? fun
-    | .knows .. => some "knows" | .field .. => some "field"
+    | .knows .. => some "derives" | .field .. => some "field"
     | .predicate _ => some "predicate" | .derived _ => some "derived" | _ => none
 
 end Dag
@@ -870,6 +958,14 @@ def pathOperatorHint (op : String) : Option String :=
   | "W" | "unless" => some "W is a path operator; say which paths: allUnless (AW) or someUnless (EW)"
   | _ => none
 
+/-- Obligation and permission over breach messages (selfhost.logic.deontic), read as the CTL they
+mean, as weaklyImplies is: f can be reached with no breach on the way. -/
+def permittedOf (f : Formula) : Formula := .eu (.not .violated) (.and [f, .not .violated])
+/-- No run reaches f without a breach on the way. -/
+def forbiddenOf (f : Formula) : Formula := .not (permittedOf f)
+/-- f or a breach comes before the conversation stops; a conversation that never stops is no failure. -/
+def obligedOf (f : Formula) : Formula := .aw (.not .terminal) (.or [f, .violated])
+
 def unsupportedOperators : List String :=
   ["K", "O", "obliged", "obligatory", "P", "permitted", "B", "believes", "Pr", "probability", "C", "common"]
 
@@ -948,6 +1044,7 @@ partial def sexprFormula (ts : Array SexprTok) (b : Bounds) (depth : Nat) : Stat
     | some f => return f
     | none => throw s!"#{n}# refers to a label not yet defined (a label is defined when its expression is complete)"
   | some (.name "stop") => let _ ← next (); count (); return .terminal
+  | some (.name "violated") => let _ ← next (); count (); return .violated
   | some (.name "start") => let _ ← next (); count (); return .start false
   | some (.name "terminal") => throw Dag.retiredTerminal
   | some (.name "true") => let _ ← next (); count (); return .tt
@@ -989,6 +1086,45 @@ partial def sexprFormula (ts : Array SexprTok) (b : Bounds) (depth : Nat) : Stat
       | _ => throw bad
     match op with
     | "on" => return .after (← nameArg ())
+    | "knowsThat" =>
+      -- (knowsThat Role formula) (selfhost.logic.knows-that)
+      let r ← match ← next () with
+        | some (.name x) => checkString "knowsThat" x
+        | _ => throw "knowsThat takes a role and a formula: (knowsThat Shop (on Charged))"
+      let xs ← args #[]
+      match xs.toList with
+      | [f] => return .knowsThat r f
+      | _ => throw "knowsThat takes a role and one formula"
+    | "can" =>
+      -- (can (Role ...) (next|eventually|until|always|never formula...)) (selfhost.logic.atl)
+      let canBad := "can takes roles and a goal: (can (Shop Bank) (eventually (on Receipt))); the goal is next, eventually, until, always or never"
+      match ← next () with
+      | some .lp => pure ()
+      | _ => throw canBad
+      let rec roles (acc : List String) : StateT SexprState (Except String) (List String) := do
+        match ← next () with
+        | some .rp => return acc.reverse
+        | some (.name r) => roles ((← checkString "can" r) :: acc)
+        | _ => throw canBad
+      let rs ← roles []
+      if rs.isEmpty then throw "can needs at least one role: (can (Shop) ...)"
+      match ← next () with
+      | some .lp => pure ()
+      | _ => throw canBad
+      let goal ← match ← next () with
+        | some (.name g) => pure g
+        | _ => throw canBad
+      let xs ← args #[]
+      match ← next () with
+      | some .rp => pure ()
+      | _ => throw "can takes exactly roles and one goal"
+      match goal, xs.toList with
+      | "next", [f] => return .canNext rs f
+      | "eventually", [f] => return .canUntil rs .tt f
+      | "until", [a, c] => return .canUntil rs a c
+      | "always", [f] => return .canAlways rs f
+      | "never", [f] => return .canAlways rs (.not f)
+      | _, _ => throw canBad
     | "state" =>
       let bad := "state takes a message and, where the conversation may stop, the word stop: (state M) or (state M stop)"
       let m ← match ← next () with
@@ -1037,7 +1173,8 @@ partial def sexprFormula (ts : Array SexprTok) (b : Bounds) (depth : Nat) : Stat
           | _ => throw s!"secret takes only from, to and field, not {(k.take 40).toString}"
         | _ => throw "secret takes from, to and field followed by names"
       kv none none none
-    | "knows" | "field" | "predicate" | "derived" =>
+    | "knows" => throw Dag.retiredKnows
+    | "derives" | "field" | "predicate" | "derived" =>
       throw s!"{op} has structure the s-expression form does not carry; write it in the JSON form"
     | _ =>
       let xs ← args #[]
@@ -1060,6 +1197,9 @@ partial def sexprFormula (ts : Array SexprTok) (b : Bounds) (depth : Nat) : Stat
       -- (selfhost.mcp.logic.implication)
       | "eventually" => need 1; return Word.inevitably.apply xs.toList
       | "weaklyImplies" => need 2; return .ag (.ifEver xs[0]! xs[1]!)
+      | "permitted" => need 1; return permittedOf xs[0]!
+      | "forbidden" => need 1; return forbiddenOf xs[0]!
+      | "obliged" => need 1; return obligedOf xs[0]!
       | "precedes" => need 2; return .precedes xs[0]! xs[1]!
       | "EU" => need 2; return .eu xs[0]! xs[1]! | "AU" => need 2; return .au xs[0]! xs[1]!
       | "EW" => need 2; return .ew xs[0]! xs[1]! | "AW" => need 2; return .aw xs[0]! xs[1]!
@@ -1087,6 +1227,7 @@ partial def parseFormula (j : Json) (depth : Nat := 0) (bnd : Bounds := bounds) 
   | .bool true => return .tt
   | .bool false => return .ff
   | .str "stop" => return .terminal
+  | .str "violated" => return .violated
   | .str "start" => return .start false
   | .str "terminal" => throw Dag.retiredTerminal
   | .str "true" => return .tt
@@ -1116,6 +1257,33 @@ partial def parseFormula (j : Json) (depth : Nat := 0) (bnd : Bounds := bounds) 
       match op with
       | "at" => atomStr .atState
       | "on" => atomStr .after
+      | "knowsThat" =>
+        let bad := "knowsThat takes {\"role\": R, \"that\": formula}"
+        match (arg.getObjVal? "role").toOption.bind str?, (arg.getObjVal? "that").toOption with
+        | some r, some f =>
+          if let .obj kvs := arg then
+            if kvs.size != 2 then throw bad
+          return .knowsThat (← checkString "knowsThat.role" r) (← parseFormula f (depth + 1) bnd)
+        | _, _ => throw bad
+      | "can" =>
+        -- {"can": {"roles": [...], "eventually": φ}} (selfhost.logic.atl)
+        let canBad := "can takes {\"roles\": [role, ...]} and one goal: next, eventually, until (two formulas), always or never"
+        match arg with
+        | .obj kvs =>
+          let rs ← match (arg.getObjVal? "roles").toOption with
+            | some (.arr xs) => xs.toList.mapM (fun x => match str? x with
+                | some r => checkString "can.roles" r
+                | none => .error "can.roles are strings")
+            | _ => throw canBad
+          if rs.isEmpty then throw "can needs at least one role"
+          match kvs.toList.filter (fun (k, _) => k != "roles") with
+          | [("next", f)] => return .canNext rs (← parseFormula f (depth + 1) bnd)
+          | [("eventually", f)] => return .canUntil rs .tt (← parseFormula f (depth + 1) bnd)
+          | [("until", .arr #[a, c])] => return .canUntil rs (← parseFormula a (depth + 1) bnd) (← parseFormula c (depth + 1) bnd)
+          | [("always", f)] => return .canAlways rs (← parseFormula f (depth + 1) bnd)
+          | [("never", f)] => return .canAlways rs (.not (← parseFormula f (depth + 1) bnd))
+          | _ => throw canBad
+        | _ => throw canBad
       | "start" =>
         match arg with
         | .str "stop" => return .start true
@@ -1141,13 +1309,14 @@ partial def parseFormula (j : Json) (depth : Nat := 0) (bnd : Bounds := bounds) 
       | "predicate" => atomStr .predicate
       | "derived" => atomStr .derived
       | "claimed" => atomStr .claimed
-      | "knows" =>
+      | "knows" => throw Dag.retiredKnows
+      | "derives" =>
         let actor ← match (arg.getObjVal? "actor").toOption.bind str? with
-          | some a => checkString "knows.actor" a
-          | none => throw "knows needs a string actor"
+          | some a => checkString "derives.actor" a
+          | none => throw "derives needs a string actor"
         let term ← match (arg.getObjVal? "term").toOption with
           | some t => boundedTerm t
-          | none => throw "knows needs a term"
+          | none => throw "derives needs a term"
         return .knows actor term
       | "secret" =>
         match arg with
@@ -1192,6 +1361,9 @@ partial def parseFormula (j : Json) (depth : Nat := 0) (bnd : Bounds := bounds) 
       | "leadsTo" => two .leadsTo
       | "eventually" => one (fun f => Word.inevitably.apply [f])
       | "weaklyImplies" => two (fun a b => .ag (.ifEver a b))
+      | "permitted" => one permittedOf
+      | "forbidden" => one forbiddenOf
+      | "obliged" => one obligedOf
       | "precedes" => two .precedes
       | "EU" => two .eu | "AU" => two .au | "EW" => two .ew | "AW" => two .aw
       | other =>
@@ -1241,6 +1413,8 @@ structure Transition where
   secrets : List String := []
   /-- the where conjuncts its message keeps, written back by the condition language, for `where` atoms -/
   wheres : List String := []
+  /-- marked breach in the protocol, for the `violated` atom (selfhost.logic.deontic) -/
+  breach : Bool := false
 deriving Repr, Inhabited
 
 structure TaskModel where
@@ -1308,7 +1482,8 @@ def parseDraft (j : Json) (b : Bounds := bounds) : Except String TaskModel := do
           | none => pure []
         let tr : Transition := { src := ← g "src", dst := ← g "dst", message := ← g "message"
                                , sender := opt "from", receiver := opt "to", term, claim, secrets
-                               , wheres := wheres.map normConjunct }
+                               , wheres := wheres.map normConjunct
+                               , breach := (t.getObjValAs? Bool "breach").toOption.getD false }
         return tr
     | some _ => throw "transitions is an array"
     | none => pure []
@@ -1331,7 +1506,7 @@ def parseDraft (j : Json) (b : Bounds := bounds) : Except String TaskModel := do
     | some _ => throw "knowledge maps each actor to {initial, seesAll}"
     | none => pure []
   if (field "secrets").isSome then
-    throw "a draft marks no secrets in a list: name each secret with _secr (nb_secr), and knows asks about it by that name"
+    throw "a draft marks no secrets in a list: name each secret with _secr (nb_secr), and derives asks about it by that name"
   let id := ((field "id").bind str?).getD "draft"
   return { id, states, initial, terminals, transitions, canonical := false, knowers }
 
@@ -1348,7 +1523,7 @@ def TaskModel.messages (t : TaskModel) : List String := (t.transitions.map (·.m
 /-- A name ending in _secr, a session copy (`na_secr#2`) included. -/
 def markedName (n : String) : Bool := ((n.splitOn "#").headD n).endsWith "_secr"
 
-/-- Whether a knows atom may ask about `v`: it carries an atom or key whose name ends in _secr, the only
+/-- Whether a derives atom may ask about `v`: it carries an atom or key whose name ends in _secr, the only
 mark (selfhost.mcp.logic.secrets). -/
 partial def termMarked (v : LeanFM.Session.Knowledge.Msg) : Bool :=
   let rec names : LeanFM.Session.Knowledge.Msg → List String
@@ -1373,7 +1548,7 @@ def unknownAtoms (t : TaskModel) (f : Formula) : List String :=
           some ("actor " ++ a ++ " has no declared knowledge in task " ++ t.id ++ "; add it to the draft's knowledge field")
         -- asking whether an actor knows a term is a secrecy question; marking the term asks it
         else if termMarked v then none
-        else some ("knows asks about " ++ v.render ++ ", which is not marked secret: name it with _secr (" ++
+        else some ("derives asks about " ++ v.render ++ ", which is not marked secret: name it with _secr (" ++
           (match v with | .atom n | .key n => n ++ "_secr" | _ => "a name inside it") ++ "), the only way to mark a secret, then ask")
     | .secret a b f =>
       let carrying := t.transitions.filter (!·.secrets.isEmpty)
@@ -1384,7 +1559,16 @@ def unknownAtoms (t : TaskModel) (f : Formula) : List String :=
       else if let some x := (a.toList ++ b.toList).find? (fun x => !t.transitions.any (fun tr => tr.sender == some x || tr.receiver == some x)) then
         some ("task " ++ t.id ++ " has no role " ++ x ++ " (no transition sends or receives as " ++ x ++ ")")
       else none
-    | _ => none).eraseDups
+    | _ => none) ++
+  -- a coalition or a knower that is no role of the task would be answered silently, as a role with no
+  -- moves or that sees nothing: refused instead, naming it (selfhost.logic.atl, selfhost.logic.knows-that)
+  (f.subformulas.flatMap (fun
+    | .canNext rs _ | .canUntil rs _ _ | .canAlways rs _ => rs
+    | .knowsThat r _ => [r]
+    | _ => [])).filterMap (fun x =>
+      if t.transitions.any (fun tr => tr.sender == some x || tr.receiver == some x) then none
+      else some ("task " ++ t.id ++ " has no role " ++ x ++ " (no transition sends or receives as " ++ x ++ ")"))
+  |>.eraseDups
 
 /-! ## Kripke structure -/
 
@@ -1402,6 +1586,8 @@ structure Node where
   secrets : List String := []
   /-- the where conjuncts the step that reached this node kept -/
   wheres : List String := []
+  /-- the step that reached this node was a breach (selfhost.logic.deontic) -/
+  breach : Bool := false
 deriving Repr, BEq, Inhabited
 
 def canonTerms (K : List LeanFM.Session.Knowledge.Msg) : List LeanFM.Session.Knowledge.Msg :=
@@ -1422,6 +1608,12 @@ structure Model where
   nodes : Array Node
   succ : Array (Array Nat)
   deadlocks : List String
+  /-- each step's senders, beside `succ` (a stutter step has none): whose move a step is, for
+  (can ...) (selfhost.logic.atl) -/
+  owners : Array (Array (List String)) := #[]
+  /-- each step's senders and receivers, beside `succ`: who sees a step, for knowsThat
+  (selfhost.logic.knows-that) -/
+  parties : Array (Array (List String)) := #[]
 deriving Inhabited
 
 /-- A node's identity as a string, for the index: equal exactly when the nodes are equal. -/
@@ -1429,7 +1621,7 @@ def nodeKey (n : Node) : String :=
   -- most models track no knowledge and no claims: then a node is its state and last message
   -- the where conjuncts a step kept join the cheap key, so protocols with where clauses stay fast
   if n.knowledge.all (·.isEmpty) && n.claims.isEmpty && n.secrets.isEmpty then
-    s!"{n.knowledge.length}\u0001{n.state}\u0001{n.message.getD "\u0002"}\u0001{"\u0003".intercalate n.wheres}"
+    s!"{n.knowledge.length}\u0001{n.state}\u0001{n.message.getD "\u0002"}\u0001{"\u0003".intercalate n.wheres}{if n.breach then "\u0004" else ""}"
   else reprStr n
 
 /-- Breadth-first construction; `none` when the node bound is exceeded. Transitions are indexed by
@@ -1444,6 +1636,8 @@ def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.ru
     bySrc := bySrc.insert tr.src ((bySrc.getD tr.src #[]).push tr)
   let terminals : Std.HashSet String := t.terminals.foldl (·.insert ·) {}
   let mut succ : Array (Array Nat) := #[]
+  let mut owners : Array (Array (List String)) := #[]
+  let mut parties : Array (Array (List String)) := #[]
   let mut deadlocks : List String := []
   let mut i := 0
   let mut fuel := b.maxModelNodes + 1
@@ -1455,8 +1649,12 @@ def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.ru
     if outs.isEmpty && !terminals.contains n.state && !deadlocks.contains n.state then
       deadlocks := deadlocks ++ [n.state]
     let mut next : Array Nat := #[]
+    let mut own : Array (List String) := #[]
+    let mut sees : Array (List String) := #[]
     if stutter then
       next := #[i]
+      own := #[[]]
+      sees := #[[]]
     else
       for tr in outs do
         let claims := match tr.claim with
@@ -1467,18 +1665,29 @@ def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.ru
         let m : Node := { state := tr.dst, message := some tr.message, knowledge := t.learnOn tr n.knowledge, claims
                         , sender := if tr.secrets.isEmpty then none else tr.sender
                         , receiver := if tr.secrets.isEmpty then none else tr.receiver, secrets := tr.secrets
-                        , wheres := tr.wheres }
+                        , wheres := tr.wheres, breach := tr.breach }
         let k := nodeKey m
         match index.get? k with
-        | some j => if !next.contains j then next := next.push j
+        | some j =>
+          match next.idxOf? j with
+          | some q =>
+            own := own.modify q (fun os => (tr.sender.toList ++ os).eraseDups)
+            sees := sees.modify q (fun os => (tr.sender.toList ++ tr.receiver.toList ++ os).eraseDups)
+          | none =>
+            next := next.push j; own := own.push tr.sender.toList
+            sees := sees.push (tr.sender.toList ++ tr.receiver.toList).eraseDups
         | none =>
           if nodes.size >= b.maxModelNodes then return none
           index := index.insert k nodes.size
           nodes := nodes.push m
           next := next.push (nodes.size - 1)
+          own := own.push tr.sender.toList
+          sees := sees.push (tr.sender.toList ++ tr.receiver.toList).eraseDups
     succ := succ.push next
+    owners := owners.push own
+    parties := parties.push sees
     i := i + 1
-  return some { task := t, nodes, succ, deadlocks }
+  return some { task := t, nodes, succ, deadlocks, owners, parties }
 
 /-- A model is closed when every node has its successor list and every successor is a node: a
 construction that stopped before visiting every node is not (selfhost.mcp.logic.bounds-honest). -/
@@ -1505,6 +1714,63 @@ def lfp (m : Model) (step : Array Bool → Array Bool) : Array Bool := Id.run do
   return z
 
 def existsSucc (m : Model) (z : Array Bool) (i : Nat) : Bool := (m.succ[i]?.getD #[]).any (get z ·)
+
+/-- The states role r cannot tell apart, as a class number per node: the ends of every step r neither
+sends nor receives are joined (union-find with path halving), so a class is a set of states joined by
+runs r takes no part in (selfhost.logic.knows-that). -/
+def silentClasses (m : Model) (r : String) : Array Nat := Id.run do
+  let n := m.size
+  let mut parent : Array Nat := Array.range n
+  for v in [0:n] do
+    let ss := m.succ[v]?.getD #[]
+    let ps := m.parties[v]?.getD #[]
+    for q in [0:ss.size] do
+      if !(ps[q]?.getD []).contains r then
+        -- find both roots, halving the paths on the way
+        let mut a := v
+        for _ in [0:n] do
+          if parent[a]! == a then break
+          parent := parent.set! a (parent[parent[a]!]!)
+          a := parent[a]!
+        let mut b := ss[q]!
+        for _ in [0:n] do
+          if parent[b]! == b then break
+          parent := parent.set! b (parent[parent[b]!]!)
+          b := parent[b]!
+        if a != b then parent := parent.set! (max a b) (min a b)
+  -- every node to its root
+  let mut cls : Array Nat := Array.replicate n 0
+  for v in [0:n] do
+    let mut a := v
+    for _ in [0:n] do
+      if parent[a]! == a then break
+      a := parent[a]!
+    cls := cls.set! v a
+  return cls
+
+/-- knowsThat over a truth set: a node holds when every node of its class does. -/
+def knowsSet (m : Model) (r : String) (s : Array Bool) : Array Bool := Id.run do
+  let cls := m.silentClasses r
+  let mut ok : Array Bool := Array.replicate m.size true
+  for v in [0:m.size] do
+    if !get s v then ok := ok.set! (cls[v]!) false
+  return m.mapI fun v => ok[cls[v]!]!
+
+/-- A step another role can take: one sent by a role outside the coalition, or a stutter step,
+which no one sends (selfhost.logic.atl). -/
+def advStep (rs : List String) (os : List String) : Bool := os.isEmpty || os.any (!rs.contains ·)
+/-- A step the coalition can take: one sent by one of its roles. -/
+def coalStep (rs : List String) (os : List String) : Bool := os.any (rs.contains ·)
+
+/-- The coalition can force the next node into z from node i: every step another role can take
+leads into z, and either another role has a step (the coalition may wait: some role moves, as every
+check assumes) or one of the coalition's steps leads into z (selfhost.logic.atl). -/
+def coalPre (m : Model) (rs : List String) (z : Array Bool) (i : Nat) : Bool :=
+  let ss := m.succ[i]?.getD #[]
+  let os := m.owners[i]?.getD #[]
+  let steps := ss.zipIdx.map fun (j, q) => (j, os[q]?.getD [])
+  steps.all (fun (j, o) => !advStep rs o || get z j) &&
+    (steps.any (fun (_, o) => advStep rs o) || steps.any (fun (j, o) => coalStep rs o && get z j))
 def allSucc (m : Model) (z : Array Bool) (i : Nat) : Bool := (m.succ[i]?.getD #[]).all (get z ·)
 
 /-- Satisfaction sets by explicit fixpoint labelling, walking the formula as a tree: the meaning the
@@ -1518,6 +1784,7 @@ partial def satTree (m : Model) : Formula → Array Bool
   | .start b => m.nodes.map (fun n => n.message.isNone && (m.task.terminals.contains n.state == b))
   | f@(.transition ..) | f@(.final _) => satTree m f.expand
   | .terminal => m.nodes.map (fun n => m.task.terminals.contains n.state)
+  | .violated => m.nodes.map (·.breach)
   | .claimed c => m.nodes.map (·.claims.contains c)
   | .secret a b f => m.nodes.map fun n =>
       !n.secrets.isEmpty && (a.all (n.sender == some ·)) && (b.all (n.receiver == some ·)) &&
@@ -1550,6 +1817,44 @@ partial def satTree (m : Model) : Formula → Array Bool
     m.lfp fun z => m.mapI fun i => get sb i || (get sa i && m.allSucc z i)
   | .ew a b => satTree m (.or [.eu a b, .eg a])
   | .aw a b => (satTree m (.eu (.not b) (.and [.not a, .not b]))).map (!·)
+  | .knowsThat r f =>
+    -- the reference: each node's class by search over silent steps both ways
+    let s := satTree m f
+    let n := m.size
+    let adj : Array (Array Nat) := Id.run do
+      let mut a : Array (Array Nat) := Array.replicate n #[]
+      for v in [0:n] do
+        let ss := m.succ[v]?.getD #[]
+        let ps := m.parties[v]?.getD #[]
+        for q in [0:ss.size] do
+          if !(ps[q]?.getD []).contains r then
+            a := a.modify v (·.push ss[q]!)
+            a := a.modify ss[q]! (·.push v)
+      return a
+    m.mapI fun v => Id.run do
+      let mut seen : Std.HashSet Nat := ({} : Std.HashSet Nat).insert v
+      let mut work := #[v]
+      while !work.isEmpty do
+        let u := work.back!
+        work := work.pop
+        if !get s u then return false
+        for w in adj[u]! do
+          if !seen.contains w then seen := seen.insert w; work := work.push w
+      return true
+  | .canNext rs f => let s := satTree m f; m.mapI (m.coalPre rs s)
+  | .canUntil rs a b =>
+    let sa := satTree m a; let sb := satTree m b
+    m.lfp fun z => m.mapI fun i => get sb i || (get sa i && m.coalPre rs z i)
+  | .canAlways rs f =>
+    -- the greatest fixpoint, by iterating down from every node
+    let sa := satTree m f
+    Id.run do
+      let mut z := m.all true
+      for _ in [0:m.size + 2] do
+        let z' := m.mapI fun i => get sa i && m.coalPre rs z i
+        if z' == z then return z
+        z := z'
+      return z
   | _ => m.all false
 
 
@@ -1558,6 +1863,11 @@ partial def satTree (m : Model) : Formula → Array Bool
 /-- The core operators every formula is rewritten into: true, atoms, not, and, and the three temporal
 operators every other one is built from (selfhost.session.ctl-scale). -/
 inductive COp | tt | atom | not | and | ex | eu | au
+  /-- the coalition operators (selfhost.logic.atl); the node's atom is its formula-DAG node, whose
+  name carries the roles -/
+  | canX | canU | canG
+  /-- knowsThat (selfhost.logic.knows-that); the atom is its formula-DAG node, whose name carries the role -/
+  | knows
 deriving BEq, Hashable, Repr, Inhabited
 
 structure CKey where
@@ -1669,7 +1979,11 @@ def Core.ofDag (d : Dag) : Core × Nat := Id.run do
         let (c, both) := mk c .and #[na, nb]
         let (c, e) := mk c .eu #[nb, both]
         mk c .not #[e]
-      | _ => ffOf c
+      | o => if o.startsWith "knowsThat:" then c.mk' .knows #[k0] i else match canOp? o with
+        | some ("X", _) => c.mk' .canX #[k0] i
+        | some ("U", _) => c.mk' .canU #[k0, k1] i
+        | some ("G", _) => c.mk' .canG #[k0] i
+        | _ => ffOf c
     c := c'
     ids := ids.push r
     root := r
@@ -1745,6 +2059,28 @@ def satE (m : Model) (f : Formula) (b : Bounds := bounds) : Except String (Array
   let nb := (n + 7) / 8
   let fwd := Csr.ofSucc m.succ
   let bwd := Csr.preds m.succ
+  -- each step's source and the steps into each node, only when a coalition operator needs whose
+  -- move a step is (selfhost.logic.atl)
+  let hasCan := c.ops.any (fun o => o == .canX || o == .canU || o == .canG)
+  if c.ops.any (· == .knows) && (m.parties.size != m.succ.size || (m.parties.zip m.succ).any (fun (o, s) => o.size != s.size)) then
+    throw "this model does not say who sees each step, so knowsThat cannot be checked over it"
+  if hasCan && (m.owners.size != m.succ.size || (m.owners.zip m.succ).any (fun (o, s) => o.size != s.size)) then
+    throw "this model does not say whose move each step is, so (can ...) cannot be checked over it"
+  let edgeOwners : Array (List String) := if hasCan then m.owners.flatMap id else #[]
+  let edgeSrc : Array Nat := if hasCan then (Array.range n).flatMap (fun v => Array.replicate (fwd.off[v+1]! - fwd.off[v]!) v) else #[]
+  let into : Csr := if hasCan then Id.run do
+      let mut cnt : Array Nat := Array.replicate (n + 1) 0
+      for e in [0:fwd.tgt.size] do cnt := cnt.modify (fwd.tgt[e]! + 1) (· + 1)
+      for v in [0:n] do cnt := cnt.set! (v + 1) (cnt[v+1]! + cnt[v]!)
+      let mut fill := cnt
+      let mut tgt : Array Nat := Array.replicate fwd.tgt.size 0
+      for e in [0:fwd.tgt.size] do
+        let j := fwd.tgt[e]!
+        tgt := tgt.set! (fill[j]!) e
+        fill := fill.modify j (· + 1)
+      return { off := cnt, tgt }
+    else { off := #[], tgt := #[] }
+  let rolesOf := fun (i : Nat) => match canOp? (d.ops[c.atom[i]!]!) with | some (_, rs) => rs | none => []
   -- readers left for each core node; the root is read by the caller
   let mut readers : Array Nat := Array.replicate c.ops.size 0
   for ks in c.kids do
@@ -1800,6 +2136,85 @@ def satE (m : Model) (f : Formula) (b : Bounds := bounds) : Except String (Array
                 r := bitSet r p
                 work := work.push p
         return r
+      | .knows => bitsOf (m.knowsSet ((d.ops[c.atom[i]!]!).drop 10).toString (bitsTo (get ks[0]!) n))
+      | .canX => Id.run do
+        -- one pass over the steps: the controllable predecessor (selfhost.logic.atl)
+        let rs := rolesOf i
+        let s := get ks[0]!
+        let mut r := bitsNew n false
+        for v in [0:n] do
+          let mut advOk := true
+          let mut hasAdv := false
+          let mut coalHit := false
+          for e in [fwd.off[v]!:fwd.off[v+1]!] do
+            let o := edgeOwners[e]!
+            let inS := bitGet s (fwd.tgt[e]!)
+            if Model.advStep rs o then
+              hasAdv := true
+              if !inS then advOk := false
+            if Model.coalStep rs o && inS then coalHit := true
+          -- where another role has a step the coalition may wait (hasAdv); otherwise it must move
+          if advOk && (hasAdv || coalHit) then r := bitSet r v
+        return r
+      | .canU => Id.run do
+        -- the least fixpoint backward from b, as AU: a node joins when a holds there, every step
+        -- another role can take has joined (counted), and another role has a step (the coalition
+        -- waits) or a coalition step has joined
+        let rs := rolesOf i
+        let sa := get ks[0]!
+        let mut r := get ks[1]!
+        let mut advLeft : Array Nat := Array.replicate n 0
+        let mut hasAdv : Array Bool := Array.replicate n false
+        for e in [0:edgeOwners.size] do
+          if Model.advStep rs (edgeOwners[e]!) then
+            advLeft := advLeft.modify (edgeSrc[e]!) (· + 1)
+            hasAdv := hasAdv.set! (edgeSrc[e]!) true
+        let mut coalHit : Array Bool := Array.replicate n false
+        let mut work : Array Nat := (Array.range n).filter (bitGet r ·)
+        while !work.isEmpty do
+          let j := work.back!
+          work := work.pop
+          for q in [into.off[j]!:into.off[j+1]!] do
+            let e := into.tgt[q]!
+            let p := edgeSrc[e]!
+            if !bitGet r p then
+              let o := edgeOwners[e]!
+              if Model.advStep rs o then advLeft := advLeft.modify p (· - 1)
+              if Model.coalStep rs o then coalHit := coalHit.set! p true
+              if bitGet sa p && advLeft[p]! == 0 && (hasAdv[p]! || coalHit[p]!) then
+                r := bitSet r p
+                work := work.push p
+        return r
+      | .canG => Id.run do
+        -- the greatest fixpoint as the complement of what the others can force: a node is lost
+        -- when f fails there, a step another role can take is lost, or only the coalition can move
+        -- there and every one of its steps is lost (selfhost.logic.atl)
+        let rs := rolesOf i
+        let sa := get ks[0]!
+        let mut lost := bitsNot sa n
+        let mut coalLeft : Array Nat := Array.replicate n 0
+        for e in [0:edgeOwners.size] do
+          if Model.coalStep rs (edgeOwners[e]!) then coalLeft := coalLeft.modify (edgeSrc[e]!) (· + 1)
+        -- a node where another role has a step is lost only through such a step
+        for e in [0:edgeOwners.size] do
+          if Model.advStep rs (edgeOwners[e]!) then coalLeft := coalLeft.set! (edgeSrc[e]!) (n + edgeOwners.size + 1)
+        let mut work : Array Nat := (Array.range n).filter (bitGet lost ·)
+        while !work.isEmpty do
+          let j := work.back!
+          work := work.pop
+          for q in [into.off[j]!:into.off[j+1]!] do
+            let e := into.tgt[q]!
+            let p := edgeSrc[e]!
+            if !bitGet lost p then
+              let o := edgeOwners[e]!
+              let mut join := Model.advStep rs o
+              if Model.coalStep rs o then
+                coalLeft := coalLeft.modify p (· - 1)
+                if coalLeft[p]! == 0 then join := true
+              if join then
+                lost := bitSet lost p
+                work := work.push p
+        return bitsNot lost n
     live := live + nb
     if live > b.maxTruthBytes then
       throw s!"the check would hold more than {b.maxTruthBytes} bytes of truth sets at once ({c.ops.size} distinct subformulas over {n} nodes); nothing was proved{b.hint "truth"}"
@@ -1858,6 +2273,109 @@ def lasso (m : Model) (start : Nat) (region : Array Bool) : Option (List Nat × 
       | none => path := path.push j; cur := j
   return none
 
+/-- Node i's steps with their senders. -/
+def steps (m : Model) (i : Nat) : Array (Nat × List String) :=
+  let os := m.owners[i]?.getD #[]
+  (m.succ[i]?.getD #[]).zipIdx.map fun (j, q) => (j, os[q]?.getD [])
+
+/-- The order in which nodes join the coalition's until region (b, or a with the controllable
+predecessor): every step a joined node depends on leads to a node that joined earlier, so a move to
+an earlier node is progress (selfhost.logic.atl). -/
+def coalUntilOrder (m : Model) (rs : List String) (sa sb : Array Bool) : Array (Option Nat) := Id.run do
+  let n := m.size
+  let mut order : Array (Option Nat) := Array.replicate n none
+  let mut k := 0
+  let mut preds : Array (Array (Nat × List String)) := Array.replicate n #[]
+  let mut advLeft : Array Nat := Array.replicate n 0
+  let mut hasAdv : Array Bool := Array.replicate n false
+  for v in [0:n] do
+    for (j, o) in m.steps v do
+      preds := preds.modify j (·.push (v, o))
+      if advStep rs o then advLeft := advLeft.modify v (· + 1); hasAdv := hasAdv.set! v true
+  let mut coalHit : Array Bool := Array.replicate n false
+  let mut work : Array Nat := #[]
+  for v in [0:n] do
+    if get sb v then order := order.set! v (some k); k := k + 1; work := work.push v
+  let mut qi := 0
+  while qi < work.size do
+    let j := work[qi]!
+    qi := qi + 1
+    for (p, o) in preds[j]! do
+      if (order[p]!).isNone then
+        if advStep rs o then advLeft := advLeft.modify p (· - 1)
+        if coalStep rs o then coalHit := coalHit.set! p true
+        if get sa p && advLeft[p]! == 0 && (hasAdv[p]! || coalHit[p]!) then
+          order := order.set! p (some k); k := k + 1; work := work.push p
+  return order
+
+/-- The order in which the other roles can force a node out of `keep`: a node outside it first, then
+one with another role's step to an earlier node, or where only the coalition moves and all its steps
+lead to earlier nodes. -/
+def advForceOrder (m : Model) (rs : List String) (keep : Array Bool) : Array (Option Nat) := Id.run do
+  let n := m.size
+  let mut order : Array (Option Nat) := Array.replicate n none
+  let mut k := 0
+  let mut preds : Array (Array (Nat × List String)) := Array.replicate n #[]
+  let mut coalLeft : Array Nat := Array.replicate n 0
+  for v in [0:n] do
+    let ss := m.steps v
+    for (j, o) in ss do
+      preds := preds.modify j (·.push (v, o))
+      if coalStep rs o then coalLeft := coalLeft.modify v (· + 1)
+    -- where another role has a step, only such a step loses the node (the coalition may wait)
+    if ss.any (fun (_, o) => advStep rs o) then coalLeft := coalLeft.set! v (ss.size + 1)
+  let mut work : Array Nat := #[]
+  for v in [0:n] do
+    if !get keep v then order := order.set! v (some k); k := k + 1; work := work.push v
+  let mut qi := 0
+  while qi < work.size do
+    let j := work[qi]!
+    qi := qi + 1
+    for (p, o) in preds[j]! do
+      if (order[p]!).isNone then
+        let mut join := advStep rs o
+        if coalStep rs o then
+          coalLeft := coalLeft.modify p (· - 1)
+          if coalLeft[p]! == 0 then join := true
+        if join then order := order.set! p (some k); k := k + 1; work := work.push p
+  return order
+
+/-- The coalition's moves its strategy reaches from i: at each reached node `choose` names its move
+(none where it has no step or need not move); every step of the others is followed, and a node where
+`stop` holds is not left. -/
+def strategyFrom (m : Model) (rs : List String) (i : Nat) (stop : Nat → Bool) (choose : Nat → Option Nat) :
+    List (Nat × Nat) := Id.run do
+  let mut seen : Std.HashSet Nat := ({} : Std.HashSet Nat).insert i
+  let mut work : Array Nat := #[i]
+  let mut out : Array (Nat × Nat) := #[]
+  let mut qi := 0
+  while qi < work.size do
+    let v := work[qi]!
+    qi := qi + 1
+    if stop v then continue
+    let mut nexts : Array Nat := (m.steps v).filterMap fun (j, o) => if advStep rs o then some j else none
+    if let some w := choose v then
+      out := out.push (v, w)
+      nexts := nexts.push w
+    for j in nexts do
+      if !seen.contains j then seen := seen.insert j; work := work.push j
+  return out.toList
+
+/-- The run the others can force from i: at each node the move `pick` names, until `stop` holds or a
+node repeats (the run then loops back to it). -/
+def forcedRun (m : Model) (i : Nat) (stop : Nat → Bool) (pick : Nat → Option Nat) : List Nat × Option Nat := Id.run do
+  let mut path : Array Nat := #[i]
+  let mut cur := i
+  for _ in [0:m.size + 1] do
+    if stop cur then return (path.toList, none)
+    match pick cur with
+    | none => return (path.toList, none)
+    | some j =>
+      match path.findIdx? (· == j) with
+      | some k => return (path.toList, some k)
+      | none => path := path.push j; cur := j
+  return (path.toList, none)
+
 end Model
 
 /-! ## Evidence -/
@@ -1867,6 +2385,9 @@ structure Evidence where
   path : List Nat := []
   loopStart : Option Nat := none
   note : String := ""
+  /-- for (can ...) proved: the coalition's move (node, next node) at each state it controls that its
+  strategy reaches (selfhost.logic.atl) -/
+  strategy : List (Nat × Nat) := []
 deriving Inhabited
 
 /-- A path followed by the evidence from its last state: the second path continues the first. -/
@@ -1874,6 +2395,8 @@ def extend (e : Evidence) (more : Option Evidence) : Evidence :=
   match more with
   | some e2 =>
     -- a one-state continuation that loops is the end state staying where it is: keep that it stays
+    -- a continuation's note (why it fails at the end state) is kept when the path has none
+    let e := if e.note.isEmpty then { e with note := e2.note } else e
     if e2.path.length ≤ 1 then (match e2.loopStart with | some _ => { e with loopStart := some (e.path.length - 1) } | none => e) else
     { e with path := e.path ++ e2.path.drop 1,
              loopStart := e2.loopStart.map (· + e.path.length - 1) }
@@ -1891,8 +2414,64 @@ partial def evidence (m : Model) (i : Nat) (holds : Bool) (f : Formula) (bd : Bo
     (m.lasso i (sat (.eg region))).map fun (p, k) => { kind, path := p, loopStart := some k }
   let step := fun (goal : Formula) (kind : String) =>
     ((m.succ[i]?.getD #[]).find? (get (sat goal))).map fun j => { kind, path := [i, j] }
+  let ordLt := fun (ord : Array (Option Nat)) (a b : Nat) => match ord[a]?.join, ord[b]?.join with
+    | some x, some y => x < y | _, _ => false
+  let inOrd := fun (ord : Array (Option Nat)) (a : Nat) => (ord[a]?.join).isSome
   match holds, f with
   | _, .not g => evidence (bd := bd) m i (!holds) g
+  -- (can ...) (selfhost.logic.atl): proved with the coalition's strategy, disproved with the run the
+  -- others can force whatever the coalition does
+  | false, .knowsThat r g =>
+    let s := sat g
+    let cls := m.silentClasses r
+    -- the state it cannot tell apart is named in the note, not drawn as a step: no step joins them
+    ((List.range m.size).find? (fun j => cls[j]! == cls[i]! && !get s j)).map fun j =>
+      let n := m.nodes[j]!
+      let place := s!"state {n.state}" ++ (match n.message with | some x => s!" after {x}" | none => " at the start")
+      { kind := "indistinguishable", path := [i]
+      , note := (if i == j then s!"it fails here, so {r} cannot know it" else
+          s!"{r} cannot tell the end of this path from {place}, where it fails: runs {r} takes no part in join them") ++
+          s!" (knowledge without memory: {r} may know more from its earlier messages)" }
+  | true, .canNext rs g =>
+    let s := sat g
+    some { kind := "strategy", path := [i], strategy := ((m.steps i).find? (fun (j, o) => Model.coalStep rs o && get s j)).toList.map (fun (j, _) => (i, j))
+         , note := "the roles' move here; every move of the others also lands where it holds" }
+  | false, .canNext rs g =>
+    let s := sat g
+    let bad := (m.steps i).find? (fun (j, o) => Model.advStep rs o && !get s j)
+    let j? := match bad with | some (j, _) => some j | none => ((m.steps i).find? (fun (st : Nat × List String) => Model.coalStep rs st.2)).map (fun (st : Nat × List String) => st.1)
+    j?.map fun j => { kind := "counter-strategy", path := [i, j], note := "a move the roles cannot prevent, or every move they have, leads where it fails" }
+  | true, .canUntil rs a b =>
+    let sa := sat a; let sb := sat b
+    let ord := m.coalUntilOrder rs sa sb
+    let choose := fun (v : Nat) => ((m.steps v).find? (fun (j, o) => Model.coalStep rs o && ordLt ord j v)).map (fun (st : Nat × List String) => st.1)
+    some { kind := "strategy", path := [i], strategy := m.strategyFrom rs i (get sb) choose
+         , note := "the roles' move at each state they control on the way; each brings the goal closer, whatever the others do" }
+  | false, .canUntil rs a b =>
+    let sa := sat a; let sb := sat b
+    let ord := m.coalUntilOrder rs sa sb
+    let pick := fun (v : Nat) =>
+      match (m.steps v).find? (fun (j, o) => Model.advStep rs o && !inOrd ord j) with
+      | some (j, _) => some j
+      | none => ((m.steps v).find? (fun (j, o) => Model.coalStep rs o && !inOrd ord j)).map (fun (st : Nat × List String) => st.1)
+    let (p, k) := m.forcedRun i (fun v => !get sa v) pick
+    some { kind := "counter-strategy", path := p, loopStart := k
+         , note := "the others' answers keep the goal out of reach: along this run, any move of the roles is no better" }
+  | true, .canAlways rs g =>
+    let w := sat (.canAlways rs g)
+    let choose := fun (v : Nat) => ((m.steps v).find? (fun (j, o) => Model.coalStep rs o && get w j)).map (fun (st : Nat × List String) => st.1)
+    some { kind := "strategy", path := [i], strategy := m.strategyFrom rs i (fun _ => false) choose
+         , note := "the roles' move at each state they control; it holds at every state these moves and any of the others' reach" }
+  | false, .canAlways rs g =>
+    let ord := m.advForceOrder rs (sat g)
+    let sg := sat g
+    let pick := fun (v : Nat) =>
+      match (m.steps v).find? (fun (j, o) => Model.advStep rs o && ordLt ord j v) with
+      | some (j, _) => some j
+      | none => ((m.steps v).find? (fun (j, o) => Model.coalStep rs o && ordLt ord j v)).map (fun (st : Nat × List String) => st.1)
+    let (p, k) := m.forcedRun i (fun v => !get sg v) pick
+    some { kind := "counter-strategy", path := p, loopStart := k
+         , note := "the others can force this run to a state where it fails, whatever moves the roles make" }
   | true, .ef g => reach g "witness"
   | true, .ex g => step g "witness"
   | true, .eu a b => reachThrough a b "witness"
@@ -1939,7 +2518,9 @@ def evidenceJson (m : Model) (e : Evidence) : Json :=
   Json.mkObj <|
     [("kind", Json.str e.kind), ("path", Json.arr (e.path.map (nodeJson m)).toArray)] ++
     (match e.loopStart with | some k => [("loopsBackTo", toJson k)] | none => []) ++
-    (if e.note.isEmpty then [] else [("note", Json.str e.note)])
+    (if e.note.isEmpty then [] else [("note", Json.str e.note)]) ++
+    (if e.strategy.isEmpty then [] else
+      [("strategy", Json.arr (e.strategy.map fun (v, w) => Json.mkObj [("at", nodeJson m v), ("move", nodeJson m w)]).toArray)])
 
 /-! ## Tool results -/
 
@@ -1997,7 +2578,8 @@ partial def Formula.leanConditions (f : Formula) : List Formula :=
     | .stronglyImplies _ b | .leadsTo _ b | .ifEver _ b => go b
     | .and fs | .or fs | .word _ fs => fs.flatMap go
     | .ex f | .ax f | .ef f | .af f | .eg f | .ag f => go f
-    | .eu a b | .au a b | .ew a b | .aw a b => go a ++ go b
+    | .eu a b | .au a b | .ew a b | .aw a b | .canUntil _ a b => go a ++ go b
+    | .canNext _ f | .canAlways _ f | .knowsThat _ f => go f
     | _ => []
   (go f).foldl (fun acc c => if acc.contains c then acc else acc ++ [c]) []
 
@@ -2419,14 +3001,14 @@ def classifyAtomBody (cat : Catalog) (task : Option TaskModel) : Formula → Jso
   | .whereAtom c => Json.mkObj [("atom", "where " ++ c), ("class", "observable"), ("reason", "a where conjunct the message just delivered keeps, in the protocol it was sent under")]
   | .knows a v =>
     let declared := task.map (·.knowers.any (·.1 == a)) |>.getD false
-    Json.mkObj [("atom", a ++ " knows " ++ v.render), ("class", if declared then "observable" else "derived"),
+    Json.mkObj [("atom", a ++ " derives " ++ v.render), ("class", if declared then "observable" else "derived"),
       ("reason", if declared then "computed from the terms delivered to " ++ a ++ " on the path, by the declared derivation rules"
         else "needs terms on the task's transitions and " ++ a ++ "'s initial knowledge in the draft's knowledge field")]
   | .unsupported op =>
     let kind := if ["K", "B", "believes", "C", "common"].contains op then "knowledge over indistinguishable histories"
       else if ["Pr", "probability"].contains op then "a probability over declared branch weights"
       else "an obligation or permission over a declared normative code"
-    let tool := if ["K", "B", "believes", "C", "common"].contains op then "; for what an actor can derive, use the knows atom or the knows tool" else ""
+    let tool := if ["K", "B", "believes", "C", "common"].contains op then "; for what a role knows to be true, use knowsThat; for what an actor can derive, use the derives atom or the derives tool" else ""
     Json.mkObj [("atom", op), ("class", "derived"), ("needs", kind ++ tool)]
   | f => Json.mkObj [("atom", f.reading), ("class", "observable")]
 
@@ -2592,17 +3174,17 @@ def knows (args : Json) : ToolOutcome := do
     , ("holds", Json.arr (held.map Held.json).toArray) ]
   match query with
   | none =>
-    return verdictJson "knows" "derived" s!"what {actor} holds at {atId}" <| common ++
+    return verdictJson "derives" "derived" s!"what {actor} holds at {atId}" <| common ++
       [("evidence", Json.mkObj [("kind", "analysis"),
         ("note", s!"{held.length} pieces from {visible.length} visible events and {initial.length} initial terms, taken apart until nothing new appeared")])]
   | some v =>
     let reading := fun (yes : Bool) => s!"{actor} {if yes then "can" else "cannot"} derive {v.render} at {atId}"
     match derivation held v with
     | some tree =>
-      return verdictJson "knows" "proved" (reading true) <| common ++
+      return verdictJson "derives" "proved" (reading true) <| common ++
         [("query", Json.str v.render), ("evidence", Json.mkObj [("kind", "derivation"), ("derivation", tree)])]
     | none =>
-      return verdictJson "knows" "disproved" (reading false) <| common ++
+      return verdictJson "derives" "disproved" (reading false) <| common ++
         [("query", Json.str v.render), ("evidence", Json.mkObj [("kind", "exhaustive"),
           ("note", s!"no derivation from the {held.length} pieces held once analysis reached its fixpoint")])]
 
@@ -2973,7 +3555,7 @@ def checkProtocolWith (limit : Nat) (args : Json) : ToolOutcome := do
       ("marked", Json.str "by name")]
     if m.truncated then ("resource-limit", Json.mkObj (base ++ [("verdict", Json.str "resource-limit")]))
     else
-      let q := Json.mkObj [("AG", Json.mkObj [("not", Json.mkObj [("knows", Json.mkObj [("actor", Json.str p.attacker), ("term", LeanFM.Session.Attack.termJson s)])])])]
+      let q := Json.mkObj [("AG", Json.mkObj [("not", Json.mkObj [("derives", Json.mkObj [("actor", Json.str p.attacker), ("term", LeanFM.Session.Attack.termJson s)])])])]
       let checked : Except String (CtlOutcome × Json) := do
         let t ← resolveTask {} draft
         let f ← parseShared q bounds
@@ -3103,7 +3685,7 @@ def reference : String := String.intercalate "\n"
   , "| `{\"derived\": \"name\"}` | a declared reducer, policy or knowledge predicate |"
   , "| `{\"claimed\": \"commit(B, A)\"}` | some transition on the path made this claim (drafts with claims, and check_protocol) |"
   , "| `{\"secret\": {\"from\": \"A\", \"to\": \"B\", \"field\": \"card_secr\"}}` | the step just taken carried a secret field (a path ending in _secr), from A to B and named card_secr; each key is optional and `{}` is any secret (drafts whose transitions carry secrets, and session_ctl, which reads them from the message types). Secrecy is a question a protocol test asks, not a rule: `{\"AG\": {\"not\": {\"secret\": {\"to\": \"Log\"}}}}` |"
-  , "| `{\"knows\": {\"actor\": \"Ivo\", \"term\": t}}` | the actor can derive term t from what reached it on the path (observable when the draft declares the actor's knowledge; terms as in the knows tool). t must carry a name ending in _secr, the only way to mark a secret: knows(Ivo, nb) is refused, knows(Ivo, nb_secr) is the question |"
+  , "| `{\"derives\": {\"actor\": \"Ivo\", \"term\": t}}` (once named knows, now refused naming derives) | the actor can derive term t from what reached it on the path (observable when the draft declares the actor's knowledge; terms as in the derives tool). t must carry a name ending in _secr, the only way to mark a secret: derives(Ivo, nb) is refused, derives(Ivo, nb_secr) is the question |"
   , "| `{\"predicate\": \"text\"}` | free text: never observable; classify it first |"
   , "| `{\"not\": f}`, `{\"and\": [..]}`, `{\"or\": [..]}`, `{\"implies\": [a, b]}` | Boolean |"
   , "| `{\"stronglyImplies\": [a, b]}` | EF a and AG(a -> b): non-vacuous always |"
@@ -3120,19 +3702,23 @@ def reference : String := String.intercalate "\n"
   , "| `{\"AG\": f}` `{\"AF\": f}` `{\"EG\": f}` `{\"EF\": f}` `{\"AX\": f}` `{\"EX\": f}` | CTL unary |"
   , "| `{\"AU\": [a, b]}` `{\"EU\": [a, b]}` | a until b, and b happens |"
   , "| `{\"AW\": [a, b]}` `{\"EW\": [a, b]}` | a unless b, b need not happen |"
+  , "| `\"violated\"` (bare `violated` in an s-expression) | the step just taken was marked breach in the protocol (a message written with breach before its semicolon) |"
+  , "| `{\"permitted\": f}` `{\"forbidden\": f}` `{\"obliged\": f}` | over breach messages, read as the CTL they mean: permitted f is not violated EU (f and not violated), some run reaches f with no breach on the way (a possibility); forbidden f is its negation (a guarantee); obliged f is not stop AW (f or violated), f or a breach before the conversation stops (weak: a conversation that never stops is no failure) |"
+  , "| `{\"knowsThat\": {\"role\": R, \"that\": f}}` | f holds at every state R cannot tell apart from this one: states joined by runs of steps R neither sends nor receives; knowledge without memory, so proved is knowledge R has, disproved may only mean R cannot be sure from what it saw since its last message; decided with one union-find pass per role; refused on a recorded run |"
+  , "| `{\"can\": {\"roles\": [R, ...], \"eventually\": f}}`, with `next`, `always`, `never` or `until` ([a, b]) in place of eventually | ATL: the roles have a strategy making it hold whatever the other roles do; a step is the move of the role that sends it, a stutter step another role's; decided in one pass over the model per operator, like AU; refused on a recorded run |"
   , ""
   , "Bare F, G, X, U and W are typing errors: quantify them with A (every path) or E (some path)."
   , ""
   , "## S-expressions"
   , ""
-  , "Wherever a formula is read, a JSON string beginning with ( or # is an s-expression over the same operators: `(AG (implies (on Ping) (AX (or (on Pong) (on SlowPong)))))`. `(outcomes a b ...)` and `(follows a b ...)` take two or more formulas and `(leadsTo a b)` and `(precedes a b)` two; `(on M)`, `(at s)` and `(claimed c)` take a name; `stop`, `true` and `false` are bare; `(secret from A to B field f)` with each pair optional. A name is letters, digits and `_ . : / @ $ -`, or a double-quoted string. A part written once may be labelled `#1=` and reused as `#1#`, so a formula with shared parts is written with each part once. The reader is data only: no other # form and nothing evaluated; a label must be defined before it is used, which rules out cycles. knows, field, predicate and derived have structure the string form does not carry: write them in JSON."
+  , "Wherever a formula is read, a JSON string beginning with ( or # is an s-expression over the same operators: `(AG (implies (on Ping) (AX (or (on Pong) (on SlowPong)))))`. `(outcomes a b ...)` and `(follows a b ...)` take two or more formulas and `(leadsTo a b)` and `(precedes a b)` two; `(knowsThat R f)` takes a role and a formula; `(can (R ...) (eventually f))` takes roles and one goal, next, eventually, until (two formulas), always or never; `(on M)`, `(at s)` and `(claimed c)` take a name; `stop`, `true` and `false` are bare; `(secret from A to B field f)` with each pair optional. A name is letters, digits and `_ . : / @ $ -`, or a double-quoted string. A part written once may be labelled `#1=` and reused as `#1#`, so a formula with shared parts is written with each part once. The reader is data only: no other # form and nothing evaluated; a label must be defined before it is used, which rules out cycles. derives, field, predicate and derived have structure the string form does not carry: write them in JSON."
   , ""
-  , "To parse or format one, call explain_formula with the formula alone (no task): besides its reading it answers `formula` (the JSON tree), `sexpr` (the canonical one-line s-expression: single spaces, names quoted only where needed, a part shared by two or more parents written once with a label) and `sexprPretty` (the same, indented: every line within 72 columns where it can be: a part that fits there, closing parentheses included, stays on one line, otherwise each argument goes on its own line two spaces in). Both read back to the same formula. A formula with a knows, field, predicate or derived atom gets null for both, with `sexprNote` saying why. Every formula also gets `readingIndented`: its English as an indented outline (a part that fits in 72 columns on one line, otherwise its leading phrase ending in a colon and its parts below, lists bulleted, a shared part read once as (#n)); check_ctl and session_ctl answers carry it too."
+  , "To parse or format one, call explain_formula with the formula alone (no task): besides its reading it answers `formula` (the JSON tree), `sexpr` (the canonical one-line s-expression: single spaces, names quoted only where needed, a part shared by two or more parents written once with a label) and `sexprPretty` (the same, indented: every line within 72 columns where it can be: a part that fits there, closing parentheses included, stays on one line, otherwise each argument goes on its own line two spaces in). Both read back to the same formula. A formula with a derives, field, predicate or derived atom gets null for both, with `sexprNote` saying why. Every formula also gets `readingIndented`: its English as an indented outline (a part that fits in 72 columns on one line, otherwise its leading phrase ending in a colon and its parts below, lists bulleted, a shared part read once as (#n)); check_ctl and session_ctl answers carry it too."
   , ""
   , "check_ctl evaluates a formula as its DAG: each distinct subformula once, so its size bound counts distinct subformulas, and an answer writes a formula too large to write as a tree as an s-expression with its shared parts labelled."
-  , "K, O, P, B and Pr are parsed and reported as unsupported inside formulas; the knows tool decides what an actor can derive at an event of a trace."
+  , "K, O, P, B and Pr are parsed and reported as unsupported inside formulas: knowledge over states is knowsThat, and the derives tool decides what an actor can derive at an event of a trace."
   , ""
-  , "## knows"
+  , "## derives (once named knows)"
   , ""
   , "Arguments: events (envelopes {id, prevIds, causeIds, src, dst, term}), actor, at (an event id), initial (terms the actor starts with), query (optional term), seesAll (optional: the actor sees every channel)."
   , ""
@@ -3142,11 +3728,11 @@ def reference : String := String.intercalate "\n"
   , ""
   , "## check_protocol"
   , ""
-  , "Arguments: roles ([{name, steps, sessions?}]; sessions 1 to 4, default 1, every session a thread named name, name#2, ...; at most 8 threads in all), attacker ({name, knows: [terms]}), domain ([terms] for received variables), domains ({var: [terms]}), formula. A name ending in _secr is the only way to mark a secret: each is the question never knows(attacker, secret), answered kept, leaked or resource-limit, with the keys that protect it and warnings for names that look secret but are unmarked; with secrets the formula is optional. A hash hides its input, so a hash a server accepts in place of the password is its own secret, named so (hpasswd_secr)."
+  , "Arguments: roles ([{name, steps, sessions?}]; sessions 1 to 4, default 1, every session a thread named name, name#2, ...; at most 8 threads in all), attacker ({name, knows: [terms]}), domain ([terms] for received variables), domains ({var: [terms]}), formula. A name ending in _secr is the only way to mark a secret: each is the question never derives(attacker, secret), answered kept, leaked or resource-limit, with the keys that protect it and warnings for names that look secret but are unmarked; with secrets the formula is optional. A hash hides its input, so a hash a server accepts in place of the password is its own secret, named so (hpasswd_secr)."
   , ""
   , "Steps: `{\"choose\": {\"var\": x, \"values\": [terms]}}`, `{\"send\": {\"to\": p, \"message\": p}}`, `{\"recv\": p}`, `{\"claim\": {\"name\": n, \"args\": [p]}}`, `{\"fresh\": x}` (binds x to a value new in this session: x in the first, x#2 in the second; no two roles make the same fresh variable, and the attacker may not already know it). A domain that holds a fresh value also holds its copies in other sessions. Patterns are terms with `{\"var\": x}` anywhere; `pk` and `sk` take a name or a pattern."
   , ""
-  , "Every channel is the attacker's: honest sends go to the attacker, honest receives accept any matching message the attacker can build. An optional defender ({name, protects, knows, drop, rewrite: [{match, replace}]}) stands between the attacker and the roles it protects: it drops a message when a drop pattern matches any part it can see, opening ciphertexts only with keys it can build from its knows, rewrites a whole message that matches a rewrite (the replacement uses only variables its match binds), and otherwise forwards it; the link from the defender to a protected role is not the attacker's. The formula may use claimed and knows atoms. Bounded: each session runs once, with as many sessions as declared; variables bind values from the domains; a model over 4096 states answers resource-limit."
+  , "Every channel is the attacker's: honest sends go to the attacker, honest receives accept any matching message the attacker can build. An optional defender ({name, protects, knows, drop, rewrite: [{match, replace}]}) stands between the attacker and the roles it protects: it drops a message when a drop pattern matches any part it can see, opening ciphertexts only with keys it can build from its knows, rewrites a whole message that matches a rewrite (the replacement uses only variables its match binds), and otherwise forwards it; the link from the defender to a protected role is not the attacker's. The formula may use claimed and derives atoms. Bounded: each session runs once, with as many sessions as declared; variables bind values from the domains; a model over 4096 states answers resource-limit."
   , ""
   , "## check_reassembly"
   , ""
@@ -3218,7 +3804,8 @@ def run (cat : Catalog) (name : String) (args : Json) : Option ToolOutcome :=
     | "check_ctl" => some (checkCtl cat args (boundsOf args))
     | "check_trace" => some (checkTrace cat args)
     | "classify_requirement" => some (classifyRequirement cat args)
-    | "knows" => some (knows args)
+    -- derives, and knows, its earlier name, still answered (selfhost.logic.knows-that)
+    | "derives" | "knows" => some (knows args)
     | "check_protocol" => some (checkProtocol args)
     | "check_reassembly" => some (checkReassembly args)
     | "check_signal" => some (LeanFM.Signal.check args)

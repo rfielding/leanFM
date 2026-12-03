@@ -47,6 +47,9 @@ next step & \texttt{someNext}, \texttt{allNext} (EX, AX) & \texttt{(allNext f)} 
 eventually & \texttt{possibly}, \texttt{inevitably} (EF, AF) & \texttt{(inevitably f)} \\
 from here on & \texttt{always}, \texttt{someAlways}, \texttt{never} (AG, EG, AG not) & \texttt{(always f)} \\
 until, unless & \texttt{\{"allUntil": [a, b]\}}, \texttt{someUntil}, \texttt{allUnless}, \texttt{someUnless} (AU, EU, AW, EW) & \texttt{(allUntil a b)} \\
+strategy (ATL) & \texttt{\{"can": \{"roles": ["Shop"], "never": f\}\}}; also \texttt{next}, \texttt{eventually}, \texttt{always}, \texttt{until} & \texttt{(can (Shop) (never f))} \\
+knowledge & \texttt{\{"knowsThat": \{"role": "Shop", "that": f\}\}} & \texttt{(knowsThat Shop f)} \\
+breach, deontic & \texttt{"violated"}, \texttt{\{"permitted": f\}}, \texttt{forbidden}, \texttt{obliged} & \texttt{violated}, \texttt{(obliged f)} \\
 shared part & --- & \texttt{\#1=f} \ldots\ \texttt{\#1\#} \\
 \bottomrule
 \end{tabular}

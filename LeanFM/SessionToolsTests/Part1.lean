@@ -68,6 +68,48 @@ open Lean LeanFM.SessionTools
 #guard verdict (ctlOver "(follows (on Charge) (on Charged) (on Declined))") == "proved"
 #guard verdict (ctlOver "(leadsTo (on Pay) (or (on Receipt) (on PaymentDeclined)))") == "proved"
 #guard verdict (ctlOver "(precedes (on Quote) (on Pay))") == "proved"
+-- ATL over PlaceOrder (selfhost.logic.atl): a step is its sender's move. The Shop cannot force a
+-- Receipt (the Bank may decline); Shop and Bank together can; the Shop can avoid any Charge (SoldOut);
+-- the Bank cannot force SoldOut, and the Client cannot prevent a Charge
+#guard verdict (ctlOver "(can (Shop) (eventually (on Receipt)))") == "disproved"
+#guard verdict (ctlOver "(can (Shop Bank) (eventually (on Receipt)))") == "proved"
+#guard verdict (ctlOver "(can (Shop) (never (on Charge)))") == "proved"
+#guard verdict (ctlOver "(can (Bank) (eventually (on SoldOut)))") == "disproved"
+#guard verdict (ctlOver "(can (Client) (never (on Charge)))") == "disproved"
+#guard verdict (ctlOver "(can (Bank) (never (on Receipt)))") == "proved"
+-- the abilities EARS translates (WHEN Pay, THE Bank SHALL be able to prevent Receipt), decided; a
+-- coalition or knower that is no role is refused, naming it, never answered as a role with no moves
+#guard verdict (ctlOver "(stronglyImplies (on Pay) (can (Bank) (never (on Receipt))))") == "proved"
+#guard verdict (ctlOver "(stronglyImplies (on Pay) (can (Shop) (eventually (on Receipt))))") == "disproved"
+#guard (match ctlOver "(can (Nobody) (eventually (on Receipt)))" with | .ok j => j.compress.contains "has no role Nobody" | .error e => e.contains "has no role Nobody")
+#guard (match ctlOver "(knowsThat Nobody (on Receipt))" with | .ok j => j.compress.contains "has no role Nobody" | .error e => e.contains "has no role Nobody")
+-- proved with the strategy (the Shop answers SoldOut), disproved with the run the others force (the
+-- Bank declines)
+#guard (field (ctlOver "(can (Shop) (never (on Charge)))") "evidence").getObjValD "kind" == Json.str "strategy"
+#guard ((field (ctlOver "(can (Shop) (never (on Charge)))") "evidence").getObjValD "strategy").compress.contains "\"move\":{\"message\":\"SoldOut\""
+#guard (field (ctlOver "(can (Shop) (eventually (on Receipt)))") "evidence").getObjValD "kind" == Json.str "counter-strategy"
+#guard pathOf (ctlOver "(can (Shop) (eventually (on Receipt)))") |>.contains "Declined"
+-- obligation and permission over breach messages (selfhost.logic.deontic): a shop that may log the
+-- card to a Log before charging, the log marked breach
+def leaky : String := "protocol Leaky (Client, Shop, Bank, Log) {\n  o: CreateOrder from Client to Shop;\n  choice {\n    q: Quote from Shop to Client cause o;\n    p: Pay from Client to Shop cause q;\n    choice {\n      c: Charge from Shop to Bank cause p;\n    } or {\n      l: LogCard from Shop to Log cause p breach;\n      c: Charge from Shop to Bank cause p;\n    }\n    choice {\n      d: Charged from Bank to Shop cause c;\n      Receipt from Shop to Client cause d;\n    } or {\n      x: Declined from Bank to Shop cause c;\n      PaymentDeclined from Shop to Client cause x;\n    }\n  } or {\n    SoldOut from Shop to Client cause o;\n  }\n}"
+def leakyOver (f : String) : Except String Json := ctl (Json.mkObj [("lean", Json.str leaky), ("formula", Json.str f)])
+#guard verdict (leakyOver "(permitted (on Receipt))") == "proved"
+#guard verdict (leakyOver "(forbidden (on LogCard))") == "proved"
+#guard verdict (leakyOver "(permitted (on LogCard))") == "disproved"
+#guard verdict (leakyOver "(always (implies violated (on LogCard)))") == "proved"
+#guard verdict (leakyOver "(obliged (or (on Receipt) (on PaymentDeclined) (on SoldOut)))") == "proved"
+#guard verdict (leakyOver "(obliged (on Receipt))") == "disproved"
+-- the mark changes no run: the same formulas without breach decide the same order
+#guard verdict (leakyOver "(possibly (on LogCard))") == "proved"
+#guard verdict (ctl (Json.mkObj [("lean", Json.str (leaky.replace " breach;" ";")), ("formula", Json.str "(forbidden (on LogCard))")])) == "disproved"
+-- written back where it was
+#guard (LeanFM.Session.Text.write (match LeanFM.Session.Text.readText leaky with | .ok (ds, _) => ds | .error _ => [])).contains "l: LogCard from Shop to Log cause p breach;"
+-- knowsThat over PlaceOrder (selfhost.logic.knows-that): having paid, the Client cannot tell whether
+-- the bank declined until the Shop says; the Shop knows the charge went through when it hears Charged
+#guard verdict (ctlOver "(always (implies (on Declined) (not (knowsThat Client (on Declined)))))") == "proved"
+#guard verdict (ctlOver "(always (implies (on Charged) (knowsThat Shop (on Charged))))") == "proved"
+#guard verdict (ctlOver "(always (implies (on PaymentDeclined) (knowsThat Client (on PaymentDeclined))))") == "proved"
+#guard ((field (ctlOver "(always (implies (on Charged) (knowsThat Client (on Charged))))") "evidence").getObjValAs? String "note").toOption.getD "" |>.startsWith "Client cannot tell the end of this path from state s4 after Pay"
 #guard verdict (ctlOver "(precedes (on Pay) (on Quote))") == "disproved"
 -- the JSON protocol form names its steps parallel and loop (selfhost.session.keywords)
 #guard rejects r#"{"roles": ["A", "B"], "steps": [{"par": [[{"msg": "X", "from": "A", "to": "B"}]]}]}"# "unknown step"

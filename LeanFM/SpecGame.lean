@@ -1,4 +1,5 @@
 import LeanFM.SessionTools
+import LeanFM.Logic
 
 /-! # Requirements as a game (clause selfhost.requirements.game)
 
@@ -37,6 +38,26 @@ def keeps (pt : Point) : List (List Nat) :=
     let s := (pt.own.zipIdx.filter fun (_, i) => (m >>> i) % 2 == 1).map (·.1)
     if pt.mustKeep && s.isEmpty then none else some s
 
+/-- A formula with no temporal operator: true or false at a state alone. -/
+def stateOnly (f : Logic.Formula) : Bool :=
+  f.subformulas.all fun
+    | .ex _ | .ax _ | .ef _ | .af _ | .eg _ | .ag _ | .eu .. | .au .. | .ew .. | .aw .. | .never _
+    | .canNext .. | .canUntil .. | .canAlways .. => false
+    | _ => true
+
+/-- The criterion as a coalition formula when ATL decides it exactly (selfhost.logic.atl): always p
+(never, weaklyImplies over state formulas) is (can system (always p)), inevitably p is (can system
+(eventually p)); any other shape (a possibility, leadsTo) speaks of paths a strategy leaves open,
+which ATL does not, and gets none. -/
+def atlOf (players : List String) (sexpr : String) : Option Logic.Formula :=
+  match Logic.parseSexpr sexpr with
+  | .error _ => none
+  | .ok f =>
+    match f.unfold with
+    | .ag p => if stateOnly p then some (.canAlways players p) else none
+    | .af p => if stateOnly p then some (.canUntil players .tt p) else none
+    | _ => none
+
 /-- The smallest unrealizable subset of `s` reached by deletion, given `real`; `s` must be unrealizable. -/
 def shrink (real : List Nat → Bool) (s : List Nat) : List Nat := Id.run do
   let mut cur := s
@@ -74,11 +95,29 @@ def play (protoArgs : Json) (players : List String) (maxStrategies : Nat) (crite
   let count := options.foldl (fun n o => n * o.length) 1
   let pointJson := Json.arr (points.toArray.map fun pt => Json.mkObj [("state", Json.str pt.state),
     ("messages", toJson (pt.own.map fun i => get ts[i]! "message")), ("mustKeep", Json.bool pt.mustKeep)])
-  let base := [("system", toJson players), ("choicePoints", pointJson), ("strategies", toJson count), ("maxStrategies", toJson maxStrategies)]
+  -- the criteria ATL decides exactly, each in one linear check over the unpruned model, whatever the
+  -- number of strategies (selfhost.logic.atl); its strategies may also see the last message, so a
+  -- criterion ATL disproves no strategy of the search proves
+  let mut atl : Array Json := #[]
+  let mut atlDefeated : List String := []
+  for (id, f) in criteria do
+    if let some g := atlOf players f then
+      match SessionCtl.checkDraft p.name draft g.toJson b with
+      | .ok a =>
+        let v := get a "verdict"
+        atl := atl.push (Json.mkObj [("id", Json.str id), ("formula", Json.str (Logic.Dag.ofFormula g).toSexpr), ("verdict", Json.str v)])
+        if v == "disproved" then atlDefeated := atlDefeated ++ [id]
+      | .error e => throw s!"the coalition check of {f} could not be decided: {e}"
+  let base := [("system", toJson players), ("choicePoints", pointJson), ("strategies", toJson count), ("maxStrategies", toJson maxStrategies),
+    ("atl", Json.arr atl)]
   if count > maxStrategies then
+    let atlWords := if atl.isEmpty then "" else
+      s!"; ATL still decides {atl.size} criteri{if atl.size == 1 then "on" else "a"} alone exactly" ++
+      (if atlDefeated.isEmpty then ", each realizable" else s!", and the environment defeats {", ".intercalate atlDefeated}")
     return (Json.mkObj (base ++ [("cut", Json.bool true),
-      ("reading", Json.str s!"{count} strategies for {", ".intercalate players}, over the limit of {maxStrategies}: nothing is concluded; raise maxStrategies to search them")]),
-      [s!"the game was not searched: {count} strategies for {", ".intercalate players}, over maxStrategies {maxStrategies}"])
+      ("reading", Json.str s!"{count} strategies for {", ".intercalate players}, over the limit of {maxStrategies}: nothing is concluded; raise maxStrategies to search them{atlWords}")]),
+      [s!"the game was not searched: {count} strategies for {", ".intercalate players}, over maxStrategies {maxStrategies}"] ++
+      atlDefeated.map (fun id => s!"criterion {id} cannot be made to hold by {" and ".intercalate players}: the environment's choices defeat it (decided by ATL)"))
   -- every strategy, as the transitions it drops, and which criteria it proves
   let allSys := points.flatMap (·.own)
   let mut table : Array (List Nat × Array Bool) := #[]

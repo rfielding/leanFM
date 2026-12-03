@@ -135,7 +135,7 @@
 <title>LeanFM.Logic</title>
 <path fill="#bfdbfe" stroke="#000000" stroke-width="1.4" d="M268.5,-234C268.5,-234 184.5,-234 184.5,-234 178.5,-234 172.5,-228 172.5,-222 172.5,-222 172.5,-204 172.5,-204 172.5,-198 178.5,-192 184.5,-192 184.5,-192 268.5,-192 268.5,-192 274.5,-192 280.5,-198 280.5,-204 280.5,-204 280.5,-222 280.5,-222 280.5,-228 274.5,-234 268.5,-234"/>
 <text text-anchor="middle" x="226.5" y="-218" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">Logic</text>
-<text text-anchor="middle" x="226.5" y="-201" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈3200 lines</text>
+<text text-anchor="middle" x="226.5" y="-201" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈3800 lines</text>
 </g>
 <!-- LeanFM.Logic&#45;&gt;LeanFM.Session -->
 <g id="edge16" class="edge">
