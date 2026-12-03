@@ -67,4 +67,21 @@ def causeText (both : Bool) : String :=
 -- a choice that ends its block is keyed as it always was, so state names do not change
 #guard Conform.key (.choice [.msg { label := "X", src := "A", dst := "B" } .done, .done] .done) == "c[m(,X,A,B,).,.]"
 
+-- no tool lists paths or copies what follows a choice (selfhost.session.no-path-listing): 40 sequential
+-- HTTP requests, each answered one of two ways
+def httpChoices (k : Nat) : String :=
+  "protocol P (C, S) {" ++ String.join ((List.range k).map fun i =>
+    s!" q{i}: Q{i} from C to S route \"POST /q{i}\"; choice \{ A{i} from S to C cause q{i} status 200; } or \{ B{i} from S to C cause q{i} status 400; }") ++ " }"
+#guard match Text.parse (httpChoices 40) none none 1000000 { maxSteps := 320 } with
+  | .ok r => (r.global.httpCuts (fun _ _ => true) (fun a b => a == "C" && b == "S")).isEmpty &&
+      (match r.global.compat r.global ["C", "S"] ["C", "S"] with
+       | .ok rs => rs.all fun c => (match c.upgradeFirst with | .ok none => true | _ => false)
+       | .error _ => false)
+  | .error _ => false
+#guard match SessionTools.skeleton (Json.mkObj [("lean", Json.str (httpChoices 40)), ("language", "typescript"),
+    ("limits", Json.mkObj [("protocolSteps", toJson (320 : Nat))])]) with
+  | .ok j => let code := (j.getObjValAs? String "code").toOption.getD ""
+      !code.isEmpty && (code.splitOn "class S").length < 400
+  | .error _ => false
+
 end LeanFM.Session.ChoiceContinuationTests

@@ -229,14 +229,6 @@ partial def append : Local R → Local R → Local R
 /-- A `parallel` the role takes part in on one side only is no concurrency for that role: it is that
 side, then what follows. -/
 partial def norm : Local R → Local R
-  -- the typestates of a choice followed by more: each branch with what follows, as they were drawn
-  -- before choices kept their continuation (selfhost.session.choice-continuation)
-  | .select bs k => match k with
-    | .done => .select bs .done
-    | _ => .select (bs.map (append · k)) .done
-  | .offer bs k => match k with
-    | .done => .offer bs .done
-    | _ => .offer (bs.map (append · k)) .done
   | .par bs k =>
     match bs.filter (fun b => match b with | .done => false | _ => true) with
     | [] => norm k
@@ -252,46 +244,60 @@ partial def norm : Local R → Local R
   | l => l
 
 mutual
-/-- The state a local type starts in. -/
-partial def ts (env : List (String × String)) (l : Local R) : M R String :=
+/-- The state a local type starts in; `fin` is where it goes when it is done: End, or the state of
+what follows the choice it is a branch of (selfhost.session.no-path-listing: what follows a choice
+is one state, reached from every branch, never copied into each). -/
+partial def ts (env : List (String × String)) (l : Local R) (fin : String := "End") : M R String :=
   match norm l with
-  | .done => pure "End"
+  | .done => pure fin
   | .var n => pure ((env.lookup n).getD s!"?{n}")
   | .loop n b => do
       let i ← fresh
-      edges ((n, nm i) :: env) i b
+      edges ((n, nm i) :: env) i b fin
       pure (nm i)
   | l' => do
       let i ← fresh
-      edges env i l'
+      edges env i l' fin
       pure (nm i)
 
 /-- The methods of state `i` that `l` gives it. -/
-partial def edges (env : List (String × String)) (i : Nat) (l : Local R) : M R Unit :=
+partial def edges (env : List (String × String)) (i : Nat) (l : Local R) (fin : String := "End") : M R Unit :=
   match norm l with
-  | .send to l k => do method i (.send to l (← ts env k))
-  | .recv fr l k => do method i (.recv fr l (← ts env k))
-  | .act l k => do method i (.act l (← ts env k))
-  | .select bs _ => do
-      for b in bs do edges env i b
-  | .offer bs _ => do
-      let alts ← bs.mapM fun b => match norm b with
-        | .recv fr l k => do return OfferAlt.recv fr l (← ts env k)
-        | .done => pure OfferAlt.nothing
-        | b => do return OfferAlt.other (← ts env b)
+  | .send to l k => do method i (.send to l (← ts env k fin))
+  | .recv fr l k => do method i (.recv fr l (← ts env k fin))
+  | .act l k => do method i (.act l (← ts env k fin))
+  | .select bs k => do
+      let isDone := match k with | .done => true | _ => false
+      let kn ← if isDone then pure fin else ts env k fin
+      for b in bs do
+        -- an empty branch is what follows the choice, as it was when that was copied into it
+        match b, isDone with
+        | .done, false => edges env i k fin
+        | _, _ => edges env i b kn
+  | .offer bs k => do
+      let isDone := match k with | .done => true | _ => false
+      let kn ← if isDone then pure fin else ts env k fin
+      let alts ← bs.mapM fun b => do
+        let (b', f') := match b, isDone with
+          | .done, false => (k, fin)
+          | _, _ => (b, kn)
+        match norm b' with
+        | .recv fr l k2 => return OfferAlt.recv fr l (← ts env k2 f')
+        | .done => return (if f' == "End" then OfferAlt.nothing else OfferAlt.other f')
+        | b2 => return OfferAlt.other (← ts env b2 f')
       method i (.offer alts)
   | .par bs k => do
       let subs ← bs.mapM (ts env)
-      method i (.fork subs (← ts env k))
+      method i (.fork subs (← ts env k fin))
   | .join n bs k => do
       let subs ← bs.mapM (ts env)
-      method i (.fork subs (← ts env k) (some n))
-  | .loop n b => edges ((n, nm i) :: env) i b
+      method i (.fork subs (← ts env k fin) (some n))
+  | .loop n b => edges ((n, nm i) :: env) i b fin
   | .sessions b k => do
       let b' ← ts env b
-      method i (.serve b' (← ts env k))
+      method i (.serve b' (← ts env k fin))
   | .var n => method i (.cont ((env.lookup n).getD s!"?{n}"))
-  | .done => method i .stop
+  | .done => method i (if fin == "End" then .stop else .cont fin)
 end
 
 variable [ToString R]

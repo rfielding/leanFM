@@ -1,4 +1,5 @@
 import LeanFM.Session.Global
+import Std.Data.HashSet
 
 /-!
 # The HTTP call discipline
@@ -64,18 +65,95 @@ def replay (isHttp : R → R → Bool) (mayCall : R → R → Bool) (streams : R
   let (pending, cuts) := msgs.foldl step ([], [])
   (pending.filterMap (fun (k, a, b, l, answered) => if answered then none else some (k, a, b, l)), cuts)
 
+/-- One replay state on the HTTP channels: the requests still pending (key, caller, callee, label,
+answered at least once) and the cause of each message with an id seen so far, for cause chains. -/
+structure HttpState (R : Type) where
+  pending : List (String × R × R × String × Bool) := []
+  causes : List (String × Option String) := []
+
+/-- Replay one message from a state: the state after it and the cuts it makes. -/
+def replayStep (isHttp : R → R → Bool) (mayCall : R → R → Bool) (streams : R → R → Bool)
+    (st : HttpState R) (i : Interaction R) : HttpState R × List String :=
+  let st := match i.id with | some id => { st with causes := (id, i.cause) :: st.causes } | none => st
+  if !isHttp i.src i.dst then (st, []) else
+  let chain : List String :=
+    let rec go (fuel : Nat) (c : Option String) : List String :=
+      match fuel, c with
+      | fuel + 1, some id => id :: go fuel ((st.causes.lookup id).join)
+      | _, _ => []
+    go 64 i.cause
+  let pending := st.pending
+  let inChain := chain.filterMap (fun id => pending.find? (·.1 == id))
+  -- a response: the nearest pending request in the cause chain made by the receiver of this
+  -- message to its sender
+  match inChain.find? (fun (_, caller, callee, _, _) => callee == i.src && caller == i.dst) with
+  | some (p, caller, callee, _, _) =>
+    ({ st with pending := if streams caller callee
+        then pending.map (fun e => if e.1 == p then (e.1, e.2.1, e.2.2.1, e.2.2.2.1, true) else e)
+        else pending.filter (·.1 != p) }, [])
+  | none =>
+    let cuts :=
+      if mayCall i.src i.dst then []
+      else match inChain.find? (fun (_, _, callee, _, _) => callee == i.src) with
+        | some (p, caller, _, _, _) => [s!"{i.label} answers {p}, which {caller} sent to {i.src}, but goes to {i.dst}"]
+        | none => [s!"{i.label} is a request from {i.src} to {i.dst}, which {i.src} may not call"]
+    ({ st with pending := pending ++ [((i.id.getD i.label), i.src, i.dst, i.label, false)] }, cuts)
+
+/-- The states without repeats: two paths that leave the same requests pending and saw the same
+messages with ids are one state from here on, so a long protocol is not replayed path by path. -/
+def dedupeHttp (sts : List (HttpState R)) : List (HttpState R) := Id.run do
+  let mut keys : Std.HashSet String := {}
+  let mut out : Array (HttpState R) := #[]
+  for st in sts do
+    let k := toString (st.pending.map fun (a, b, c, d, e) => (a, toString b, toString c, d, e)) ++ "|" ++ toString st.causes
+    if !keys.contains k then
+      keys := keys.insert k
+      out := out.push st
+  return out.toList
+
+/-- Replay a global type from the states given: the states where it finishes, those that went back
+into a loop, and the cuts found, each once in the order found. Each part is walked once with the
+distinct states that reach it (selfhost.session.no-path-listing), as the paths through it were. -/
+partial def replayAll (isHttp : R → R → Bool) (mayCall : R → R → Bool) (streams : R → R → Bool) :
+    List (HttpState R) → Global R → List (HttpState R) × List (HttpState R) × List String
+  | sts, .msg i k =>
+    let rs := sts.map (replayStep isHttp mayCall streams · i)
+    let (fin, back, cuts) := replayAll isHttp mayCall streams (dedupeHttp (rs.map (·.1))) k
+    (fin, back, rs.flatMap (·.2) ++ cuts)
+  | sts, .act _ _ k => replayAll isHttp mayCall streams sts k
+  | sts, .choice bs k =>
+    let rs := bs.map (replayAll isHttp mayCall streams sts)
+    let (fin, back, cuts) := replayAll isHttp mayCall streams (dedupeHttp (rs.flatMap (·.1))) k
+    (fin, dedupeHttp (rs.flatMap (·.2.1) ++ back), rs.flatMap (·.2.2) ++ cuts)
+  | sts, .par bs k | sts, .join _ bs k => inOrder sts (bs ++ [k])
+  | sts, .loop _ b => replayAll isHttp mayCall streams sts b
+  | sts, .sessions b k =>
+    let (f1, b1, c1) := replayAll isHttp mayCall streams sts k
+    let (f2, b2, c2) := inOrder sts [b, k]
+    (dedupeHttp (f1 ++ f2), dedupeHttp (b1 ++ b2), c1 ++ c2)
+  | sts, .box _ b k => inOrder sts [b, k]
+  | sts, .var _ => ([], sts, [])
+  | sts, .done => (sts, [], [])
+where
+  inOrder (sts : List (HttpState R)) : List (Global R) → List (HttpState R) × List (HttpState R) × List String
+    | [] => (sts, [], [])
+    | g :: rest =>
+      let (fin, back, cuts) := replayAll isHttp mayCall streams sts g
+      let (f2, b2, c2) := inOrder fin rest
+      (f2, dedupeHttp (back ++ b2), cuts ++ c2)
+
 /-- Cuts when some responses are streams. `streams a b` says that a response from `b` to `a` may
 be a stream (server-sent events, chunked transfer): any number of messages travel back on the
 connection the request came in on, so answering a request does not close it. A request that a
 run reaching the end of the protocol leaves without any response is a cut too: over HTTP every
-request gets one. -/
+request gets one. Replayed over the distinct states that reach each part, not path by path. -/
 def httpCutsStreaming (g : Global R) (isHttp : R → R → Bool) (mayCall : R → R → Bool)
     (streams : R → R → Bool) : List String :=
-  let cuts := (runs g).flatMap (fun run => (replay isHttp mayCall streams run).2)
-  let unanswered := (finishedRuns g).flatMap (fun run =>
-    (replay isHttp mayCall streams run).1.map fun (k, caller, callee, label) =>
+  let (fin, _, cuts) := replayAll isHttp mayCall streams [{}] g
+  let unanswered := fin.flatMap fun st =>
+    (st.pending.filterMap fun (k, a, b, l, answered) => if answered then none else some (k, a, b, l)).map fun (k, caller, callee, label) =>
       let name := if k == label then label else s!"{label} ({k})"
-      s!"{name} from {caller} to {callee} never gets a response")
+      s!"{name} from {caller} to {callee} never gets a response"
   (cuts ++ unanswered).eraseDups
 
 /-- Cuts on HTTP channels. `isHttp a b` says whether the channel from `a` to `b` is HTTP, and

@@ -129,9 +129,14 @@ inductive Local (R : Type) where
 
 namespace Local
 
+/-- The name prefix that marks a local loop entered again at a continue (Evolution.subst): it holds
+what follows already, so nothing is appended to it (selfhost.session.no-path-listing). -/
+def reentryMark : String := "\u0001"
+
 /-- Sequential composition of local types: `g` runs wherever `l` reaches `done`; a choice's
 continuation takes it, so no branch is copied (selfhost.session.choice-continuation). -/
 partial def andThen {R : Type} : Local R → Local R → Local R
+  | .loop n b, g => if n.startsWith reentryMark then .loop n b else .loop n (andThen b g)
   | .send t l k, g => .send t l (andThen k g)
   | .recv f l k, g => .recv f l (andThen k g)
   | .act l k, g => .act l (andThen k g)
@@ -139,7 +144,6 @@ partial def andThen {R : Type} : Local R → Local R → Local R
   | .offer bs k, g => .offer bs (andThen k g)
   | .par bs k, g => .par bs (andThen k g)
   | .join n bs k, g => .join n bs (andThen k g)
-  | .loop n b, g => .loop n (andThen b g)
   | .var n, _ => .var n
   | .sessions b k, g => .sessions b (andThen k g)
   | .done, g => g
