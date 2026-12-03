@@ -250,11 +250,13 @@ def drawFrom (tool : String) (body spec : Json) (args : Json) : IO (Except Strin
     let fs := (strs body "findings").filter fun f => f.startsWith s!"{get spec "feature"}:" || f.startsWith s!"change {get spec "feature"}:"
     model := traceModel spec fs
   else
-    let file := get body "file"
+    -- the protocol this area or feature was decided over (its own, when it is named for one)
+    let file := if (get spec "protocolFile").isEmpty then get body "file" else get spec "protocolFile"
     let some lean ← protocolText (get body "project") file
       | return .error s!"file {file} could not be read again"
+    let pname := if (get spec "protocolName").isEmpty then (args.getObjValAs? String "protocolName").toOption else some (get spec "protocolName")
     let protoArgs := Json.mkObj ([("lean", Json.str lean)] ++
-      (match (args.getObjValAs? String "protocolName").toOption with | some n => [("protocolName", Json.str n)] | none => []))
+      (match pname with | some n => [("protocolName", Json.str n)] | none => []))
     match SessionTools.parseProtocol protoArgs with
     | .error e => return .error e
     | .ok p =>
@@ -275,7 +277,8 @@ def drawFrom (tool : String) (body spec : Json) (args : Json) : IO (Except Strin
       let (m, n) := criteriaModel (SessionTools.annotatedModel p) crit focus strike
       model := m; note := n ++ (match strike with | some (ds, _) => s!"; {ds.length} message{if ds.length == 1 then "" else "s"} struck as dropped by {players}" | none => "")
   let proved := (crit.filter (get · "verdict" == "proved")).length
-  let reading := s!"{get spec "feature"} over {get body "protocol"}: {view} drawing of {crit.length} {if crit.length == 1 then "criterion" else "criteria"}, {proved} proved{note}"
+  let over := if (get spec "protocolName").isEmpty then get body "protocol" else get spec "protocolName"
+  let reading := s!"{get spec "feature"} over {over}: {view} drawing of {crit.length} {if crit.length == 1 then "criterion" else "criteria"}, {proved} proved{note}"
   let alt := altText view spec focus
   -- the messages the drawing is about, so the session view opens the frames around them and lights them
   let named := (crit.flatMap fun c => [get c "trigger", get c "response"]).filter (!·.isEmpty)

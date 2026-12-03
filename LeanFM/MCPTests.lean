@@ -498,6 +498,11 @@ def projectViewTests : IO Unit := do
     (own.contains "5 specs, 19 criteria, 17 proved; 1 finding" && own.contains "kiro-check 1.1 (event-driven): proved (leadsTo (on Call) (on Answer))" &&
      own.contains "kiro-check 2.1 (unwanted behavior): proved (weaklyImplies (on Call) (inevitably (on Answer)))" &&
      own.contains "task \\\"3. Translate criteria by pattern alone\\\" is ticked, but criterion 3.1 is sorry")
+  -- an area or feature is drawn on the protocol it is named for, even from another file
+  let qwDiagram ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":87,\"method\":\"tools/call\",\"params\":{\"name\":\"openspec_diagram\",\"arguments\":{\"project\":\"PaxosKV\",\"file\":\"spec/PaxosKV.leanfm\",\"area\":\"quorum-write\"}}}"
+  let apDiagram ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":88,\"method\":\"tools/call\",\"params\":{\"name\":\"kiro_diagram\",\"arguments\":{\"project\":\"Maqam\",\"file\":\"spec/Maqam.leanfm\",\"feature\":\"audio-period\"}}}"
+  expect "openspec_diagram draws quorum-write on QuorumWrite, and kiro_diagram Maqam's audio-period on AudioPeriod from its own file"
+    (qwDiagram.body.contains "quorum-write over QuorumWrite: criteria drawing" && apDiagram.body.contains "audio-period over AudioPeriod: criteria drawing")
   -- the kept EARS (selfhost.requirements.openspec.ears): kiro_check over each project's finds what openspec_check found
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 criteria, 8 proved; 0 findings"),
                                ("IslandUploads", "spec/IslandUploads.leanfm", "23 criteria, 22 proved; 0 findings"),

@@ -87,9 +87,13 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let perProto ← KiroView.protocolsFor r.project file ((r.main.map (·.area)).eraseDups)
   let protocolFor (area : String) : Json × String × List String :=
     match perProto.find? (norm ·.1 == norm area) with
-    | some (_, x) => x
+    | some (_, _, x) => x
     | none => (protoArgs, protoName, messages)
-  let allMessages := (messages ++ perProto.flatMap (·.2.2.2)).eraseDups
+  -- the file an area's protocol is in, for its drawing
+  let fileFor (area : String) : String := match perProto.find? (norm ·.1 == norm area) with
+    | some (_, f, _) => f
+    | none => file
+  let allMessages := (messages ++ perProto.flatMap (·.2.2.2.2)).eraseDups
   -- terms: leanfm-terms.json in the OpenSpec directory, and the terms argument, which wins per phrase
   let termsOf (j : Json) : List (String × String) := match j with
     | .obj kvs => kvs.toList.filterMap fun (k, v) => v.getStr?.toOption.map (k, ·)
@@ -127,7 +131,8 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
       | .ok x => pure x
       | .error e => return .error e
     findings := findings ++ gameFs.toArray
-    specs := specs.push (Json.mkObj [("feature", Json.str area), ("criteria", Json.arr crit.toArray), ("game", gameJ),
+    specs := specs.push (Json.mkObj [("feature", Json.str area), ("protocolName", Json.str aName), ("protocolFile", Json.str (fileFor area)),
+      ("criteria", Json.arr crit.toArray), ("game", gameJ),
       ("tasks", Json.arr (tasks.toArray.map (taskJson byReq)))])
   let mut changeSpecs : Array Json := #[]
   for c in openChanges do

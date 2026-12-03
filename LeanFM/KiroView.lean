@@ -32,21 +32,21 @@ def loadProtocol (p : Project) (file : String) (protocolName : Option String) : 
 /-- The protocols the given names (areas or features) are named for, compared lowercase with only letters
 and digits kept: those of `file`, then, for names none of them matches, those of the project's other
 specification files (selfhost.requirements.openspec.spectra, .ears). Each with loadProtocol's answer. -/
-def protocolsFor (p : Project) (file : String) (names : List String) : IO (List (String × (Json × String × List String))) := do
+def protocolsFor (p : Project) (file : String) (names : List String) : IO (List (String × String × (Json × String × List String))) := do
   let norm (x : String) := String.ofList (x.toLower.toList.filter Char.isAlphanum)
   let protoLines (t : String) : List String := (t.splitOn "\n").filterMap fun l =>
     if l.startsWith "protocol " then ((l.drop "protocol ".length).toString.splitOn " ").head?.map (·.splitOn "(" |>.headD "") else none
-  let mut out : List (String × (Json × String × List String)) := []
+  let mut out : List (String × String × (Json × String × List String)) := []
   if let some (t, _) ← OpenSpecView.readText p file then
     for n in protoLines t do
-      if let .ok x ← loadProtocol p file (some n) then out := out ++ [(n, x)]
+      if let .ok x ← loadProtocol p file (some n) then out := out ++ [(n, file, x)]
   let unmatched := names.filter fun a => !out.any (norm ·.1 == norm a)
   if !unmatched.isEmpty then
     let (listed, _) ← ProjectView.protocolFiles p
     for f in (ProjectView.specProtocols p listed).toList.filter (· != file) do
       let some (t, _) ← OpenSpecView.readText p f | continue
       for n in (protoLines t).filter (fun n => unmatched.any (norm · == norm n)) do
-        if let .ok x ← loadProtocol p f (some n) then out := out ++ [(n, x)]
+        if let .ok x ← loadProtocol p f (some n) then out := out ++ [(n, f, x)]
   return out
 
 /-- A translated formula decided over the protocol: verdict, report, and the messages of the path when
@@ -141,9 +141,9 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
   let features ← OpenSpecView.subdirs p dir
   let perProto ← protocolsFor p file features
   for feature in features do
-    let (protoArgs, protoName, messages) := match perProto.find? (norm ·.1 == norm feature) with
-      | some (_, x) => x
-      | none => (protoArgs, protoName, messages)
+    let (protoFile, protoArgs, protoName, messages) := match perProto.find? (norm ·.1 == norm feature) with
+      | some (_, f, x) => (f, x)
+      | none => (file, protoArgs, protoName, messages)
     if read ≥ OpenSpecView.maxFiles then findings := findings.push s!"cut short at {OpenSpecView.maxFiles} files: {dir}/{feature} not read"; continue
     let reqs ← match ← OpenSpecView.readText p s!"{dir}/{feature}/requirements.md" with
       | some (t, _) => do read := read + 1; pure (requirementsOf t)
@@ -190,7 +190,8 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
       | .ok x => pure x
       | .error e => return .error e
     findings := findings ++ gameFs.toArray
-    specsJ := specsJ.push (Json.mkObj [("feature", Json.str feature), ("criteria", Json.arr critJ), ("game", gameJ),
+    specsJ := specsJ.push (Json.mkObj [("feature", Json.str feature), ("protocolName", Json.str protoName), ("protocolFile", Json.str protoFile),
+      ("criteria", Json.arr critJ), ("game", gameJ),
       ("tasks", Json.arr (tasks.toArray.map fun t => Json.mkObj [("text", Json.str t.text), ("done", Json.bool t.done), ("requirements", toJson t.refs)]))])
   let crit := specsJ.foldl (fun n s => n + (((s.getObjValD "criteria").getArr?).toOption.getD #[]).size) 0
   let proved := specsJ.foldl (fun n s => n + ((((s.getObjValD "criteria").getArr?).toOption.getD #[]).filter (get · "verdict" == "proved")).size) 0
