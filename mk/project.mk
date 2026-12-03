@@ -30,6 +30,14 @@ $(error set LEANFM to the LeanFM checkout before including mk/project.mk)
 endif
 
 COMMON_TARGETS := help deps deps-install deps-help check book all clean
+
+# The workflow's EARS step for this project alone (selfhost.requirements.openspec.ears): make ears
+# writes .kiro/specs and reports/open-questions.md from openspec/; make ears-check fails when stale
+.PHONY: ears ears-check
+ears: need-check
+	cd $(LEANFM) && python3 -I scripts/write_ears.py --root $(CURDIR)
+ears-check: need-check
+	cd $(LEANFM) && python3 -I scripts/write_ears.py --root $(CURDIR) --check
 ARTIFACTS ?= check book
 TARGET ?= check
 
@@ -89,6 +97,7 @@ help:
 	@echo "  deps-install  install TARGET's missing programs (TARGET=$(TARGET)); prints each command first"
 	@echo "  deps-help     write .cache/deps/prompt.md for an assistant (AGENT=claude runs it)"
 	@echo "  check         the project's checks: its specs over its protocol"
+	@echo "  ears          write the EARS (.kiro/specs) and open questions from openspec/; ears-check checks them"
 	@echo "  book          the book's PDF"
 	@echo "  all           $(ARTIFACTS), skipping any whose programs are missing (STRICT=1 fails instead)"
 	@echo "  clean         remove what the targets built"

@@ -44,7 +44,7 @@ book: need-book
 compare:
 	python3 scripts/compare.py $(COMPARE_ARGS)
 
-check: need-check spec-check app-check zig-check
+check: need-check ears-check spec-check app-check zig-check
 
 clean:
 	$(MAKE) -C book clean

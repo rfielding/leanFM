@@ -7,6 +7,7 @@ as written by make ears. An open change is a proposal, not a requirement yet, so
 
     python3 -I scripts/write_ears.py           # make ears: write them
     python3 -I scripts/write_ears.py --check   # make ears-check: fail naming a missing or stale file
+    python3 -I scripts/write_ears.py --root projects/NAME [--check]   # one project alone (mk/project.mk)
 """
 import json
 import os
@@ -93,16 +94,21 @@ def agenda(name, body):
     return "\n".join(lines) + "\n"
 
 
-def main(check):
+def main(check, only=None):
     if not os.path.isfile(BIN):
         sys.exit("write_ears: build leanfm-mcp first (lake build leanfm-mcp)")
     stale, written, rows, kept = [], 0, [], []
-    for name, root, file, protocol in projects():
+    chosen = [p for p in projects() if only is None or os.path.realpath(p[1]) == os.path.realpath(only)]
+    if only is not None and not chosen:
+        sys.exit(f"write_ears: {only} is no project of this checkout with an openspec directory and spec/NAME.leanfm")
+    for name, root, file, protocol in chosen:
         ears, questions, counts = ears_of(name, file, protocol)
         rows.append((name, counts))
         kept += [(os.path.join(root, ".kiro", "specs", area, "requirements.md"), mark(area) + md) for area, md in ears]
         kept.append((os.path.join(root, "reports", "open-questions.md"), questions))
-    kept.append((os.path.join(ROOT, "book", "generated", "openspec-projects.tex"), table(rows)))
+    if only is None:
+        # the book's table needs every project; one project alone leaves it be
+        kept.append((os.path.join(ROOT, "book", "generated", "openspec-projects.tex"), table(rows)))
     for path, text in kept:
         old = open(path).read() if os.path.isfile(path) else None
         if old == text:
@@ -122,4 +128,5 @@ def main(check):
 
 
 if __name__ == "__main__":
-    main("--check" in sys.argv[1:])
+    argv = sys.argv[1:]
+    main("--check" in argv, argv[argv.index("--root") + 1] if "--root" in argv else None)

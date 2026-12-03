@@ -49,7 +49,7 @@ run:
 stop:
 	$(MAKE) -C source stop
 
-check: need-check spec-check app-check
+check: need-check ears-check spec-check app-check
 
 clean:
 	rm -rf .cache/lean renders
