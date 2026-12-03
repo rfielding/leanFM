@@ -90,4 +90,23 @@ def wrapped := "### Requirement 1\n\n#### Acceptance Criteria\n\n1. WHEN a clien
 #guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL immediately send a `Receipt`" }).why == "it states a time bound (immediately), which LeanFM does not translate yet"
 #guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent before the session ends"]).formula == none
 
+-- OpenSpec to EARS (selfhost.requirements.openspec.ears): every scenario, written as EARS and read back,
+-- gives the scenario's own formula or sorry, and keeps its number
+def scenarios : List (String × List (String × List String)) :=
+  [("Receipts", [("paid", ["WHEN a `Pay` arrives", "THEN the shop sends a `Receipt`"]),
+                 ("forged", ["**WHEN** a `Forged` call arrives", "**THEN** the shop does NOT send a `Receipt`"])]),
+   ("Hard", [("given", ["GIVEN a `Pay` was made", "WHEN a `Forged` arrives", "THEN a `Reject` is sent"]),
+             ("no when", ["THEN a `Receipt` is sent"]),
+             ("bounded", ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent within 2 seconds"])])]
+def md := requirementsMd "shop" "test" msgs scenarios
+#guard (requirementsOf md).flatMap (·.criteria.map (·.id)) == ["1.1", "1.2", "2.1", "2.2", "2.3"]
+#guard (requirementsOf md).map (·.title) == ["Receipts", "Hard"]
+#guard ((requirementsOf md).flatMap (·.criteria)).map (fun c => (translate msgs c).formula) ==
+  scenarios.flatMap (fun (_, scs) => scs.map fun (_, st) => (translateScenario msgs st).formula)
+-- a feature is written with WHEN, a guarantee with IF, and an untranslated scenario says why, never as EARS
+#guard ((requirementsOf md)[0]!.criteria.map (·.text)) ==
+  ["WHEN `Pay` is sent THE SYSTEM SHALL send `Receipt`", "IF `Forged` is sent THEN THE SYSTEM SHALL NOT send `Receipt`"]
+#guard ((requirementsOf md)[1]!.criteria.map (fun c => (classify c.text).1)) == [.none_, .none_, .none_]
+#guard ((requirementsOf md)[1]!.criteria[0]!.text.splitOn "a GIVEN naming a message is not translated yet").length > 1
+
 end LeanFM.EarsTests

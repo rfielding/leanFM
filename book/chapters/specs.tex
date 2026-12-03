@@ -205,6 +205,17 @@ lacks:
 
 \input{generated/req-openspec-change.tex}
 
+\subsection*{From OpenSpec to EARS}
+
+The workflow's step from OpenSpec to EARS is written by \texttt{openspec\_check} itself, so the EARS a
+person reads is exactly what LeanFM decides. For each area and each open change it answers a
+\texttt{requirements.md} as Kiro writes one, scenario $N.k$ as criterion $N.k$. A feature is written
+\texttt{WHEN `T` is sent THE SYSTEM SHALL send `R`}, and a guarantee
+\texttt{IF `T` is sent THEN THE SYSTEM SHALL NOT send `R`}: EARS says by its first word which kind a
+requirement is. A scenario that does not translate keeps its number, as a sentence saying why. That
+sentence is the next question for the person, never a guess. Read back by \texttt{kiro\_check}, every
+criterion gives its scenario's formula, and a test holds them equal.
+
 LeanFM's own \texttt{openspec/} states this feature over its MCP protocol and is checked the same way.
 Its one finding is honest, as the Kiro spec's is: a ticked task rests on a scenario about how the
 translation works, which tests show and CTL cannot.

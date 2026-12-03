@@ -1,6 +1,10 @@
 digraph structure { graph [rankdir=BT, newrank=true, bgcolor="transparent", pad=0, margin=0, fontname="Helvetica", fontcolor="#000000", label="", labelloc=t, fontsize=22, nodesep=0.25, ranksep=0.3];
 node [shape=box, style="rounded,filled", color="#000000", penwidth=1.4, fontname="Helvetica", fontcolor="#000000", fontsize=15];
 edge [color="#111827", arrowsize=0.8, penwidth=1.4];
+subgraph level_0 { rank=same; "level 0" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
+  "LeanFM.Ears" [label="Ears
+≈300 lines", fillcolor="#bfdbfe"];
+}
 subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.Artifacts" [label="Artifacts
 ≈1400 lines", fillcolor="#bfdbfe"];
@@ -61,6 +65,7 @@ subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor=
   "Server" [label="Server
 ≈400 lines", fillcolor="#bbf7d0"];
 }
+"level 0" -> "level 1" [style=invis];
 "level 1" -> "level 2" [style=invis];
 "level 2" -> "level 3" [style=invis];
 "level 3" -> "level 4" [style=invis];
@@ -71,6 +76,7 @@ subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor=
 "level 11" -> "level 12" [style=invis];
 "level 12" -> "level 13" [style=invis];
 "level 13" -> "level 14" [style=invis];
+"LeanFM.KiroDiagram" -> "LeanFM.Ears" [style=dashed];
 "LeanFM.KiroDiagram" -> "LeanFM.ProjectView" [style=dashed];
 "LeanFM.LLMGenerated" -> "LeanFM.Logic";
 "LeanFM.LLMGenerated" -> "LeanFM.Render";

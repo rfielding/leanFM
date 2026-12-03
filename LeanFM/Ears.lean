@@ -288,4 +288,31 @@ def translateScenario (messages : List String) (steps : List String) : Translati
     | .error e, _ => { pattern := pat, formula := none, why := s!"its WHEN {e}", unknown }
     | _, .error e => { pattern := pat, formula := none, why := s!"its THEN {e}", unknown }
 
+/-! ## OpenSpec to EARS (clause selfhost.requirements.openspec.ears)
+
+The step from OpenSpec to EARS in the workflow, written from a scenario's translation, so that reading
+the criterion back (translate) gives the scenario's formula. -/
+
+/-- A scenario's EARS criterion: WHEN for a feature, IF for a guarantee, or, when the scenario does not
+translate, a sentence naming it and why (no EARS pattern, so it reads back as sorry). -/
+def earsOf (name : String) (tr : Translation) : String :=
+  match tr.formula with
+  | some f =>
+    if f.startsWith "(weaklyImplies" then s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL NOT send `{tr.response}`"
+    else s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send `{tr.response}`"
+  | none =>
+    -- no backquote and no SHALL, so the sentence reads back as no EARS pattern: sorry
+    let plain (t : String) := ((t.replace "`" "'").replace "\n" " ").replace "SHALL" "must" |>.replace "shall" "must" |>.replace "Shall" "must"
+    let clean := plain name
+    s!"The scenario \"{clean}\" does not go into EARS yet: {plain tr.why}"
+
+/-- A requirements.md, as Kiro writes one, for these requirements' scenarios: requirement N's scenario k
+is criterion N.k. `scenarios` gives each requirement's name and its scenarios (name and steps). -/
+def requirementsMd (title intro : String) (messages : List String)
+    (reqs : List (String × List (String × List String))) : String :=
+  let reqText := reqs.zipIdx.map fun ((name, scs), i) =>
+    let crit := scs.zipIdx.map fun ((sname, steps), k) => s!"{k + 1}. {earsOf sname (translateScenario messages steps)}"
+    s!"### Requirement {i + 1}: {name.replace "\n" " "}\n\n#### Acceptance Criteria\n\n" ++ "\n".intercalate crit
+  s!"# Requirements Document\n\n## Introduction\n\n{title}: {intro}\n\n## Requirements\n\n" ++ "\n\n".intercalate reqText ++ "\n"
+
 end LeanFM.Ears

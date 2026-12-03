@@ -445,6 +445,11 @@ def projectViewTests : IO Unit := do
      orders.contains "add-refunds 2.1 (Receipts; WHEN/THEN): proved (leadsTo (on Charged) (on Receipt))" &&
      orders.contains "change add-refunds: scenario 1.1 (Refund on decline / Declined) names `Refund`, which is no message of PlaceOrder" &&
      orders.contains "is ticked, but scenario 1.1 of requirement Refund on decline is sorry")
+  -- the step from OpenSpec to EARS (selfhost.requirements.openspec.ears): one requirements.md per area and change
+  expect "openspec_check writes the orders' scenarios as EARS: a feature with WHEN, a guarantee with IF, numbered as the scenarios"
+    (orders.contains "\"ears\":[" && orders.contains "### Requirement 3: No charge when sold out" &&
+     orders.contains "1. IF `SoldOut` is sent THEN THE SYSTEM SHALL NOT send `Charge`" &&
+     orders.contains "1. WHEN `Charged` is sent THE SYSTEM SHALL send `Receipt`")
   let osd (extra : String) : IO String := do
     let r ← dispatch ("{\"jsonrpc\":\"2.0\",\"id\":86,\"method\":\"tools/call\",\"params\":{\"name\":\"openspec_diagram\",\"arguments\":{\"dir\":\"examples/openspec-orders/openspec\",\"theme\":\"light\"" ++ extra ++ "}}}")
     pure r.body

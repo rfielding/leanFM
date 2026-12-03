@@ -109,6 +109,14 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
     findings := findings ++ gameFs.toArray
     changeSpecs := changeSpecs.push (Json.mkObj [("feature", Json.str c.name), ("criteria", Json.arr crit.toArray), ("game", gameJ),
       ("external", Json.arr external.toArray), ("tasks", Json.arr (c.tasks.toArray.map (taskJson known)))])
+  -- the step from OpenSpec to EARS (selfhost.requirements.openspec.ears): one requirements.md per area and change
+  let mdOf (reqs : List OpenSpec.Requirement) := reqs.map fun r => (r.name, r.scenarios)
+  let ears := (areas.map fun area => Json.mkObj [("feature", Json.str area), ("requirementsMd", Json.str (Ears.requirementsMd area
+      s!"the requirements of OpenSpec area {area} restated in EARS by openspec_check, scenario N.k as criterion N.k" messages
+      (mdOf (r.main.filter (·.area == area)))))]) ++
+    (openChanges.map fun c => Json.mkObj [("feature", Json.str c.name), ("requirementsMd", Json.str (Ears.requirementsMd c.name
+      s!"the ADDED and MODIFIED requirements of OpenSpec change {c.name} restated in EARS by openspec_check, scenario N.k as criterion N.k" messages
+      (mdOf (c.deltas.flatMap fun d => d.added ++ d.modified))))])
   let allCrit := (specs ++ changeSpecs).toList.flatMap fun s => (((s.getObjValD "criteria").getArr?).toOption.getD #[]).toList
   let proved := (allCrit.filter (get · "verdict" == "proved")).length
   let before := ((body.getObjValD "findings").getArr?).toOption.getD #[]
@@ -132,7 +140,7 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
        | _ => s!", {get c "report"}"))
   let body := ((((((body.setObjVal! "verdict" (Json.str (if allFindings.isEmpty then "consistent" else "findings"))).setObjVal! "reading" (Json.str reading)).setObjVal!
     "findings" (toJson allFindings)).setObjVal! "file" (Json.str file)).setObjVal! "protocol" (Json.str protoName)).setObjVal!
-    "specs" (Json.arr specs)).setObjVal! "changeSpecs" (Json.arr changeSpecs) |>.setObjVal! "unhandled" (toJson unhandled)
+    "specs" (Json.arr specs)).setObjVal! "changeSpecs" (Json.arr changeSpecs) |>.setObjVal! "unhandled" (toJson unhandled) |>.setObjVal! "ears" (Json.arr ears.toArray)
   let lines := lines ++ KiroView.gameLines (specs ++ changeSpecs).toList
   return .ok (reading ++ "\n" ++ "\n".intercalate lines ++
     (if allFindings.isEmpty then "" else "\n" ++ "\n".intercalate (allFindings.map ("- " ++ ·))), body)
