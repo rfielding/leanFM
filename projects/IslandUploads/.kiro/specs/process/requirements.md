@@ -35,4 +35,5 @@ process: the requirements of OpenSpec area process restated in EARS by openspec_
 
 #### Acceptance Criteria
 
-1. The scenario "Either order" does not go into EARS yet: its WHEN names no message of the protocol
+1. WHEN `LabelResult` is sent THE SYSTEM SHALL be able to send `ExtractResult`
+2. WHEN `ExtractResult` is sent THE SYSTEM SHALL be able to send `LabelResult`

@@ -447,7 +447,7 @@ def projectViewTests : IO Unit := do
     (spxBad.contains "term \\\"attempt to reconnect\\\" names Redial, which is no message of Sync")
   -- the projects go through OpenSpec too: each area over the protocol it is named for, every translated scenario proved
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 8 proved; 0 findings"),
-                               ("IslandUploads", "spec/IslandUploads.leanfm", "22 scenarios, 20 proved; 0 findings"),
+                               ("IslandUploads", "spec/IslandUploads.leanfm", "23 scenarios, 22 proved; 0 findings"),
                                ("GoServer", "spec/GoServer.leanfm", "42 scenarios, 41 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 23 proved; 0 findings")] do
     let r ← osCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
@@ -500,7 +500,7 @@ def projectViewTests : IO Unit := do
      own.contains "task \\\"3. Translate criteria by pattern alone\\\" is ticked, but criterion 3.1 is sorry")
   -- the kept EARS (selfhost.requirements.openspec.ears): kiro_check over each project's finds what openspec_check found
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 criteria, 8 proved; 0 findings"),
-                               ("IslandUploads", "spec/IslandUploads.leanfm", "22 criteria, 20 proved; 0 findings"),
+                               ("IslandUploads", "spec/IslandUploads.leanfm", "23 criteria, 22 proved; 0 findings"),
                                ("GoServer", "spec/GoServer.leanfm", "42 criteria, 41 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 criteria, 23 proved; 0 findings")] do
     let r ← kiroCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")

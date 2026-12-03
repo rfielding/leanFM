@@ -42,6 +42,10 @@ The system SHALL NOT ask for a translation before the text is extracted.
 
 The system SHALL let labelling and extraction finish in either order.
 
-#### Scenario: Either order
-- **WHEN** labelling and extraction both run
-- **THEN** either one SHALL be able to finish first
+#### Scenario: Labelling first
+- **WHEN** the labeler sends a `LabelResult`
+- **THEN** the extractor MAY still send an `ExtractResult`
+
+#### Scenario: Extraction first
+- **WHEN** the extractor sends an `ExtractResult`
+- **THEN** the labeler MAY still send a `LabelResult`
