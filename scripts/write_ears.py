@@ -55,7 +55,29 @@ def ears_of(name, file, protocol):
         sys.exit(f"write_ears: openspec_check over {name} did not answer: {r.stderr[-500:]}")
     body = answer["result"].get("structuredContent", {})
     areas = {s["feature"] for s in body.get("specs", [])}
-    return [(e["feature"], e["requirementsMd"]) for e in body.get("ears", []) if e["feature"] in areas]
+    ears = [(e["feature"], e["requirementsMd"]) for e in body.get("ears", []) if e["feature"] in areas]
+    return ears, agenda(name, body)
+
+
+def agenda(name, body):
+    """reports/open-questions.md: the questions, then the other sorry scenarios of the main specs, with why."""
+    asked = body.get("questions", [])
+    other = []
+    for spec in body.get("specs", []):
+        for c in spec.get("criteria", []):
+            if c.get("verdict") == "sorry" and "names no message of the protocol" not in c.get("report", ""):
+                other.append(f"{spec['feature']} {c['id']} ({c['title']}): {c['report']}")
+    lines = [f"# {name}: open questions",
+             "",
+             "Written by make ears from openspec_check (clause selfhost.requirements.openspec.ears); do not edit.",
+             "Each line is a requirement that does not convert to CTL yet: the next conversation's agenda.",
+             "",
+             "## Which message is meant",
+             ""]
+    lines += [f"- {q}" for q in asked] or ["- none"]
+    lines += ["", "## Not translated yet", ""]
+    lines += [f"- {o}" for o in other] or ["- none"]
+    return "\n".join(lines) + "\n"
 
 
 def main(check):
@@ -63,9 +85,10 @@ def main(check):
         sys.exit("write_ears: build leanfm-mcp first (lake build leanfm-mcp)")
     stale, written = [], 0
     for name, root, file, protocol in projects():
-        for area, md in ears_of(name, file, protocol):
-            path = os.path.join(root, ".kiro", "specs", area, "requirements.md")
-            text = mark(area) + md
+        ears, questions = ears_of(name, file, protocol)
+        kept = [(os.path.join(root, ".kiro", "specs", area, "requirements.md"), mark(area) + md) for area, md in ears]
+        kept.append((os.path.join(root, "reports", "open-questions.md"), questions))
+        for path, text in kept:
             old = open(path).read() if os.path.isfile(path) else None
             if old == text:
                 continue
