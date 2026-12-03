@@ -60,6 +60,35 @@ def run (answered : Json) : Except String Json :=
   | .ok j => (j.getObjValAs? String "verdict").toOption == some "proved"
   | .error _ => false
 
+-- self and cause (selfhost.logic.where-atom): one answer written in two places, each answering a request
+-- named differently, keeps the echo the same way in both, so one conjunct reads it everywhere
+def twoPlaces := "structure Ask where
+  requestId : Nat
+
+structure Other where
+  requestId : Nat
+
+structure No where
+  requestId : Echo Nat
+
+protocol P2 (C, S) {
+  choice {
+    q: Ask from C to S;
+    No from S to C cause q;
+  } or {
+    r: Other from C to S;
+    No from S to C cause r;
+  }
+}
+"
+#guard match ctl (Json.mkObj [("lean", Json.str twoPlaces), ("formula", Json.str "(always (implies (on No) (where \"self.requestId = cause.requestId\")))")]) with
+  | .ok j => (j.getObjValAs? String "verdict").toOption == some "proved"
+  | .error _ => false
+-- the literal form names one request, so it holds in neither place for both: disproved
+#guard match ctl (Json.mkObj [("lean", Json.str twoPlaces), ("formula", Json.str "(always (implies (on No) (where \"No.requestId = q.requestId\")))")]) with
+  | .ok j => (j.getObjValAs? String "verdict").toOption == some "disproved"
+  | .error _ => false
+
 /-! Refusals -/
 
 -- an echo on a message that answers nothing

@@ -740,7 +740,10 @@ requirements {
   "Teams merge only with the consent of every person seated in both" => sorry;
   -- data: passwords and claims
   "A claimed name never gets a session without its password" => sorry;
-  -- data: requestId equality (the where clauses)
+  -- decidable as (always (implies (or (on <answer>) ...) (where "self.requestId = cause.requestId"))) over every answer
+  -- carrying a requestId; disproved today: AutopilotSet, GameJoined, SeatLeft, SeatPlanSet, SessionIssued and SignedOut
+  -- carry requestId as a plain Nat, untied to their request's (counterexample IssueSession -> SessionIssued); open
+  -- question: should they be Echo Nat, or is the requirement narrower?
   "Every answer carries its request's id" => sorry;
   -- needs a server crash: intended (stronglyImplies (on SessionIssued) ...) over a restart path
   "Claims and rated results survive a restart" => sorry;

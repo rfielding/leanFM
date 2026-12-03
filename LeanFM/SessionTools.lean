@@ -1372,7 +1372,12 @@ def restrictionsOf (p : Protocol) : List (String × String × String) :=
     let fromEchoes := match i.cause with
       | some c => i.echoes.map fun f => s!"{me}.{f} = {c}.{f}"
       | none => []
-    out := out.push (i, (fromWhere ++ fromType ++ fromLinks ++ fromEchoes).map LeanFM.Logic.normConjunct |>.eraseDups)
+    let own := (fromWhere ++ fromType ++ fromLinks ++ fromEchoes).map LeanFM.Logic.normConjunct
+    -- each also with the message's own name as self and its cause's as cause, so one conjunct reads
+    -- the same wherever the message is written (selfhost.logic.where-atom)
+    let rel := own.filterMap fun c => (Session.Where.parse c).toOption.map fun ex =>
+      LeanFM.Logic.normConjunct ((ex.mapIds fun x => if x == me then "self" else if some x == i.cause then "cause" else x).render)
+    out := out.push (i, (own ++ rel).eraseDups)
   return out
 
 /-- The where conjuncts a step of the state graph keeps (selfhost.logic.where-atom), from the

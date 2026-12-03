@@ -188,3 +188,10 @@ path against them. It gives each message on the path field values and checks eve
 them, and says whether values were found. When none were found, it says that LeanFM found none,
 not that none exist. When a bound reads a message from before the path, as a thread's path starts
 after its parent's messages, it says the values are not decided and names that message.
+
+A requirement can ask about these rules in CTL with the atom \texttt{(where "c.amount = p.amount")}: it
+holds where the message just delivered keeps that conjunct, in every place the message is written. The
+atom may say \texttt{self} for the message and \texttt{cause} for the message it answers, so one
+conjunct reads an answer wherever it is written, whatever its request is called there:
+\texttt{(where "self.requestId = cause.requestId")}. Asked of every GoServer answer that carries a
+request id, it is disproved: six answers carry the id without echoing it, a question for the person.
