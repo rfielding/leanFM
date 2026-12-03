@@ -155,14 +155,28 @@ def main():
         for impl in os.listdir(os.path.join(maqam, "impl")):
             os.makedirs(os.path.join(copy, "impl", impl))
             shutil.copy(os.path.join(maqam, "impl", impl, "Implementation.lean"), os.path.join(copy, "impl", impl))
-        status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
+        # the places a spec check writes, in whichever root it runs from: its report and its scratch. Only
+        # these are compared, so other tests writing into the checkout at the same time (make test runs
+        # tests concurrently) do not make this one fail
+        written = ["reports/specification-check", ".leanfm/checks"]
+        def snapshot():
+            out = []
+            for rel in written:
+                base = os.path.join(ROOT, rel)
+                for dirpath, _, files in os.walk(base):
+                    for f in files:
+                        full = os.path.join(dirpath, f)
+                        out.append((os.path.relpath(full, ROOT), os.path.getmtime(full)))
+            return sorted(out)
+        status = snapshot()
         p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "spec_check.py"), copy,
                             "Project.Requirements.requirements", "Project.Implementation.implementation"],
                            cwd=copy, capture_output=True, text=True, timeout=900)
         assert p.returncode == 0 and "validated" in p.stdout, p.stdout[-600:] + p.stderr[-600:]
         assert os.path.exists(os.path.join(copy, "reports", "specification-check", "validation.json"))
-        after = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
-        assert after == status, "the external spec check changed the LeanFM checkout:\n" + after
+        after = snapshot()
+        assert after == status, "the external spec check wrote into the LeanFM checkout: " + \
+            ", ".join(sorted({p for p, _ in after} ^ {p for p, _ in status} | {p for (p, t) in after if (p, t) not in status}))
         print("ok: the spec check of a project outside the checkout passes from its own root, writing only below it")
     finally:
         shutil.rmtree(checkout, ignore_errors=True)

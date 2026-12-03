@@ -347,7 +347,7 @@
 <title>LeanFM.ProjectView</title>
 <path fill="#bbf7d0" stroke="#000000" stroke-width="1.4" d="M501.5,-554C501.5,-554 417.5,-554 417.5,-554 411.5,-554 405.5,-548 405.5,-542 405.5,-542 405.5,-524 405.5,-524 405.5,-518 411.5,-512 417.5,-512 417.5,-512 501.5,-512 501.5,-512 507.5,-512 513.5,-518 513.5,-524 513.5,-524 513.5,-542 513.5,-542 513.5,-548 507.5,-554 501.5,-554"/>
 <text text-anchor="middle" x="459.5" y="-538" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">ProjectView</text>
-<text text-anchor="middle" x="459.5" y="-521" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈1200 lines</text>
+<text text-anchor="middle" x="459.5" y="-521" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈1300 lines</text>
 </g>
 <!-- LeanFM.ProjectView&#45;&gt;LeanFM.LLMGenerated -->
 <g id="edge17" class="edge">

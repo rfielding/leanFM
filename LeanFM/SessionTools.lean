@@ -2801,7 +2801,12 @@ def requirementNodes (start : Nat) (reqs : Array Json) (main : String) (defs : L
         next := next + 1
     for e in ((r.getObjValD "evidence").getArr?).toOption.getD #[] do
       let k := g e "kind"
-      let what := if k == "conform" then s!"conform {g e "log"}" else if k == "test" then s!"test {g e "test"}" else k
+      -- unit or integration, from the processes that wrote the run (selfhost.requirements.standing)
+      let scope := match g e "scope" with
+        | "integration" => s!" (integration test: {(e.getObjValAs? Nat "processes").toOption.getD 0} processes)"
+        | "unit" => " (unit test)"
+        | _ => ""
+      let what := if k == "conform" then s!"conform {g e "log"}{scope}" else if k == "test" then s!"test {g e "test"}{scope}" else k
       out := out.push (node next (some me) "evidence" s!"{g e "status"} · {g e "impl"}: {what}" (g e "reading"))
       next := next + 1
   return (out, mainRow)

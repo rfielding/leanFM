@@ -53,7 +53,7 @@ subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_11 { rank=same; "level 11" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.ProjectView" [label="ProjectView
-≈1200 lines", fillcolor="#bbf7d0"];
+≈1300 lines", fillcolor="#bbf7d0"];
 }
 subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.MCP" [label="MCP

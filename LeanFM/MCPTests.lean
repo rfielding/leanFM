@@ -187,6 +187,16 @@ def projectFilesTests : IO Unit := do
   expect "the McpCall requirement stands proved, with its conform evidence under it"
     (t.any (fun n => kind n == "requirement" && label n == "proved · selfhost.session.event_log: Every MCP request a server takes is answered") &&
      t.any (fun n => kind n == "evidence" && (label n).contains "conform LeanFM/LLMGenerated/runs/mcp-call.jsonl"))
+  -- a run says what kind of test it is, from the processes that wrote it (selfhost.requirements.standing):
+  -- the viewer's log is written by the server and the browser's host, so it is an integration test; the
+  -- McpCall log names no writer, so it says neither
+  expect "a log two processes wrote is shown as an integration test, and one naming no writer as neither"
+    (t.any (fun n => kind n == "evidence" && (label n).contains "conform LeanFM/LLMGenerated/runs/leanfm-mcp.jsonl (integration test: 2 processes)") &&
+     t.all (fun n => !(kind n == "evidence" && (label n).contains "mcp-call.jsonl (")))
+  let ev1 (a : String) : Json := Json.mkObj [("id", Json.str a), ("actor", "svc@1"), ("label", "X")]
+  expect "one writing process is a unit test, none is unstated"
+    (LeanFM.ProjectView.runScope (.ok (Json.arr #[ev1 "a", ev1 "b"])) == [("scope", Json.str "unit"), ("processes", toJson (1 : Nat))] &&
+     LeanFM.ProjectView.runScope (.ok (Json.arr #[Json.mkObj [("id", "a")]])) == [("scope", Json.str "unstated"), ("processes", toJson (0 : Nat))])
   let forged ← call "session_explore" (Json.mkObj [("project", "LeanFM"), ("file", "LeanFM/LLMGenerated/LeanFM.leanfm"),
     ("_requirements", Json.arr #[Json.mkObj [("id", "forged"), ("standing", "proved")]])])
   let parentOf (n : Json) : Option Nat := (n.getObjValAs? Nat "parent").toOption

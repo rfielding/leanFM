@@ -616,6 +616,17 @@ def resolveOf (files : Array MapFile) (protocols : Array String) (self ofName : 
   let some mf := files.find? (·.path == path) | throw s!"of {ofName}: {path} has no requirements map"
   return mf
 
+/-- A run's scope from the processes that wrote its events (selfhost.requirements.standing): one
+writer is a unit test, two or more an integration test, none says neither. -/
+def runScope (log : Except String Json) : List (String × Json) :=
+  match log with
+  | .error _ => []
+  | .ok evs =>
+    let actors := (((evs.getArr?).toOption.getD #[]).toList.filterMap fun e =>
+      match e.getObjValAs? String "actor" with | .ok a => if a.isEmpty then none else some a | .error _ => none).eraseDups
+    let scope := if actors.length ≥ 2 then "integration" else if actors.length == 1 then "unit" else "unstated"
+    [("scope", Json.str scope), ("processes", toJson actors.length)]
+
 /-- A log named by `conform`: relative, inside the root, at most `maxLogBytes`; a JSON array of
 events or one event per line. -/
 def readLog (p : Project) (f : String) : IO (Except String Json) := do
@@ -716,7 +727,9 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
         -- evidence for an imported requirement, with the computed status
         let rc ← checkPointerKept imp.text rp
         let ev ← match kind with
-          | "conform" => do pure (checkConform imp.text rp (← readLog p (g "log")))
+          | "conform" => do
+            let log ← readLog p (g "log")
+            pure (checkConform imp.text rp log)
           | "proof" => do pure (proofChecked (g "theorem") (← readProofs p (g "file")))
           | "pure" => do pure (pureChecked (g "function") (← readProofs p (g "file")))
           | "readonly" => do pure (pureChecked (g "function") (← readProofs p (g "file")) (kind := "readonly"))
@@ -728,7 +741,12 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
           | "conjecture" => pure (conjectureChecked (g "statement"))
           | "sorry" => pure (sorryChecked (g "text"))
           | _ => pure (failed s!"\"{key}\" is a requirement of {imp.path}: answer it with evidence (conform or sorry), not with CTL of its own")
-        return put ev [("evidence", true), ("status", Json.str (status rc (some ev)))]
+        -- what kind of test the run is, from the processes that wrote it (selfhost.requirements.standing)
+        let scope ← match kind with
+          | "conform" => do pure (runScope (← readLog p (g "log")))
+          | "test" => pure [("scope", Json.str "unit")]
+          | _ => pure []
+        return put ev (([("evidence", Json.bool true), ("status", Json.str (status rc (some ev)))] : List (String × Json)) ++ scope)
       | none =>
         match kind, ptr with
         | "conform", _ | "test", _ | "proof", _ | "pure", _ | "readonly", _ | "samples", _ | "conjecture", _ => return put (failed s!"\"{key}\" is not a requirement of {imp.path}")
