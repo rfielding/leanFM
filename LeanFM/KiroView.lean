@@ -209,11 +209,33 @@ def check (p : Project) (args : Json) : IO (Except String (String × Json)) := d
   let lines := lines ++ gameLines specsJ.toList
   return .ok (reading ++ "\n" ++ "\n".intercalate lines ++ (if findings.isEmpty then "" else "\n" ++ "\n".intercalate (findings.toList.map ("- " ++ ·))), body)
 
+/-- A project's own protocol file, for a call that names none: its manifest's protocol, or else
+spec/<Name>.leanfm, when the file is there; none for LeanFM, whose protocols are many. -/
+def defaultFile (p : Project) : IO (Option String) := do
+  if p.isLeanFM then return none
+  for c in (p.manifest.getObjValAs? String "protocol").toOption.toList ++ [s!"spec/{p.name}.leanfm"] do
+    if OpenSpecView.safeDir c then
+      if (← OpenSpecView.readText p c).isSome then return some c
+  return none
+
+/-- The call's arguments with the project's own protocol file when it names none, and whether it was
+chosen so. -/
+def withDefaultFile (args : Json) : IO (Json × Bool) := do
+  if (args.getObjValAs? String "file").toOption.isSome then return (args, false)
+  let name := (args.getObjValAs? String "project").toOption.getD "LeanFM"
+  let some p := (← projects).find? (·.name == name) | return (args, false)
+  match ← defaultFile p with
+  | some f => return (args.setObjVal! "file" (Json.str f), true)
+  | none => return (args, false)
+
 def answer (args : Json) : IO (Except String (String × Json)) := do
   let ps ← projects
   let name := (args.getObjValAs? String "project").toOption.getD "LeanFM"
   let some p := ps.find? (·.name == name)
     | return .error s!"project must be one of {", ".intercalate (ps.toList.map (·.name))}"
-  check p args
+  let (args, chosen) ← withDefaultFile args
+  match ← check p args with
+  | .ok (t, b) => return .ok (t, if chosen then b.setObjVal! "fileChosen" (args.getObjValD "file") else b)
+  | .error e => return .error e
 
 end LeanFM.KiroView

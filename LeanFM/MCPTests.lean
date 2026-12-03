@@ -498,6 +498,10 @@ def projectViewTests : IO Unit := do
     (own.contains "5 specs, 19 criteria, 17 proved; 1 finding" && own.contains "kiro-check 1.1 (event-driven): proved (leadsTo (on Call) (on Answer))" &&
      own.contains "kiro-check 2.1 (unwanted behavior): proved (weaklyImplies (on Call) (inevitably (on Answer)))" &&
      own.contains "task \\\"3. Translate criteria by pattern alone\\\" is ticked, but criterion 3.1 is sorry")
+  -- no file: the project's own protocol (spec/<Name>.leanfm), said in fileChosen
+  let noFile ← osCall "{\"project\":\"PaxosKV\"}"
+  expect "openspec_check with no file decides over the project's own protocol and says it chose it"
+    (noFile.contains "\"fileChosen\":\"spec/PaxosKV.leanfm\"" && noFile.contains "12 scenarios, 8 proved; 0 findings")
   -- an area or feature is drawn on the protocol it is named for, even from another file
   let qwDiagram ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":87,\"method\":\"tools/call\",\"params\":{\"name\":\"openspec_diagram\",\"arguments\":{\"project\":\"PaxosKV\",\"file\":\"spec/PaxosKV.leanfm\",\"area\":\"quorum-write\"}}}"
   let apDiagram ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":88,\"method\":\"tools/call\",\"params\":{\"name\":\"kiro_diagram\",\"arguments\":{\"project\":\"Maqam\",\"file\":\"spec/Maqam.leanfm\",\"feature\":\"audio-period\"}}}"

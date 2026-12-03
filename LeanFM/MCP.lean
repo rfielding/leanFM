@@ -551,7 +551,7 @@ def openspecTool : Json :=
     (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
       ("dir", stringSchema "the openspec directory, relative to the project root (default openspec, or a .spectra.yaml's spec_dir; a directory holding a .spectra.yaml means its spec_dir)"),
       ("terms", Json.mkObj [("type", "object"), ("additionalProperties", Json.mkObj [("type", "string")]), ("description", "optional: phrases the specs use, each bound to a message of the protocol, tried before they are written to leanfm-terms.json in the OpenSpec directory (these win)")]),
-      ("file", stringSchema "optional: the protocol file the scenarios speak of, to decide them over"),
+      ("file", stringSchema "optional: the protocol file the scenarios speak of, to decide them over (default: the manifest's protocol, or spec/<Name>.leanfm)"),
       ("protocolName", stringSchema "optional: which protocol of the file (default its last)"),
       ("system", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional: the roles that are the system, to judge the criteria as a game: which sets no strategy of theirs satisfies (cores), and which failures they could fix")]),
       ("maxStrategies", Json.mkObj [("type", "integer"), ("description", "optional: the most system strategies to search (default 4096); past it nothing is concluded")])] [])
@@ -578,7 +578,7 @@ def kiroDiagramTool : Json :=
      "the shapes the session view draws, an SVG in theme, a reading and an alt text. Read-only.")
     (schema [("project", stringSchema "a project project_view lists (default LeanFM)"),
       ("dir", stringSchema "the specs directory, relative to the project root (default .kiro/specs)"),
-      ("file", stringSchema "the protocol file the criteria speak of, relative to the project root"),
+      ("file", stringSchema "the protocol file the criteria speak of, relative to the project root (default: the manifest's protocol, or spec/<Name>.leanfm)"),
       ("protocolName", stringSchema "optional: which protocol of the file (default its last)"),
       ("feature", stringSchema "optional: which spec (default the first)"),
       ("view", Json.mkObj [("type", "string"), ("enum", toJson ["criteria", "trace"]), ("description", "criteria (default) or trace")]),
@@ -623,7 +623,7 @@ def kiroTool : Json :=
       ("file", stringSchema "the protocol file the criteria speak of, relative to the project root"),
       ("protocolName", stringSchema "optional: which protocol of the file (default its last)"),
       ("system", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional: the roles that are the system, to judge the criteria as a game: which sets no strategy of theirs satisfies (cores), and which failures they could fix")]),
-      ("maxStrategies", Json.mkObj [("type", "integer"), ("description", "optional: the most system strategies to search (default 4096); past it nothing is concluded")])] ["file"])
+      ("maxStrategies", Json.mkObj [("type", "integer"), ("description", "optional: the most system strategies to search (default 4096); past it nothing is concluded")])] [])
 
 /-- The tools listed on this host. -/
 def listedTools : IO (Array Json) := do

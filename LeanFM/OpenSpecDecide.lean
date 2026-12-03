@@ -69,6 +69,12 @@ def taskJson (byReq : List (String × List (String × String))) (t : OpenSpec.Ta
   Json.mkObj [("text", Json.str t.text), ("done", Json.bool t.done), ("requirements", toJson (refsOf byReq t))]
 
 def answer (args : Json) : IO (Except String (String × Json)) := do
+  -- no file: the project's own protocol, when it has one (KiroView.defaultFile)
+  let (args, chosen) ← KiroView.withDefaultFile args
+  match ← answerWith args with
+  | .ok (t, b) => return .ok (t, if chosen then b.setObjVal! "fileChosen" (args.getObjValD "file") else b)
+  | .error e => return .error e
+where answerWith (args : Json) : IO (Except String (String × Json)) := do
   let (text, body) ← match ← OpenSpecView.answer args with
     | .ok x => pure x
     | .error e => return .error e
