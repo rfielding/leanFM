@@ -37,6 +37,12 @@ def registry : List Limit :=
   , ⟨"draftTransitions", 16384, "transitions", "transitions of a check_ctl draft"⟩
   , ⟨"modelNodes", 4096, "nodes", "checker-model nodes check_ctl builds"⟩
   , ⟨"ctlFormulaNodes", 256, "subformulas", "distinct subformulas of a check_ctl formula"⟩
+  -- a protocol's shape (selfhost.mcp.limits.protocol), in the text and the JSON form alike
+  , ⟨"protocolSteps", 200, "steps", "steps of one protocol block, and of a protocol built whole"⟩
+  , ⟨"protocolDepth", 24, "levels", "statements nested in a protocol"⟩
+  , ⟨"protocolRoles", 12, "roles", "roles of one protocol"⟩
+  , ⟨"protocolBranches", 16, "branches", "branches of one choice"⟩
+  , ⟨"protocolString", 200, "characters", "a name, label or obligation in a protocol"⟩
   -- sizes: each can also be raised for one HTTP request with the LeanFM-Limits header, and a log or
   -- protocol can be named instead of sent (serverLog, file), so the server reads it from disk
   , ⟨"argumentBytes", 65536, "bytes", "a tool's arguments as the client sends them (a log named by serverLog, or a protocol by file, is read on the server and not counted)"⟩

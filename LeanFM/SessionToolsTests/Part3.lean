@@ -68,6 +68,25 @@ open Lean LeanFM.SessionTools
 #guard rejects manyRoles "at most 12 roles"
 #guard rejects manySteps "more than 200 steps"
 #guard rejects ("{\"roles\": [\"A\"], \"steps\": " ++ deep 30 ++ "}") "nested more than 24 deep"
+-- each is a limit (selfhost.mcp.limits.protocol): the refusal names it, the call's limits argument
+-- raises or lowers it for that call alone, and the next call without it gets the default again
+#guard rejects manyRoles "\"limits\": {\"protocolRoles\": 24}"
+#guard rejects manySteps "\"limits\": {\"protocolSteps\": 400}"
+def withLimits (p : String) (lim : String) : Except String Json :=
+  check (Json.mkObj [("protocol", parse! p), ("limits", parse! lim)])
+#guard verdict (withLimits manyRoles "{\"protocolRoles\": 13}") != "rejected"
+#guard verdict (withLimits manySteps "{\"protocolSteps\": 201}") != "rejected"
+#guard verdict (withLimits ("{\"roles\": [\"A\"], \"steps\": " ++ deep 30 ++ "}") "{\"protocolDepth\": 40}") != "rejected"
+#guard rejects manyRoles "at most 12 roles"
+#guard (reason (withLimits "{\"roles\": [\"A\", \"B\", \"C\"], \"steps\": []}" "{\"protocolRoles\": 2}")).contains "at most 2 roles"
+#guard (reason (withLimits "{\"roles\": [\"A\", \"B\"], \"steps\": [{\"msg\": \"Longer\", \"from\": \"A\", \"to\": \"B\"}]}" "{\"protocolString\": 3}")).contains "protocolString"
+-- the text reader takes the same limits
+def leanWith (t : String) (lim : String) : Except String Json := check (Json.mkObj [("lean", Json.str t), ("limits", parse! lim)])
+def thirteen : String := "protocol P (" ++ ", ".intercalate ((List.range 13).map fun i => s!"R{i}") ++ ") { X from R0 to R1; }"
+#guard leanRejects thirteen "protocolRoles"
+#guard verdict (leanWith thirteen "{\"protocolRoles\": 13}") != "rejected"
+#guard verdict (leanWith ("protocol P (A, B) {" ++ String.join ((List.range 201).map fun _ => " X from A to B;") ++ " }") "{\"protocolSteps\": 250}") != "rejected"
+#guard (reason (leanWith "protocol P (A, B) { choice { X from A to B; } or { Y from A to B; } or { Z from A to B; } }" "{\"protocolBranches\": 2}")).contains "protocolBranches"
 
 -- a simulation is bounded, deterministic, and fits the result limit, saying what it left out
 #guard verdict (sim r#", "seed": 7, "instances": 20"#) == "generated"

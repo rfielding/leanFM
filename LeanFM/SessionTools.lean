@@ -100,6 +100,8 @@ structure Ctx where
   loops : List String := []
   depth : Nat := 0
   path  : String := "steps"
+  /-- the call's bounds on the protocol's shape (selfhost.mcp.limits.protocol) -/
+  lim   : Text.Limits := {}
 
 abbrev P := StateT Nat (Except String)
 
@@ -112,7 +114,7 @@ def keysOf (j : Json) : List String :=
 
 def checkString (c : Ctx) (what s : String) : P String := do
   if s.isEmpty then fail c s!"{what} is empty"
-  if s.length > limits.maxString then fail c s!"{what} is longer than {limits.maxString} characters"
+  if s.length > c.lim.maxString then fail c s!"{what} is longer than {c.lim.maxString} characters; {CallLimits.raise "protocolString" c.lim.maxString}"
   if s.toList.any (fun (ch : Char) => ch.toNat < 32) then fail c s!"{what} contains a control character"
   return s
 
@@ -135,7 +137,7 @@ def role (c : Ctx) (j : Json) (key : String) : P String := do
 
 def tick (c : Ctx) : P Unit := do
   let n ← get
-  if n + 1 > limits.maxSteps then fail c s!"the protocol has more than {limits.maxSteps} steps"
+  if n + 1 > c.lim.maxSteps then fail c s!"the protocol has more than {c.lim.maxSteps} steps; {CallLimits.raise "protocolSteps" c.lim.maxSteps}"
   set (n + 1)
 
 def branchLists (c : Ctx) (j : Json) (key : String) : P (List (List Json)) := do
@@ -143,7 +145,7 @@ def branchLists (c : Ctx) (j : Json) (key : String) : P (List (List Json)) := do
     | .ok (.arr a) => pure a.toList
     | _ => fail c s!"{key} must be an array of branches, each an array of steps"
   if arr.isEmpty then fail c s!"{key} has no branches"
-  if arr.length > limits.maxBranches then fail c s!"{key} has more than {limits.maxBranches} branches"
+  if arr.length > c.lim.maxBranches then fail c s!"{key} has more than {c.lim.maxBranches} branches; {CallLimits.raise "protocolBranches" c.lim.maxBranches}"
   arr.mapM fun b => match b with
     | .arr steps => pure steps.toList
     | _ => fail c s!"each branch of {key} must be an array of steps"
@@ -228,7 +230,7 @@ partial def steps (c : Ctx) (js : List Json) (index : Nat := 0) : P (Global Stri
     | k => fail c s!"unknown step kind {k}"
 
 partial def nested (c : Ctx) (js : List Json) (key : String) : P (Global String) := do
-  if c.depth + 1 > limits.maxDepth then fail c s!"steps are nested more than {limits.maxDepth} deep"
+  if c.depth + 1 > c.lim.maxDepth then fail c s!"steps are nested more than {c.lim.maxDepth} deep; {CallLimits.raise "protocolDepth" c.lim.maxDepth}"
   steps { c with depth := c.depth + 1, path := s!"{c.path}.{key}" } js
 
 partial def branches (c : Ctx) (j : Json) (key : String) : P (List (Global String)) := do
@@ -443,7 +445,7 @@ def parseProtocol (args0 : Json) : Except String Protocol := do
       | .ok (.str n) => pure (some n)
       | .ok _ => throw "protocolName is the name of a protocol of the text"
       | .error _ => pure none
-    let r ← LeanFM.Session.Text.parse text (← protoTypes args) mainName (LeanFM.CallLimits.get args "textBytes")
+    let r ← LeanFM.Session.Text.parse text (← protoTypes args) mainName (LeanFM.CallLimits.get args "textBytes") (Text.limitsOf args)
     -- a version without a clean upgrade path from the one before is refused, as the Lean
     -- elaborator refuses it (selfhost.session.versions)
     let upgrades <- Versions.check r
@@ -459,24 +461,25 @@ def parseProtocol (args0 : Json) : Except String Protocol := do
   if !extra.isEmpty then throw s!"protocol has unknown keys {extra}; allowed: name, roles, steps, types"
   let typesText ← jsonTypesText (p.getObjValD "types")
   let name := (p.getObjValAs? String "name").toOption.getD "Protocol"
-  if name.length > limits.maxString then throw "protocol name is too long"
+  let lim := Text.limitsOf args
+  if name.length > lim.maxString then throw s!"protocol name is longer than {lim.maxString} characters; {CallLimits.raise "protocolString" lim.maxString}"
   let roles ← match p.getObjVal? "roles" with
     | .ok (.arr a) => a.toList.mapM fun r => match r.getStr? with
-      | .ok s => if s.isEmpty || s.length > limits.maxString || s.toList.any (fun (ch : Char) => ch.toNat < 32)
+      | .ok s => if s.isEmpty || s.length > lim.maxString || s.toList.any (fun (ch : Char) => ch.toNat < 32)
                  then .error s!"role name {s.quote} is empty, too long or has a control character"
                  else .ok s
       | .error _ => .error "every role must be a string"
     | _ => throw "roles must be an array of role names"
   if roles.isEmpty then throw "a protocol needs at least one role"
-  if roles.length > limits.maxRoles then throw s!"a protocol has at most {limits.maxRoles} roles"
+  if roles.length > lim.maxRoles then throw s!"a protocol has at most {lim.maxRoles} roles; {CallLimits.raise "protocolRoles" lim.maxRoles}"
   if roles.eraseDups.length != roles.length then throw "role names must be distinct"
   let js ← match p.getObjVal? "steps" with
     | .ok (.arr a) => pure a.toList
     | _ => throw "steps must be an array of steps"
-  let (global, count) ← (steps { roles } js).run 0
+  let (global, count) ← (steps { roles, lim } js).run 0
   -- the echoed text is a whole Lean file (selfhost.session.lean-syntax)
   let text := Text.header ++ typesText ++ ToText.write name roles js
-  let parsed ← Text.parse text (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes")
+  let parsed ← Text.parse text (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes") (lim := Text.limitsOf args)
   return { name, roles, global, steps := count, lean := text, generative := ← generativeLayer parsed.body roles args, types := parsed.types, keys := parsed.keys, linkTargets := parsed.linkTargets, parentLinks := parsed.parentLinks, identityNotes := parsed.identityNotes }
 
 /-! ## Results -/
@@ -1071,7 +1074,7 @@ def mdpHorizon (args : Json) (p : Protocol) (layer : Generative.Resolved) (text 
 def mdp (args : Json) : Except String Json := do
   let p ← parseProtocol args
   if !(p.global.issues p.roles).isEmpty then throw "fix protocol issues before rendering the MDP"
-  let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes")
+  let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes") (lim := Text.limitsOf args)
   let layer ← match p.generative with
     | some r => pure r
     | none => Generative.resolve parsed.body
@@ -2117,7 +2120,7 @@ def instances (args : Json) : Except String Json := do
 (selfhost.session.buffers, LeanFM/Session/Realizable.lean). -/
 def realizable (args : Json) : Except String Json := do
   let p ← parseProtocol args
-  let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes")
+  let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes") (lim := Text.limitsOf args)
   let a ← Realizable.explore p.global p.roles parsed.buffers (CallLimits.get args "states")
   let sizes := p.roles.map fun r => (r, (parsed.buffers.lookup r).getD 0)
   let guarantees := ["in order: a role takes the oldest message in its inbox first", "lossless: every message put in an inbox stays until it is taken"] ++
@@ -2586,7 +2589,7 @@ def vectorText (v : List (String × String × Rat)) : String :=
 def sla (args : Json) : Except String Json := do
   let p ← parseProtocol args
   if !(p.global.issues p.roles).isEmpty then throw "fix protocol issues before checking its requirements"
-  let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes")
+  let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes") (lim := Text.limitsOf args)
   if parsed.requires.isEmpty then
     throw "the protocol states no requirements: add require per q { every q reaches Reply within 2 seconds; } after it, where q is a message id"
   let layer ← match p.generative with

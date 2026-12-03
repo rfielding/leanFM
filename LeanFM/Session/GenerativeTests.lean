@@ -109,7 +109,7 @@ def reportStatus (r : Except String Json) : Option String := do
 def written := Text.write [{name := parsed.name, roles := parsed.roles, body := parsed.body}]
 #guard ok (check (args written)) "ok"
 #guard (Generative.compile ((Generative.resolve (Text.parse written).toOption.get!.body).toOption.get!) parsed.roles).toOption.get!.length == 3
-#guard errorHas (Text.parse ("protocol P (A,B) { " ++ String.join (List.replicate 26 "parallel { ") ++ "X from A to B;" ++ String.join (List.replicate 26 " }") ++ " }")) "deeply"
+#guard errorHas (Text.parse ("protocol P (A,B) { " ++ String.join (List.replicate 26 "parallel { ") ++ "X from A to B;" ++ String.join (List.replicate 26 " }") ++ " }")) "nested more than 24 deep"
 
 #guard errorHas (Generative.appendPaths (List.replicate 65 {}) (List.replicate 65 {})) "4096"
 #guard errorHas (check (args (sampleText.replace "clock settlement =" "clock settlement = time(ended); clock settlement ="))) "duplicate clock"
@@ -121,7 +121,7 @@ def guarded := (sampleText.replace "import LeanFM.Session.Syntax\n" "import Lean
 def guardedParsed := (Text.parse guarded).toOption.get!
 #guard ok (check (args (Text.writeAll guardedParsed.types [{name := guardedParsed.name, roles := guardedParsed.roles, body := guardedParsed.body}]))) "ok"
 #guard ok (check (args "protocol P (A,B) { clock from A to B; obligation from B to A; probability from A to B; }")) "ok"
-#guard errorHas (Text.parse ("protocol P (A,B) { " ++ String.join (List.replicate 30 "parallel { ") ++ "X from A to B; " ++ String.join (List.replicate 30 "} ") ++ "}")) "nested too deeply"
+#guard errorHas (Text.parse ("protocol P (A,B) { " ++ String.join (List.replicate 30 "parallel { ") ++ "X from A to B; " ++ String.join (List.replicate 30 "} ") ++ "}")) "protocolDepth"
 -- nesting past what the grammar parses is refused before parsing, so no input can exhaust the stack
 #guard errorHas (Text.parse ("protocol P (A,B) { " ++ String.join (List.replicate 1000 "parallel { ") ++ "}")) "nested more than 64 deep"
 -- probability is only part of a declared choice

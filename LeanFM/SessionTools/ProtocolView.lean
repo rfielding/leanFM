@@ -310,7 +310,7 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
     let p ← parseProtocol args
     let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, ""))
     let lines := Outline.labelLines nodes k
-    let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes")
+    let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes") (lim := Text.limitsOf args)
     -- the run: kept, or made now (selfhost.session.load)
     let ctx ← match kept with
       | some c => pure c

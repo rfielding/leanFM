@@ -1,3 +1,4 @@
+import LeanFM.CallLimits
 import LeanFM.Session.Global
 import LeanFM.Session.GenerativeTypes
 import LeanFM.Session.Types
@@ -172,8 +173,16 @@ structure Limits where
   maxRoles   : Nat := 12
   maxString  : Nat := 200
   maxBranches : Nat := 16
+  deriving Repr, Inhabited
 
 def limits : Limits := {}
+
+/-- The call's bounds on a protocol's shape (selfhost.mcp.limits.protocol), from its `limits`
+argument as the dispatcher applied it; the defaults for any it does not give. -/
+def limitsOf (args : Lean.Json) : Limits :=
+  { maxBytes := CallLimits.get args "textBytes", maxSteps := CallLimits.get args "protocolSteps",
+    maxDepth := CallLimits.get args "protocolDepth", maxRoles := CallLimits.get args "protocolRoles",
+    maxString := CallLimits.get args "protocolString", maxBranches := CallLimits.get args "protocolBranches" }
 
 /-! ## Bounded loops (selfhost.session.rec.bounded): expanded into explicit copies -/
 
@@ -452,6 +461,8 @@ structure Acc where
   impls : Array ImplDef := #[]
   /-- `deployment` blocks after the protocols they place (selfhost.session.deployment) -/
   deployments : Array DeploymentDef := #[]
+  /-- the call's bounds on the protocol's shape (selfhost.mcp.limits.protocol); the defaults unless given -/
+  lim : Limits := {}
 
 /-- Reading: the source (for positions and requirement texts) and what has been collected. -/
 abbrev R := ReaderT String (StateT Acc (Except String))
@@ -493,7 +504,7 @@ partial def identsIn : Syntax → Array Syntax
 def checkLen (what s : String) : R String := do
   if s.isEmpty then failAt stx s!"{what} is empty"
   if s.toList.any (fun (ch : Char) => ch.toNat < 32) then failAt stx s!"{what} contains a line break or another control character"
-  if s.length > limits.maxString then failAt stx s!"{what} is longer than {limits.maxString} characters"
+  if s.length > (← get).lim.maxString then failAt stx s!"{what} is longer than {(← get).lim.maxString} characters; {CallLimits.raise "protocolString" (← get).lim.maxString}"
   return s
 
 /-- A plain name: one Lean identifier, not a dotted path. -/
@@ -678,7 +689,7 @@ def eventStmt (stx : Syntax) : R Stmt := do
 open Lean (Syntax) in
 def obligationStmt (stx : Syntax) : R Stmt := do
   let oname := ".".intercalate (← path stx[1] "an obligation name")
-  if oname.length > limits.maxString then failAt stx[1] "obligation name is too long"
+  if oname.length > (← get).lim.maxString then failAt stx[1] s!"obligation name is longer than {(← get).lim.maxString} characters; {CallLimits.raise "protocolString" (← get).lim.maxString}"
   let actor ← name stx[3] "a role"
   let ls ← ([stx[9]] ++ (identsIn stx[10]).toList).mapM (name · "a message label")
   if ls.length > 16 then failAt stx[10] "at most 16 obligation labels"
@@ -720,28 +731,28 @@ open Lean (Syntax) in
 mutual
 /-- The statements of a block, one level deeper. -/
 partial def block (depth : Nat) (stx : Syntax) : R (List Stmt) := do
-  if depth ≥ limits.maxDepth then failAt stx "statements are nested too deeply"
+  if depth ≥ (← get).lim.maxDepth then failAt stx s!"statements are nested more than {(← get).lim.maxDepth} deep; {CallLimits.raise "protocolDepth" (← get).lim.maxDepth}"
   let ss := stx[1].getArgs
-  if ss.size > limits.maxSteps then failAt stx s!"more than {limits.maxSteps} steps in block"
+  if ss.size > (← get).lim.maxSteps then failAt stx s!"more than {(← get).lim.maxSteps} steps in block; {CallLimits.raise "protocolSteps" (← get).lim.maxSteps}"
   ss.toList.mapM (stmt (depth + 1))
 
 partial def blocks (depth : Nat) (stx : Syntax) : R (List (List Stmt)) := do
   let bs := (stx.getArgs.toList.flatMap fun a => (ofKind `LeanFM.Session.Grammar.block a).toList)
-  if bs.length > limits.maxBranches then failAt stx s!"more than {limits.maxBranches} branches"
+  if bs.length > (← get).lim.maxBranches then failAt stx s!"more than {(← get).lim.maxBranches} branches; {CallLimits.raise "protocolBranches" (← get).lim.maxBranches}"
   bs.mapM (block depth)
 
 partial def declaredStmt (depth : Nat) (stx : Syntax) : R Stmt := do
   let actor ← name stx[2] "the choosing role"
   let n ← strVal stx[6]
   let branches := [stx[8]] ++ (ofKind `LeanFM.Session.Grammar.wbranch stx[9]).toList
-  if branches.length > limits.maxBranches then failAt stx s!"more than {limits.maxBranches} branches"
-  if depth ≥ limits.maxDepth then failAt stx "statements are nested too deeply"
+  if branches.length > (← get).lim.maxBranches then failAt stx s!"more than {(← get).lim.maxBranches} branches; {CallLimits.raise "protocolBranches" (← get).lim.maxBranches}"
+  if depth ≥ (← get).lim.maxDepth then failAt stx s!"statements are nested more than {(← get).lim.maxDepth} deep; {CallLimits.raise "protocolDepth" (← get).lim.maxDepth}"
   let mut weights : List LeanFM.Overlay.Q := []
   let mut bodies : List (List Stmt) := []
   for b in branches do
     if b[1].getNumArgs == 3 then weights := weights ++ [← fraction b[1][1]]
     let ss := b[2].getArgs
-    if ss.size > limits.maxSteps then failAt b s!"more than {limits.maxSteps} steps in block"
+    if ss.size > (← get).lim.maxSteps then failAt b s!"more than {(← get).lim.maxSteps} steps in block; {CallLimits.raise "protocolSteps" (← get).lim.maxSteps}"
     bodies := bodies ++ [← ss.toList.mapM (stmt (depth + 1))]
   if !weights.isEmpty then
     if weights.length != bodies.length then failAt stx "every branch needs probability n/d"
@@ -942,7 +953,7 @@ def protocolDef (body : Syntax) : R Def := do
       bufs := bufs ++ [(← name d[0] "a role", k)]
     | _ => pure ()
   if rs.isEmpty then failAt body "a protocol needs at least one role"
-  if rs.length > limits.maxRoles then failAt body s!"a protocol has at most {limits.maxRoles} roles"
+  if rs.length > (← get).lim.maxRoles then failAt body s!"a protocol has at most {(← get).lim.maxRoles} roles; {CallLimits.raise "protocolRoles" (← get).lim.maxRoles}"
   if rs.eraseDups.length != rs.length then failAt body "role names must be distinct"
   let version <- match body[5].getArgs with
     | #[_, v] =>
@@ -1094,7 +1105,7 @@ def pointerOf (stx : Lean.Syntax) : R Pointer := do
   let a := stx[0]
   if a.isAtom && a.getAtomVal == "signal" then
     let c := stx[1].getAtomVal
-    if c.length > limits.maxBytes then failAt stx[1] "the claim is too long"
+    if c.length > (← get).lim.maxBytes then failAt stx[1] "the claim is too long"
     if let .error e := LeanFM.Signal.parse c then failAt stx[1] s!"the signal claim does not read: {e}"
     let start := if stx[2].getNumArgs ≥ 2 then (stx[2][1].isStrLit?).getD "" else ""
     unless start.isEmpty || (start.toList.all fun ch => ch.isDigit || ch == '.' || ch == '-') do
@@ -1111,7 +1122,7 @@ def pointerOf (stx : Lean.Syntax) : R Pointer := do
     if rest.getNumArgs ≥ 2 then
       if rest[0].getAtomVal.trimAscii.toString == "⊨" then failAt rest[0] "write satisfies, not ⊨"
       let φ := rest[1].getAtomVal
-      if φ.length > limits.maxBytes then failAt rest "the formula is too long"
+      if φ.length > (← get).lim.maxBytes then failAt rest "the formula is too long"
       return .formula n φ
     return .protocol n
   let note := if stx[1].getNumArgs ≥ 1 then (stx[1][0].isStrLit?).getD "" else ""
@@ -1253,11 +1264,11 @@ def fileDefs (stx : Syntax) (allowNoProtocol : Bool := false) : R (List Def) := 
 
 /-- Read protocol text with the grammar (Lean's parser, never elaborated): its protocols and what
 else it declares. -/
-def readText (text : String) (maxBytes : Nat := limits.maxBytes) : Except String (List Def × Acc) := do
+def readText (text : String) (maxBytes : Nat := limits.maxBytes) (lim : Limits := {}) : Except String (List Def × Acc) := do
   if text.utf8ByteSize > maxBytes then
     throw s!"the text is over {maxBytes} bytes; to allow more, call again with \"limits\": \{\"textBytes\": {2 * text.utf8ByteSize}}, or over HTTP send the header LeanFM-Limits: textBytes={2 * text.utf8ByteSize}"
   let stx ← Grammar.parseFile text
-  (fileDefs stx |>.run text).run {}
+  (fileDefs stx |>.run text).run { lim := { lim with maxBytes } }
 
 /-- Read a project file for its requirements map and implementation blocks: as `readText`, except
 that a file holding only an implementation block (it uses its requirements' protocols) is accepted. -/
@@ -1307,6 +1318,8 @@ structure Ctx where
   group  : Option String := none
   /-- where we are, for errors: protocol name and statement number -/
   path   : String
+  /-- the call's bounds (selfhost.mcp.limits.protocol) -/
+  lim    : Limits := {}
 
 abbrev B := StateT Nat (Except String)
 
@@ -1324,7 +1337,7 @@ partial def build (c : Ctx) (ss : List Stmt) (i : Nat := 0) : B (Global String) 
   | s :: rest =>
     let here := { c with path := s!"{c.path}, statement {i + 1}" }
     let n ← get
-    if n + 1 > limits.maxSteps then bfail here s!"the protocol has more than {limits.maxSteps} steps"
+    if n + 1 > c.lim.maxSteps then bfail here s!"the protocol has more than {c.lim.maxSteps} steps; {CallLimits.raise "protocolSteps" c.lim.maxSteps}"
     set (n + 1)
     let next := fun () => build c rest (i + 1)
     match s with
@@ -1388,7 +1401,7 @@ partial def build (c : Ctx) (ss : List Stmt) (i : Nat := 0) : B (Global String) 
       return .box (Global.boxName name binds) body (← next ())
 
 partial def deeper (c : Ctx) (body : List Stmt) : B (Global String) := do
-  if c.depth + 1 > limits.maxDepth then bfail c s!"statements are nested more than {limits.maxDepth} deep"
+  if c.depth + 1 > c.lim.maxDepth then bfail c s!"statements are nested more than {c.lim.maxDepth} deep; {CallLimits.raise "protocolDepth" c.lim.maxDepth}"
   build { c with depth := c.depth + 1 } body
 
 partial def nest (c : Ctx) (bs : List (List Stmt)) : B (List (Global String)) :=
@@ -1671,10 +1684,10 @@ def keywordField (text : String) : Option (Nat × String) := Id.run do
 /-- Read protocol text. `types`, when given, are the message types from the protocol's .proto
 (selfhost.session.proto); the text may then not declare structures of its own. -/
 def parse (text : String) (types : Option Types.Env := none) (mainName : Option String := none)
-    (maxBytes : Nat := limits.maxBytes) : Except String Parsed := do
+    (maxBytes : Nat := limits.maxBytes) (lim : Limits := {}) : Except String Parsed := do
   if let some (n, w) := keywordField text then
     throw s!"line {n}: a field may not be named {w}: {w} is one of Lean's keywords, and would end the structure there; rename the field"
-  let (defs, st) ← readText text maxBytes
+  let (defs, st) ← readText text maxBytes lim
   -- the protocol checked: the last one, or the one named, with only those before it in reach
   -- (selfhost.session.log-paging: protocolName)
   let (main, earlier) ← match mainName with
@@ -1683,7 +1696,7 @@ def parse (text : String) (types : Option Types.Env := none) (mainName : Option 
       | some i => pure (defs[i]!, defs.take i)
       | none => throw s!"protocolName {n} is not a protocol of the text; it defines {", ".intercalate (defs.map (·.name))}"
   let defs := earlier ++ [main]
-  let ctx : Ctx := { defs := earlier, rename := [], roles := main.roles, path := main.name,
+  let ctx : Ctx := { defs := earlier, rename := [], roles := main.roles, path := main.name, lim,
                      inside := [main.name] }
   let (g, n) ← (build ctx main.body).run 0
   for d in defs do
@@ -1760,7 +1773,7 @@ def parse (text : String) (types : Option Types.Env := none) (mainName : Option 
   -- every version of every versioned protocol, each built against the protocols before it
   let builtAt (i : Nat) : Except String (Global String) := do
     let d := defs[i]!
-    let ctx : Ctx := { defs := defs.take i, rename := [], roles := d.roles, path := d.name, inside := [d.name] }
+    let ctx : Ctx := { defs := defs.take i, rename := [], roles := d.roles, path := d.name, inside := [d.name], lim }
     let (gi, _) <- (build ctx d.body).run 0
     pure (withEchoes env gi)
   let names := ((defs.filter fun d => d.version > 0).map fun d => d.name).eraseDups
