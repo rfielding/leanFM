@@ -303,7 +303,15 @@ list is sorry.
 Such a requirement is written \texttt{sorry} in the requirements map, since no protocol states it and
 it has no CTL. That \texttt{sorry} says only that. When the implementation proves it, the
 requirements list, the overview and \texttt{make requirements-check} show it as proved in Lean,
-naming the theorem, and never count it as a sorry warning. LeanFM's own list has 13 such entries.
+naming the theorem, and never count it as a sorry warning.
+
+The translation from words to CTL is held to its promises the same way. Lean proves, in
+\texttt{LeanFM.TranslationProofs}, that a response forbidding its message is always read as a
+guarantee, that MAY is never read as SHALL, that two messages joined by and are never read as one of
+them, that a deadline is kept only on a response that must come and never lets CTL alone prove the
+requirement, that a theorem resting on a conjecture never stands proved, and that a failing
+requirement stays failing whatever answers it. Each is a requirement in LeanFM's own list, proved in
+Lean.
 
 LeanFM's first such theorem is the laws of run judging's four values: \texttt{not}
 twice is the identity, \texttt{and} and \texttt{or} commute, De Morgan holds both ways, and one run
