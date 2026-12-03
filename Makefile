@@ -179,6 +179,12 @@ ears-check:
 	lake build leanfm-mcp
 	python3 -I scripts/write_ears.py --check
 
+# each project's OpenSpec at a glance: scenarios, proved, sorry, questions, findings (writes nothing)
+.PHONY: specs-status
+specs-status:
+	@lake build leanfm-mcp >/dev/null
+	@python3 -I scripts/write_ears.py --status
+
 # The book's Lean generators elaborate against the library, without TeX (selfhost.build.changed-tests)
 .PHONY: book-lean-check
 book-lean-check:

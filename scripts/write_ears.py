@@ -8,6 +8,7 @@ as written by make ears. An open change is a proposal, not a requirement yet, so
     python3 -I scripts/write_ears.py           # make ears: write them
     python3 -I scripts/write_ears.py --check   # make ears-check: fail naming a missing or stale file
     python3 -I scripts/write_ears.py --root projects/NAME [--check]   # one project alone (mk/project.mk)
+    python3 -I scripts/write_ears.py --status  # make specs-status: each project's scenarios, proved, questions
 """
 import json
 import os
@@ -114,6 +115,19 @@ def main(check, only=None):
         print(f"ok: wrote {written} EARS file{'' if written == 1 else 's'}")
 
 
+def status():
+    """make specs-status: one line per project, from the same openspec_check calls, writing nothing."""
+    if not os.path.isfile(BIN):
+        sys.exit("write_ears: build leanfm-mcp first (lake build leanfm-mcp)")
+    for name, root, file, protocol in projects():
+        _, _, (n, proved, sorry, questions, findings) = ears_of(name, file, protocol)
+        print(f"{name}: {n} scenarios, {proved} proved, {sorry} sorry, {questions} questions, {findings} findings"
+              f" (open questions: {os.path.relpath(os.path.join(root, 'reports', 'open-questions.md'), ROOT)})")
+
+
 if __name__ == "__main__":
     argv = sys.argv[1:]
+    if "--status" in argv:
+        status()
+        sys.exit(0)
     main("--check" in argv, argv[argv.index("--root") + 1] if "--root" in argv else None)
