@@ -366,7 +366,8 @@ goserver-check: build
 # not install), so every project's specification is checked in the long tier
 projects-spec-check: build
 	$(MAKE) -C projects/IslandUploads check
-	$(MAKE) -C projects/Maqam ears-check spec-check
+	python3 -I scripts/write_ears.py --root projects/Maqam --check
+	$(MAKE) -C projects/Maqam spec-check
 
 validate: build
 	@lake exe leanfm | rg 'Per-task FSM CTL checks|CTL from initial observation|AF terminal|AG capacity'
