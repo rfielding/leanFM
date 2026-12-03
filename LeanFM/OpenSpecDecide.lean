@@ -18,8 +18,10 @@ def get (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.g
 
 /-- The pattern a scenario's translation is written with, in OpenSpec's words. -/
 def patternName (tr : Translation) : String :=
-  match tr.pattern with
-  | .event => "WHEN/THEN" | .unwanted => "WHEN/THEN NOT" | _ => "no WHEN and THEN"
+  match tr.formula, tr.shape with
+  | some _, "never" => "WHEN/THEN NOT" | some _, "before" => "WHEN/THEN already" | some _, "next" => "WHEN/THEN next"
+  | some _, _ => "WHEN/THEN" | none, _ => match tr.pattern with
+    | .event => "WHEN/THEN" | .unwanted => "WHEN/THEN NOT" | _ => "no WHEN and THEN"
 
 /-- The scenarios of these requirements, decided: one criterion per scenario, ids N.k. Returns the
 criteria, each requirement's name with its criteria's ids and verdicts, and the findings. -/

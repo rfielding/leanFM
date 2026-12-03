@@ -180,6 +180,8 @@ be a finding against a requirement that may hold, so such a criterion stays sorr
 def droppedException (text : String) : Option String :=
   let u := " " ++ ((upper text).toList.map (fun c => if c.isAlpha then c else ' ') |> String.ofList) ++ " "
   let u := (u.splitOn " ").filter (!·.isEmpty) |> " ".intercalate |> (" " ++ · ++ " ")
+  -- before it is an order between messages, not a time bound (selfhost.requirements.ears.shapes)
+  let u := ((u.replace " BEFORE IT " " ALREADY ").replace " BEFORE THIS " " ALREADY ").replace " BEFORE THAT " " ALREADY "
   let words := ["UNLESS", "EXCEPT", "ONLY IF", "IF POSSIBLE", "WHERE POSSIBLE", "WHEN POSSIBLE", "IF APPLICABLE",
     "WHERE APPLICABLE", "AS NEEDED", "WHEN NEEDED", "IF NEEDED"]
   -- timing without a number is a bound too: eventually is weaker than immediately
@@ -205,7 +207,40 @@ structure Translation where
   /-- the trigger and response messages, when it translates -/
   trigger : String := ""
   response : String := ""
+  /-- every response message (several when joined by or), and the shape: eventually, inevitably, never,
+  next or before (selfhost.requirements.ears.shapes) -/
+  responses : List String := []
+  shape : String := ""
   deriving Repr, Inhabited
+
+/-! ### Response shapes (clause selfhost.requirements.ears.shapes) -/
+
+/-- Whether a text says a word (whole word, any case). -/
+def saysWord (t w : String) : Bool :=
+  ((upper t).splitOn " " |>.map fun x => String.ofList (x.toList.filter Char.isAlpha)).contains w
+
+/-- The messages a response names: one, or several joined by or with no and among them. -/
+def responsesIn (messages : List String) (t : String) : Except String (List String) :=
+  match ((quoted t).filter messages.contains).eraseDups with
+  | [] => .error "names no message of the protocol"
+  | [m] => .ok [m]
+  | ms => if saysWord t "OR" && !saysWord t "AND" then .ok ms else .error "names two messages"
+
+/-- on(m) for one message, their or for several. -/
+def anyOn (ms : List String) : String :=
+  match ms with
+  | [m] => s!"(on {m})"
+  | _ => "(or " ++ " ".intercalate (ms.map fun m => s!"(on {m})") ++ ")"
+
+/-- The formula a trigger and its response make, and its shape, by the response's words: a prohibition,
+already or before it (an order), next, else eventually (or, under EARS IF, inevitably). -/
+def shapeFormula (t : String) (ms : List String) (forbid : Bool) (resp : String) (ifPattern : Bool) : String × String :=
+  let r := anyOn ms
+  if forbid then (s!"(weaklyImplies (on {t}) (never {r}))", "never")
+  else if saysWord resp "ALREADY" || ((upper resp).splitOn "BEFORE IT").length > 1 then (s!"(precedes {r} (on {t}))", "before")
+  else if saysWord resp "NEXT" then (s!"(stronglyImplies (on {t}) (allNext {r}))", "next")
+  else if ifPattern then (s!"(weaklyImplies (on {t}) (inevitably {r}))", "inevitably")
+  else (s!"(leadsTo (on {t}) {r})", "eventually")
 
 def translate (messages : List String) (c : Criterion) : Translation :=
   let (pat, cond, resp) := classify c.text
@@ -220,19 +255,15 @@ def translate (messages : List String) (c : Criterion) : Translation :=
   | .event | .unwanted =>
     if odd c.text then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown } else
     if let some why := dropped c.text then { pattern := pat, formula := none, why, unknown } else
-    match one cond, one resp with
-    | .ok t, .ok _ =>
+    match one cond, responsesIn messages resp with
+    | .ok t, .ok ms =>
       if forbidsMessage cond t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
-      match one resp with
-      | .error _ => { pattern := pat, formula := none, why := "", unknown }
-      | .ok r =>
-      -- SHALL NOT, or NOT or never in the clause naming r: a prohibition, so a guarantee that r never
-      -- follows, whatever the pattern; never read as if it required r
-      if forbidsMessage resp r then
-        { pattern := .unwanted, formula := some s!"(weaklyImplies (on {t}) (never (on {r})))", why := "", unknown, trigger := t, response := r }
-      else
-      let f := if pat == .event then s!"(leadsTo (on {t}) (on {r}))" else s!"(weaklyImplies (on {t}) (inevitably (on {r})))"
-      { pattern := pat, formula := some f, why := "", unknown, trigger := t, response := r }
+      -- SHALL NOT, or NOT or never in a clause naming a response: a prohibition, so a guarantee that it
+      -- never follows, whatever the pattern; never read as if it required it
+      let forbid := ms.any (forbidsMessage resp ·)
+      let (f, shape) := shapeFormula t ms forbid resp (pat == .unwanted)
+      { pattern := if forbid then .unwanted else pat, formula := some f, why := "", unknown, trigger := t,
+        response := ms.headD "", responses := ms, shape }
     | .error e, _ => { pattern := pat, formula := none, why := s!"its trigger {e}", unknown }
     | _, .error e => { pattern := pat, formula := none, why := s!"its response {e}", unknown }
   | .none_ => { pattern := pat, formula := none, why := "it follows no EARS pattern", unknown }
@@ -270,8 +301,10 @@ def translateScenario (messages : List String) (steps : List String) : Translati
     | [] => .error "names no message of the protocol"
     | _ => .error "names two messages"
   let thenText := part "THEN"
-  let resp := match (quoted thenText).filter messages.contains with | [m] => m | _ => ""
-  let guarantee := resp != "" && (ss.filter (·.1 == "THEN")).any (forbidsMessage ·.2 resp)
+  let respMs := responsesIn messages thenText
+  let guarantee := match respMs with
+    | .ok ms => (ss.filter (·.1 == "THEN")).any fun (_, st) => ms.any (forbidsMessage st ·)
+    | .error _ => false
   let pat : Pattern := if guarantee then .unwanted else .event
   if !(ss.any (·.1 == "WHEN")) then { pattern := .none_, formula := none, why := "it has no WHEN step", unknown }
   else if !(ss.any (·.1 == "THEN")) then { pattern := .none_, formula := none, why := "it has no THEN step", unknown }
@@ -279,12 +312,12 @@ def translateScenario (messages : List String) (steps : List String) : Translati
   else if let some why := dropped all then { pattern := pat, formula := none, why, unknown }
   else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
     { pattern := pat, formula := none, why := "a GIVEN naming a message is not translated yet", unknown }
-  else match one (part "WHEN"), one (part "THEN") with
-    | .ok t, .ok _ =>
+  else match one (part "WHEN"), respMs with
+    | .ok t, .ok ms =>
       if forbidsMessage (part "WHEN") t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
-      let r := resp
-      let f := if guarantee then s!"(weaklyImplies (on {t}) (never (on {r})))" else s!"(leadsTo (on {t}) (on {r}))"
-      { pattern := pat, formula := some f, why := "", unknown, trigger := t, response := r }
+      let (f, shape) := shapeFormula t ms guarantee thenText false
+      { pattern := if shape == "before" then .unwanted else pat, formula := some f, why := "", unknown, trigger := t,
+        response := ms.headD "", responses := ms, shape }
     | .error e, _ => { pattern := pat, formula := none, why := s!"its WHEN {e}", unknown }
     | _, .error e => { pattern := pat, formula := none, why := s!"its THEN {e}", unknown }
 
@@ -328,10 +361,15 @@ the criterion back (translate) gives the scenario's formula. -/
 /-- A scenario's EARS criterion: WHEN for a feature, IF for a guarantee, or, when the scenario does not
 translate, a sentence naming it and why (no EARS pattern, so it reads back as sorry). -/
 def earsOf (name : String) (tr : Translation) : String :=
+  let rs := " or ".intercalate ((if tr.responses.isEmpty then [tr.response] else tr.responses).map fun m => s!"`{m}`")
   match tr.formula with
-  | some f =>
-    if f.startsWith "(weaklyImplies" then s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL NOT send `{tr.response}`"
-    else s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send `{tr.response}`"
+  | some _ =>
+    match tr.shape with
+    | "never" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL NOT send {rs}"
+    | "before" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL have already sent {rs}"
+    | "next" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs} next"
+    | "inevitably" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL send {rs}"
+    | _ => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs}"
   | none =>
     -- no backquote and no SHALL, so the sentence reads back as no EARS pattern: sorry
     let plain (t : String) := ((t.replace "`" "'").replace "\n" " ").replace "SHALL" "must" |>.replace "shall" "must" |>.replace "Shall" "must"

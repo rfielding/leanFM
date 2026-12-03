@@ -205,6 +205,26 @@ lacks:
 
 \input{generated/req-openspec-change.tex}
 
+\subsection*{More than one message}
+
+A response can be one of several messages, can have to come next, or can have to have come already.
+LeanFM reads these the same way in a scenario and in EARS, and writes them back the same way:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+the response says & the formula \\
+\midrule
+\texttt{`A` or `B`} & \texttt{(leadsTo (on T) (or (on A) (on B)))} \\
+\texttt{`A` next} & \texttt{(stronglyImplies (on T) (allNext (on A)))} \\
+\texttt{`A` already}, or \texttt{before it} & \texttt{(precedes (on A) (on T))} \\
+\texttt{NOT `A`} & \texttt{(weaklyImplies (on T) (never (on A)))} \\
+\bottomrule
+\end{tabular}
+\end{center}
+An order is a guarantee, since it holds when the trigger never comes, so its EARS is written with
+IF. Two messages joined by and stay sorry: and asks for both, which one formula of this kind does not
+say.
+
 \subsection*{Spectra, and contradictions in words}
 
 Spectra's command line, \texttt{spxa}, keeps OpenSpec's files under the directory its

@@ -122,4 +122,31 @@ def terms := [("the connection drops", "Pay"), ("reconnect", "Receipt")]
 #guard (translateScenario msgs (["WHEN the connection drops", "THEN the system SHALL NOT attempt to reconnect"].map (bindTerms terms))).formula ==
   some "(weaklyImplies (on Pay) (never (on Receipt)))"
 
+-- shapes (selfhost.requirements.ears.shapes): one of several, already, next; in criteria and scenarios alike
+#guard (translate msgs { id := "s", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` or a `Reject`" }).formula ==
+  some "(leadsTo (on Pay) (or (on Receipt) (on Reject)))"
+#guard (translate msgs { id := "s", text := "IF a `Receipt` is sent THEN THE SYSTEM SHALL have already received a `Pay`" }).formula ==
+  some "(precedes (on Pay) (on Receipt))"
+#guard (translate msgs { id := "s", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` next" }).formula ==
+  some "(stronglyImplies (on Pay) (allNext (on Receipt)))"
+#guard (translate msgs { id := "s", text := "WHEN a `Pay` arrives THE SYSTEM SHALL NOT send a `Receipt` or a `Reject`" }).formula ==
+  some "(weaklyImplies (on Pay) (never (or (on Receipt) (on Reject))))"
+#guard (translateScenario msgs ["WHEN a `Receipt` is sent", "THEN a `Pay` has been received before it"]).formula == some "(precedes (on Pay) (on Receipt))"
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN the next message is a `Receipt` or a `Reject`"]).formula ==
+  some "(stronglyImplies (on Pay) (allNext (or (on Receipt) (on Reject))))"
+-- and still means both, so two messages joined by and stay sorry; a timing before is still a time bound
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` and a `Reject` are sent"]).why == "its THEN names two messages"
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent before noon"]).formula == none
+-- written as EARS and read back, each shape gives its scenario's formula; an order is written with IF
+def shaped : List (String × List (String × List String)) :=
+  [("Shapes", [("either", ["WHEN a `Pay` arrives", "THEN a `Receipt` or a `Reject` is sent"]),
+               ("order", ["WHEN a `Receipt` is sent", "THEN a `Pay` has already arrived"]),
+               ("next", ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent next"]),
+               ("neither", ["WHEN a `Forged` arrives", "THEN neither a `Receipt` or a `Pay` is NOT sent"])])]
+def shapedMd := requirementsMd "shapes" "test" msgs shaped
+#guard ((requirementsOf shapedMd).flatMap (·.criteria)).map (fun c => (translate msgs c).formula) ==
+  shaped.flatMap (fun (_, scs) => scs.map fun (_, st) => (translateScenario msgs st).formula)
+#guard ((requirementsOf shapedMd)[0]!.criteria[1]!.text).startsWith "IF `Receipt` is sent THEN THE SYSTEM SHALL have already sent `Pay`"
+#guard ((requirementsOf shapedMd)[0]!.criteria[2]!.text) == "WHEN `Pay` is sent THE SYSTEM SHALL send `Receipt` next"
+
 end LeanFM.EarsTests
