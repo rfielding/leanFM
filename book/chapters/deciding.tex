@@ -241,6 +241,20 @@ and \texttt{knowsThat} (section~\ref{sec:knows-that}). The order found is again 
 \caption{The ratio test with \texttt{can} and \texttt{knowsThat}, from \texttt{make ctl-ratio}.}
 \end{figure}
 
+A third run times the step every check waits on: building the model from its states and steps. Here
+the size is $|M|$, the model's nodes plus its steps as built, over random tasks of 900 to a
+hundred thousand states. This run was added after a quadratic build was found by hand: GoServer's
+model of 38,922 nodes took 14.4 seconds, and takes a tenth of a second since. The order found must
+again be $n$ or $n \lg n$, and \texttt{make check} holds this run to the same conditions.
+
+\input{generated/ctl-ratio-build.tex}
+
+\begin{figure}[H]
+\centering
+\AccessibleFigure{The ratio test for building the model. The lines for n and n lg n stay nearly flat. The lines for 1 and lg n climb. The line for n squared falls.}{\ThemedDiagram{width=\textwidth}{ctl-ratio-build-test}}
+\caption{The ratio test for building the model, from \texttt{make ctl-ratio}.}
+\end{figure}
+
 \section{The protocols LeanFM carries}
 
 \begin{table}[ht]

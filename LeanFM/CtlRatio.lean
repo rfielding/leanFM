@@ -29,10 +29,10 @@ def labels : Array String := #["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7"]
 /-- The roles of the modes run: each step of its model is sent by one and received by another. -/
 def roles : Array String := #["A", "B", "C"]
 
-/-- One fixed random model: `n` states, two steps out of each, a few terminals. With `withRoles`, each
+/-- One fixed random task: `n` states, two steps out of each, a few terminals. With `withRoles`, each
 step also gets a sender and a different receiver among `roles`, for the coalition and knowledge
 operators. -/
-def model (n : Nat) (seed : UInt64 := 7) (withRoles : Bool := false) : Option Model := Id.run do
+def task (n : Nat) (seed : UInt64 := 7) (withRoles : Bool := false) : Option TaskModel := Id.run do
   let mut r : Rng := { s := seed }
   let mut ts : Array Json := #[]
   for i in [0:n] do
@@ -51,8 +51,18 @@ def model (n : Nat) (seed : UInt64 := 7) (withRoles : Bool := false) : Option Mo
   let draft := Json.mkObj [("id", "ratio"), ("states", toJson ((List.range n).map (s!"s{·}"))), ("initial", "s0"),
     ("terminals", toJson ((List.range n).filter (· % 97 == 50) |>.map (s!"s{·}"))), ("transitions", Json.arr ts)]
   match parseDraft draft { bounds with maxDraftStates := n, maxDraftTransitions := 2 * n } with
-  | .ok t => buildModel t { bounds with maxModelNodes := 16 * n + 16 }
+  | .ok t => some t
   | .error _ => none
+
+/-- The bounds a random task of `n` states is built under: room for every node it can reach. -/
+def modelBounds (n : Nat) : Bounds := { bounds with maxModelNodes := 16 * n + 16 }
+
+/-- The model of `task n`. -/
+def model (n : Nat) (seed : UInt64 := 7) (withRoles : Bool := false) : Option Model :=
+  (task n seed withRoles).bind fun t => buildModel t (modelBounds n)
+
+/-- A model's size as the build ratio test counts it: its nodes plus its steps. -/
+def Model.measure (m : Model) : Nat := m.nodes.size + m.succ.foldl (fun a s => a + s.size) 0
 
 /-- A random formula of about `size` nodes. Each new node's children are drawn from the nodes made so
 far; the root is the conjunction of every node no other node uses, so every node is reachable. -/
@@ -175,7 +185,7 @@ def niceMax (v : Float) : Float := Id.run do
   return 10 * p
 
 /-- The scatterplot: |f| across, average finish time up, linear axes. -/
-def scatter (pts : List Point) : DiagramModel := Id.run do
+def scatter (pts : List Point) (xLabel : String := "|f|, distinct subformulas") : DiagramModel := Id.run do
   let xMax := niceMax ((pts.map (·.size.toFloat)).foldl max 1)
   let yMax := niceMax ((pts.map (·.ms)).foldl max 0.001)
   let x (v : Float) := px v 0 xMax left (W - right)
@@ -183,7 +193,7 @@ def scatter (pts : List Point) : DiagramModel := Id.run do
   let mut sh : Array Shape := #[
     .line "axis" left (H - bottom) (W - right) (H - bottom) .fg "1.5" "" false,
     .line "axis" left top left (H - bottom) .fg "1.5" "" false,
-    Diagram.text ((left + W - right) / 2) (H - 18) "|f|, distinct subformulas" "middle" .fg 13,
+    Diagram.text ((left + W - right) / 2) (H - 18) xLabel "middle" .fg 13,
     Diagram.text 14 (top - 10) "average finish (ms)" "start" .fg 13]
   for i in [0:5] do
     let fx := xMax * i.toFloat / 4
@@ -199,7 +209,7 @@ def scatter (pts : List Point) : DiagramModel := Id.run do
 
 /-- The ratio test: each order's ratios normalised to its first, on a log scale against log |f|;
 each line is labelled with its order and its slope in words. -/
-def ratioChart (pts : List Point) (rs : List Order) : DiagramModel := Id.run do
+def ratioChart (pts : List Point) (rs : List Order) (xLabel : String := "|f|") : DiagramModel := Id.run do
   let lx := pts.map (Float.log ·.size.toFloat)
   let best := found rs
   let norm := rs.map fun o => (o, o.ratios.map (fun r => Float.log (r / o.ratios.head!)))
@@ -213,8 +223,8 @@ def ratioChart (pts : List Point) (rs : List Order) : DiagramModel := Id.run do
     .line "axis" left (H - bottom) (W - right) (H - bottom) .fg "1.5" "" false,
     .line "axis" left top left (H - bottom) .fg "1.5" "" false,
     .line "flat" left (y 0) (W - right) (y 0) .muted "1" "4 4" false,
-    Diagram.text ((left + W - right) / 2) (H - 18) "|f| (log scale)" "middle" .fg 13,
-    Diagram.text 14 (top - 10) "time / g(|f|), relative to the smallest |f| (log scale)" "start" .fg 13]
+    Diagram.text ((left + W - right) / 2) (H - 18) s!"{xLabel} (log scale)" "middle" .fg 13,
+    Diagram.text 14 (top - 10) s!"time / g({xLabel}), relative to the smallest {xLabel} (log scale)" "start" .fg 13]
   for p in pts do
     sh := sh.push (Diagram.text (x (Float.log p.size.toFloat)) (H - bottom + 18) (toString p.size) "middle" .muted 11)
   for (o, v) in norm do

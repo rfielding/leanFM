@@ -1,0 +1,16 @@
+\noindent Random tasks of 900 to 100000 states; |M| from 3805 to 424968 nodes plus steps, 3 builds at each. Order found: $n \lg n$.
+\begin{center}\begin{tabular}{rr}
+$|M|$ & average build (ms) \\ \hline
+3805 & 0.705 \\
+13002 & 2.596 \\
+42879 & 8.567 \\
+128118 & 32.965 \\
+424968 & 205.870 \\
+\end{tabular}\qquad\begin{tabular}{lrrl}
+order $g$ & spread & slope & the ratio \\ \hline
+$1$ & 19.449 & 1.18 & climbs: grows too slowly \\
+$\lg n$ & 16.475 & 1.09 & climbs: grows too slowly \\
+$n$ & 0.628 & 0.18 & flat \\
+$n \lg n$ & 0.286 & 0.09 & flat \\
+$n^2$ & 9.286 & -0.82 & falls toward 0: grows too fast \\
+\end{tabular}\end{center}

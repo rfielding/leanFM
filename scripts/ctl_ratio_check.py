@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""make check's part of selfhost.session.ctl-ratio: the committed ratio test still says linear.
+"""make check's part of selfhost.session.ctl-ratio: the committed ratio tests still say linear.
 
 The timing itself runs only in `make ctl-ratio` (native, machine-dependent). This reads its committed
-output, book/generated/ctl-ratio.json, and holds the slopes to the clause's three conditions, so a
+outputs, book/generated/ctl-ratio.json, ctl-ratio-modes.json and ctl-ratio-build.json, and holds the slopes to the clause's three conditions, so a
 regression that is measured and committed cannot pass silently."""
 import json
 import os
@@ -11,6 +11,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join(ROOT, "book", "generated", "ctl-ratio.json")
 MODES = os.path.join(ROOT, "book", "generated", "ctl-ratio-modes.json")
+BUILD = os.path.join(ROOT, "book", "generated", "ctl-ratio-build.json")
 
 
 def failures(j):
@@ -53,7 +54,7 @@ def main():
         return 0
     status = 0
     # CTL alone, then the modes beyond it (can, knowsThat) over a model with senders and receivers
-    for path, what in [(PATH, "CTL"), (MODES, "CTL with can and knowsThat")]:
+    for path, what in [(PATH, "CTL"), (MODES, "CTL with can and knowsThat"), (BUILD, "building the model, in |M|")]:
         if not os.path.exists(path):
             print(f"FAIL: {os.path.relpath(path, ROOT)} is missing; run make ctl-ratio")
             status = 1
@@ -64,7 +65,7 @@ def main():
         if bad:
             status = 1
         else:
-            print(f"ok: the committed ratio test finds the checker's time linear in |f| ({what})")
+            print(f"ok: the committed ratio test finds the time linear ({what})")
     return status
 
 

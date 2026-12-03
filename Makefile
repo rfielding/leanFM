@@ -132,6 +132,7 @@ ctl-ratio: build
 	lake build leanfm-ctl-ratio
 	.lake/build/bin/leanfm-ctl-ratio
 	.lake/build/bin/leanfm-ctl-ratio --modes
+	.lake/build/bin/leanfm-ctl-ratio --build
 	python3 scripts/svg_to_pdf.py book/generated/ctl-ratio-*.svg
 
 # LeanFM's own server under concurrent load (selfhost.mcp.logic.usl): writes book/examples/leanfm-load-run.jsonl
