@@ -122,7 +122,7 @@ def channel (p : Physics R) (a b : R) : Channel :=
 
 /-- The channels a protocol actually uses, with the conditions each surfaces. -/
 def used (p : Physics R) (g : Global R) : List (R × R × List Condition) :=
-  let pairs := (g.runs.flatMap id).filterMap (fun s => match s with
+  let pairs := g.steps.filterMap (fun s => match s with
     | .msg i => some (i.src, i.dst) | .act _ _ => none)
   pairs.eraseDups.map (fun (a, b) => (a, b, (p.channel a b).conditions))
 

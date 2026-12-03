@@ -16,7 +16,7 @@ namespace LeanFM.Session
 /-- Whether a global type has no message and no event: nothing anyone could observe. -/
 partial def Global.silent {R : Type} : Global R → Bool
   | .msg _ _ | .act _ _ _ => false
-  | .choice bs => bs.all Global.silent
+  | .choice bs k => bs.all Global.silent && Global.silent k
   | .par bs k | .join _ bs k => bs.all Global.silent && Global.silent k
   | .loop _ b => Global.silent b
   | .sessions b k | .box _ b k => Global.silent b && Global.silent k
@@ -29,9 +29,10 @@ on this branch", unless every branch is empty. -/
 partial def Global.restrict {R : Type} [DecidableEq R] (r : R) : Global R → Global R
   | .msg i k => if i.src == r || i.dst == r then .msg i (Global.restrict r k) else Global.restrict r k
   | .act a l k => if a == r then .act a l (Global.restrict r k) else Global.restrict r k
-  | .choice bs =>
+  | .choice bs k =>
       let bs' := bs.map (Global.restrict r)
-      if bs'.all Global.silent then .done else .choice bs'
+      let k' := Global.restrict r k
+      if bs'.all Global.silent then k' else .choice bs' k'
   | .par bs k =>
       let bs' := (bs.map (Global.restrict r)).filter (!·.silent)
       let k' := Global.restrict r k
@@ -82,7 +83,7 @@ partial def rows (g : Global String) (role : String) (history : List String := [
   let rec acts : Global String → List String
     | .act a l k => (if a == role then [l] else []) ++ acts k
     | .msg _ k => acts k
-    | .choice bs => bs.flatMap acts
+    | .choice bs k => bs.flatMap acts ++ acts k
     | .par bs k | .join _ bs k => bs.flatMap acts ++ acts k
     | .loop _ b => acts b
     | .sessions b k | .box _ b k => acts b ++ acts k

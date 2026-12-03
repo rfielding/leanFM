@@ -201,8 +201,7 @@ abbrev M (R : Type) := StateM (St R)
 partial def ownIds : Global R → List String
   | .msg i k => i.id.toList ++ ownIds k
   | .act _ _ k => ownIds k
-  | .choice bs => bs.flatMap ownIds
-  | .par bs k | .join _ bs k => bs.flatMap ownIds ++ ownIds k
+  | .choice bs k | .par bs k | .join _ bs k => bs.flatMap ownIds ++ ownIds k
   | .loop _ b => ownIds b
   | .sessions _ k => ownIds k
   | .box _ b k => ownIds b ++ ownIds k
@@ -404,10 +403,10 @@ partial def draw [DecidableEq R] [ToString R] (roles : List R) (d : Nat) :
       let (x0, _) ← edges roles.length d
       emit (text (x0 + 8) y s!"continue {name}" "start" .frame 11 (cls := "continue"))
       adv 6
-  | .choice bs => do
+  | .choice bs k => do
       -- the role that sends the first message of every branch decides; the others learn the
       -- branch from what reaches them, so the caption names only the decider
-      let caption := match Global.decider bs with
+      let caption := match Global.decider bs k with
         | .ok r => s!"{r} decides"
         | .error _ => "race: no single role decides"
       let top ← frameTop roles.length d "alt" caption
@@ -434,6 +433,8 @@ partial def draw [DecidableEq R] [ToString R] (roles : List R) (d : Nat) :
         leaveScope saved
       frameBottom roles.length d top "alt"
       closeFrame fid
+      -- what follows the choice is drawn once, after its frame (selfhost.session.choice-continuation)
+      draw roles d k
   | .par bs k => do
       let top ← frameTop roles.length d "par" ""
       let fid ← newFrame
@@ -542,8 +543,7 @@ def labelText {R : Type} (i : Interaction R) : String :=
 partial def messagesOf {R : Type} : Global R → List (Interaction R)
   | .msg i k => i :: messagesOf k
   | .act _ _ k => messagesOf k
-  | .choice bs => bs.flatMap messagesOf
-  | .par bs k | .join _ bs k => bs.flatMap messagesOf ++ messagesOf k
+  | .choice bs k | .par bs k | .join _ bs k => bs.flatMap messagesOf ++ messagesOf k
   | .loop _ b => messagesOf b
   | .var _ | .done => []
   | .sessions b k | .box _ b k => messagesOf b ++ messagesOf k

@@ -206,16 +206,19 @@ partial def walk (ds : List Def) (lines : Array String) (parent : Nat) (inDef : 
     let line ← find ds lines inDef s!"{l} at"
     let _ ← add { id := 0, parent := some parent, kind := "event", label := s!"{l} at {r}", protocol := inDef, first := line, last := line, part := .act r l .done }
     walk ds lines parent inDef k
-  | .choice bs => do
+  | .choice bs k => do
     -- the role that decides, as the diagram's alt frame names it
-    let who := match Global.decider bs with | .ok r => s!"{r} decides: " | .error _ => ""
+    let who := match Global.decider bs k with | .ok r => s!"{r} decides: " | .error _ => ""
     let at_ ← find ds lines inDef "choice"
     let (e, rs) := blockLines ds lines inDef at_ bs.length
-    let some c ← add { id := 0, parent := some parent, kind := "choice", label := s!"{who}choice of {bs.length}", protocol := inDef, first := at_, last := e, part := .choice bs } | pure ()
+    let some c ← add { id := 0, parent := some parent, kind := "choice", label := s!"{who}choice of {bs.length}", protocol := inDef, first := at_, last := e, part := .choice bs .done } | pure ()
     for ((b, j), (f, l)) in bs.zipIdx.zip rs do
       if let some f := f then setCursor inDef f
       let some bn ← add { id := 0, parent := some c, kind := "branch", label := s!"branch {j + 1}", protocol := inDef, first := f, last := l, part := b } | pure ()
       walk ds lines bn inDef b
+    -- what follows the choice, once, beside it (selfhost.session.choice-continuation)
+    if let some e := e then setCursor inDef (e + 1)
+    walk ds lines parent inDef k
   | .par bs k => do
     let at_ ← find ds lines inDef "parallel"
     let (e, rs) := blockLines ds lines inDef at_ bs.length
@@ -278,7 +281,7 @@ partial def findBox (n : String) : Global String → Option (Global String)
   | .var _ => none
   | .msg _ k => findBox n k
   | .act _ _ k => findBox n k
-  | .choice bs => bs.findSome? (findBox n)
+  | .choice bs k => (bs.findSome? (findBox n)).orElse fun _ => findBox n k
   | .par bs k => (bs.findSome? (findBox n)).orElse fun _ => findBox n k
   | .join _ bs k => (bs.findSome? (findBox n)).orElse fun _ => findBox n k
   | .loop _ b => findBox n b
@@ -290,7 +293,7 @@ partial def partRoles : Global String → List String
   | .done | .var _ => []
   | .msg i k => ([i.src, i.dst] ++ partRoles k).eraseDups
   | .act r _ k => (r :: partRoles k).eraseDups
-  | .choice bs => (bs.flatMap partRoles).eraseDups
+  | .choice bs k => (bs.flatMap partRoles ++ partRoles k).eraseDups
   | .par bs k | .join _ bs k => (bs.flatMap partRoles ++ partRoles k).eraseDups
   | .loop _ b => partRoles b
   | .sessions b k | .box _ b k => (partRoles b ++ partRoles k).eraseDups

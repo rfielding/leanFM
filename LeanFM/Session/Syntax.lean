@@ -136,7 +136,7 @@ partial def gen (scope : List (String × String)) : List Text.Stmt → MacroM Te
     | .event l r => `(LeanFM.Session.Global.act $(nm r) $(← labelTerm l) $(← gen scope rest))
     | .choice bs | .weighted _ _ _ bs =>
       let gs ← bs.toArray.mapM (gen scope)
-      `(LeanFM.Session.Global.andThen (LeanFM.Session.Global.choice [$gs,*]) $(← gen scope rest))
+      `(LeanFM.Session.Global.choice [$gs,*] $(← gen scope rest))
     | .par bs =>
       let gs ← bs.toArray.mapM (gen scope)
       `(LeanFM.Session.Global.par [$gs,*] $(← gen scope rest))

@@ -24,16 +24,15 @@ namespace LeanFM.Session
 
 variable {R : Type}
 
-/-- Every message once, in the order written; an included protocol's messages in place. A choice
-copies its continuation into every branch, so a message is kept at its first appearance. -/
+/-- Every message once, in the order written; an included protocol's messages in place, kept at its
+first appearance. -/
 def Global.messages [ToString R] (g : Global R) : List (Interaction R) :=
   let key (i : Interaction R) :=
     s!"{i.id.getD ""}|{i.label}|{i.src}|{i.dst}|{i.cause.getD ""}"
   let rec go : Global R → List (Interaction R)
     | .msg i k => i :: go k
     | .act _ _ k => go k
-    | .choice bs => bs.attach.flatMap fun ⟨b, _⟩ => go b
-    | .par bs k | .join _ bs k => (bs.attach.flatMap fun ⟨b, _⟩ => go b) ++ go k
+    | .choice bs k | .par bs k | .join _ bs k => (bs.attach.flatMap fun ⟨b, _⟩ => go b) ++ go k
     | .loop _ b => go b
     | .sessions b k | .box _ b k => go b ++ go k
     | .var _ | .done => []
@@ -105,15 +104,14 @@ partial def Global.scopeIds (g : Global R) (scope : List (String × String) := [
   let rec bound : Global R → List (String × String)
     | .msg i k => (match i.id with | some x => [(x, s!"{x}#{i.label}")] | none => []) ++ bound k
     | .act _ _ k => bound k
-    | .choice bs => bs.flatMap bound
-    | .par bs k | .join _ bs k => bs.flatMap bound ++ bound k
+    | .choice bs k | .par bs k | .join _ bs k => bs.flatMap bound ++ bound k
     | .loop _ b => bound b
     | .sessions b k | .box _ b k => bound b ++ bound k
     | .var _ | .done => []
   match g with
   | .msg i k => let (i', sc) := rename i; .msg i' (Global.scopeIds k sc)
   | .act r l k => .act r l (Global.scopeIds k scope)
-  | .choice bs => .choice (bs.map (Global.scopeIds · scope))
+  | .choice bs k => .choice (bs.map (Global.scopeIds · scope)) (Global.scopeIds k (bs.flatMap bound ++ scope))
   | .par bs k => .par (bs.map (Global.scopeIds · scope)) (Global.scopeIds k (bs.flatMap bound ++ scope))
   | .join n bs k => .join n (bs.map (Global.scopeIds · scope)) (Global.scopeIds k (bs.flatMap bound ++ scope))
   | .loop n b => .loop n (Global.scopeIds b scope)
@@ -219,8 +217,8 @@ partial def append : Local R → Local R → Local R
   | .send t l k, b => .send t l (append k b)
   | .recv f l k, b => .recv f l (append k b)
   | .act l k, b => .act l (append k b)
-  | .select bs, b => .select (bs.map (append · b))
-  | .offer bs, b => .offer (bs.map (append · b))
+  | .select bs k, b => .select bs (append k b)
+  | .offer bs k, b => .offer bs (append k b)
   | .par bs k, b => .par bs (append k b)
   | .join n bs k, b => .join n bs (append k b)
   | .loop n body, b => .loop n (append body b)
@@ -231,6 +229,14 @@ partial def append : Local R → Local R → Local R
 /-- A `parallel` the role takes part in on one side only is no concurrency for that role: it is that
 side, then what follows. -/
 partial def norm : Local R → Local R
+  -- the typestates of a choice followed by more: each branch with what follows, as they were drawn
+  -- before choices kept their continuation (selfhost.session.choice-continuation)
+  | .select bs k => match k with
+    | .done => .select bs .done
+    | _ => .select (bs.map (append · k)) .done
+  | .offer bs k => match k with
+    | .done => .offer bs .done
+    | _ => .offer (bs.map (append · k)) .done
   | .par bs k =>
     match bs.filter (fun b => match b with | .done => false | _ => true) with
     | [] => norm k
@@ -266,9 +272,9 @@ partial def edges (env : List (String × String)) (i : Nat) (l : Local R) : M R 
   | .send to l k => do method i (.send to l (← ts env k))
   | .recv fr l k => do method i (.recv fr l (← ts env k))
   | .act l k => do method i (.act l (← ts env k))
-  | .select bs => do
+  | .select bs _ => do
       for b in bs do edges env i b
-  | .offer bs => do
+  | .offer bs _ => do
       let alts ← bs.mapM fun b => match norm b with
         | .recv fr l k => do return OfferAlt.recv fr l (← ts env k)
         | .done => pure OfferAlt.nothing

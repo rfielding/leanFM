@@ -92,7 +92,7 @@ protocol PurchaseWithHold (Client, Shop, Bank) {
 -- logged fields with LeanFM's interpreter: 10 = 10 holds, 10 = 12 does not.
 def payGuard : Guard := Id.run do
   match purchase with
-  | .msg _ (.choice ((.msg _ (.msg p _)) :: _)) => p.guard.getD ⟨""⟩
+  | .msg _ (.choice ((.msg _ (.msg p _)) :: _) _) => p.guard.getD ⟨""⟩
   | _ => ⟨""⟩
 
 def paid (amount : Nat) : Where.Lookup := fun

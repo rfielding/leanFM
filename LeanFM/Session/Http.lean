@@ -19,7 +19,8 @@ variable {R : Type} [DecidableEq R] [ToString R]
 partial def finishedRuns : Global R → List (List (Step R))
   | .msg i k => (finishedRuns k).map (.msg i :: ·)
   | .act r l k => (finishedRuns k).map (.act r l :: ·)
-  | .choice bs => bs.flatMap finishedRuns
+  -- every finished run of a branch, then of what follows (paths listed: HTTP's checks read runs)
+  | .choice bs k => (bs.flatMap finishedRuns).flatMap (fun p => (finishedRuns k).map (p ++ ·))
   | .par bs k | .join _ bs k =>
     let front := bs.foldl (fun acc b => acc.flatMap (fun p => (finishedRuns b).map (p ++ ·))) [[]]
     front.flatMap (fun p => (finishedRuns k).map (p ++ ·))

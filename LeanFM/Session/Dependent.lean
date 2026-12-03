@@ -42,8 +42,7 @@ structure Bound where
 partial def messages {R : Type} : Global R → List (Interaction R)
   | .msg i k => i :: messages k
   | .act _ _ k => messages k
-  | .choice bs => bs.flatMap messages
-  | .par bs k | .join _ bs k => bs.flatMap messages ++ messages k
+  | .choice bs k | .par bs k | .join _ bs k => bs.flatMap messages ++ messages k
   | .loop _ b => messages b
   | .var _ => []
   | .sessions b k | .box _ b k => messages b ++ messages k
@@ -99,7 +98,7 @@ partial def causedBy {R : Type} (ms : List (Interaction R)) (x : String) : List 
 /-- Every choice of a global type, at any depth, as its branches. -/
 partial def choices {R : Type} : Global R → List (List (Global R))
   | .msg _ k | .act _ _ k => choices k
-  | .choice bs => bs :: bs.flatMap choices
+  | .choice bs k => bs :: bs.flatMap choices ++ choices k
   | .par bs k | .join _ bs k => bs.flatMap choices ++ choices k
   | .loop _ b => choices b
   | .var _ => []

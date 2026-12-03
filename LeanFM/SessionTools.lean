@@ -200,7 +200,8 @@ partial def steps (c : Ctx) (js : List Json) (index : Nat := 0) : P (Global Stri
         return .act r label (← next ())
     | "choice" =>
         let bs ← branches c j "choice"
-        return Global.andThen (.choice bs) (← next ())
+        -- what follows is the choice's continuation, kept once (selfhost.session.choice-continuation)
+        return .choice bs (← next ())
     | "parallel" =>
         let bs ← branches c j "parallel"
         return .par bs (← next ())
@@ -603,7 +604,7 @@ type with the tags removed. -/
 partial def strip : Global String → List Nat × Global String
   | .msg i k => let (base, t) := untag i.label; let (ts, k') := strip k; (t.toList ++ ts, .msg { i with label := base } k')
   | .act r l k => let (base, t) := untag l; let (ts, k') := strip k; (t.toList ++ ts, .act r base k')
-  | .choice bs => let rs := bs.map strip; (rs.flatMap (·.1), .choice (rs.map (·.2)))
+  | .choice bs k => let rs := bs.map strip; let (ts, k') := strip k; (rs.flatMap (·.1) ++ ts, .choice (rs.map (·.2)) k')
   | .par bs k => let rs := bs.map strip; let (ts, k') := strip k; (rs.flatMap (·.1) ++ ts, .par (rs.map (·.2)) k')
   | .join n bs k => let rs := bs.map strip; let (ts, k') := strip k; (rs.flatMap (·.1) ++ ts, .join n (rs.map (·.2)) k')
   | .loop name b => let (ts, b') := strip b; (ts, .loop name b')
@@ -1150,8 +1151,7 @@ def limitArg (args : Json) (key : String) (dflt : Nat) (limit : String) : Except
 partial def hasSessions : Global String → Bool
   | .sessions _ _ => true
   | .msg _ k | .act _ _ k => hasSessions k
-  | .choice bs => bs.any hasSessions
-  | .par bs k | .join _ bs k => bs.any hasSessions || hasSessions k
+  | .choice bs k | .par bs k | .join _ bs k => bs.any hasSessions || hasSessions k
   | .loop _ b => hasSessions b
   | .box _ b k => hasSessions b || hasSessions k
   | .var _ | .done => false

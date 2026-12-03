@@ -62,8 +62,7 @@ structure Msg where
 partial def messages : Global String → List Msg
   | .msg i k => ⟨i.src, i.dst, i.label, i.id, i.cause⟩ :: messages k
   | .act _ _ k => messages k
-  | .choice bs => bs.flatMap messages
-  | .par bs k | .join _ bs k => bs.flatMap messages ++ messages k
+  | .choice bs k | .par bs k | .join _ bs k => bs.flatMap messages ++ messages k
   | .loop _ b => messages b
   | .sessions b k | .box _ b k => messages b ++ messages k
   | .var _ | .done => []

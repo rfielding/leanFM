@@ -45,14 +45,30 @@ def Step.text (s : Step) : String :=
 /-- Sends and events are this role's own choice; receives are the others'. -/
 def Step.own (s : Step) : Bool := s.kind != '?'
 
+/-- Each choice's continuation copied into its branches, as local types were written before choices
+kept their continuation: explore substitutes a loop for each continue as it enters the loop, and a
+loop entered again must not take a choice's continuation (selfhost.session.choice-continuation).
+Version comparison is bounded by evolutionStates, so the copies cost only there. -/
+partial def inlineChoices : Local String → Local String
+  | .select bs k => .select (bs.map fun b => inlineChoices (Local.andThen b k)) .done
+  | .offer bs k => .offer (bs.map fun b => inlineChoices (Local.andThen b k)) .done
+  | .send t l k => .send t l (inlineChoices k)
+  | .recv f l k => .recv f l (inlineChoices k)
+  | .act l k => .act l (inlineChoices k)
+  | .par bs k => .par (bs.map inlineChoices) (inlineChoices k)
+  | .join n bs k => .join n (bs.map inlineChoices) (inlineChoices k)
+  | .loop n b => .loop n (inlineChoices b)
+  | .sessions b k => .sessions (inlineChoices b) (inlineChoices k)
+  | other => other
+
 partial def subst (n : String) (body : Local String) : Local String → Local String
   | .var m => if m == n then .loop n body else .var m
   | .loop m b => if m == n then .loop m b else .loop m (subst n body b)
   | .send t l k => .send t l (subst n body k)
   | .recv f l k => .recv f l (subst n body k)
   | .act l k => .act l (subst n body k)
-  | .select bs => .select (bs.map (subst n body))
-  | .offer bs => .offer (bs.map (subst n body))
+  | .select bs k => .select (bs.map (subst n body)) (subst n body k)
+  | .offer bs k => .offer (bs.map (subst n body)) (subst n body k)
   | .par bs k => .par (bs.map (subst n body)) (subst n body k)
   | .join m bs k => .join m (bs.map (subst n body)) (subst n body k)
   | .sessions b k => .sessions (subst n body b) (subst n body k)
@@ -62,7 +78,7 @@ partial def subst (n : String) (body : Local String) : Local String → Local St
 partial def nullable : Local String → Bool
   | .done => true
   | .send .. | .recv .. | .act .. | .var _ => false
-  | .select bs | .offer bs => bs.any nullable
+  | .select bs k | .offer bs k => bs.any nullable && nullable k
   | .par bs k => bs.all nullable && nullable k
   | .join n bs k => (bs.filter nullable).length ≥ n && nullable k
   | .loop _ b => nullable b
@@ -73,7 +89,10 @@ partial def moves (fuel : Nat := 32) : Local String → List (Step × Local Stri
   | .send t l k => [({ kind := '!', peer := t, label := l }, k)]
   | .recv f l k => [({ kind := '?', peer := f, label := l }, k)]
   | .act l k => [({ kind := '#', peer := "", label := l }, k)]
-  | .select bs | .offer bs => bs.flatMap (moves fuel)
+  -- a branch's moves, then what follows the choice (selfhost.session.choice-continuation)
+  | .select bs k | .offer bs k =>
+    bs.flatMap (fun b => (moves fuel b).map fun (s, r) => (s, Local.andThen r k)) ++
+      (if bs.any nullable then moves fuel k else [])
   | .par bs k =>
     let inner := (List.range bs.length).flatMap fun i =>
       (moves fuel bs[i]!).map fun (s, r) => (s, Local.par (bs.set i r) k)
@@ -136,6 +155,7 @@ def stuck (roles : List String) (st : List (Local String)) : String :=
 
 /-- Explore every state the composed system can reach; the first stuck one, with its path. -/
 partial def explore (roles : List String) (start : List (Local String)) (maxStates : Nat := maxStates) : Except String (Option Failure) := Id.run do
+  let start := start.map inlineChoices
   let keyOf (st : List (Local String)) := "‖".intercalate (st.map key)
   -- a set, not a list: membership in a list made exploring n states cost n² comparisons
   let mut seen : Std.HashSet String := ({} : Std.HashSet String).insert (keyOf start)

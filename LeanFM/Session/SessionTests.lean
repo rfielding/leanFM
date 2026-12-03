@@ -79,7 +79,7 @@ def purchase : Global Role := Purchase .client .shop .bank
 -- a where clause is type-checked as Lean over the payloads it names; its text is what conformance runs
 def payGuard : Guard := Id.run do
   match purchase with
-  | .msg _ (.choice ((.msg _ (.msg p _)) :: _)) => p.guard.getD ⟨""⟩
+  | .msg _ (.choice ((.msg _ (.msg p _)) :: _) _) => p.guard.getD ⟨""⟩
   | _ => ⟨""⟩
 #guard payGuard.text == "p.amount = q.price"
 

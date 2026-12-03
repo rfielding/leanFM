@@ -28,8 +28,7 @@ namespace LeanFM.Session
 partial def Global.interactions {R : Type} : Global R → List (Interaction R)
   | .msg i k => i :: k.interactions
   | .act _ _ k => k.interactions
-  | .choice bs => bs.flatMap (·.interactions)
-  | .par bs k | .join _ bs k => bs.flatMap (·.interactions) ++ k.interactions
+  | .choice bs k | .par bs k | .join _ bs k => bs.flatMap (·.interactions) ++ k.interactions
   | .loop _ b => b.interactions
   | .var _ | .done => []
   | .sessions b k | .box _ b k => b.interactions ++ k.interactions

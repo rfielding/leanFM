@@ -81,7 +81,7 @@ inductive Global (R : Type) where
   | act    (role : R) (label : String) (k : Global R)
   /-- Exactly one branch happens. Nobody names the role that decides: it is the one role that
   starts every branch, by sending its first message or by an event of its own (`decider`). -/
-  | choice (branches : List (Global R))
+  | choice (branches : List (Global R)) (k : Global R)
   /-- All branches, interleaved, then `k`. -/
   | par    (branches : List (Global R)) (k : Global R)
   /-- Any `need` of the branches, then `k`; the rest are not cancelled unless a message says so. -/
@@ -112,10 +112,10 @@ inductive Local (R : Type) where
   | send   (to : R) (label : String) (k : Local R)
   | recv   (fromRole : R) (label : String) (k : Local R)
   | act    (label : String) (k : Local R)
-  /-- This role chooses. -/
-  | select (branches : List (Local R))
-  /-- Another role chose; this role learns which branch from what arrives. -/
-  | offer  (branches : List (Local R))
+  /-- This role chooses, then `k` (selfhost.session.choice-continuation: what follows is kept once). -/
+  | select (branches : List (Local R)) (k : Local R)
+  /-- Another role chose; this role learns which branch from what arrives, then `k`. -/
+  | offer  (branches : List (Local R)) (k : Local R)
   | par    (branches : List (Local R)) (k : Local R)
   /-- Branches of which this role continues once `need` have ended (the rest keep running). -/
   | join   (need : Nat) (branches : List (Local R)) (k : Local R)
@@ -129,14 +129,29 @@ inductive Local (R : Type) where
 
 namespace Local
 
+/-- Sequential composition of local types: `g` runs wherever `l` reaches `done`; a choice's
+continuation takes it, so no branch is copied (selfhost.session.choice-continuation). -/
+partial def andThen {R : Type} : Local R → Local R → Local R
+  | .send t l k, g => .send t l (andThen k g)
+  | .recv f l k, g => .recv f l (andThen k g)
+  | .act l k, g => .act l (andThen k g)
+  | .select bs k, g => .select bs (andThen k g)
+  | .offer bs k, g => .offer bs (andThen k g)
+  | .par bs k, g => .par bs (andThen k g)
+  | .join n bs k, g => .join n bs (andThen k g)
+  | .loop n b, g => .loop n (andThen b g)
+  | .var n, _ => .var n
+  | .sessions b k, g => .sessions b (andThen k g)
+  | .done, g => g
+
 /-- A local type as indented lines, in the protocol syntax's words: `send`, `receive`, `select`
 (this role chooses) and `offer` (another role chose, and what arrives says which). -/
 partial def lines {R : Type} [ToString R] [BEq R] (ind : String := "") : Local R → List String
   | .send to l k => s!"{ind}send {l} to {to};" :: lines ind k
   | .recv fr l k => s!"{ind}receive {l} from {fr};" :: lines ind k
   | .act l k => s!"{ind}{l};" :: lines ind k
-  | .select bs => block ind "select" "or" bs
-  | .offer bs => block ind "offer" "or" bs
+  | .select bs k => block ind "select" "or" bs ++ lines ind k
+  | .offer bs k => block ind "offer" "or" bs ++ lines ind k
   | .par bs k => block ind "parallel" "and" (bs.filter (· != .done)) ++ lines ind k
   | .join n bs k =>
     -- as the typestate reads it: a role in no more than n of the branches waits for all of its own
@@ -162,49 +177,98 @@ namespace Global
 
 variable {R : Type}
 
+/-- The box name that marks a loop entered again at a `continue` (Conform.subst): that loop carries
+everything after it already, so nothing is appended to it (selfhost.session.choice-continuation). -/
+def reentryName : String := "\u0001reentry"
+
 /-- Sequential composition: `g` runs wherever `f` reaches `done`. This is how productions stack:
 each one is written as if it were the whole protocol. -/
 partial def andThen : Global R → Global R → Global R
   | .msg i k, g => .msg i (andThen k g)
   | .act r l k, g => .act r l (andThen k g)
-  | .choice bs, g => .choice (bs.map (andThen · g))
+  -- what follows a choice is its continuation, kept once, never copied into each branch
+  -- (selfhost.session.choice-continuation)
+  | .choice bs k, g => .choice bs (andThen k g)
   | .par bs k, g => .par bs (andThen k g)
   | .join n bs k, g => .join n bs (andThen k g)
   | .loop n b, g => .loop n (andThen b g)
   | .var n, _ => .var n
   | .sessions b k, g => .sessions b (andThen k g)
-  | .box n b k, g => .box n b (andThen k g)
+  -- a loop entered again at a continue already holds what follows: it takes no continuation
+  | .box n b k, g => if n == reentryName then .box n b k else .box n b (andThen k g)
   | .done, g => g
 
 partial def labels : Global R → List String
   | .msg i k => i.label :: labels k
   | .act _ l k => l :: labels k
-  | .choice bs => bs.flatMap labels
+  | .choice bs k => bs.flatMap labels ++ labels k
   | .par bs k | .join _ bs k => bs.flatMap labels ++ labels k
   | .loop _ b => labels b
   | .sessions b k => labels b ++ labels k
-  | .box _ b k => labels (andThen b k)
+  | .box _ b k => labels b ++ labels k
   | .var _ | .done => []
 
-/-- Linear runs: every branch of every choice, each loop body once, parallel branches in order.
+/-- Every step a global type writes, each once, in the order written (what `runs` flattened to,
+without listing the paths: selfhost.session.choice-continuation). -/
+partial def steps : Global R → List (Step R)
+  | .msg i k => .msg i :: steps k
+  | .act r l k => .act r l :: steps k
+  | .choice bs k | .par bs k | .join _ bs k => bs.flatMap steps ++ steps k
+  | .loop _ b => steps b
+  | .sessions b k | .box _ b k => steps b ++ steps k
+  | .var _ | .done => []
 
-For the structural checks below (choice, cause, projection) this is exact, not an approximation,
-when each parallel branch is its own session: a thread per session that ingests only the messages
-its session expects and sends only the ones it owes cannot be affected by how another session's
-messages interleave with its own. Interleavings matter only where sessions share state (two
-Paxos ballots meeting in an acceptor's promise); the model checker explores those. -/
-partial def runs : Global R → List (List (Step R))
-  | .msg i k => (runs k).map (.msg i :: ·)
-  | .act r l k => (runs k).map (.act r l :: ·)
-  | .choice bs => bs.flatMap runs
-  | .par bs k | .join _ bs k =>
-    let front := bs.foldl (fun acc b => acc.flatMap (fun p => (runs b).map (p ++ ·))) [[]]
-    front.flatMap (fun p => (runs k).map (p ++ ·))
-  | .loop _ b => runs b
-  -- no instance, or one: instances are independent sessions, so one stands for all of them
-  | .sessions b k => runs k ++ (runs b).flatMap (fun p => (runs k).map (p ++ ·))
-  | .box _ b k => runs (andThen b k)
-  | .var _ | .done => [[]]
+/-- Linear runs, each with whether it finished (reached done) or went back into its loop (reached
+continue): every branch of every choice, then what follows it for the runs that finished; each loop
+body once; parallel branches in order. It lists paths, so only the HTTP checks, which read whole
+runs, use it (selfhost.session.choice-continuation). -/
+partial def runsDone : Global R → List (List (Step R) × Bool)
+  | .msg i k => (runsDone k).map fun (p, d) => (.msg i :: p, d)
+  | .act r l k => (runsDone k).map fun (p, d) => (.act r l :: p, d)
+  | .choice bs k => thenAll (bs.flatMap runsDone) k
+  | .par bs k | .join _ bs k => thenAll (inOrder bs) k
+  | .loop _ b => runsDone b
+  | .sessions b k => runsDone k ++ thenAll (runsDone b) k
+  | .box _ b k => thenAll (runsDone b) k
+  | .var _ => [([], false)]
+  | .done => [([], true)]
+where
+  thenAll (front : List (List (Step R) × Bool)) (k : Global R) : List (List (Step R) × Bool) :=
+    front.flatMap fun (p, d) => if d then (runsDone k).map fun (q, e) => (p ++ q, e) else [(p, false)]
+  inOrder : List (Global R) → List (List (Step R) × Bool)
+    | [] => [([], true)]
+    | b :: rest => thenAll (runsDone b) (rest.foldr (fun x acc => .par [x] acc) .done)
+
+/-- The runs as lists of steps. -/
+def runs (g : Global R) : List (List (Step R)) := (runsDone g).map (·.1)
+
+/-- The steps a global type may begin with, and whether it can finish without a step, so that what
+follows it begins it too. A `continue` neither begins with a step nor falls through: its path goes
+back into its loop. Parallel and joined branches are taken in order, as the checks always read them;
+each part is visited once, so the cost is linear in the type's size, not in its paths. -/
+partial def firsts : Global R → List (Step R) × Bool
+  | .msg i _ => ([.msg i], false)
+  | .act r l _ => ([.act r l], false)
+  | .choice bs k =>
+    let fs := bs.map firsts
+    let open_ := fs.any (·.2)
+    let (fk, ek) := if open_ then firsts k else ([], false)
+    (fs.flatMap (·.1) ++ fk, open_ && ek)
+  | .par bs k | .join _ bs k => inOrder (bs ++ [k])
+  | .loop _ b => firsts b
+  | .sessions b k =>
+    let (fk, ek) := firsts k
+    let (fb, eb) := inOrder [b, k]
+    (fk ++ fb, ek || eb)
+  | .box _ b k => inOrder [b, k]
+  | .var _ => ([], false)
+  | .done => ([], true)
+where
+  inOrder : List (Global R) → List (Step R) × Bool
+    | [] => ([], true)
+    | g :: rest =>
+      let (fg, eg) := firsts g
+      if eg then let (fr, er) := inOrder rest; (fg ++ fr, er) else (fg, false)
 
 def _root_.LeanFM.Session.Step.label : Step R → String
   | .msg i => i.label
@@ -215,9 +279,14 @@ def _root_.LeanFM.Session.Step.actor : Step R → R
   | .msg i => i.src
   | .act a _ => a
 
-/-- The first step of a branch, if it has one before looping or finishing. -/
-def first (g : Global R) : List (Step R) :=
-  (runs g).filterMap (·.head?)
+/-- The first steps of a branch, if it has any before looping or finishing. -/
+def first (g : Global R) : List (Step R) := (firsts g).1
+
+/-- The first steps of a branch of a choice whose continuation is `k`: an empty branch begins with
+what follows the choice, as it did when that was copied into every branch. -/
+def firstWith (b k : Global R) : List (Step R) :=
+  let (fb, eb) := firsts b
+  if eb then fb ++ first k else fb
 
 /-! ## Well-formedness -/
 
@@ -225,8 +294,8 @@ def first (g : Global R) : List (Step R) :=
 message or by an event of its own. An empty branch (`or { }`) is that role choosing to do nothing;
 whether the others can tell is projection's question. Branches started by different roles leave no
 role to decide: that is a race (a non-local choice), since each could start its branch at once. -/
-def decider [DecidableEq R] [ToString R] (bs : List (Global R)) : Except String R :=
-  let firsts := (bs.map first).filter (!·.isEmpty)
+def decider [DecidableEq R] [ToString R] (bs : List (Global R)) (k : Global R := .done) : Except String R :=
+  let firsts := (bs.map (firstWith · k)).filter (!·.isEmpty)
   if firsts.isEmpty then
     .error "a choice none of whose branches does anything, so no role decides it"
   else
@@ -243,54 +312,84 @@ branch (`decider`), and the branches must begin differently. Whether every other
 which branch was taken is checked by projection. -/
 partial def choiceIssues [DecidableEq R] [ToString R] : Global R → List String
   | .msg _ k | .act _ _ k => choiceIssues k
-  | .choice bs =>
+  | .choice bs k =>
     -- a branch may begin with a nested choice; count each branch's distinct first events once
-    let ls := bs.flatMap (fun b => ((first b).map Step.label).eraseDups)
-    (match decider bs with
+    let ls := bs.flatMap (fun b => ((firstWith b k).map Step.label).eraseDups)
+    (match decider bs k with
       | .error e => [e]
       | .ok c => if ls.eraseDups.length < ls.length then [s!"{c}'s choice: two branches start with the same event"] else []) ++
-    bs.flatMap choiceIssues
+    bs.flatMap choiceIssues ++ choiceIssues k
   | .par bs k | .join _ bs k => bs.flatMap choiceIssues ++ choiceIssues k
   | .loop _ b => choiceIssues b
   | .sessions b k => choiceIssues b ++ choiceIssues k
-  | .box _ b k => choiceIssues (andThen b k)
+  | .box _ b k => choiceIssues b ++ choiceIssues k
   | .var _ | .done => []
 
 /-- The classic multiparty rule, for comparison: the chooser must *send* the first message of
 every branch; there are no events at one role alone. -/
 partial def classicChoiceIssues [DecidableEq R] [ToString R] : Global R → List String
   | .msg _ k | .act _ _ k => classicChoiceIssues k
-  | .choice bs =>
-    let bad := (bs.flatMap first).filter (fun s => match s with | .msg _ => false | .act _ _ => true)
-    (match decider bs with | .error e => [e] | .ok _ => []) ++
-    (bad.map (fun s => s!"a choice starts with {s.label}, which is not a message")) ++ bs.flatMap classicChoiceIssues
+  | .choice bs k =>
+    let bad := (bs.flatMap (firstWith · k)).filter (fun s => match s with | .msg _ => false | .act _ _ => true)
+    (match decider bs k with | .error e => [e] | .ok _ => []) ++
+    (bad.map (fun s => s!"a choice starts with {s.label}, which is not a message")) ++ bs.flatMap classicChoiceIssues ++ classicChoiceIssues k
   | .par bs k | .join _ bs k => bs.flatMap classicChoiceIssues ++ classicChoiceIssues k
   | .loop _ b => classicChoiceIssues b
   | .sessions b k => classicChoiceIssues b ++ classicChoiceIssues k
-  | .box _ b k => classicChoiceIssues (andThen b k)
+  | .box _ b k => classicChoiceIssues b ++ classicChoiceIssues k
   | .var _ | .done => []
 
-/-- A role may cause-point only to messages it sent or received: it decides from its own history. -/
-def causeIssues [DecidableEq R] [ToString R] (g : Global R) : List String :=
-  (runs g).flatMap (fun run =>
-    let (_, issues) := run.foldl (fun (acc : List (R × String) × List String) s =>
-      let (known, issues) := acc
-      match s with
-      | .act _ _ => acc
-      | .msg i =>
-        let issues := match i.cause with
-          | some c => if known.contains (i.src, c) then issues
-                      else issues ++ [s!"{i.label}: {i.src} never saw {c}"]
-          | none => issues
-        let known := match i.id with
-          | some id => known ++ [(i.src, id), (i.dst, id)]
-          | none => known
-        (known, issues)) ([], [])
-    issues) |>.eraseDups
+/-- A role may cause-point only to messages it sent or received: it decides from its own history.
+Decided as a dataflow over the type, not path by path (selfhost.session.choice-continuation): what a
+role has surely seen after a choice is what it saw on every branch that reaches what follows, so a
+cause is reported when some path leaves its sender without it, as listing every path did. -/
+partial def causeIssues [DecidableEq R] [ToString R] (g : Global R) : List String :=
+  (go [] g).1.eraseDups
+where
+  /-- The issues found from `known` on, and what is surely known where `g` finishes (none when no
+  path finishes: a `continue` goes back into its loop). -/
+  go (known : List (R × String)) : Global R → List String × Option (List (R × String))
+    | .msg i k =>
+      let issue := match i.cause with
+        | some c => if known.contains (i.src, c) then [] else [s!"{i.label}: {i.src} never saw {c}"]
+        | none => []
+      let known := match i.id with
+        | some id => known ++ [(i.src, id), (i.dst, id)]
+        | none => known
+      let (rest, out) := go known k
+      (issue ++ rest, out)
+    | .act _ _ k => go known k
+    | .choice bs k =>
+      let rs := bs.map (go known)
+      let issues := rs.flatMap (·.1)
+      match (rs.filterMap (·.2)) with
+      | [] => (issues, none)
+      | a :: more =>
+        let after := more.foldl (fun acc kn => acc.filter kn.contains) a
+        let (ik, out) := go after k
+        (issues ++ ik, out)
+    | .par bs k | .join _ bs k => inOrder known (bs ++ [k])
+    | .loop _ b => ((go known b).1, none)
+    | .sessions b k =>
+      let (ik, out) := go known k
+      (ik ++ (inOrder known [b, k]).1, out)
+    | .box _ b k => inOrder known [b, k]
+    | .var _ => ([], none)
+    | .done => ([], some known)
+  inOrder (known : List (R × String)) : List (Global R) → List String × Option (List (R × String))
+    | [] => ([], some known)
+    | g :: rest =>
+      let (ig, out) := go known g
+      match out with
+      | some kn => let (ir, o2) := inOrder kn rest; (ig ++ ir, o2)
+      | none => (ig, none)
 
 /-- The branches a role may find itself in, with nested offers flattened. -/
 def _root_.LeanFM.Session.Local.alternatives {R : Type} : Local R → List (Local R)
-  | .offer qs => qs
+  | .offer qs k => match k with
+    | .done => qs
+    -- a nested offer followed by more: each alternative with what follows, as the merge compares them
+    | _ => qs.map (Local.andThen · k)
   | l => [l]
 
 def _root_.LeanFM.Session.Local.firstReceived {R : Type} : Local R → Option String
@@ -302,7 +401,10 @@ when on some path it would send or act first. -/
 partial def _root_.LeanFM.Session.Local.firstReceives {R : Type} [BEq R] : Local R → Option (List String)
   | .recv _ l _ => some [l]
   | .send .. | .act .. => none
-  | .select bs | .offer bs => bs.foldlM (fun acc b => do pure (acc ++ (← b.firstReceives))) []
+  | .select bs k | .offer bs k => do
+    -- an empty branch begins with what follows the choice
+    let fs ← bs.foldlM (fun acc b => do pure (acc ++ (← b.firstReceives))) []
+    if bs.any (· == .done) then pure (fs ++ (← k.firstReceives)) else pure fs
   | .par bs k | .join _ bs k =>
     let live := bs.filter (· != .done)
     if live.isEmpty then k.firstReceives
@@ -342,7 +444,7 @@ def mergeBranches [DecidableEq R] [ToString R] (r c : R) (started : Bool) (ps : 
       if firsts.all (fun f => match f with | some (_ :: _) => true | _ => false) then
         let ls := firsts.filterMap id
         if (ls.flatten.eraseDups.length == ls.flatten.length) then
-          return .offer (live ++ absent.eraseDups)
+          return .offer (live ++ absent.eraseDups) .done
     let receiving := alts.filter (fun l => l.firstReceived.isSome)
     if absent.length + receiving.length < alts.length || (!absent.isEmpty && started) then
       throw s!"{r} cannot tell which branch {c} chose"
@@ -352,7 +454,7 @@ def mergeBranches [DecidableEq R] [ToString R] (r c : R) (started : Bool) (ps : 
       match same with
       | q :: qs => if qs.all (· == q) then pure q else throw s!"{r} cannot tell which branch {c} chose after {lbl}"
       | [] => throw s!"{r} cannot tell which branch {c} chose")
-    return .offer (merged ++ absent.eraseDups)
+    return .offer (merged ++ absent.eraseDups) .done
 
 /-- Whether a role takes part in a global type: sends, receives, acts or decides. A `continue`
 to a loop outside the term counts, since it leads back into that loop; a whole loop the role never
@@ -361,15 +463,31 @@ partial def involvesIn [DecidableEq R] (bound : List String) (r : R) : Global R 
   | .msg i k => i.src == r || i.dst == r || involvesIn bound r k
   | .act a _ k => a == r || involvesIn bound r k
   -- the role that decides starts a branch, so it is involved in that branch
-  | .choice bs => bs.any (involvesIn bound r)
+  | .choice bs k => bs.any (involvesIn bound r) || involvesIn bound r k
   | .par bs k | .join _ bs k => bs.any (involvesIn bound r) || involvesIn bound r k
   | .loop n b => involvesIn (n :: bound) r b
   | .sessions b k => involvesIn bound r b || involvesIn bound r k
-  | .box _ b k => involvesIn bound r (andThen b k)
+  | .box _ b k => involvesIn bound r b || involvesIn bound r k
   | .var n => !bound.contains n
   | .done => false
 
 def involves [DecidableEq R] (r : R) (g : Global R) : Bool := involvesIn [] r g
+
+/-- Whether `r` takes part (sends, receives, acts or decides) on every finishing path of `g`
+(`every`) or on some path (`!every`). A continue is no part: it leaves the paths that reach what
+follows. Projection uses the two to project what follows a choice once, when the role's part does
+not depend on the branch (selfhost.session.choice-continuation). -/
+partial def takesPart [DecidableEq R] [ToString R] (every : Bool) (r : R) : Global R → Bool
+  | .msg i k => i.src == r || i.dst == r || takesPart every r k
+  | .act a _ k => a == r || takesPart every r k
+  | .choice bs k =>
+    (match decider bs k with | .ok c => c == r | .error _ => false) ||
+    (if every then bs.all (takesPart every r) else bs.any (takesPart every r)) || takesPart every r k
+  | .par bs k | .join _ bs k => bs.any (takesPart every r) || takesPart every r k
+  | .loop _ b => takesPart every r b
+  | .sessions _ k => takesPart every r k
+  | .box _ b k => takesPart every r b || takesPart every r k
+  | .var _ | .done => false
 
 /-- Project the global type onto one role. `started` says whether the role has already taken
 part in this session on the current path. Fails where the role would have to know a choice it is
@@ -388,10 +506,30 @@ partial def projectFrom [DecidableEq R] [ToString R] (r : R) (started : Bool) (g
   | .act a l k => do
     let k' ← projectFrom r (started || a == r) k
     pure (if a == r then .act l k' else k')
-  | .choice bs => do
-    let c ← decider bs
-    let ps ← bs.mapM (projectFrom r (started || c == r))
-    if c == r then pure (.select ps) else mergeBranches r c started ps
+  | .choice bs k => do
+    let c ← decider bs k
+    let st := started || c == r
+    -- what follows is projected once, when the role's part in it does not depend on the branch:
+    -- it has started on every branch or on none (selfhost.session.choice-continuation); otherwise
+    -- each branch is projected with what follows, as before, which costs one copy per branch here
+    -- the role's part in each branch, surely and possibly: what follows is projected once only
+    -- when every branch leaves it surely started or surely not
+    let surely := bs.map fun b => st || takesPart true r b
+    let possibly := bs.map fun b => st || takesPart false r b
+    let startedAfter := surely
+    let uniform := surely == possibly && (surely.all id || surely.all (!·))
+    let isDone := match k with | .done => true | _ => false
+    if !uniform && !isDone then
+      return ← projectFrom r started (.choice (bs.map (andThen · k)) .done)
+    let k' ← projectFrom r (startedAfter.headD st) k
+    let ps ← bs.mapM (projectFrom r st)
+    -- a branch the role is absent from begins, for it, with what follows: the branches are told
+    -- apart by what arrives first, so they are merged with what follows, as before
+    let absentSomewhere := (ps.flatMap Local.alternatives).any fun p => match p with | .done => true | _ => false
+    if c != r && absentSomewhere && !isDone && involves r k then
+      return ← projectFrom r started (.choice (bs.map (andThen · k)) .done)
+    let here ← if c == r then pure (Local.select ps .done) else mergeBranches r c started ps
+    pure (Local.andThen here k')
   | .par bs k => do pure (.par (← bs.mapM (projectFrom r started)) (← projectFrom r started k))
   | .join n bs k => do pure (.join n (← bs.mapM (projectFrom r started)) (← projectFrom r started k))
   | .loop n b => do pure (.loop n (← projectFrom r started b))
@@ -408,7 +546,7 @@ it themselves. -/
 partial def withoutNested : Global R → Global R
   | .msg i k => .msg i (withoutNested k)
   | .act a l k => .act a l (withoutNested k)
-  | .choice bs => .choice (bs.map withoutNested)
+  | .choice bs k => .choice (bs.map withoutNested) (withoutNested k)
   | .par bs k => .par (bs.map withoutNested) (withoutNested k)
   | .join n bs k => .join n (bs.map withoutNested) (withoutNested k)
   | .loop n b => .loop n (withoutNested b)
@@ -420,7 +558,7 @@ partial def withoutNested : Global R → Global R
 /-- The bodies of the `sessions` blocks nested directly in a protocol (not inside one another). -/
 partial def nestedSessions : Global R → List (Global R)
   | .msg _ k | .act _ _ k => nestedSessions k
-  | .choice bs => bs.flatMap nestedSessions
+  | .choice bs k => bs.flatMap nestedSessions ++ nestedSessions k
   | .par bs k | .join _ bs k => bs.flatMap nestedSessions ++ nestedSessions k
   | .loop _ b => nestedSessions b
   | .var _ | .done => []
@@ -446,7 +584,7 @@ def project [DecidableEq R] [ToString R] (r : R) (g : Global R) : Except String 
       let all := firsts.filterMap id
       if all.length == ls.length && all.all (fun f => !f.isEmpty) &&
           (all.flatten).eraseDups.length == all.flatten.length then
-        pure (.sessions (.offer ls) .done)
+        pure (.sessions (.offer ls .done) .done)
       else
         throw s!"{r} serves sessions that it cannot tell apart from their first message"
 
@@ -463,7 +601,9 @@ instance : Inhabited GrammarExpr := ⟨.empty⟩
 partial def toGrammarExpr [ToString R] (task : String) : Global R → GrammarExpr
   | .msg i k => .seq (.event ⟨task, toString i.src, toString i.dst, i.label⟩) (toGrammarExpr task k)
   | .act r l k => .seq (.event ⟨task, toString r, toString r, l⟩) (toGrammarExpr task k)
-  | .choice bs => .choice (bs.map (toGrammarExpr task))
+  | .choice bs k => match k with
+    | .done => .choice (bs.map (toGrammarExpr task))
+    | _ => .seq (.choice (bs.map (toGrammarExpr task))) (toGrammarExpr task k)
   | .par bs k => .seq (bs.foldl (fun acc b => .parallel acc (toGrammarExpr task b)) .empty) (toGrammarExpr task k)
   | .join n bs k => .seq (.thresholdJoin n (bs.map (toGrammarExpr task))) (toGrammarExpr task k)
   | .loop n b => .seq (.repeat (toGrammarExpr task b)) (.ref n)

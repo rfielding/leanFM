@@ -152,16 +152,20 @@ def finish (t : Thread R) : M R Unit := do
   else
     set { s with joins := s.joins.set! j jn }
 
-/-- Whether a run of `g` can end, or go on past it, without repeating a loop named in `spent`. -/
-partial def leaves (spent : List String) : Global R → Bool
-  | .done => true
+/-- Whether a run of `g` can end, or go on past it, without repeating a loop named in `spent`;
+`after` says whether what follows `g` can (a choice's continuation is asked once, not per branch:
+selfhost.session.choice-continuation). -/
+partial def leavesThen (spent : List String) (after : Bool) : Global R → Bool
+  | .done => after
   | .var n => !spent.contains n
-  | .msg _ k | .act _ _ k => leaves spent k
-  | .choice bs => bs.any (leaves spent)
-  | .par bs k | .join _ bs k => bs.all (leaves spent) && leaves spent k
-  | .box _ b k => leaves spent b && leaves spent k
-  | .loop _ b => leaves spent b
-  | .sessions b k => leaves spent b && leaves spent k
+  | .msg _ k | .act _ _ k => leavesThen spent after k
+  | .choice bs k => let a := leavesThen spent after k; bs.any (leavesThen spent a)
+  | .par bs k | .join _ bs k => bs.all (leavesThen spent true) && leavesThen spent after k
+  | .box _ b k => leavesThen spent true b && leavesThen spent after k
+  | .loop _ b => leavesThen spent after b
+  | .sessions b k => leavesThen spent true b && leavesThen spent after k
+
+def leaves (spent : List String) (g : Global R) : Bool := leavesThen spent true g
 
 /-- A branch's first message or event label, through boxes, loops and sessions blocks. -/
 partial def firstLabel : Global R → Option String
@@ -196,13 +200,15 @@ partial def step [DecidableEq R] [ToString R] (instances spread : Nat) (t : Thre
       let id ← emit t.session t.after r r l none none none none true
       spawn { t with g := k, lastEv := some id, after := [] }
       return true
-  | .choice bs =>
+  | .choice bs k =>
       -- a loop whose fuel is spent is left through a branch that leaves it, when there is one
       let spent := t.fuels.filterMap fun (n, f) => if f == 0 then some n else none
-      let open_ := if spent.isEmpty then bs else bs.filter (leaves spent)
+      let after := leaves spent k
+      let open_ := if spent.isEmpty then bs else bs.filter (leavesThen spent after)
       let opts := if open_.isEmpty then bs else open_
       let i ← pick opts
-      step instances spread { t with g := opts.getD i .done }
+      -- the branch taken, then what follows the choice
+      step instances spread { t with g := Global.andThen (opts.getD i .done) k }
   | .box _ b k => step instances spread { t with g := Global.andThen b k }
   | .loop n b => step instances spread { t with g := b, env := (n, .loop n b) :: t.env,
                                                 fuels := (n, t.fuel) :: t.fuels.filter (·.1 != n) }
@@ -257,7 +263,7 @@ conversation's reads then follow the request that reached them, in its own sessi
 partial def Global.inlineSessions : Global R → Global R
   | .msg i k => .msg i k.inlineSessions
   | .act r l k => .act r l k.inlineSessions
-  | .choice bs => .choice (bs.map Global.inlineSessions)
+  | .choice bs k => .choice (bs.map Global.inlineSessions) k.inlineSessions
   | .par bs k => .par (bs.map Global.inlineSessions) k.inlineSessions
   | .join n bs k => .join n (bs.map Global.inlineSessions) k.inlineSessions
   | .loop n b => .loop n b.inlineSessions

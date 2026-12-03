@@ -39,7 +39,9 @@ is: each instance is a session, with its own place in its own protocol. -/
 partial def own : Global String → StateM (List Block) (Global String)
   | .msg i k => .msg i <$> own k
   | .act r l k => .act r l <$> own k
-  | .choice bs => .choice <$> bs.mapM own
+  | .choice bs k => do
+    let bs' ← bs.mapM own
+    pure (.choice bs' (← own k))
   | .par bs k => do
     modify (· ++ [(false, bs)])
     let n := (← get).length

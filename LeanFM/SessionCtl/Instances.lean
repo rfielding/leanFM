@@ -60,8 +60,7 @@ def systemsOf (text : String) : Except String (List System) := do
 partial def mentions (r : String) : Global String -> Bool
   | .msg i k => i.src == r || i.dst == r || mentions r k
   | .act a _ k => a == r || mentions r k
-  | .choice bs => bs.any (mentions r)
-  | .par bs k | .join _ bs k => bs.any (mentions r) || mentions r k
+  | .choice bs k | .par bs k | .join _ bs k => bs.any (mentions r) || mentions r k
   | .loop _ b => mentions r b
   | .sessions b k | .box _ b k => mentions r b || mentions r k
   | .var _ | .done => false

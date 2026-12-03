@@ -54,7 +54,7 @@ def refused (r : Except String Json) (needle : String) : Bool :=
 #guard ActorView.lanes shop.roles "Shop" shop.global == ["Client", "Shop", "Bank"]
 -- a frame the role sees nothing of is dropped; a choice keeps an empty branch for "nothing here"
 #guard match shop.global.restrict "Bank" with
-  | .choice [.msg _ _, .done] => true
+  | .choice [.msg _ _, .done] _ => true
   | _ => false
 
 -- directions, peers and routes, with the payload numbers the proto file uses
@@ -345,7 +345,7 @@ def rideLoad : Json := rideRun 0 [("service", Json.mkObj [("Request", "400 ms"),
   | .error _ => true | .ok _ => false
 
 -- measured branch weights (selfhost.session.load): a choice takes the branch the log took more often
-def abG : Global String := .sessions (.choice [.msg { src := "X", dst := "Y", label := "A" } .done, .msg { src := "X", dst := "Y", label := "B" } .done]) .done
+def abG : Global String := .sessions (.choice [.msg { src := "X", dst := "Y", label := "A" } .done, .msg { src := "X", dst := "Y", label := "B" } .done] .done) .done
 def weightedCount (w : List (String × Nat)) (l : String) : Nat := ((abG.simulate 3 200 40 4 10000 w).filter (·.label == l)).size
 #guard weightedCount [("A", 99)] "A" > 150 && weightedCount [("A", 99)] "B" > 0
 #guard weightedCount [] "A" > 60 && weightedCount [] "B" > 60

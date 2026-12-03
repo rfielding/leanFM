@@ -251,7 +251,7 @@ partial def withEchoes (env : Types.Env) : Global String → Global String
     let es := if i.cause.isSome then ((Types.fieldsOf env i.label).filter (·.mark == .echo)).map (·.name) else []
     .msg { i with echoes := es } (withEchoes env k)
   | .act r l k => .act r l (withEchoes env k)
-  | .choice bs => .choice (bs.map (withEchoes env))
+  | .choice bs k => .choice (bs.map (withEchoes env)) (withEchoes env k)
   | .par bs k => .par (bs.map (withEchoes env)) (withEchoes env k)
   | .join n bs k => .join n (bs.map (withEchoes env)) (withEchoes env k)
   | .loop n b => .loop n (withEchoes env b)
@@ -1357,7 +1357,8 @@ partial def build (c : Ctx) (ss : List Stmt) (i : Nat := 0) : B (Global String) 
       match Global.decider gs with
       | .ok r => if r != who then bfail here "declared choice actor does not match its decider"
       | .error e => bfail here e
-      return Global.andThen (.choice gs) (← next ())
+      -- what follows is the choice's continuation, kept once (selfhost.session.choice-continuation)
+      return .choice gs (← next ())
     | .msg id label src dst cause route status media guard breach =>
       let src' ← role here src
       let dst' ← role here dst
@@ -1367,7 +1368,9 @@ partial def build (c : Ctx) (ss : List Stmt) (i : Nat := 0) : B (Global String) 
           status := status, media := media, guard := g, group := c.group, breach := breach }
       return .msg i (← next ())
     | .event label r => return .act (← role here r) label (← next ())
-    | .choice bs => return Global.andThen (.choice (← nest here bs)) (← next ())
+    | .choice bs => do
+      let gs ← nest here bs
+      return .choice gs (← next ())
     | .par bs => return .par (← nest here bs) (← next ())
     | .join k bs =>
       if k == 0 || k > bs.length then bfail here s!"join {k} of {bs.length} branches is out of range"
@@ -1549,7 +1552,9 @@ partial def scopeCheck (env : Types.Env) (defs : List Def) (keyIds : List String
         | .timed _ m | .valued _ m => walk seen ids [m]
         | .weighted _ _ _ bs | .choice bs | .par bs | .join _ bs => do
           let outs ← bs.mapM (walk seen ids)
-          pure (seen ++ outs.flatMap (·.1), ids ++ outs.flatMap (·.2.1), outs.flatMap (·.2.2))
+          -- each branch's lists begin with what was seen before it: add only what it adds, or the
+          -- lists double at every choice (selfhost.session.choice-continuation)
+          pure (seen ++ outs.flatMap (·.1.drop seen.length), ids ++ outs.flatMap (·.2.1.drop ids.length), outs.flatMap (·.2.2))
         | .loop _ b | .group _ b => walk seen ids b
         | .bounded _ _ b o => do let (a, i1, n1) ← walk seen ids b; let (c, i2, n2) ← walk a i1 o; pure (c, i2, n1 ++ n2)
         | .sessions b => do

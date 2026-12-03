@@ -35,7 +35,7 @@ partial def Global.mapRoles {R S : Type} (f : R → S) : Global R → Global S
     let j : Interaction S := { id := i.id, label := i.label, src := f i.src, dst := f i.dst, cause := i.cause, status := i.status, route := i.route, guard := i.guard }
     .msg j (k.mapRoles f)
   | .act r l k => .act (f r) l (k.mapRoles f)
-  | .choice bs => .choice (bs.map (·.mapRoles f))
+  | .choice bs k => .choice (bs.map (·.mapRoles f)) (k.mapRoles f)
   | .par bs k => .par (bs.map (·.mapRoles f)) (k.mapRoles f)
   | .join n bs k => .join n (bs.map (·.mapRoles f)) (k.mapRoles f)
   | .loop n b => .loop n (b.mapRoles f)
@@ -87,11 +87,13 @@ structure State where
   deriving Inhabited
 
 partial def subst (n : String) (body : Global String) : Global String → Global String
-  | .var m => if m == n then .loop n body else .var m
+  -- a continue becomes the loop entered again, marked so that a choice's continuation is never
+  -- appended to it: the loop already holds what follows (selfhost.session.choice-continuation)
+  | .var m => if m == n then .box Global.reentryName (.loop n body) .done else .var m
   | .loop m b => if m == n then .loop m b else .loop m (subst n body b)
   | .msg i k => .msg i (subst n body k)
   | .act r l k => .act r l (subst n body k)
-  | .choice bs => .choice (bs.map (subst n body))
+  | .choice bs k => .choice (bs.map (subst n body)) (subst n body k)
   | .par bs k => .par (bs.map (subst n body)) (subst n body k)
   | .join k bs c => .join k (bs.map (subst n body)) (subst n body c)
   | .sessions b k => .sessions (subst n body b) (subst n body k)
@@ -102,7 +104,7 @@ partial def subst (n : String) (body : Global String) : Global String → Global
 partial def nullable : Global String → Bool
   | .done => true
   | .msg _ _ | .act _ _ _ | .var _ => false
-  | .choice bs => bs.any nullable
+  | .choice bs k => bs.any nullable && nullable k
   | .par bs k => bs.all nullable && nullable k
   | .join n bs k => (bs.filter nullable).length ≥ n && nullable k
   | .loop _ b => nullable b
@@ -114,7 +116,8 @@ partial def key : Global String → String
   | .done => "."
   | .msg i k => s!"m({i.id.getD ""},{i.label},{i.src},{i.dst},{i.cause.getD ""}){key k}"
   | .act r l k => s!"a({r},{l}){key k}"
-  | .choice bs => "c[" ++ ",".intercalate (bs.map key) ++ "]"
+  -- a choice that ends its block keys as it always did; what follows one is keyed once after it
+  | .choice bs k => "c[" ++ ",".intercalate (bs.map key) ++ "]" ++ (match k with | .done => "" | _ => key k)
   | .par bs k => "p[" ++ ",".intercalate (bs.map key) ++ "]" ++ key k
   | .join n bs k => s!"j{n}[" ++ ",".intercalate (bs.map key) ++ "]" ++ key k
   | .loop n b => s!"l({n})" ++ key b
@@ -127,12 +130,14 @@ loop shadows the outer, so `loop L { loop L { b } }` behaves as `loop L { b }`. 
 leaves exactly that nesting, so without this a walk that goes round a loop once would not be named as
 the state it started from. -/
 partial def collapseLoops : Global String → Global String
+  -- the re-entry mark changes nothing about the state, so it is not part of its name
+  | .box m b .done => if m == Global.reentryName then collapseLoops b else .box m (collapseLoops b) .done
   | .loop n b => match collapseLoops b with
     | .loop m inner => if m == n then .loop n inner else .loop n (.loop m inner)
     | b' => .loop n b'
   | .msg i k => .msg i (collapseLoops k)
   | .act r l k => .act r l (collapseLoops k)
-  | .choice bs => .choice (bs.map collapseLoops)
+  | .choice bs k => .choice (bs.map collapseLoops) (collapseLoops k)
   | .par bs k => .par (bs.map collapseLoops) (collapseLoops k)
   | .join n bs k => .join n (bs.map collapseLoops) (collapseLoops k)
   | .sessions b k => .sessions (collapseLoops b) (collapseLoops k)
@@ -156,7 +161,7 @@ def stateKey (s : State) : String := key s.g ++ "|" ++ toString (s.bind.map fun 
 partial def heads (fuel : Nat := 32) : Global String → List String
   | .msg i _ => [s!"{i.label} from {i.src} to {i.dst}"]
   | .act r l _ => [s!"{l} at {r}"]
-  | .choice bs => bs.flatMap (heads fuel)
+  | .choice bs k => bs.flatMap (heads fuel) ++ (if bs.any nullable then heads fuel k else [])
   | .par bs k => bs.flatMap (heads fuel) ++ (if bs.all nullable then heads fuel k else [])
   | .join n bs k => bs.flatMap (heads fuel) ++ (if (bs.filter nullable).length ≥ n then heads fuel k else [])
   | .loop n b => if fuel == 0 then [] else heads (fuel - 1) (subst n (.loop n b) b)
@@ -206,7 +211,8 @@ partial def step (e : LogEvent) (fuel : Nat) (ignoreCause : Bool) (s : State)
       | none => [moved]
     else []
   | .act r l k => if e.isAct && l == e.label && r == e.src then [{ s with g := k }] else []
-  | .choice bs => bs.flatMap fun b => go { s with g := b }
+  -- the branch taken, then what follows the choice (selfhost.session.choice-continuation)
+  | .choice bs k => bs.flatMap fun b => go { s with g := Global.andThen b k }
   | .par bs k =>
     let moves := (List.range bs.length).flatMap fun idx =>
       (go { s with g := bs[idx]! }).map fun r => { r with g := .par (bs.set idx r.g) k }
@@ -232,7 +238,7 @@ partial def guardsAt (e : LogEvent) (fuel : Nat) (s : State) : List (String × O
       (match i.guard with | some gd => [(gd.text, i.id)] | none => []) ++
         i.echoes.map fun f => (s!"{i.id.getD i.label}.{f} = {i.cause.getD ""}.{f} (echo)", i.id)
     else []
-  | .choice bs => bs.flatMap go
+  | .choice bs k => bs.flatMap go ++ (if bs.any nullable then go k else [])
   | .par bs k => bs.flatMap go ++ (if bs.all nullable then go k else [])
   | .join n bs k => bs.flatMap go ++ (if (bs.filter nullable).length ≥ n then go k else [])
   | .loop n b => if fuel == 0 then [] else guardsAt e (fuel - 1) { s with g := subst n (.loop n b) b }
@@ -322,7 +328,7 @@ instance : BEq NextStep where
 partial def nextOf (bind : List (String × String)) (fuel : Nat := 32) : Global String → List NextStep
   | .msg i _ => [{ label := i.label, src := i.src, dst := i.dst, cause := i.cause.bind (fun y => bind.lookup y), group := i.group, breach := i.breach }]
   | .act r l _ => [{ label := l, src := r, dst := r, isAct := true }]
-  | .choice bs => bs.flatMap (nextOf bind fuel)
+  | .choice bs k => bs.flatMap (nextOf bind fuel) ++ (if bs.any nullable then nextOf bind fuel k else [])
   | .par bs k => bs.flatMap (nextOf bind fuel) ++ (if bs.all nullable then nextOf bind fuel k else [])
   | .join n bs k => bs.flatMap (nextOf bind fuel) ++ (if (bs.filter nullable).length ≥ n then nextOf bind fuel k else [])
   | .loop n b => if fuel == 0 then [] else nextOf bind (fuel - 1) (subst n (.loop n b) b)
@@ -334,7 +340,7 @@ partial def nextOf (bind : List (String × String)) (fuel : Nat := 32) : Global 
 partial def inlineNested : Global String → Global String
   | .msg i k => .msg i (inlineNested k)
   | .act a l k => .act a l (inlineNested k)
-  | .choice bs => .choice (bs.map inlineNested)
+  | .choice bs k => .choice (bs.map inlineNested) (inlineNested k)
   | .par bs k => .par (bs.map inlineNested) (inlineNested k)
   | .join n bs k => .join n (bs.map inlineNested) (inlineNested k)
   | .loop n b => .loop n (inlineNested b)
