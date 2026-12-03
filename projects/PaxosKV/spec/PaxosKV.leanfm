@@ -82,6 +82,8 @@ protocol Recovery (Web, Kv, Peer) {
   Available from Kv to Web;
 }
 
+-- These requirements are restated in OpenSpec in openspec/specs/quorum-write, takeover and recovery, each scenario decided over the protocol
+-- its area is named for (openspec_check); the workflow runs OpenSpec, EARS, then this file.
 requirements {
   "A write follows QuorumWrite" => QuorumWrite;
   "No success before a durable acceptance" => QuorumWrite satisfies (precedes (or (on DurableAccepted) (on Fsync)) (on PutResult));

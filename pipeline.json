@@ -33,6 +33,25 @@
       "after": [
         "LeanFM's own Kiro and OpenSpec specifications"
       ]
+    },
+    {
+      "name": "the projects' OpenSpec specifications",
+      "files": [
+        "projects/PaxosKV/openspec",
+        "projects/IslandUploads/openspec",
+        "projects/GoServer/openspec",
+        "projects/Maqam/openspec"
+      ]
+    },
+    {
+      "name": "the projects' protocols",
+      "files": [
+        "projects/PaxosKV/spec/PaxosKV.leanfm",
+        "projects/IslandUploads/spec/IslandUploads.leanfm",
+        "projects/GoServer/spec/GoServer.leanfm",
+        "projects/Maqam/spec/Maqam.leanfm",
+        "projects/Maqam/spec/AudioPeriod.leanfm"
+      ]
     }
   ]
 }

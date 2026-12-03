@@ -104,7 +104,6 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
       for n in names.filter (fun n => unmatched.any (norm · == norm n)) do
         if let .ok x ← KiroView.loadProtocol r.project f (some n) then perProto := perProto ++ [(n, x)]
   let protocolFor (area : String) : Json × String × List String :=
-    if explicit then (protoArgs, protoName, messages) else
     match perProto.find? (norm ·.1 == norm area) with
     | some (_, x) => x
     | none => (protoArgs, protoName, messages)

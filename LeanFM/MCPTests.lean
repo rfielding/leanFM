@@ -455,7 +455,7 @@ def projectViewTests : IO Unit := do
   -- openspec_check with file (selfhost.requirements.openspec.scenarios): scenarios decided over a protocol
   let ownSpec ← osCall "{\"file\":\"LeanFM/LLMGenerated/LeanFM.leanfm\",\"protocolName\":\"McpCall\"}"
   expect "openspec_check decides LeanFM's own scenarios over McpCall and reports its one honest finding"
-    (ownSpec.contains "over McpCall: 4 scenarios, 3 proved; 1 finding" && ownSpec.contains "openspec-check 1.1 (Answer every check; WHEN/THEN): proved (leadsTo (on Call) (on Answer))" &&
+    (ownSpec.contains "over McpCall: 17 scenarios, 14 proved; 1 finding" && ownSpec.contains "openspec-check 1.1 (Answer every check; WHEN/THEN): proved (leadsTo (on Call) (on Answer))" &&
      ownSpec.contains "decide-scenarios 1.1 (Draw the decided scenarios; WHEN/THEN): proved" &&
      ownSpec.contains "is ticked, but scenario openspec-check 2.1 of requirement Translate scenarios by their words is sorry" && !ownSpec.contains "no LeanFM requirement named")
   let orders ← osCall "{\"dir\":\"examples/openspec-orders/openspec\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"

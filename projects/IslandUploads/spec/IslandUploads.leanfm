@@ -244,6 +244,8 @@ protocol Process (Browser, Shard, Labeler, Celebrity, Extractor, Translator) {
   Processed from Shard to Browser;
 }
 
+-- These requirements are restated in OpenSpec in openspec/specs, one area per protocol, each scenario decided over the protocol
+-- its area is named for (openspec_check); the workflow runs OpenSpec, EARS, then this file.
 requirements {
   "An upload follows Upload: it involves only the browser and its shard" => Upload;
   "An upload never ends before it is finished or rejected" => Upload satisfies (stronglyImplies (on UploadStart) (allUnless (not stop) (or (on UploadResponse) (on UploadRejected))));
