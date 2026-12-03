@@ -36,7 +36,7 @@ BASE_URL := http://$(HOST):$(PORT)
 
 .DEFAULT_GOAL := all
 
-.PHONY: all lean build run serve claude stop check test go-toolchain paxos-check http-check validate diagrams mdp-example-check scripts bakery-data bakery-stats book book-clean video-check video video-narrated clean
+.PHONY: all lean build run serve claude stop check test go-toolchain paxos-check goserver-check http-check validate diagrams mdp-example-check scripts bakery-data bakery-stats book book-clean video-check video video-narrated clean
 
 # `make` rebuilds everything: every Lean target, and the book. The book is an
 # artifact make all may skip: when its programs are missing it is named with them, not failed
@@ -121,7 +121,7 @@ stop:
 
 # The long tier (clause selfhost.build.changed-tests): CI runs its steps on every push with
 # make check-steps, which skips only the tool check, since CI installs just what the steps use.
-CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
+CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check goserver-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
 check: needs-check $(CHECK_STEPS)
 .PHONY: check-steps
 check-steps: $(CHECK_STEPS)
@@ -351,6 +351,11 @@ go-toolchain:
 # The reference example project: spec check plus go vet/test.
 paxos-check: build
 	$(MAKE) -C projects/PaxosKV check
+
+# GoServer's own check (its Go tests, its kept EARS, its specification), in the long tier so an app's
+# tests never fail unseen (selfhost.project.logs)
+goserver-check: build
+	$(MAKE) -C projects/GoServer check
 
 validate: build
 	@lake exe leanfm | rg 'Per-task FSM CTL checks|CTL from initial observation|AF terminal|AG capacity'
