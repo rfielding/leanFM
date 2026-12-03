@@ -82,27 +82,9 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let game ← match KiroView.gameArgs args with
     | .ok g => pure g
     | .error e => return .error e
-  -- an area named for a protocol of the file is decided over it (selfhost.requirements.openspec.spectra)
-  let lean := (protoArgs.getObjValAs? String "lean").toOption.getD ""
-  let protoNames : List String := match LeanFM.Session.Text.readText lean with
-    | .ok (defs, _) => defs.map (·.name)
-    | .error _ => []
+  -- an area named for a protocol (of the file, or another spec file) is decided over it
   let norm (x : String) := String.ofList (x.toLower.toList.filter Char.isAlphanum)
-  let explicit := (args.getObjValAs? String "protocolName").toOption.isSome
-  let mut perProto : List (String × (Json × String × List String)) := []
-  for n in protoNames do
-    if let .ok x ← KiroView.loadProtocol r.project file (some n) then perProto := perProto ++ [(n, x)]
-  -- an area no protocol of the file is named for may be one of another specification file's
-  let named (a : String) := perProto.any (norm ·.1 == norm a)
-  let unmatched := ((r.main.map (·.area)).eraseDups).filter (!named ·)
-  if !explicit && !unmatched.isEmpty then
-    let (listed, _) ← ProjectView.protocolFiles r.project
-    for f in (ProjectView.specProtocols r.project listed).toList.filter (· != file) do
-      let some (t, _) ← OpenSpecView.readText r.project f | continue
-      let names := (t.splitOn "\n").filterMap fun l =>
-        if l.startsWith "protocol " then ((l.drop "protocol ".length).toString.splitOn " ").head?.map (·.splitOn "(" |>.headD "") else none
-      for n in names.filter (fun n => unmatched.any (norm · == norm n)) do
-        if let .ok x ← KiroView.loadProtocol r.project f (some n) then perProto := perProto ++ [(n, x)]
+  let perProto ← KiroView.protocolsFor r.project file ((r.main.map (·.area)).eraseDups)
   let protocolFor (area : String) : Json × String × List String :=
     match perProto.find? (norm ·.1 == norm area) with
     | some (_, x) => x

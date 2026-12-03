@@ -3,9 +3,25 @@ tools/call kiro_check
 {"file":"LeanFM/LLMGenerated/LeanFM.leanfm","protocolName":"McpCall"}
 
 answer
-LeanFM .kiro/specs over McpCall: 1 spec, 3 criteria, 2 proved; 1 finding
+LeanFM .kiro/specs over McpCall: 5 specs, 19 criteria, 15 proved; 1 finding
 kiro-check 1.1 (event-driven): proved (leadsTo (on Call) (on Answer))
 kiro-check 2.1 (unwanted behavior): proved (weaklyImplies (on Call) (inevitably (on Answer)))
 kiro-check 3.1 (ubiquitous): sorry, LeanFM does not translate the ubiquitous pattern yet
+leanfm-mcp 1.1 (unwanted behavior): proved (precedes (on Initialized) (on ProjectView))
+leanfm-mcp 1.2 (unwanted behavior): proved (precedes (on Initialized) (on SessionTool))
+leanfm-mcp 2.1 (event-driven): proved (leadsTo (on Page) (or (on Paged) (on Refused)))
+leanfm-mcp 3.1 (event-driven): proved (possibly (and (on Page) (possibly (on OverBound))))
+leanfm-mcp 4.1 (event-driven): proved (leadsTo (on Load) (or (on Drawn) (on Refused)))
+leanfm-mcp 5.1 (event-driven): proved (leadsTo (on TooLarge) (on Failed))
+leanfm-mcp 6.1 (event-driven): proved (leadsTo (on Quit) (on ByeDone))
+leanfm-mcp 7.1 (event-driven): proved (stronglyImplies (on NotListed) (allNext (on Refused)))
+leanfm-mcp 8.1 (no EARS pattern): sorry, it follows no EARS pattern
+leanfm-mcp 9.1 (no EARS pattern): sorry, it follows no EARS pattern
+mcp-call 1.1 (event-driven): proved (leadsTo (on Call) (on Answer))
+openspec-check 1.1 (event-driven): proved (leadsTo (on Call) (on Answer))
+openspec-check 1.2 (event-driven): proved (leadsTo (on Call) (on Answer))
+openspec-check 2.1 (no EARS pattern): sorry, it follows no EARS pattern
+server-start 1.1 (unwanted behavior): proved (precedes (on MainEntered) (on Listening))
+server-start 2.1 (event-driven): proved (leadsTo (on Launch) (on Listening))
 - kiro-check: task "3. Translate criteria by pattern alone" is ticked, but criterion 3.1 is sorry
 \end{lstlisting}

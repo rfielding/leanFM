@@ -495,9 +495,16 @@ def projectViewTests : IO Unit := do
     pure r.body
   let own ← kiroCall "{\"file\":\"LeanFM/LLMGenerated/LeanFM.leanfm\",\"protocolName\":\"McpCall\"}"
   expect "kiro_check proves LeanFM's own EARS criteria over McpCall and reports its one honest finding"
-    (own.contains "1 spec, 3 criteria, 2 proved; 1 finding" && own.contains "kiro-check 1.1 (event-driven): proved (leadsTo (on Call) (on Answer))" &&
+    (own.contains "5 specs, 19 criteria, 15 proved; 1 finding" && own.contains "kiro-check 1.1 (event-driven): proved (leadsTo (on Call) (on Answer))" &&
      own.contains "kiro-check 2.1 (unwanted behavior): proved (weaklyImplies (on Call) (inevitably (on Answer)))" &&
      own.contains "task \\\"3. Translate criteria by pattern alone\\\" is ticked, but criterion 3.1 is sorry")
+  -- the kept EARS (selfhost.requirements.openspec.ears): kiro_check over each project's finds what openspec_check found
+  for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 criteria, 7 proved; 0 findings"),
+                               ("IslandUploads", "spec/IslandUploads.leanfm", "22 criteria, 20 proved; 0 findings"),
+                               ("GoServer", "spec/GoServer.leanfm", "42 criteria, 39 proved; 0 findings"),
+                               ("Maqam", "spec/Maqam.leanfm", "34 criteria, 22 proved; 0 findings")] do
+    let r ← kiroCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
+    expect s!"kiro_check over {proj}'s kept EARS: {counts}, as openspec_check over its OpenSpec" (r.contains counts && !r.contains "disproved")
   let shop ← kiroCall "{\"dir\":\"examples/kiro-shop/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"
   expect "kiro_check over the planted example: disproved criteria are findings with their paths, an unknown message, and three ticked tasks with nothing to show"
     (shop.contains "1 spec, 5 criteria, 1 proved; 7 findings" && shop.contains "checkout: criterion 1.1 is disproved: counterexample: CreateOrder" && shop.contains "checkout 1.2 (event-driven): proved (leadsTo (on Pay) (on Charge))" &&

@@ -131,7 +131,8 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
    weak form: no stop before the answer. The sorry entries are claims about values, files,
    blocking or failures (spec/Requirements.lean), which are not message order. -/
 -- These requirements are restated in OpenSpec in openspec/specs/maqam-live (and audio-period, from AudioPeriod.leanfm), each scenario decided over the protocol
--- its area is named for (openspec_check); the workflow runs OpenSpec, EARS, then this file.
+-- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
+-- OpenSpec, EARS, then this file.
 requirements {
   "The live app follows MaqamLive" => MaqamLive;
   "Timeline first, audio second" => MaqamLive satisfies (precedes (on Command) (on Phrase));
