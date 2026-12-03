@@ -2730,7 +2730,9 @@ def requirementNodes (start : Nat) (reqs : Array Json) (main : String) (defs : L
     -- `protocol` is a keyword where the session syntax is open, so the node is built in order
     let named := if g r "short" == "" then g r "id" else s!"{g r "short"}: {g r "id"}"
     let shown := if isP r then s!"{g r "standing"} · protocol: {named}" else s!"{g r "standing"} · {named}"
-    out := out.push ⟨me, some parent, "requirement", shown, s!"{g r "kind"}: {g r "reading"}", proto, none, none, "", .done⟩
+    -- a row Lean proves reads as that, not as the sorry it is written as
+    let detail := if (g r "provedBy").isEmpty then s!"{g r "kind"}: {g r "reading"}" else g r "reading"
+    out := out.push ⟨me, some parent, "requirement", shown, detail, proto, none, none, "", .done⟩
     next := next + 1
     if let some d := defs.find? (·.name == proto) then
       out := out.push ⟨next, some me, "definition", s!"interaction diagram of {proto}", "", proto, some d.first, some d.last, "", .done⟩

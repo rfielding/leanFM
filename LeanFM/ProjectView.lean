@@ -830,7 +830,8 @@ def fileRequirements (p : Project) (protocols : Array String) (f : String) : IO 
     | some _ => do
       let rows := (requirementRows p files #[] (withClauses := false)).filter fun r => (r.getObjValAs? String "file").toOption == some f
       if let some mf := files.find? (·.path == f) then LeanFM.RequirementCtl.warmFormulas mf.text (mf.reqMap.map (·.2))
-      let checked ← rows.mapM (checkRow p protocols files)
+      let proved ← leanProved p protocols files
+      let checked := (← rows.mapM (checkRow p protocols files)).map (asLeanProved proved)
       -- evidence rows of implementations whose of resolves to this file
       let irows := (implementationRows files).filter fun r =>
         let g (k : String) := (r.getObjValAs? String k).toOption.getD ""
