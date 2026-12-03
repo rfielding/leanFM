@@ -121,7 +121,7 @@ stop:
 
 # The long tier (clause selfhost.build.changed-tests): CI runs its steps on every push with
 # make check-steps, which skips only the tool check, since CI installs just what the steps use.
-CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams mdp-example-check paxos-check goserver-check projects-spec-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
+CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams skeleton-check mdp-example-check paxos-check goserver-check projects-spec-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
 check: needs-check $(CHECK_STEPS)
 .PHONY: check-steps
 check-steps: $(CHECK_STEPS)
@@ -590,6 +590,12 @@ log-range-check:
 run-log-check:
 	lake build leanfm-mcp
 	python3 -I scripts/mcp_run_log.py
+
+# the generated skeletons carry and check versions (selfhost.session.skeleton-versions)
+.PHONY: skeleton-check
+skeleton-check:
+	lake build leanfm-mcp
+	python3 -I scripts/skeleton_versions_check.py
 
 external-project-check:
 	lake build leanfm-server leanfm-mcp LeanFM

@@ -5,7 +5,8 @@
   "session": "1",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000001000",
@@ -13,7 +14,8 @@
   "session": "2",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000002000",
@@ -22,6 +24,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "1.Member.1"
  },
  {
@@ -31,6 +34,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "2.Member.1"
  },
  {
@@ -39,7 +43,8 @@
   "session": "3",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000005000",
@@ -47,7 +52,8 @@
   "session": "1",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000006000",
@@ -56,6 +62,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "3.Member.1"
  },
  {
@@ -65,6 +72,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "1.Member.2"
  },
  {
@@ -73,7 +81,8 @@
   "session": "4",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000009000",
@@ -81,7 +90,8 @@
   "session": "3",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000010000",
@@ -90,6 +100,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "4.Member.1"
  },
  {
@@ -98,7 +109,8 @@
   "session": "5",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000012000",
@@ -106,7 +118,8 @@
   "session": "6",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000013000",
@@ -114,7 +127,8 @@
   "session": "4",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000014000",
@@ -123,6 +137,7 @@
   "from": "Desk",
   "to": "Librarian",
   "label": "Hold",
+  "protocol": "Lending",
   "cause": "6.Member.1"
  },
  {
@@ -132,6 +147,7 @@
   "from": "Librarian",
   "to": "Desk",
   "label": "Approved",
+  "protocol": "Lending",
   "cause": "6.Desk.1"
  },
  {
@@ -140,7 +156,8 @@
   "session": "2",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000017000",
@@ -148,7 +165,8 @@
   "session": "7",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000018000",
@@ -157,6 +175,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "4.Member.2"
  },
  {
@@ -165,7 +184,8 @@
   "session": "8",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000020000",
@@ -174,6 +194,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "7.Member.1"
  },
  {
@@ -183,6 +204,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "2.Member.2"
  },
  {
@@ -191,7 +213,8 @@
   "session": "9",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000023000",
@@ -199,7 +222,8 @@
   "session": "10",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000024000",
@@ -208,6 +232,7 @@
   "from": "Desk",
   "to": "Librarian",
   "label": "Hold",
+  "protocol": "Lending",
   "cause": "8.Member.1"
  },
  {
@@ -217,6 +242,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "9.Member.1"
  },
  {
@@ -225,7 +251,8 @@
   "session": "9",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000027000",
@@ -233,7 +260,8 @@
   "session": "11",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000028000",
@@ -241,7 +269,8 @@
   "session": "12",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000029000",
@@ -250,6 +279,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "9.Member.2"
  },
  {
@@ -259,6 +289,7 @@
   "from": "Librarian",
   "to": "Desk",
   "label": "Approved",
+  "protocol": "Lending",
   "cause": "8.Desk.1"
  },
  {
@@ -268,6 +299,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "11.Member.1"
  },
  {
@@ -276,7 +308,8 @@
   "session": "13",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000033000",
@@ -285,6 +318,7 @@
   "from": "Desk",
   "to": "Librarian",
   "label": "Hold",
+  "protocol": "Lending",
   "cause": "5.Member.1"
  },
  {
@@ -294,6 +328,7 @@
   "from": "Desk",
   "to": "Librarian",
   "label": "Hold",
+  "protocol": "Lending",
   "cause": "13.Member.1"
  },
  {
@@ -303,6 +338,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "3.Member.2"
  },
  {
@@ -312,6 +348,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Waitlisted",
+  "protocol": "Lending",
   "cause": "8.Member.1"
  },
  {
@@ -321,6 +358,7 @@
   "from": "Librarian",
   "to": "Desk",
   "label": "Denied",
+  "protocol": "Lending",
   "cause": "13.Desk.1"
  },
  {
@@ -330,6 +368,7 @@
   "from": "Desk",
   "to": "Librarian",
   "label": "Hold",
+  "protocol": "Lending",
   "cause": "10.Member.1"
  },
  {
@@ -339,6 +378,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Waitlisted",
+  "protocol": "Lending",
   "cause": "6.Member.1"
  },
  {
@@ -348,6 +388,7 @@
   "from": "Librarian",
   "to": "Desk",
   "label": "Approved",
+  "protocol": "Lending",
   "cause": "5.Desk.1"
  },
  {
@@ -357,6 +398,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Refused",
+  "protocol": "Lending",
   "cause": "13.Member.1"
  },
  {
@@ -366,6 +408,7 @@
   "from": "Librarian",
   "to": "Desk",
   "label": "Denied",
+  "protocol": "Lending",
   "cause": "10.Desk.1"
  },
  {
@@ -375,6 +418,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "5.Member.1"
  },
  {
@@ -383,7 +427,8 @@
   "session": "7",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000045000",
@@ -392,6 +437,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "7.Member.2"
  },
  {
@@ -400,7 +446,8 @@
   "session": "5",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000047000",
@@ -408,7 +455,8 @@
   "session": "11",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000048000",
@@ -416,7 +464,8 @@
   "session": "14",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000049000",
@@ -425,6 +474,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Refused",
+  "protocol": "Lending",
   "cause": "10.Member.1"
  },
  {
@@ -434,6 +484,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "11.Member.2"
  },
  {
@@ -443,6 +494,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "14.Member.1"
  },
  {
@@ -451,7 +503,8 @@
   "session": "14",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000053000",
@@ -459,7 +512,8 @@
   "session": "15",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000054000",
@@ -468,6 +522,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "15.Member.1"
  },
  {
@@ -476,7 +531,8 @@
   "session": "15",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000056000",
@@ -485,6 +541,7 @@
   "from": "Desk",
   "to": "Librarian",
   "label": "Hold",
+  "protocol": "Lending",
   "cause": "12.Member.1"
  },
  {
@@ -494,6 +551,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "14.Member.2"
  },
  {
@@ -502,7 +560,8 @@
   "session": "16",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000059000",
@@ -511,6 +570,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "5.Member.2"
  },
  {
@@ -519,7 +579,8 @@
   "session": "17",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000061000",
@@ -527,7 +588,8 @@
   "session": "18",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000062000",
@@ -535,7 +597,8 @@
   "session": "19",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000063000",
@@ -543,7 +606,8 @@
   "session": "20",
   "from": "Member",
   "to": "Desk",
-  "label": "Borrow"
+  "label": "Borrow",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000064000",
@@ -552,6 +616,7 @@
   "from": "Librarian",
   "to": "Desk",
   "label": "Approved",
+  "protocol": "Lending",
   "cause": "12.Desk.1"
  },
  {
@@ -561,6 +626,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "18.Member.1"
  },
  {
@@ -570,6 +636,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "17.Member.1"
  },
  {
@@ -579,6 +646,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "15.Member.2"
  },
  {
@@ -588,6 +656,7 @@
   "from": "Desk",
   "to": "Librarian",
   "label": "Hold",
+  "protocol": "Lending",
   "cause": "19.Member.1"
  },
  {
@@ -596,7 +665,8 @@
   "session": "18",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000070000",
@@ -605,6 +675,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "20.Member.1"
  },
  {
@@ -614,6 +685,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "18.Member.2"
  },
  {
@@ -622,7 +694,8 @@
   "session": "20",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000073000",
@@ -631,6 +704,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "12.Member.1"
  },
  {
@@ -640,6 +714,7 @@
   "from": "Librarian",
   "to": "Desk",
   "label": "Approved",
+  "protocol": "Lending",
   "cause": "19.Desk.1"
  },
  {
@@ -648,7 +723,8 @@
   "session": "12",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000076000",
@@ -656,7 +732,8 @@
   "session": "17",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000077000",
@@ -665,6 +742,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "20.Member.2"
  },
  {
@@ -674,6 +752,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Waitlisted",
+  "protocol": "Lending",
   "cause": "19.Member.1"
  },
  {
@@ -683,6 +762,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Lent",
+  "protocol": "Lending",
   "cause": "16.Member.1"
  },
  {
@@ -692,6 +772,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "17.Member.2"
  },
  {
@@ -700,7 +781,8 @@
   "session": "16",
   "from": "Member",
   "to": "Desk",
-  "label": "Return"
+  "label": "Return",
+  "protocol": "Lending"
  },
  {
   "ts": "1794500000000082000",
@@ -709,6 +791,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "12.Member.2"
  },
  {
@@ -718,6 +801,7 @@
   "from": "Desk",
   "to": "Member",
   "label": "Returned",
+  "protocol": "Lending",
   "cause": "16.Member.2"
  }
 ]

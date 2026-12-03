@@ -33,8 +33,9 @@ export class ProtocolError extends Error {}
 /** A message as it travels: the logged event plus a body. */
 export interface Message {
   ts: string; id: string; session: string; from: string; to: string; label: string; cause?: string; body?: unknown;
+  protocol?: string; version?: number;
 }
-export interface ActEvent { ts: string; id: string; session: string; at: string; label: string; act: true }
+export interface ActEvent { ts: string; id: string; session: string; at: string; label: string; act: true; protocol?: string; version?: number }
 
 type Kind = \"nat\" | \"int\" | \"str\" | \"bool\" | \"msg\";
 /** A field as the encoder reads it: name, kind, structure (for msg), and \"list\", \"opt\" or \"\". */
@@ -137,6 +138,27 @@ export type Transport = (m: Message) => void;
 export type Log = (e: LogEvent) => void;
 
 /** The fields at these dotted paths of a body, nested as in the body; nothing else. */
+/** The protocol and, when it declares one, its version, on every event (selfhost.session.skeleton-versions). */
+function stamp(event: { protocol?: string; version?: number }): void {
+  event.protocol = PROTOCOL;
+  if (VERSION) event.version = VERSION;
+}
+
+function checkVersion(msg: Message): void {
+  if (msg.protocol !== undefined && msg.protocol !== PROTOCOL) {
+    throw new ProtocolError(`a message of protocol ${msg.protocol} reached ${PROTOCOL}`);
+  }
+  if (VERSION && (msg.version === undefined || !ACCEPTS.includes(msg.version))) {
+    throw new ProtocolError(`${msg.label} is version ${msg.version} of ${PROTOCOL}; this endpoint accepts versions ${JSON.stringify(ACCEPTS)}`);
+  }
+}
+
+/** The highest version both peers accept, or null rather than a guess (Versions.negotiate). */
+export function negotiate(theirs: number[]): number | null {
+  const common = ACCEPTS.filter((v) => theirs.includes(v));
+  return common.length > 0 ? Math.max(...common) : null;
+}
+
 function project(body: unknown, paths: string[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const path of paths) {
@@ -180,6 +202,7 @@ export class Endpoint {
       }
     }
     const event: Omit<Message, \"body\"> = { ts: nowNs(), id: this.newId(), session: this.session, from: this.role, to, label };
+    stamp(event);
     if (cause !== undefined) event.cause = cause;
     if (pid !== null) this.bind.set(pid, event.id);
     // exactly the fields where conditions read; nothing else of the body is logged
@@ -192,6 +215,7 @@ export class Endpoint {
 
   act(label: string): ActEvent {
     const event: ActEvent = { ts: nowNs(), id: this.newId(), session: this.session, at: this.role, label, act: true };
+    stamp(event);
     this.log?.({ ...event });
     return event;
   }
@@ -205,6 +229,7 @@ export class Endpoint {
     if (String(msg.session) !== this.session) {
       throw new ProtocolError(`a message of session ${msg.session} reached session ${this.session}`);
     }
+    checkVersion(msg);
     if (pid !== null) this.bind.set(pid, msg.id);
     return decode(msg.label, msg.body);
   }
@@ -406,7 +431,8 @@ def tsMessage (m : Types.Message) : String :=
 
 open Skeleton in
 /-- The protocol as a TypeScript module: the runtime, then every role's states as classes. -/
-def Global.typescriptSkeleton (g : Global String) (name : String) (roles : List String) (types : Types.Env := []) (keys : List (String × String) := []) : Except String String := do
+def Global.typescriptSkeleton (g : Global String) (name : String) (roles : List String) (types : Types.Env := []) (keys : List (String × String) := [])
+    (version : Nat := 0) (accepts : List Nat := []) : Except String String := do
   let ixs := g.interactions
   let labels := (g.messages.map (·.label)).eraseDups
   let ms ← Types.complete types labels
@@ -426,7 +452,8 @@ def Global.typescriptSkeleton (g : Global String) (name : String) (roles : List 
 // logged event plus a body); log, if given, receives every event for session_conform.
 
 "
-  let reads := s!"/** The fields of each message that where conditions and session keys read: logged, nothing else of a body. */\nconst READS: Record<string, string[]> = {readsLiteral g keys};\n\n"
+  let reads := s!"/** The fields of each message that where conditions and session keys read: logged, nothing else of a body. */\nconst READS: Record<string, string[]> = {readsLiteral g keys};\n\n" ++
+    s!"/** The protocol, its version (0: none declared) and the versions this module accepts (selfhost.session.skeleton-versions). */\nexport const PROTOCOL = {lit name};\nexport const VERSION: number = {version};\nexport const ACCEPTS: number[] = [{", ".intercalate (accepts.map toString)}];\n\n"
   let taken := classNames (tsRuntime ++ "\n".intercalate parts)
   for m in ms do
     if taken.contains (Types.protoName m.name) then throw s!"message type {m.name} has the same TypeScript name as a class of the module; rename the message"

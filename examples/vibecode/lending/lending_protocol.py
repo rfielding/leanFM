@@ -124,6 +124,26 @@ def _decode(name, data, where=None):
     return TYPES[name](**args)
 
 
+def _stamp(event):
+    # the protocol and, when it declares one, its version, on every event (selfhost.session.skeleton-versions)
+    event["protocol"] = PROTOCOL
+    if VERSION:
+        event["version"] = VERSION
+
+
+def _check_version(msg):
+    if msg.get("protocol") not in (None, PROTOCOL):
+        raise ProtocolError(f"a message of protocol {msg.get('protocol')} reached {PROTOCOL}")
+    if VERSION and msg.get("version") not in ACCEPTS:
+        raise ProtocolError(f"{msg.get('label')} is version {msg.get('version')} of {PROTOCOL}; this endpoint accepts versions {ACCEPTS}")
+
+
+def negotiate(theirs):
+    """The highest version both peers accept, or None rather than a guess (Versions.negotiate)."""
+    common = [v for v in ACCEPTS if v in theirs]
+    return max(common) if common else None
+
+
 def _project(body, paths):
     """The fields at these dotted paths of a body, nested as in the body; nothing else."""
     out = {}
@@ -161,6 +181,7 @@ class Endpoint:
             if cause is None:
                 raise ProtocolError(f"{label} is caused by {cause_pid}, which has not happened in session {self.session}")
         event = {"ts": str(_now_ns()), "id": self.new_id(), "session": self.session, "from": self.role, "to": to, "label": label}
+        _stamp(event)
         if cause is not None:
             event["cause"] = cause
         if pid is not None:
@@ -177,6 +198,7 @@ class Endpoint:
 
     def act(self, label):
         event = {"ts": str(_now_ns()), "id": self.new_id(), "session": self.session, "at": self.role, "label": label, "act": True}
+        _stamp(event)
         if self.log is not None:
             self.log(dict(event))
         return event
@@ -187,6 +209,7 @@ class Endpoint:
     def received(self, msg, pid):
         if str(msg.get("session")) != self.session:
             raise ProtocolError(f"a message of session {msg.get('session')} reached session {self.session}")
+        _check_version(msg)
         if pid is not None:
             self.bind[pid] = msg["id"]
         # role code sees the body as its message type, never as raw JSON
@@ -309,6 +332,12 @@ TYPES = {"Borrow": Borrow, "Hold": Hold, "Return": Return, "Lent": Lent, "Return
 
 # The fields of each message that where conditions and session keys read: logged, nothing else of a body.
 READS = {}
+
+
+# The protocol, its version (0: none declared) and the versions this module accepts (selfhost.session.skeleton-versions).
+PROTOCOL = "Lending"
+VERSION = 0
+ACCEPTS = [0]
 
 
 

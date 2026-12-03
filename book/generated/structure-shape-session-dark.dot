@@ -31,7 +31,7 @@ subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_4 { rank=same; "level 4" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.Session.SkeletonTs" [label="SkeletonTs
-≈400 lines", fillcolor="#172554"];
+≈500 lines", fillcolor="#172554"];
   "LeanFM.Session.Text" [label="Text
 ≈2000 lines", fillcolor="#172554"];
 }

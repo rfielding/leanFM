@@ -12,8 +12,9 @@ export class ProtocolError extends Error {}
 /** A message as it travels: the logged event plus a body. */
 export interface Message {
   ts: string; id: string; session: string; from: string; to: string; label: string; cause?: string; body?: unknown;
+  protocol?: string; version?: number;
 }
-export interface ActEvent { ts: string; id: string; session: string; at: string; label: string; act: true }
+export interface ActEvent { ts: string; id: string; session: string; at: string; label: string; act: true; protocol?: string; version?: number }
 
 type Kind = "nat" | "int" | "str" | "bool" | "msg";
 /** A field as the encoder reads it: name, kind, structure (for msg), and "list", "opt" or "". */
@@ -116,6 +117,27 @@ export type Transport = (m: Message) => void;
 export type Log = (e: LogEvent) => void;
 
 /** The fields at these dotted paths of a body, nested as in the body; nothing else. */
+/** The protocol and, when it declares one, its version, on every event (selfhost.session.skeleton-versions). */
+function stamp(event: { protocol?: string; version?: number }): void {
+  event.protocol = PROTOCOL;
+  if (VERSION) event.version = VERSION;
+}
+
+function checkVersion(msg: Message): void {
+  if (msg.protocol !== undefined && msg.protocol !== PROTOCOL) {
+    throw new ProtocolError(`a message of protocol ${msg.protocol} reached ${PROTOCOL}`);
+  }
+  if (VERSION && (msg.version === undefined || !ACCEPTS.includes(msg.version))) {
+    throw new ProtocolError(`${msg.label} is version ${msg.version} of ${PROTOCOL}; this endpoint accepts versions ${JSON.stringify(ACCEPTS)}`);
+  }
+}
+
+/** The highest version both peers accept, or null rather than a guess (Versions.negotiate). */
+export function negotiate(theirs: number[]): number | null {
+  const common = ACCEPTS.filter((v) => theirs.includes(v));
+  return common.length > 0 ? Math.max(...common) : null;
+}
+
 function project(body: unknown, paths: string[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const path of paths) {
@@ -159,6 +181,7 @@ export class Endpoint {
       }
     }
     const event: Omit<Message, "body"> = { ts: nowNs(), id: this.newId(), session: this.session, from: this.role, to, label };
+    stamp(event);
     if (cause !== undefined) event.cause = cause;
     if (pid !== null) this.bind.set(pid, event.id);
     // exactly the fields where conditions read; nothing else of the body is logged
@@ -171,6 +194,7 @@ export class Endpoint {
 
   act(label: string): ActEvent {
     const event: ActEvent = { ts: nowNs(), id: this.newId(), session: this.session, at: this.role, label, act: true };
+    stamp(event);
     this.log?.({ ...event });
     return event;
   }
@@ -184,6 +208,7 @@ export class Endpoint {
     if (String(msg.session) !== this.session) {
       throw new ProtocolError(`a message of session ${msg.session} reached session ${this.session}`);
     }
+    checkVersion(msg);
     if (pid !== null) this.bind.set(pid, msg.id);
     return decode(msg.label, msg.body);
   }
@@ -285,6 +310,11 @@ const SCHEMA: Record<string, readonly FieldSpec[]> = {
 
 /** The fields of each message that where conditions and session keys read: logged, nothing else of a body. */
 const READS: Record<string, string[]> = {};
+
+/** The protocol, its version (0: none declared) and the versions this module accepts (selfhost.session.skeleton-versions). */
+export const PROTOCOL = "Lending";
+export const VERSION: number = 0;
+export const ACCEPTS: number[] = [0];
 
 
 /** Member at S1: sendBorrow -> MemberS2. */

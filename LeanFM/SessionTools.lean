@@ -2554,8 +2554,9 @@ def skeleton (args : Json) : Except String Json := do
   let p ← parseProtocol args
   let language := (args.getObjValAs? String "language").toOption.getD "python"
   let code ← match language with
-    | "python" => p.global.pythonSkeleton p.name p.roles p.types p.keys
-    | "typescript" => p.global.typescriptSkeleton p.name p.roles p.types p.keys
+    -- the protocol's version and those it accepts, stamped and checked by the module (selfhost.session.skeleton-versions)
+    | "python" => p.global.pythonSkeleton p.name p.roles p.types p.keys p.version (Versions.accepted (p.versions.map (·.1)) p.version)
+    | "typescript" => p.global.typescriptSkeleton p.name p.roles p.types p.keys p.version (Versions.accepted (p.versions.map (·.1)) p.version)
     | other => throw s!"language {other} is not supported; use python or typescript"
   let starts := ", ".intercalate (p.roles.map Skeleton.snake)
   let what := if language == "python" then "a Python" else "a TypeScript"

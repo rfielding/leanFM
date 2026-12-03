@@ -190,6 +190,26 @@ def _decode(name, data, where=None):
     return TYPES[name](**args)
 
 
+def _stamp(event):
+    # the protocol and, when it declares one, its version, on every event (selfhost.session.skeleton-versions)
+    event[\"protocol\"] = PROTOCOL
+    if VERSION:
+        event[\"version\"] = VERSION
+
+
+def _check_version(msg):
+    if msg.get(\"protocol\") not in (None, PROTOCOL):
+        raise ProtocolError(f\"a message of protocol {msg.get('protocol')} reached {PROTOCOL}\")
+    if VERSION and msg.get(\"version\") not in ACCEPTS:
+        raise ProtocolError(f\"{msg.get('label')} is version {msg.get('version')} of {PROTOCOL}; this endpoint accepts versions {ACCEPTS}\")
+
+
+def negotiate(theirs):
+    \"\"\"The highest version both peers accept, or None rather than a guess (Versions.negotiate).\"\"\"
+    common = [v for v in ACCEPTS if v in theirs]
+    return max(common) if common else None
+
+
 def _project(body, paths):
     \"\"\"The fields at these dotted paths of a body, nested as in the body; nothing else.\"\"\"
     out = {}
@@ -227,6 +247,7 @@ class Endpoint:
             if cause is None:
                 raise ProtocolError(f\"{label} is caused by {cause_pid}, which has not happened in session {self.session}\")
         event = {\"ts\": str(_now_ns()), \"id\": self.new_id(), \"session\": self.session, \"from\": self.role, \"to\": to, \"label\": label}
+        _stamp(event)
         if cause is not None:
             event[\"cause\"] = cause
         if pid is not None:
@@ -243,6 +264,7 @@ class Endpoint:
 
     def act(self, label):
         event = {\"ts\": str(_now_ns()), \"id\": self.new_id(), \"session\": self.session, \"at\": self.role, \"label\": label, \"act\": True}
+        _stamp(event)
         if self.log is not None:
             self.log(dict(event))
         return event
@@ -253,6 +275,7 @@ class Endpoint:
     def received(self, msg, pid):
         if str(msg.get(\"session\")) != self.session:
             raise ProtocolError(f\"a message of session {msg.get('session')} reached session {self.session}\")
+        _check_version(msg)
         if pid is not None:
             self.bind[pid] = msg[\"id\"]
         # role code sees the body as its message type, never as raw JSON
@@ -488,7 +511,8 @@ def pyMessage (m : Types.Message) : String :=
 
 open Skeleton in
 /-- The protocol as a Python module: the runtime, then every role's states as classes. -/
-def Global.pythonSkeleton (g : Global String) (name : String) (roles : List String) (types : Types.Env := []) (keys : List (String × String) := []) : Except String String := do
+def Global.pythonSkeleton (g : Global String) (name : String) (roles : List String) (types : Types.Env := []) (keys : List (String × String) := [])
+    (version : Nat := 0) (accepts : List Nat := []) : Except String String := do
   let ixs := g.interactions
   let labels := (g.messages.map (·.label)).eraseDups
   let ms ← Types.complete types labels
@@ -510,7 +534,8 @@ session_conform.
 "
   -- the runtime's own docstring is replaced by the module's
   let rt := (runtime.splitOn "\n").drop 1
-  let reads := s!"# The fields of each message that where conditions and session keys read: logged, nothing else of a body.\nREADS = {readsLiteral g keys}\n\n\n"
+  let reads := s!"# The fields of each message that where conditions and session keys read: logged, nothing else of a body.\nREADS = {readsLiteral g keys}\n\n\n" ++
+    s!"# The protocol, its version (0: none declared) and the versions this module accepts (selfhost.session.skeleton-versions).\nPROTOCOL = {lit name}\nVERSION = {version}\nACCEPTS = [{", ".intercalate (accepts.map toString)}]\n\n\n"
   let taken := classNames ("\n".intercalate (rt ++ parts))
   for m in ms do
     if taken.contains (Types.protoName m.name) then throw s!"message type {m.name} has the same Python name as a class of the module; rename the message"
