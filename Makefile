@@ -180,7 +180,12 @@ ears-check:
 	python3 -I scripts/write_ears.py --check
 
 # each project's OpenSpec at a glance: scenarios, proved, sorry, questions, findings (writes nothing)
-.PHONY: specs-status
+.PHONY: specs-status status
+# where everything stands: each project's requirements and OpenSpec, and the last CI run (writes nothing)
+status:
+	@lake build leanfm-mcp >/dev/null
+	@python3 -I scripts/status.py
+
 specs-status:
 	@lake build leanfm-mcp >/dev/null
 	@python3 -I scripts/write_ears.py --status
