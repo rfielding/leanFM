@@ -453,11 +453,11 @@ func TestSessionTypeNamesThePersonsSession(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"CreateRoomP", "ListGamesP", "RoomChatP"} {
-		if !strings.Contains(text, "include "+p+" Person Server with sessionId;") {
+		if !regexp.MustCompile(`include ` + p + ` Person Server with sessionId(?: = [\w.]+)?;`).MatchString(text) {
 			t.Fatalf("%s must be included with sessionId", p)
 		}
 	}
-	if !strings.Contains(text, "sessions { include GameP Person Server Bot with sessionId; }") {
+	if !regexp.MustCompile(`sessions \{ include GameP Person Server Bot with sessionId(?: = [\w.]+)?; \}`).MatchString(text) {
 		t.Fatal("a game must run in a sessions block, given the creator's sessionId")
 	}
 }
@@ -489,7 +489,8 @@ func TestSessionTypeRunsGamesAsSessions(t *testing.T) {
 		if !strings.Contains(text, "protocol "+p+" (Person, Server) given sessionId gameId {") {
 			t.Fatalf("%s must be given sessionId and gameId", p)
 		}
-		if !strings.Contains(text, "include "+p+" Person Server with sessionId, gameId;") {
+		// given both ids, by name or by a label's field (with sessionId = s.sessionId, gameId = j.gameId)
+		if !regexp.MustCompile(`include ` + p + ` Person Server with sessionId(?: = [\w.]+)?, gameId(?: = [\w.]+)?;`).MatchString(text) {
 			t.Fatalf("%s must be included with sessionId, gameId", p)
 		}
 	}

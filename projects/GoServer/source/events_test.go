@@ -109,3 +109,16 @@ func TestAnUnwritableEventLogNeverStopsAGame(t *testing.T) {
 		t.Fatal("failed writes were not counted")
 	}
 }
+
+// selfhost.project.logs: LeanFM event lines are written only with DEBUG=1.
+func TestEventLogOnlyWithDebug(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	if !EventLogEnabled(env(map[string]string{"DEBUG": "1"})) {
+		t.Fatal("DEBUG=1 must turn the event log on")
+	}
+	for _, v := range []string{"", "0", "true", "yes"} {
+		if EventLogEnabled(env(map[string]string{"DEBUG": v})) {
+			t.Fatalf("DEBUG=%q must leave the event log off", v)
+		}
+	}
+}

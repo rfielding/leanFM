@@ -8,7 +8,7 @@
 //! --render writes a 32-bit float mono WAV and exits 0 (no device, no TUI); --bench prints one JSON
 //! line {frames, rate, callbacks, deadline_misses, callback_p50_us, callback_p99_us,
 //! callback_max_us}. Bad hook usage prints the usage on stderr and exits 2. MAQAM_EVENT_LOG names
-//! the event log (eventlog.zig).
+//! the event log, written only with DEBUG=1 (eventlog.zig).
 //!
 //! Deliberate differences from the Rust:
 //! * The MIDI clock (midi_clock.rs, midi_clockout.rs) is not ported: the specification does not

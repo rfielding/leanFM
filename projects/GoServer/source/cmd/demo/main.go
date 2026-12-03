@@ -337,9 +337,15 @@ func main() {
 	}
 	defer accounts.Close()
 	s := goserver.NewServerWith(accounts)
-	// the LeanFM event log (selfhost.project.logs): GOSERVER_EVENT_LOG, else the project's logs/events.log
-	evPath := os.Getenv("GOSERVER_EVENT_LOG")
-	if evPath == "" {
+	// the LeanFM event log (selfhost.project.logs), only with DEBUG=1: GOSERVER_EVENT_LOG, else the
+	// project's logs/events.log
+	evPath := ""
+	if goserver.EventLogEnabled(os.Getenv) {
+		evPath = os.Getenv("GOSERVER_EVENT_LOG")
+	} else {
+		log.Printf("GoServer writes no LeanFM event log: DEBUG is not 1")
+	}
+	if evPath == "" && goserver.EventLogEnabled(os.Getenv) {
 		if cwd, err := os.Getwd(); err == nil {
 			evPath, _ = goserver.DefaultEventLogPath(cwd)
 		}

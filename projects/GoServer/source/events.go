@@ -18,6 +18,12 @@ import (
 	"time"
 )
 
+// EventLogEnabled says whether the app writes LeanFM event lines: only when DEBUG=1, read once at
+// startup (selfhost.project.logs). A deployment that sets nothing pays no disk writes for them.
+func EventLogEnabled(getenv func(string) string) bool {
+	return getenv("DEBUG") == "1"
+}
+
 // EventLog appends event lines to one file.
 type EventLog struct {
 	mu       sync.Mutex

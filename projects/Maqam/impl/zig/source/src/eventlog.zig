@@ -7,7 +7,7 @@
 //! only those the protocol's structure of that name declares, integers as decimal strings.
 //! A message inside a protocol `sessions { ... }` block is logged under its own session id
 //! ("<interaction>.<k>"), which is how session_conform reads derived sessions.
-//! Unset, nothing is opened or written. Never written from the audio output path.
+//! Unset, or without DEBUG=1, nothing is opened or written. Never written from the audio output path.
 const std = @import("std");
 const util = @import("util.zig");
 
@@ -38,8 +38,12 @@ pub const EventLog = struct {
     fake_clock: ?u64 = null,
     offset: u64 = 0,
 
-    /// Opens the log named by MAQAM_EVENT_LOG for appending; unset or empty means no log.
+    /// Opens the log named by MAQAM_EVENT_LOG for appending, only with DEBUG=1 (LeanFM's
+    /// selfhost.project.logs): the audio may not keep up with the disk writes, so a run that does not
+    /// ask for the log writes none. DEBUG not 1, or MAQAM_EVENT_LOG unset or empty, means no log.
     pub fn fromEnv(io: std.Io, env: *const std.process.Environ.Map) EventLog {
+        const debug = env.get("DEBUG") orelse return .{ .io = io };
+        if (!std.mem.eql(u8, debug, "1")) return .{ .io = io };
         const path = env.get("MAQAM_EVENT_LOG") orelse return .{ .io = io };
         if (path.len == 0) return .{ .io = io };
         return open(io, path) catch .{ .io = io };
@@ -167,6 +171,16 @@ pub fn redact(s: []const u8, out: []u8) usize {
         i += 1;
     }
     return @min(o, out.len);
+}
+
+test "the log is opened only with DEBUG=1" {
+    var env = std.process.Environ.Map.init(std.testing.allocator);
+    defer env.deinit();
+    try env.put("MAQAM_EVENT_LOG", "/nonexistent-dir/never-written.log");
+    // a path is named, but DEBUG is not 1: nothing is opened
+    try std.testing.expect(EventLog.fromEnv(std.testing.io, &env).file == null);
+    try env.put("DEBUG", "0");
+    try std.testing.expect(EventLog.fromEnv(std.testing.io, &env).file == null);
 }
 
 test "only declared fields, escaped, and secrets redacted" {

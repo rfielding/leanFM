@@ -31,7 +31,7 @@ Command mode runs commands without the terminal UI, separated by `--`, as upstre
 zig-out/bin/maqam-live load default.mq -- m
 ```
 
-`MAQAM_EVENT_LOG=<path>` appends every MaqamLive message as one JSON line.
+`DEBUG=1 MAQAM_EVENT_LOG=<path>` appends every MaqamLive message as one JSON line; without `DEBUG=1` nothing is written, so the audio never waits on the disk.
 
 The bench is paced like a device: block k is released at k * 64/48000 s and must be handed over
 within one period (protocol `AudioPeriod`, `../../../spec/AudioPeriod.leanfm`). It asks for

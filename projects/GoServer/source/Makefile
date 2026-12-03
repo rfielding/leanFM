@@ -12,8 +12,10 @@ web:
 build: web
 	@mkdir -p ../.cache
 	$(GO) build -o $(BINARY) ./cmd/demo
+# a developer's run writes the LeanFM event log; DEBUG=0 make run does not (selfhost.project.logs)
+DEBUG ?= 1
 run: build
-	@GOSERVER_PORT=$(PORT) python3 $(abspath runtime.py) run
+	@DEBUG=$(DEBUG) GOSERVER_PORT=$(PORT) python3 $(abspath runtime.py) run
 serve: run
 stop:
 	python3 $(abspath runtime.py) stop
