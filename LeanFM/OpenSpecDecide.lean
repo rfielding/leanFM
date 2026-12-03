@@ -172,7 +172,8 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
   let parts := (get body "reading").splitOn "; "
   -- possible should mean handled: the messages no scenario's formula names, a warning, never a finding
   let formulas := allCrit.filterMap fun c => (c.getObjValAs? String "formula").toOption
-  let unhandled := messages.eraseDups.filter fun m => !(formulas.any fun f => LeanFM.Session.Coverage.named f m)
+  -- over every protocol the file holds, not only the main one: each area speaks of its own
+  let unhandled := allMessages.filter fun m => !(formulas.any fun f => LeanFM.Session.Coverage.named f m)
   let reading := s!"{parts.headD ""}; over {protoName}: {allCrit.length} scenario{if allCrit.length == 1 then "" else "s"}, {proved} proved; {allFindings.length} finding{if allFindings.length == 1 then "" else "s"}" ++
     String.join ((parts.drop 2).map ("; " ++ ·)) ++
     (if unhandled.isEmpty then "" else s!"; possible, named by no scenario: {", ".intercalate unhandled}")
@@ -188,7 +189,8 @@ def answer (args : Json) : IO (Except String (String × Json)) := do
     |>.setObjVal! "agenda" (Json.str (OpenSpec.agendaMd r.project.name questions.toList
       (specs.toList.flatMap fun sp => ((((sp.getObjValD "criteria").getArr?).toOption.getD #[]).toList.filterMap fun c =>
         if get c "verdict" == "sorry" && ((get c "report").splitOn "names no message of the protocol").length == 1
-        then some s!"{get sp "feature"} {get c "id"} ({get c "title"}): {get c "report"}" else none)))) |>.setObjVal! "terms" (Json.mkObj (terms.map fun (ph, m) => (ph, Json.str m)))
+        then some s!"{get sp "feature"} {get c "id"} ({get c "title"}): {get c "report"}" else none))
+      (unhandled.map fun m => s!"`{m}`"))) |>.setObjVal! "terms" (Json.mkObj (terms.map fun (ph, m) => (ph, Json.str m)))
   let lines := lines ++ KiroView.gameLines (specs ++ changeSpecs).toList
   return .ok (reading ++ "\n" ++ "\n".intercalate lines ++
     (if allFindings.isEmpty then "" else "\n" ++ "\n".intercalate (allFindings.map ("- " ++ ·))), body)

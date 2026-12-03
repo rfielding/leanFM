@@ -10,3 +10,24 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 ## Not translated yet
 
 - none
+
+## Possible, and named by no scenario: what must follow each?
+
+- `CelebrityResult`
+- `NoFace`
+- `ExtractRequest`
+- `TranslateResult`
+- `NoText`
+- `JobRequest`
+- `JobResult`
+- `JobFailed`
+- `ApiRequest`
+- `ApiForward`
+- `ApiReply`
+- `ApiResponse`
+- `WsUpgrade`
+- `WsAccepted`
+- `FrameUp`
+- `CloseUp`
+- `FrameDown`
+- `CloseDown`

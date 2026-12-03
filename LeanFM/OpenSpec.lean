@@ -256,12 +256,13 @@ def findings (main : List Requirement) (changes : List Change) (standingOf : Str
 
 /-- A project's reports/open-questions.md (selfhost.requirements.openspec.ears): the questions, then the
 scenarios that stay sorry for another reason; written by make ears, started by project_init. -/
-def agendaMd (name : String) (questions others : List String) : String :=
+def agendaMd (name : String) (questions others : List String) (unnamed : List String := []) : String :=
   let items (xs : List String) := if xs.isEmpty then ["- none"] else xs.map ("- " ++ ·)
   "\n".intercalate ([s!"# {name}: open questions", "",
     "Written by make ears from openspec_check (clause selfhost.requirements.openspec.ears); do not edit.",
     "Each line is a requirement that does not convert to CTL yet: the next conversation's agenda.", "",
-    "## Which message is meant", ""] ++ items questions ++ ["", "## Not translated yet", ""] ++ items others) ++ "\n"
+    "## Which message is meant", ""] ++ items questions ++ ["", "## Not translated yet", ""] ++ items others ++
+    ["", "## Possible, and named by no scenario: what must follow each?", ""] ++ items unnamed) ++ "\n"
 
 def requirementJson (r : Requirement) : Json :=
   Json.mkObj [("area", Json.str r.area), ("name", Json.str r.name), ("text", Json.str r.text),

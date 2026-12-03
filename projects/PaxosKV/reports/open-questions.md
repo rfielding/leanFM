@@ -13,3 +13,10 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 ## Not translated yet
 
 - none
+
+## Possible, and named by no scenario: what must follow each?
+
+- `Unavailable`
+- `Propose`
+- `Fsync`
+- `Prepare`

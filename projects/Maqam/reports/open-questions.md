@@ -20,3 +20,23 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 ## Not translated yet
 
 - none
+
+## Possible, and named by no scenario: what must follow each?
+
+- `Position`
+- `ReadOrWrite`
+- `Failed`
+- `Render`
+- `Encode`
+- `Encoded`
+- `WriteMp4`
+- `Saved`
+- `EncodeFailed`
+- `RenderFailed`
+- `Ask`
+- `Answer`
+- `LlmFailed`
+- `Download`
+- `Model`
+- `CacheWrite`
+- `DownloadFailed`

@@ -10,3 +10,11 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 ## Not translated yet
 
 - none
+
+## Possible, and named by no scenario: what must follow each?
+
+- `SeatPlanSet`
+- `SeatTaken`
+- `SeatLeft`
+- `StartGame`
+- `SignOut`

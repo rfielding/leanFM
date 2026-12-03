@@ -10,3 +10,25 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 ## Not translated yet
 
 - none
+
+## Possible, and named by no scenario: what must follow each?
+
+- `Initialize`
+- `ListTools`
+- `Tools`
+- `Shown`
+- `PageShown`
+- `Checked`
+- `Bye`
+- `Open`
+- `ReadRoot`
+- `Listing`
+- `Render`
+- `ReadPage`
+- `Items`
+- `ReadFile`
+- `FileText`
+- `ReadLog`
+- `LogLines`
+- `Close`
+- `Done`
