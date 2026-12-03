@@ -573,10 +573,15 @@ constructors-check:
 
 # The short tier: test what changed (clause selfhost.build.changed-tests); make check is the long tier.
 .PHONY: test
+# the short tier runs in a memory-capped scope where systemd-run --user works, so a test that grows
+# without bound is stopped at TEST_MEMORY instead of the machine (selfhost.build.changed-tests);
+# TEST_MEMORY=0 turns the cap off
+TEST_MEMORY ?= 14G
+TEST_SCOPE := $(shell [ "$(TEST_MEMORY)" != "0" ] && systemd-run --user --scope --quiet true >/dev/null 2>&1 && echo "systemd-run --user --scope --quiet -p MemoryMax=$(TEST_MEMORY) -p MemorySwapMax=0")
 test:
 	@python3 scripts/invalidate_include_str.py
 	python3 -I scripts/changed_tests.py --self-test
-	python3 -I scripts/changed_tests.py
+	$(TEST_SCOPE) python3 -I scripts/changed_tests.py
 
 # Every environment variable read is in LeanFM/Env.lean (clause selfhost.env.registry).
 # Logs read by line ranges: 206, 416, ETag, appends (clause selfhost.session.log-paging).
