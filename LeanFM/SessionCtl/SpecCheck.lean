@@ -58,8 +58,8 @@ def sessionBoundsOf (args : Lean.Json) : LeanFM.Logic.Bounds :=
 /-- A CTL formula (the logic tools' JSON) decided over an inline task (their draft form: states,
 initial, terminals, transitions): the checker's answer, with `report` naming the path's messages in
 order. -/
-def checkDraft (name : String) (draft formula : Json) (b : LeanFM.Logic.Bounds := sessionBounds) : Except String Json := do
-  let answer <- LeanFM.Logic.checkCtl {} (Json.mkObj [("task", draft), ("formula", formula)]) b
+def checkDraftWith (name : String) (checked : Except String Json) : Except String Json := do
+  let answer <- checked
   let reading := (answer.getObjValAs? String "reading").toOption.getD ""
   -- the path in words: the messages in order, and where a lasso repeats
   let evidence := (answer.getObjVal? "evidence").toOption.getD Json.null
@@ -102,6 +102,17 @@ def _root_.LeanFM.Session.Global.draft (g : Global String) (name : String) (secr
     ("initial", "s0"), ("terminals", Json.arr (graph.terminals.map Json.str).toArray),
     ("transitions", Json.arr (graph.edges.map transition).toArray)]
   return (draft, graph.states.length)
+
+def checkDraft (name : String) (draft formula : Json) (b : LeanFM.Logic.Bounds := sessionBounds) : Except String Json :=
+  checkDraftWith name (LeanFM.Logic.checkCtl {} (Json.mkObj [("task", draft), ("formula", formula)]) b)
+
+/-- Several formulas over one state graph, its checker model built once (Logic.checkCtlMany); each
+answer is the one checkFormulaOn gives alone. -/
+def checkFormulasOn (name : String) (draft : Json) (states : Nat) (formulas : List Json)
+    (b : LeanFM.Logic.Bounds := sessionBounds) : List (Except String Json) :=
+  match LeanFM.Logic.checkCtlMany {} draft formulas b with
+  | .error e => formulas.map fun _ => .error e
+  | .ok rs => rs.map fun r => (checkDraftWith name r).map (·.setObjVal! "states" (toJson states))
 
 /-- checkFormula over a state graph already built (selfhost.mcp.model-token reuses one). -/
 def checkFormulaOn (name : String) (draft : Json) (states : Nat) (formula : Json)

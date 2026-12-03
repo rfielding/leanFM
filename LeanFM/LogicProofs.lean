@@ -35,19 +35,23 @@ theorem buildModel_closed {t : TaskModel} {b : Bounds} {m : Model} (h : buildMod
     · cases h; exact closedB_closed (by assumption)
     · cases h
 
-/-- Required proof Exhausted search never proves: a decided outcome has passed every bound. -/
-theorem exhausted_search_never_proves (t : TaskModel) (f : Formula) (b : Bounds) :
-    (ctlOutcome t f b).verdict ∈ ["proved", "disproved", "vacuous"] →
+/-- Exhausted search never proves, for a model built at most once and shared (ctlOutcomeIn, as
+SessionTools.ctlMany uses it): whenever the shared thunk builds the task's model, a decided outcome
+has passed every bound. -/
+theorem exhausted_search_in (t : TaskModel) (built : Thunk (Option Model)) (f : Formula) (b : Bounds)
+    (hb : built.get = buildModel t b) :
+    (ctlOutcomeIn built f b).verdict ∈ ["proved", "disproved", "vacuous"] →
     unsupportedIn f = [] ∧ unobservableIn f = [] ∧
     ∃ m s empty never, buildModel t b = some m ∧ Closed m ∧ Model.satE m f b = .ok s ∧
-      ctlOutcome t f b = .checked m (Model.get s 0) empty never ∧
+      ctlOutcomeIn built f b = .checked m (Model.get s 0) empty never ∧
       (Model.get s 0 = true → unreached m f.leanConditions b = .ok empty) := by
   intro hv
-  unfold ctlOutcome at *
+  unfold ctlOutcomeIn at *
   by_cases hu : (unsupportedIn f).isEmpty = true
   · by_cases ho : (unobservableIn f).isEmpty = true
     · simp only [hu, ho, Bool.not_true, Bool.false_eq_true, ite_false] at hv ⊢
       refine ⟨List.isEmpty_iff.mp hu, List.isEmpty_iff.mp ho, ?_⟩
+      rw [hb] at hv ⊢
       cases hm : buildModel t b with
       | none => simp [hm, CtlOutcome.verdict] at hv
       | some m =>
@@ -67,10 +71,20 @@ theorem exhausted_search_never_proves (t : TaskModel) (f : Formula) (b : Bounds)
     · simp [hu, ho, CtlOutcome.verdict] at hv
   · simp [hu, CtlOutcome.verdict] at hv
 
-/-- A formula with an unobservable atom (predicate, derived, field) is never decided. -/
-theorem hidden_atoms_unknown (t : TaskModel) (f : Formula) (b : Bounds) (h : unobservableIn f ≠ []) :
-    (ctlOutcome t f b).verdict = "unsupported" ∨ (ctlOutcome t f b).verdict = "unknown" := by
-  unfold ctlOutcome
+/-- Required proof Exhausted search never proves: a decided outcome has passed every bound. -/
+theorem exhausted_search_never_proves (t : TaskModel) (f : Formula) (b : Bounds) :
+    (ctlOutcome t f b).verdict ∈ ["proved", "disproved", "vacuous"] →
+    unsupportedIn f = [] ∧ unobservableIn f = [] ∧
+    ∃ m s empty never, buildModel t b = some m ∧ Closed m ∧ Model.satE m f b = .ok s ∧
+      ctlOutcome t f b = .checked m (Model.get s 0) empty never ∧
+      (Model.get s 0 = true → unreached m f.leanConditions b = .ok empty) :=
+  exhausted_search_in t (Thunk.mk fun _ => buildModel t b) f b rfl
+
+/-- A formula with an unobservable atom (predicate, derived, field) is never decided, whatever model is
+shared. -/
+theorem hidden_atoms_unknown_in (built : Thunk (Option Model)) (f : Formula) (b : Bounds) (h : unobservableIn f ≠ []) :
+    (ctlOutcomeIn built f b).verdict = "unsupported" ∨ (ctlOutcomeIn built f b).verdict = "unknown" := by
+  unfold ctlOutcomeIn
   by_cases hu : (unsupportedIn f).isEmpty = true
   · have ho : (unobservableIn f).isEmpty = false := by
       cases e : (unobservableIn f).isEmpty
@@ -78,6 +92,11 @@ theorem hidden_atoms_unknown (t : TaskModel) (f : Formula) (b : Bounds) (h : uno
       · exact absurd (List.isEmpty_iff.mp e) h
     simp [hu, ho, CtlOutcome.verdict]
   · simp [hu, CtlOutcome.verdict]
+
+/-- A formula with an unobservable atom (predicate, derived, field) is never decided. -/
+theorem hidden_atoms_unknown (t : TaskModel) (f : Formula) (b : Bounds) (h : unobservableIn f ≠ []) :
+    (ctlOutcome t f b).verdict = "unsupported" ∨ (ctlOutcome t f b).verdict = "unknown" :=
+  hidden_atoms_unknown_in _ f b h
 
 /-- classify_requirement never classes a predicate text observable. -/
 theorem text_never_observable (cat : Catalog) (task : Option TaskModel) (text : String) :
@@ -208,7 +227,8 @@ namespace LeanFM.LogicProofs
 
 /-- Every logic tool's verdict passes its bounds: check_ctl and classify_requirement (bounds_honest),
 check_protocol and check_reassembly (generated_never_proves_past_bounds). -/
-theorem logic_bounds_honest : type_of% @bounds_honest ∧ type_of% @generated_never_proves_past_bounds :=
-  ⟨bounds_honest, generated_never_proves_past_bounds⟩
+theorem logic_bounds_honest : type_of% @bounds_honest ∧ type_of% @generated_never_proves_past_bounds ∧
+    type_of% @exhausted_search_in ∧ type_of% @hidden_atoms_unknown_in :=
+  ⟨bounds_honest, generated_never_proves_past_bounds, exhausted_search_in, hidden_atoms_unknown_in⟩
 
 end LeanFM.LogicProofs

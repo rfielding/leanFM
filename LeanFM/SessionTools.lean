@@ -2327,9 +2327,13 @@ def ctlMany (args : Json) (formulas : List String) : List (Except String Json) :
     let wheresOf := conjunctsAt table
     match p.global.draft p.name secretsOf b.maxDraftStates wheresOf with
     | .error e => formulas.map fun f => if interleaved f then .error e else ctl (args.setObjVal! "formula" (Json.str f))
-    | .ok (d, n) => formulas.map fun f =>
+    | .ok (d, n) =>
+      -- the interleaved formulas decided over one checker model, built once
+      let shared := formulas.filter interleaved
+      let answers := shared.zip (SessionCtl.checkFormulasOn p.name d n (shared.map Json.str) b)
+      formulas.map fun f =>
       if !interleaved f then ctl (args.setObjVal! "formula" (Json.str f)) else do
-      let answer ← SessionCtl.checkFormulaOn p.name d n (Json.str f) b
+      let answer ← (answers.lookup f).getD (.error "not decided")
       let reading := (answer.getObjValAs? String "reading").toOption.getD ""
       return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
         |>.setObjVal! "thread" Json.null

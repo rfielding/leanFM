@@ -2065,15 +2065,14 @@ def unreached (m : Model) (cs : List Formula) (b : Bounds) : Except String (List
     let s ← Model.satE m (.ef c) b
     pure (if Model.get s 0 then none else some c)
 
-/-- check_ctl's decision: unsupported and unobservable atoms first, then the model within its node
-bound, then the formula within the truth-set bound, then (when it holds) whether each condition it
-leans on can happen, each step that hits a bound giving no verdict but resource-limit. -/
-def ctlOutcome (t : TaskModel) (f : Formula) (b : Bounds) : CtlOutcome :=
+/-- ctlOutcome over a model built at most once: `built` is forced only when the formula is decided, so
+several formulas over one task share one model (SessionTools.ctlMany). -/
+def ctlOutcomeIn (built : Thunk (Option Model)) (f : Formula) (b : Bounds) : CtlOutcome :=
   let unsupported := unsupportedIn f
   if !unsupported.isEmpty then .unsupported unsupported else
   let unobservable := unobservableIn f
   if !unobservable.isEmpty then .unobservable unobservable else
-  match buildModel t b with
+  match built.get with
   | none => .modelTooLarge
   | some m =>
     match Model.satE m f b with
@@ -2086,12 +2085,18 @@ def ctlOutcome (t : TaskModel) (f : Formula) (b : Bounds) : CtlOutcome :=
         let never := if holds && empty.isEmpty then ((unreached m f.neverConditions b).toOption.getD []) else []
         .checked m holds empty never
 
+/-- check_ctl's decision: unsupported and unobservable atoms first, then the model within its node
+bound, then the formula within the truth-set bound, then (when it holds) whether each condition it
+leans on can happen, each step that hits a bound giving no verdict but resource-limit. -/
+def ctlOutcome (t : TaskModel) (f : Formula) (b : Bounds) : CtlOutcome :=
+  ctlOutcomeIn (Thunk.mk fun _ => buildModel t b) f b
+
 /-- The most nodes a formula may have, written out as a tree, for an answer to write it as one. -/
 def treeLimit : Nat := 4096
 
 /-- check_ctl over a resolved task and parsed formula: the outcome and the answer, whose verdict is
 the outcome's. -/
-def checkCtlOn (t : TaskModel) (f : Formula) (b : Bounds := bounds) : Except String (CtlOutcome × Json) := do
+def checkCtlOnIn (t : TaskModel) (built : Thunk (Option Model)) (f : Formula) (b : Bounds := bounds) : Except String (CtlOutcome × Json) := do
   let unknown := unknownAtoms t f
   if !unknown.isEmpty then
     throw ("formula names atoms the task does not declare: " ++ "; ".intercalate unknown)
@@ -2104,7 +2109,7 @@ def checkCtlOn (t : TaskModel) (f : Formula) (b : Bounds := bounds) : Except Str
     [("task", t.id), ("formula", if asTree then f.toJson else Json.str dag.toSexpr),
      ("notation", if asTree then f.symbols else dag.toSexprPretty), ("mode", Formula.mode f), ("terminalConvention", terminalConvention),
      ("readingIndented", if dag.size ≤ treeLimit then Json.str dag.toReadingIndented else Json.null)]
-  let o := ctlOutcome t f b
+  let o := ctlOutcomeIn built f b
   let (reading, extra) : String × List (String × Json) := match o with
     | .unsupported ops => (reading,
       [("unsupportedOperators", Json.arr (ops.map Json.str).toArray),
@@ -2135,6 +2140,17 @@ def checkCtlOn (t : TaskModel) (f : Formula) (b : Bounds := bounds) : Except Str
         , ("evidence", evJson) ])
   -- the one answer: its verdict is the outcome's (selfhost.mcp.logic.bounds-honest)
   return (o, verdictJson "check_ctl" o.verdict reading (common ++ extra))
+
+def checkCtlOn (t : TaskModel) (f : Formula) (b : Bounds := bounds) : Except String (CtlOutcome × Json) :=
+  checkCtlOnIn t (Thunk.mk fun _ => buildModel t b) f b
+
+/-- check_ctl's answer for several formulas over one task, its model built once (when first needed). -/
+def checkCtlMany (cat : Catalog) (task : Json) (formulas : List Json) (b : Bounds := bounds) : Except String (List (Except String Json)) := do
+  let t ← resolveTask cat task b
+  let built : Thunk (Option Model) := Thunk.mk fun _ => buildModel t b
+  return formulas.map fun fj => do
+    let f ← parseShared fj b
+    return (← checkCtlOnIn t built f b).2
 
 def checkCtl (cat : Catalog) (args : Json) (b : Bounds := bounds) : ToolOutcome := do
   let tj ← match (args.getObjVal? "task").toOption with
