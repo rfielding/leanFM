@@ -1,4 +1,5 @@
 import LeanFM.Session.Decision
+import LeanFM.CallLimits
 import Std.Data.HashMap
 
 /-! Requirements selfhost.session.mdp.loops and .mdp.rewards: a sequential session with loops, under a
@@ -60,6 +61,8 @@ structure G where
   accrues : Bool := false
   /-- choices without probabilities become open actions (selfhost.session.mdp.optimize) -/
   allowOpen : Bool := false
+  /-- the call's chainStates (selfhost.mcp.limits.everywhere) -/
+  limit : Nat := 96
 
 abbrev M := StateT G (Except String)
 
@@ -111,7 +114,7 @@ def periodText (ms : Nat) : String :=
 
 def addState (kind label : String) (detail : String := "") : M Nat := do
   let g ← get
-  if g.states.size ≥ maxStates then throw s!"the chain exceeds {maxStates} states; simplify the session"
+  if g.states.size ≥ g.limit then throw s!"the chain exceeds {g.limit} states; simplify the session, or {CallLimits.raise "chainStates" g.limit}"
   let id := g.states.size
   set { g with states := g.states.push { id, kind, label, detail } }
   return id
@@ -337,14 +340,14 @@ def regimes (states : Array State) (edges : Array Edge) (start : Nat) (ends : Li
             throw s!"the rate in force at {name} differs between paths that reach it; declare the rate after the paths meet"
   return r.map (·.getD [])
 
-def analyse (r : Resolved) (solveAll : Bool := true) (allowOpen : Bool := false) : Except String Chain := do
+def analyse (r : Resolved) (solveAll : Bool := true) (allowOpen : Bool := false) (maxStates : Nat := maxStates) : Except String Chain := do
   let run : M (Nat × Nat) := do
     let finish ← addState "end" "End" ""
     let entry ← build [] r.body finish
     let start ← addState "start" "Start" ""
     addEdge { src := start, dst := entry, kind := "loop", label := "begin", prob := Q.one }
     return (start, finish)
-  let ((start, finish), g0) ← run.run { allowOpen }
+  let ((start, finish), g0) ← run.run { allowOpen, limit := maxStates }
   if g0.absolute && g0.accrues then
     throw "an accrual needs delays after the previous step (after d); absolute times (at a clock or at time(id)) cannot be used with it"
   -- one end per distinct last step: the shared end takes the first outcome, new ends the others
@@ -361,7 +364,7 @@ def analyse (r : Resolved) (solveAll : Bool := true) (allowOpen : Bool := false)
           g := { g with states := g.states.set! finish { g.states[finish]! with label := name }, }
           ends := [(name, finish)]
         else
-          if g.states.size ≥ maxStates then throw s!"the chain exceeds {maxStates} states; simplify the session"
+          if g.states.size ≥ g.limit then throw s!"the chain exceeds {g.limit} states; simplify the session, or {CallLimits.raise "chainStates" g.limit}"
           let k := g.states.size
           g := { g with states := g.states.push { id := k, kind := "end", label := name },
                         edges := g.edges.set! i { e with dst := k } }

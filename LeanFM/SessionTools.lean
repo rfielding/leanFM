@@ -849,7 +849,7 @@ def fitMdp (result0 : Json) (maxResult : Nat := limits.maxResult) : Except Strin
 amounts from the absorbing chain (selfhost.session.mdp.loops). -/
 def mdpChain (args : Json) (p : Protocol) (layer : Generative.Resolved)
     (solved : Option Chain.Chain := none) (extra : List (String × Json) := []) (lead : List String := []) : Except String Json := do
-  let c ← match solved with | some c => pure c | none => Chain.analyse layer
+  let c ← match solved with | some c => pure c | none => Chain.analyse layer (maxStates := LeanFM.CallLimits.get args "chainStates")
   let model ← Chain.drawing c p.roles
   let exp := Chain.expected c p.roles
   let stateLine (s : Chain.State) : String :=
@@ -906,7 +906,7 @@ def mdpOptimize (args : Json) (p : Protocol) (layer : Generative.Resolved) (o : 
   let goal := (o.getObjValAs? String "goal").toOption.getD "max"
   if !["max", "min"].contains goal then throw "optimize goal must be max or min"
   if !p.roles.contains role then throw s!"optimize role {role} is not a role of the protocol"
-  let c0 ← Chain.analyse layer (allowOpen := true)
+  let c0 ← Chain.analyse layer (allowOpen := true) (maxStates := LeanFM.CallLimits.get args "chainStates")
   let opens := c0.states.toList.filter (·.kind == "open")
   if opens.isEmpty then throw "optimize needs at least one open choice (a choice without probabilities)"
   if unit != "time" && !(c0.edges.any fun e => (Chain.rewards c0 e).any fun (r, u, _) => r == role && u == unit) then
@@ -968,7 +968,7 @@ def walkJson (c : Chain.Chain) (w : Chain.Walked) (session : Option String) : Js
 /-- session_mdp with events (an event stream, walked per session) or walk (one hand-written walk):
 realized rewards on actual counts and times (selfhost.session.mdp.walk). -/
 def mdpWalk (args : Json) (p : Protocol) (layer : Generative.Resolved) : Except String Json := do
-  let c ← Chain.analyse layer
+  let c ← Chain.analyse layer (maxStates := LeanFM.CallLimits.get args "chainStates")
   let raw ← match args.getObjVal? "events", args.getObjVal? "walk" with
     | .ok (.arr a), _ => pure (a.toList, true)
     | _, .ok (.arr a) => pure (a.toList, false)
@@ -1020,7 +1020,7 @@ def mdpWalk (args : Json) (p : Protocol) (layer : Generative.Resolved) : Except 
 /-- session_mdp with horizon: whole periods behind a periodic gate (selfhost.session.mdp.horizon). -/
 def mdpHorizon (args : Json) (p : Protocol) (layer : Generative.Resolved) (text : String) : Except String Json := do
   let horizonMs ← (Text.durationText text).mapError (s!"horizon: " ++ ·)
-  let c0 ← Chain.analyse layer (solveAll := false)
+  let c0 ← Chain.analyse layer (solveAll := false) (maxStates := LeanFM.CallLimits.get args "chainStates")
   let h ← Chain.horizon c0 horizonMs
   let c := h.chain
   let model ← Chain.drawing c p.roles
@@ -1519,7 +1519,7 @@ def simulateFull (args : Json) : Except String Json := do
   if let some layer := p.generative then
     if hasLoop layer.body then
       if !(p.global.issues p.roles).isEmpty then throw "fix protocol issues before generation"
-      let c ← Chain.analyse layer (solveAll := false)
+      let c ← Chain.analyse layer (solveAll := false) (maxStates := LeanFM.CallLimits.get args "chainStates")
       let g ← Chain.generate c seed instances
       let evJson := (g.events.zip g.amounts).map fun (e, ms) =>
         (eventJson e).setObjVal! "amounts" (toJson (ms.map fun (f, t, u, q) =>
@@ -2617,7 +2617,7 @@ def sla (args : Json) : Except String Json := do
   let layer ← match p.generative with
     | some r => pure r
     | none => Generative.resolve parsed.body
-  let c ← (Chain.analyse layer).mapError fun e =>
+  let c ← (Chain.analyse layer (maxStates := LeanFM.CallLimits.get args "chainStates")).mapError fun e =>
     if e.startsWith "every choice needs probabilities" || (e.splitOn "needs probabilities").length > 1 then
       s!"an assumption is missing: requirements are checked against the probabilities stated on every choice ({e})"
     else e

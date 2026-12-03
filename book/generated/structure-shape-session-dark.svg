@@ -291,7 +291,7 @@
 <title>LeanFM.Session.Chain</title>
 <path fill="#172554" stroke="#e5e7eb" stroke-width="1.4" d="M582.5,-426C582.5,-426 498.5,-426 498.5,-426 492.5,-426 486.5,-420 486.5,-414 486.5,-414 486.5,-396 486.5,-396 486.5,-390 492.5,-384 498.5,-384 498.5,-384 582.5,-384 582.5,-384 588.5,-384 594.5,-390 594.5,-396 594.5,-396 594.5,-414 594.5,-414 594.5,-420 588.5,-426 582.5,-426"/>
 <text text-anchor="middle" x="540.5" y="-410" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">Chain</text>
-<text text-anchor="middle" x="540.5" y="-393" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈1100 lines</text>
+<text text-anchor="middle" x="540.5" y="-393" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈1200 lines</text>
 </g>
 <!-- LeanFM.Session.Chain&#45;&gt;LeanFM.Session.Diagram -->
 <g id="edge19" class="edge">

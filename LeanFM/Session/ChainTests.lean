@@ -33,6 +33,11 @@ def limit := mdp (args limitText)
 #guard ((field limit "svg").getStr?.toOption.getD "").contains "<path class=\"back\""
 -- the session ends one of two ways; the outcomes' probabilities sum to 1
 #guard field limit "terminalProbability" == Json.str "1"
+-- the chain's states are the call's limit (selfhost.mcp.limits.everywhere): two are too few, naming it
+def withChain (n : Nat) : Except String Json :=
+  mdp (Json.mkObj [("lean", Json.str limitText), ("limits", Json.mkObj [("chainStates", toJson n)])])
+#guard match withChain 2 with | .error e => (e.splitOn "chainStates").length > 1 | .ok j => ((j.getObjValAs? String "reading").toOption.getD "" ++ j.compress).contains "chainStates"
+#guard ok (withChain 200) "drawn"
 
 -- a geometric loop that exits with probability 1/4 runs its body 4 times on average
 def geometric := "protocol G (A,B) { loop L { R from A to B amount sample { 1 USD : 1/2; 3 USD : 1/2; }; choice at A using declared(\"stop\") { probability 1/4: Done from A to B; } or { probability 3/4: Again from A to B; continue L; } } }"

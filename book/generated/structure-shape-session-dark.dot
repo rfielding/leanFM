@@ -45,7 +45,7 @@ subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#
   "LeanFM.LLMGenerated" [label="LLMGenerated
 ≈2500 lines", fillcolor="#422006"];
   "LeanFM.Session.Chain" [label="Chain
-≈1100 lines", fillcolor="#172554"];
+≈1200 lines", fillcolor="#172554"];
 }
 subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools

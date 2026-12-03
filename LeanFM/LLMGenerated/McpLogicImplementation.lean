@@ -414,6 +414,11 @@ def decisions : List ImplementationDecision :=
       ["LeanFM/CallLimits.lean", "LeanFM/SessionTools.lean", "LeanFM/SessionToolsTests/Part3.lean"]
       "CallLimits.registry gains answerIssues (64), answerSpans (200), answerTimelines (20) and logWindowLines (100000). SessionTools.cutAt args limit name xs answers [(name, the first n), (name ++ Omitted, a note naming how many were left out and CallLimits.raise, or null)] for n the call's limit; session_conform's issues and unchecked (and its dangling-link answer's issues), session_spans' spans, timelines and issues, and session_instances' isolation are written with it. conformLog bounds lastLines and lineCount by logWindowLines, refusing above it with CallLimits.raise."
       ["LeanFM/SessionToolsTests/Part3.lean: three dangling links with answerIssues 1 list one and say the rest were left out naming answerIssues, and list all three with no note by default; lastLines 100001 is refused naming logWindowLines, and with logWindowLines 200000 it is not"]
+  , decision "mcp-limits-everywhere"
+      ["clause:selfhost.mcp.limits.everywhere"]
+      ["LeanFM/CallLimits.lean", "LeanFM/Session/Chain.lean", "LeanFM/SessionTools.lean", "LeanFM/Session/ChainTests.lean"]
+      "CallLimits.registry gains chainStates (96). Chain.G carries limit; addState and the end states analyse adds refuse past it, naming chainStates with CallLimits.raise; Chain.analyse takes maxStates (default Chain.maxStates) and starts its building state with it. session_mdp (chain, optimize, walk and horizon views), session_simulate's chain walks and the requirement checks over chains pass the call's chainStates; drawing a protocol's annotations keeps the default. The bounds the clause names as fixed keep their constants (Generative.maxPaths, Types.maxMessages and maxFieldsPer, Text.maxMapEntries, maxReqName, maxShared and maxAccepts, Dataset.maxPaths, maxRows and maxBuckets)."
+      ["LeanFM/Session/ChainTests.lean: the limit-order chain with chainStates 2 is refused naming chainStates, and with chainStates 200 is drawn"]
   , decision "env-startup"
       ["clause:selfhost.env.startup"]
       ["LeanFM/MCPHost.lean", "McpServer.lean", "Server.lean", "LeanFM/CallLimits.lean"]
