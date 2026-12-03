@@ -139,8 +139,8 @@ The system SHALL stop the audio when the performer quits.
 The system SHALL NOT stop before the performer quits.
 
 #### Scenario: Stop
-- **WHEN** the app stops
-- **THEN** the performer SHALL already have quit
+- **WHEN** the conversation ends
+- **THEN** the performer SHALL already have sent `Quit`
 
 ### Requirement: Entry ids are stable
 

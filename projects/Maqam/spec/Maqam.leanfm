@@ -132,7 +132,7 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
    blocking or failures (spec/Requirements.lean), which are not message order. -/
 -- These requirements are restated in OpenSpec in openspec/specs/maqam-live (and audio-period, from AudioPeriod.leanfm), each scenario decided over the protocol
 -- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
--- OpenSpec, EARS, then this file.
+-- OpenSpec, EARS, then this file. What only a protocol can say stays here alone: following MaqamLive.
 requirements {
   "The live app follows MaqamLive" => MaqamLive;
   "Timeline first, audio second" => MaqamLive satisfies (precedes (on Command) (on Phrase));

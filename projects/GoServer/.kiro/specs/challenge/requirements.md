@@ -11,7 +11,7 @@ challenge: the requirements of OpenSpec area challenge restated in EARS by opens
 
 #### Acceptance Criteria
 
-1. The scenario "Challenge ends" does not go into EARS yet: its WHEN names no message of the protocol
+1. WHEN the conversation ends THE SYSTEM SHALL have sent `GameStarted` last
 
 ### Requirement 2: A refused request leaves the challenge open
 

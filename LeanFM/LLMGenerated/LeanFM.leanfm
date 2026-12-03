@@ -172,7 +172,7 @@ protocol LeanFMMcp (Agent, Host, View, Server, Disk) {
    The clauses of SelfHosting.lean join this list as sorry entries until one of these replaces them. -/
 -- These requirements are restated in OpenSpec in openspec/specs/mcp-call, server-start and leanfm-mcp, each scenario decided over the protocol
 -- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
--- OpenSpec, EARS, then this file.
+-- OpenSpec, EARS, then this file. What only a protocol can say stays here alone: following LeanFMMcp, and the host following MCP's grammar.
 requirements {
   selfhost.session.event_log "Every MCP request a server takes is answered" => McpCall satisfies (stronglyImplies (on Call) (inevitably (on Answer)));
   selfhost.env.launch "A server listens only after reaching main" => ServerStart satisfies (precedes (on MainEntered) (on Listening));

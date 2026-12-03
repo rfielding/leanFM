@@ -107,7 +107,7 @@ maqam-live: the requirements of OpenSpec area maqam-live restated in EARS by ope
 
 #### Acceptance Criteria
 
-1. The scenario "Stop" does not go into EARS yet: its WHEN names no message of the protocol
+1. WHEN the conversation ends THE SYSTEM SHALL have already sent `Quit`
 
 ### Requirement 18: Entry ids are stable
 

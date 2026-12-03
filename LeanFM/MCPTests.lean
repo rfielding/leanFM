@@ -446,16 +446,16 @@ def projectViewTests : IO Unit := do
   expect "a term naming no message of the protocol is a finding, and the terms argument wins over the file"
     (spxBad.contains "term \\\"attempt to reconnect\\\" names Redial, which is no message of Sync")
   -- the projects go through OpenSpec too: each area over the protocol it is named for, every translated scenario proved
-  for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 7 proved; 0 findings"),
+  for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 8 proved; 0 findings"),
                                ("IslandUploads", "spec/IslandUploads.leanfm", "22 scenarios, 20 proved; 0 findings"),
-                               ("GoServer", "spec/GoServer.leanfm", "42 scenarios, 39 proved; 0 findings"),
-                               ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 22 proved; 0 findings")] do
+                               ("GoServer", "spec/GoServer.leanfm", "42 scenarios, 41 proved; 0 findings"),
+                               ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 23 proved; 0 findings")] do
     let r ← osCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"openspec_check over {proj}'s openspec: {counts}, nothing disproved" (r.contains counts && !r.contains "disproved")
   -- openspec_check with file (selfhost.requirements.openspec.scenarios): scenarios decided over a protocol
   let ownSpec ← osCall "{\"file\":\"LeanFM/LLMGenerated/LeanFM.leanfm\",\"protocolName\":\"McpCall\"}"
   expect "openspec_check decides LeanFM's own scenarios over McpCall and reports its one honest finding"
-    (ownSpec.contains "over McpCall: 17 scenarios, 14 proved; 1 finding" && ownSpec.contains "openspec-check 1.1 (Answer every check; WHEN/THEN): proved (leadsTo (on Call) (on Answer))" &&
+    (ownSpec.contains "over McpCall: 17 scenarios, 16 proved; 1 finding" && ownSpec.contains "openspec-check 1.1 (Answer every check; WHEN/THEN): proved (leadsTo (on Call) (on Answer))" &&
      ownSpec.contains "decide-scenarios 1.1 (Draw the decided scenarios; WHEN/THEN): proved" &&
      ownSpec.contains "is ticked, but scenario openspec-check 2.1 of requirement Translate scenarios by their words is sorry" && !ownSpec.contains "no LeanFM requirement named")
   let orders ← osCall "{\"dir\":\"examples/openspec-orders/openspec\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"
@@ -495,14 +495,14 @@ def projectViewTests : IO Unit := do
     pure r.body
   let own ← kiroCall "{\"file\":\"LeanFM/LLMGenerated/LeanFM.leanfm\",\"protocolName\":\"McpCall\"}"
   expect "kiro_check proves LeanFM's own EARS criteria over McpCall and reports its one honest finding"
-    (own.contains "5 specs, 19 criteria, 15 proved; 1 finding" && own.contains "kiro-check 1.1 (event-driven): proved (leadsTo (on Call) (on Answer))" &&
+    (own.contains "5 specs, 19 criteria, 17 proved; 1 finding" && own.contains "kiro-check 1.1 (event-driven): proved (leadsTo (on Call) (on Answer))" &&
      own.contains "kiro-check 2.1 (unwanted behavior): proved (weaklyImplies (on Call) (inevitably (on Answer)))" &&
      own.contains "task \\\"3. Translate criteria by pattern alone\\\" is ticked, but criterion 3.1 is sorry")
   -- the kept EARS (selfhost.requirements.openspec.ears): kiro_check over each project's finds what openspec_check found
-  for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 criteria, 7 proved; 0 findings"),
+  for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 criteria, 8 proved; 0 findings"),
                                ("IslandUploads", "spec/IslandUploads.leanfm", "22 criteria, 20 proved; 0 findings"),
-                               ("GoServer", "spec/GoServer.leanfm", "42 criteria, 39 proved; 0 findings"),
-                               ("Maqam", "spec/Maqam.leanfm", "34 criteria, 22 proved; 0 findings")] do
+                               ("GoServer", "spec/GoServer.leanfm", "42 criteria, 41 proved; 0 findings"),
+                               ("Maqam", "spec/Maqam.leanfm", "34 criteria, 23 proved; 0 findings")] do
     let r ← kiroCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"kiro_check over {proj}'s kept EARS: {counts}, as openspec_check over its OpenSpec" (r.contains counts && !r.contains "disproved")
   let shop ← kiroCall "{\"dir\":\"examples/kiro-shop/.kiro/specs\",\"file\":\"examples/sessions/PlaceOrder.leanfm\"}"

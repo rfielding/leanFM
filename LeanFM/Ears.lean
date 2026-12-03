@@ -239,6 +239,26 @@ def untilShape (messages : List String) (t : String) : Option (String × String)
     | _, _ => none
   | _ => none
 
+/-- A trigger about the conversation itself (selfhost.requirements.ears.conversation): naming no message,
+it starts or begins (inevitably R), it ends with R last (always (implies stop R)) or only after R
+(precedes R stop), or at any point it can end (always (possibly stop)). The formula, the shape and
+the responses. -/
+def conversationShape (messages : List String) (trig resp : String) : Option (String × String × List String) :=
+  if !((quoted trig).filter messages.contains).isEmpty then none else
+  let t := upper trig
+  let r := upper resp
+  let says (x w : String) := ((x.splitOn " ").map fun y => String.ofList (y.toList.filter Char.isAlpha)).contains w
+  let anyPoint := (t.splitOn "ANY POINT").length > 1 || (t.splitOn "ANYWHERE").length > 1 || (t.splitOn "ANY TIME").length > 1
+  if anyPoint && (r.splitOn "ABLE TO END").length > 1 then some ("(always (possibly stop))", "canEnd", []) else
+  let ms := ((quoted resp).filter messages.contains).eraseDups
+  if ms.isEmpty then none else
+  let rr := if ms.length == 1 then s!"(on {ms.head!})" else "(or " ++ " ".intercalate (ms.map fun m => s!"(on {m})") ++ ")"
+  if ms.length > 1 && !(says r "OR" && !says r "AND") then none
+  else if says t "STARTS" || says t "BEGINS" then some (s!"(inevitably {rr})", "fromStart", ms)
+  else if says t "ENDS" && says r "LAST" then some (s!"(always (implies stop {rr}))", "atEnd", ms)
+  else if says t "ENDS" && says r "ALREADY" then some (s!"(precedes {rr} stop)", "endAfter", ms)
+  else none
+
 /-- on(m) for one message, their or for several. -/
 def anyOn (ms : List String) : String :=
   match ms with
@@ -276,6 +296,8 @@ def translate (messages : List String) (c : Criterion) : Translation :=
   | .event | .unwanted =>
     if odd c.text then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown } else
     if let some why := dropped c.text then { pattern := pat, formula := none, why, unknown } else
+    if let some (f, shape, ms) := conversationShape messages cond resp then
+      { pattern := pat, formula := some f, why := "", unknown, response := ms.headD "", responses := ms, shape } else
     match one cond, untilShape messages resp with
     | .ok t, some (y, z) =>
       if forbidsMessage cond t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
@@ -341,6 +363,8 @@ def translateScenario (messages : List String) (steps : List String) : Translati
     { pattern := pat, formula := none, why := "its THEN says SHOULD, a recommendation rather than an obligation or a possibility, which LeanFM does not translate yet", unknown }
   else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
     { pattern := pat, formula := none, why := "a GIVEN naming a message is not translated yet", unknown }
+  else if let some (f, shape, ms) := conversationShape messages (part "WHEN") thenText then
+    { pattern := pat, formula := some f, why := "", unknown, response := ms.headD "", responses := ms, shape }
   else match one (part "WHEN"), untilShape messages thenText with
     | .ok t, some (y, z) =>
       if forbidsMessage (part "WHEN") t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
@@ -403,6 +427,10 @@ def earsOf (name : String) (tr : Translation) : String :=
     | "never" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL NOT send {rs}"
     | "before" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL have already sent {rs}"
     | "next" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs} next"
+    | "fromStart" => s!"WHEN the conversation starts THE SYSTEM SHALL send {rs}"
+    | "atEnd" => s!"WHEN the conversation ends THE SYSTEM SHALL have sent {rs} last"
+    | "endAfter" => s!"WHEN the conversation ends THE SYSTEM SHALL have already sent {rs}"
+    | "canEnd" => "WHEN the conversation is at any point THE SYSTEM SHALL be able to end"
     | "until" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL NOT send `{tr.responses.headD ""}` until `{tr.responses.getLastD ""}`"
     | "may" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL be able to send {rs}"
     | "mayNext" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL be able to send {rs} next"

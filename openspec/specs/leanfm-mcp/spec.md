@@ -74,12 +74,12 @@ The conversation SHALL end only after the server has said goodbye.
 
 #### Scenario: End
 - **WHEN** the conversation ends
-- **THEN** the server SHALL have said goodbye
+- **THEN** its last message SHALL be `ByeDone`
 
 ### Requirement: The session can always end
 
 The conversation SHALL be able to end from wherever it is.
 
 #### Scenario: Any point
-- **WHEN** the conversation is anywhere
+- **WHEN** the conversation is at any point
 - **THEN** it SHALL still be able to end

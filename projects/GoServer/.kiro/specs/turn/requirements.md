@@ -11,4 +11,4 @@ turn: the requirements of OpenSpec area turn restated in EARS by openspec_check,
 
 #### Acceptance Criteria
 
-1. The scenario "Turn ends" does not go into EARS yet: its WHEN names no message of the protocol
+1. WHEN the conversation starts THE SYSTEM SHALL send `Applied` or `Stale` or `ClockRanOut` or `Passed`

@@ -31,7 +31,7 @@ protocol AudioPeriod (Device, Audio) {
    protocol only says a block may be skipped. -/
 -- These requirements are restated in OpenSpec in openspec/specs/audio-period, each scenario decided over the protocol
 -- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
--- OpenSpec, EARS, then this file.
+-- OpenSpec, EARS, then this file. What only a protocol can say stays here alone: following AudioPeriod.
 requirements {
   "One audio period follows AudioPeriod" => AudioPeriod;
   "A block is rendered only after its release" => AudioPeriod satisfies (precedes (on Pull) (on Block));

@@ -8,7 +8,6 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 - audio-period: scenario 6.1 (Possibly a block is skipped / Late block): which message of AudioPeriod does WHEN "a block arrives late" mean? Bind the phrase to it in leanfm-terms.json
 - audio-period: scenario 7.1 (Every block is on time / On time): which message of AudioPeriod does THEN "the block SHALL be played within one period P" mean? Bind the phrase to it in leanfm-terms.json
 - audio-period: scenario 8.1 (No missed audio deadline / Full load): which message of AudioPeriod does WHEN "NAM, the sympathetic strings and the reverb all run" mean? Bind the phrase to it in leanfm-terms.json
-- maqam-live: scenario 17.1 (The app stops only after Quit / Stop): which message of MaqamLive does WHEN "the app stops" mean? Bind the phrase to it in leanfm-terms.json
 - maqam-live: scenario 18.1 (Entry ids are stable / Edit): which message of MaqamLive does WHEN "an entry is edited" mean? Bind the phrase to it in leanfm-terms.json
 - maqam-live: scenario 19.1 (Jump passes / Jump): which message of MaqamLive does WHEN "the performer jumps on the timeline" mean? Bind the phrase to it in leanfm-terms.json
 - maqam-live: scenario 20.1 (Just intonation / Tuning): which message of MaqamLive does WHEN "a maqam is chosen" mean? Bind the phrase to it in leanfm-terms.json

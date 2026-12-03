@@ -699,7 +699,7 @@ protocol GoServer (Person, Server, Bot) {
 
 -- These requirements are restated in OpenSpec in openspec/specs, one area per protocol, each scenario decided over the protocol
 -- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
--- OpenSpec, EARS, then this file.
+-- OpenSpec, EARS, then this file. What only a protocol can say stays here alone: following GoServer and GameP.
 requirements {
   "A person's part of GoServer follows GoServer" => GoServer;
   "A person enters a room only after signing in" => GoServer satisfies (precedes (on SessionIssued) (on EnterRoom));

@@ -17,4 +17,4 @@ takeover: the requirements of OpenSpec area takeover restated in EARS by openspe
 
 #### Acceptance Criteria
 
-1. The scenario "Takeover finishes" does not go into EARS yet: its WHEN names no message of the protocol
+1. WHEN the conversation starts THE SYSTEM SHALL send `DurableAccepted`

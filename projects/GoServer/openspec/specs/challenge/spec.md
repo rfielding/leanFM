@@ -12,7 +12,7 @@ The system SHALL end a challenge only once its game has started.
 
 #### Scenario: Challenge ends
 - **WHEN** the challenge ends
-- **THEN** the game SHALL have started
+- **THEN** its last message SHALL be `GameStarted`
 
 ### Requirement: A refused request leaves the challenge open
 

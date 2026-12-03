@@ -54,10 +54,10 @@ leanfm-mcp: the requirements of OpenSpec area leanfm-mcp restated in EARS by ope
 
 #### Acceptance Criteria
 
-1. The scenario "End" does not go into EARS yet: its WHEN names no message of the protocol
+1. WHEN the conversation ends THE SYSTEM SHALL have sent `ByeDone` last
 
 ### Requirement 9: The session can always end
 
 #### Acceptance Criteria
 
-1. The scenario "Any point" does not go into EARS yet: its WHEN names no message of the protocol
+1. WHEN the conversation is at any point THE SYSTEM SHALL be able to end

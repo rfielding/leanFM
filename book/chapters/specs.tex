@@ -222,6 +222,11 @@ the response says & the formula \\
 \texttt{NOT `A`} & \texttt{(weaklyImplies (on T) (never (on A)))} \\
 \texttt{`A` MAY} & \texttt{(possibly (and (on T) (possibly (on A))))} \\
 \texttt{NOT `A` until `B`} & \texttt{(stronglyImplies (on T) (allUnless (not (on A)) (on B)))} \\
+\midrule
+WHEN it starts, \texttt{`A`} & \texttt{(inevitably (on A))} \\
+WHEN it ends, last \texttt{`A`} & \texttt{(always (implies stop (on A)))} \\
+WHEN it ends, \texttt{`A`} already & \texttt{(precedes (on A) stop)} \\
+at any point, able to end & \texttt{(always (possibly stop))} \\
 \bottomrule
 \end{tabular}
 \end{center}

@@ -84,7 +84,7 @@ protocol Recovery (Web, Kv, Peer) {
 
 -- These requirements are restated in OpenSpec in openspec/specs/quorum-write, takeover and recovery, each scenario decided over the protocol
 -- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
--- OpenSpec, EARS, then this file.
+-- OpenSpec, EARS, then this file. What only a protocol can say stays here alone: following QuorumWrite and Takeover.
 requirements {
   "A write follows QuorumWrite" => QuorumWrite;
   "No success before a durable acceptance" => QuorumWrite satisfies (precedes (or (on DurableAccepted) (on Fsync)) (on PutResult));

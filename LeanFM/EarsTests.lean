@@ -172,4 +172,15 @@ def shapedMd := requirementsMd "shapes" "test" msgs shaped
   (translate msgs { id := "x", text := earsOf "x" tr }).formula == tr.formula
 -- until without a negation before it is not this shape
 #guard (translateScenario msgs ["WHEN a `Reject` is sent", "THEN a `Receipt` is sent until a `Pay`"]).formula != some "(stronglyImplies (on Reject) (allUnless (not (on Receipt)) (on Pay)))"
+-- the conversation itself: starts, ends last, ends only after, can always end; no message, no term needed
+#guard (translateScenario msgs ["WHEN the conversation starts", "THEN a `Receipt` or a `Reject` SHALL be sent"]).formula == some "(inevitably (or (on Receipt) (on Reject)))"
+#guard (translateScenario msgs ["WHEN the session ends", "THEN its last message SHALL be a `Receipt`"]).formula == some "(always (implies stop (on Receipt)))"
+#guard (translateScenario msgs ["WHEN it ends", "THEN a `Pay` SHALL already have been sent"]).formula == some "(precedes (on Pay) stop)"
+#guard (translateScenario msgs ["WHEN the conversation is at any point", "THEN it SHALL still be able to end"]).formula == some "(always (possibly stop))"
+#guard [["WHEN the conversation starts", "THEN a `Receipt` SHALL be sent"], ["WHEN it ends", "THEN the last message SHALL be `Pay`"],
+        ["WHEN it ends", "THEN a `Pay` SHALL already have been sent"], ["WHEN anywhere", "THEN it SHALL be able to end"]].all fun st =>
+  let tr := translateScenario msgs st
+  tr.formula.isSome && (translate msgs { id := "x", text := earsOf "x" tr }).formula == tr.formula
+-- a trigger naming a message is never read as the conversation's
+#guard (translateScenario msgs ["WHEN a `Pay` starts", "THEN a `Receipt` SHALL be sent"]).formula == some "(leadsTo (on Pay) (on Receipt))"
 end LeanFM.EarsTests
