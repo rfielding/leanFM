@@ -545,10 +545,14 @@ partial def quantifiers (pol : Bool := true) : Formula → Bool × Bool
   | not f => quantifiers (!pol) f
   | implies a b => let (e1, a1) := quantifiers (!pol) a; let (e2, a2) := quantifiers pol b; (e1 || e2, a1 || a2)
   | and fs | or fs => fs.foldl (fun (e, a) f => let (e', a') := quantifiers pol f; (e || e', a || a')) (false, false)
-  | ex f | ef f | eg f => let (e, a) := quantifiers pol f; (e || pol, a || !pol)
-  | ax f | af f | ag f => let (e, a) := quantifiers pol f; (e || !pol, a || pol)
-  | eu x y | ew x y => let (e1, a1) := quantifiers pol x; let (e2, a2) := quantifiers pol y; (e1 || e2 || pol, a1 || a2 || !pol)
-  | au x y | aw x y => let (e1, a1) := quantifiers pol x; let (e2, a2) := quantifiers pol y; (e1 || e2 || !pol, a1 || a2 || pol)
+  -- a witness or counterexample that may be infinite or one step (EX, EG, EW proved; AX, AF, AU
+  -- refuted) can run through a deadlock's stutter loop, which a crash or loss step out of that state
+  -- removes: such a part carries neither way, so it counts as both
+  | ex _ | eg _ | ew .. | ax _ | af _ | au .. => (true, true)
+  | ef f => let (e, a) := quantifiers pol f; (e || pol, a || !pol)
+  | ag f => let (e, a) := quantifiers pol f; (e || !pol, a || pol)
+  | eu x y => let (e1, a1) := quantifiers pol x; let (e2, a2) := quantifiers pol y; (e1 || e2 || pol, a1 || a2 || !pol)
+  | aw x y => let (e1, a1) := quantifiers pol x; let (e2, a2) := quantifiers pol y; (e1 || e2 || !pol, a1 || a2 || pol)
   | canNext .. | canUntil .. | canAlways .. | knowsThat .. => (true, true)
   | _ => (false, false)
 

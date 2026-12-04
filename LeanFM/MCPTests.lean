@@ -347,8 +347,8 @@ def projectViewTests : IO Unit := do
   let leanImpl := (((im.map (·.getObjValD "implementations")).map (·.getArr?.toOption.getD #[])).getD #[]).find? fun x =>
     (x.getObjValAs? String "impl").toOption == some "Lean"
   let st := leanImpl.map (·.getObjValD "status")
-  expect "the overview lists implementation Lean: all 34 proved, thirteen by real runs and twenty-one by Lean (theorems and walks of the built code), none sorry, none failing, 3 hints"
-    (num st "proved" == 34 && num st "tested" == 0 && num st "sorry" == 0 && num st "failing" == 0 && num leanImpl "hints" == 3)
+  expect "the overview lists implementation Lean: 34 proved, thirteen by real runs and twenty-one by Lean (theorems and walks of the built code), and its fitted-throughput SLA tested by a reduce program over its load run (never proved), none sorry, none failing, 3 hints"
+    (num st "proved" == 34 && num st "tested" == 1 && num st "sorry" == 0 && num st "failing" == 0 && num leanImpl "hints" == 3)
   let itemsOf (r : String) : IO (Array Json) := do
     pure ((((((← IO.ofExcept (Json.parse r)).getObjValD "result").getObjValD "structuredContent").getObjValD "page").getObjValD "items").getArr?.toOption.getD #[])
   let ritems ← itemsOf (← pvCall "{\"stage\":\"requirements\",\"section\":\"requirements\"}")
@@ -1414,3 +1414,23 @@ def main : IO Unit := do
   LeanFM.CallLimits.ceilingFactor.set factor
   expect "MCP a request past the operator's ceiling is capped and says so"
     (capped.body.contains "\"applied\":40000" && capped.body.contains "capped at the operator's ceiling")
+  -- a signal requirement answered by a reduce program over a log (selfhost.requirements.signal-reduced)
+  let some lean := (← LeanFM.ProjectView.projects)[0]? | throw (IO.userError "no LeanFM project")
+  let reducedOk ← LeanFM.ProjectView.readReduced lean "book/examples/usl-fitted.reduce" "book/examples/leanfm-load-run.jsonl"
+  expect "MCP a reduced entry runs its program over its log and gives its samples"
+    (match reducedOk with
+     | (Except.ok ("samples", .arr a), origin) => a.size == 48 && origin.startsWith "48 samples from book/examples/usl-fitted.reduce"
+     | _ => false)
+  for (prog, log, why) in [("/etc/passwd", "book/examples/leanfm-load-run.jsonl", "relative paths inside the project root"),
+                           ("book/examples/usl-fitted.reduce", "../outside.jsonl", "relative paths inside the project root"),
+                           ("book/examples/no-such.reduce", "book/examples/leanfm-load-run.jsonl", "no program"),
+                           ("book/examples/usl.reduce", "book/examples/leanfm-load-run.jsonl", "not a list of samples"),
+                           ("book/examples", "book/examples/leanfm-load-run.jsonl", "is a directory"),
+                           ("book/examples/usl-fitted.reduce", "book/examples/no-such.jsonl", "no such log")] do
+    let (r, _) ← LeanFM.ProjectView.readReduced lean prog log
+    expect s!"MCP a reduced entry is refused for {prog} over {log}"
+      (match r with | Except.error e => e.startsWith s!"reduced {prog} over {log}: " && (e.splitOn why).length > 1 | .ok _ => false)
+  -- a log refused for a reduced entry names that entry, never a conform entry
+  let (missingLog, _) ← LeanFM.ProjectView.readReduced lean "book/examples/usl-fitted.reduce" "book/examples/no-such.jsonl"
+  expect "MCP a reduced entry's missing log is named without a conform prefix"
+    (match missingLog with | Except.error e => (e.splitOn "conform").length == 1 | _ => false)

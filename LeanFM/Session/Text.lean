@@ -134,8 +134,11 @@ inductive Pointer where
 
 /-- A drop as written, `(crashed R)` or `(lost M)`: its kind and name. -/
 def Pointer.dropOf (d : String) : Option (String × String) :=
-  let inner := String.ofList ((d.toList.filter (· != '(')).filter (· != ')'))
-  match (inner.splitOn " ").filter (· != "") with
+  let t := d.trimAscii.toString
+  if !(t.startsWith "(" && t.endsWith ")") then none else
+  let inner := (t.drop 1).dropRight 1
+  if inner.any (fun c => c == '(' || c == ')') then none else
+  match (inner.toString.splitOn " ").filter (· != "") with
   | ["crashed", r] => some ("crashed", r)
   | ["lost", m] => some ("lost", m)
   | _ => none
@@ -154,6 +157,9 @@ inductive Evidence where
   | readonly (name : String)
   /-- samples (a JSON array or event lines) under the project root, for a signal requirement -/
   | samples (path : String)
+  /-- a reduce program's last output over a log under the project root, as samples for a signal
+  requirement (selfhost.requirements.signal-reduced) -/
+  | reduced (program log : String)
   /-- a named assumption the requirement rests on, unproved (selfhost.requirements.conjectures) -/
   | conjecture (statement : String)
   | pointer (p : Pointer)
@@ -1203,6 +1209,10 @@ def implementationDecl (body : Lean.Syntax) : R ImplDef := do
           match ev[1].isStrLit? with | some t => pure (Evidence.readonly t) | none => failAt ev "readonly \"Function.name\""
         else if w.isAtom && w.getAtomVal == "samples" then
           match ev[1].isStrLit? with | some t => pure (Evidence.samples t) | none => failAt ev "samples \"path\""
+        else if w.isAtom && w.getAtomVal == "reduced" then
+          match ev[1].isStrLit?, ev[3].isStrLit? with
+          | some prog, some log => pure (Evidence.reduced prog log)
+          | _, _ => failAt ev "reduced \"program.reduce\" over \"log\""
         else if w.isAtom && w.getAtomVal == "conjecture" then
           match ev[1].isStrLit? with
           | some t => if t.trimAscii.isEmpty then failAt ev "a conjecture must say what it assumes" else pure (Evidence.conjecture t)

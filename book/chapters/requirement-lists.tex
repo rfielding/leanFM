@@ -75,7 +75,10 @@ An entry may drop an assumption, as in \texttt{PlaceOrder satisfies (possibly (o
 (crashed Bank)}. Dropping one only adds runs. A part that claims only that some run exists, proved
 by default, stays proved, since its witness is still a run. A part that claims every run, disproved by
 default, stays disproved. A part that mixes the two carries nothing: \texttt{(always (possibly stop))}
-disproved names a state that cannot reach stop, and an added step might reach it. Until LeanFM builds
+disproved names a state that cannot reach stop, and an added step might reach it. Only a finite witness
+carries. A stuck state repeats itself forever, and a crash step out of it ends that repetition, so a
+run that loops there is gone. A claim such as \texttt{inevitably}, disproved by a run stuck short of
+its goal, therefore stays open too, as do \texttt{someAlways} and the next-step operators. Until LeanFM builds
 the model with crash and loss steps, any other such entry is sorry, its CTL shown and its open part
 named.
 
@@ -110,6 +113,26 @@ holds and failing when it fails, naming the margin and the first failing sample.
 proved, since one recorded run tests a claim but cannot prove it. The samples need not be over
 time. Here they are IslandUploads's throughput by load, recovered from a busy log by
 \texttt{reduce\_run}, so the SLA says how the service behaves as uploads pile up.
+
+\subsection{An SLA over a fitted curve}
+
+A samples file is written by a script beside the specification, and nothing checks the script.
+An implementation may instead name the reduce program and the log it reads, so the derivation is
+part of the evidence and runs again with every check. LeanFM states its own throughput this way:
+
+\begin{lstlisting}[language=LeanFM]
+-- from LeanFM/LLMGenerated/LeanFM.leanfm
+  FittedThroughput "From 8 calls at once the server answers at least 200 session_check calls per second on its fitted curve" => signal (always (above fitted 200)) from "8";
+-- from LeanFM/LLMGenerated/LeanFMImplementation.leanfm
+  "From 8 calls at once the server answers at least 200 session_check calls per second on its fitted curve" => reduced "book/examples/usl-fitted.reduce" over "book/examples/leanfm-load-run.jsonl";
+\end{lstlisting}
+
+The program fits the Universal Scalability Law to LeanFM's server under load, as the gallery's
+program does, and its last output is the curve at 1 to 48 calls at once: a list of samples,
+each a list of pairs such as \texttt{("t" 8)} and \texttt{("fitted" 261.6)}. The claim is then
+decided over those samples as over a samples file. The bound is on the fitted curve, not on one
+measured point, so a noisy measurement at one load cannot pass or fail it alone. A program whose
+last output is not such a list is refused, naming the first bad sample.
 
 \section{An implementation}
 

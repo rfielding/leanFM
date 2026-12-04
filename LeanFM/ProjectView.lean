@@ -4,6 +4,7 @@ import LeanFM.Refusal
 import LeanFM.CallLimits
 import LeanFM.ServerLogs
 import LeanFM.RequirementCtl
+import LeanFM.Reduce
 import LeanFM.LLMGenerated.SelfHosting
 import LeanFM.LLMGenerated.McpLogicImplementation
 import LeanFM.LLMGenerated.SessionImplementation
@@ -600,6 +601,7 @@ def implementationRows (files : Array MapFile) : Array Json := Id.run do
           | .purity t => [("kind", "pure"), ("function", Json.str t), ("viewer", "text")]
           | .readonly t => [("kind", "readonly"), ("function", Json.str t), ("viewer", "text")]
           | .samples f => [("kind", "samples"), ("samples", Json.str f), ("viewer", "text")]
+          | .reduced prog log => [("kind", "reduced"), ("program", Json.str prog), ("log", Json.str log), ("viewer", "text")]
           | .conjecture t => [("kind", "conjecture"), ("statement", Json.str t), ("viewer", "text")]
           | .pointer ptr => pointerFields ptr
         out := out.push (Json.mkObj (base ++ [("id", Json.str k)] ++ fields))
@@ -665,6 +667,26 @@ def readSamples (p : Project) (f : String) : IO (Except String (String × Json))
   | .ok _ => return .error s!"samples {f}: expected a JSON array of samples or event lines"
   | .error _ => return .ok ("log", Json.str text)
 
+/-- The samples a `reduced "program" over "log"` entry names (selfhost.requirements.signal-reduced): the
+program and the log read as a samples file is (relative, inside the root, bounded), the program run over
+the log's events, its last output answered as check_signal's samples, with a reading of where they came from. -/
+def readReduced (p : Project) (prog log : String) : IO (Except String (String × Json) × String) := do
+  let bad (f : String) := let parts := f.splitOn "/"; f.isEmpty || f.startsWith "/" || parts.contains ".." || parts.contains ""
+  let fail (e : String) : IO (Except String (String × Json) × String) := pure (.error s!"reduced {prog} over {log}: {e}", "")
+  if bad prog || bad log then return ← fail "the program and the log are relative paths inside the project root"
+  let some progPath ← inside p prog | return ← fail s!"no program {prog} inside the project root"
+  if ← progPath.isDir then return ← fail s!"{prog} is a directory, not a program"
+  let (pb, pover) ← headBytes progPath maxLogBytes
+  if pover then return ← fail s!"the program is over {maxLogBytes} bytes"
+  let raw ← match ← readLog p log with
+    | .ok (.arr a) => pure a
+    | .ok _ => return ← fail "the log holds no events"
+    -- readLog names a conform entry's log; here the entry is this one
+    | .error e => return ← fail ((e.dropPrefix s!"conform {log}: ").toString)
+  match Reduce.reducedSamples (decodeLossy pb) raw with
+  | .ok (n, s) => return (.ok ("samples", s), s!"{n} sample{if n == 1 then "" else "s"} from {prog} over {log} ({raw.size} events)")
+  | .error e => fail e
+
 /-- proofs.json beside an implementation file (selfhost.requirements.proofs): what scripts/lean/ProofCheck.lean
 found for each theorem the file's proof entries name. Read only; none when it is not there. -/
 def readProofs (p : Project) (implFile : String) : IO (Option Json) := do
@@ -713,8 +735,14 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
       let Q := g "by"
       unless imp.defs.contains P do return put (failed s!"refines {P}: {imp.path} defines no protocol {P}")
       let some qt := textFor Q | return put (failed s!"refines by {Q}: no protocol {Q} here or in {imp.path}")
-      let overP := imp.reqMap.filterMap fun (n, x) => match x with | .formula q φ => if q == P then some (n, φ) else none | _ => none
-      let results ← overP.mapM fun (n, φ) => do pure (n, φ, ← checkPointerKept qt (.formula Q φ))
+      -- an allowing entry over P is a formula requirement over P too, re-checked over Q with its drops
+      let overPD := imp.reqMap.filterMap fun (n, x) => match x with
+        | .formula q φ => if q == P then some (n, φ, ([] : List String)) else none
+        | .allowing q φ ds => if q == P then some (n, φ, ds) else none
+        | _ => none
+      let overP := overPD.map fun (n, φ, _) => (n, φ)
+      let results ← overPD.mapM fun (n, φ, ds) => do
+        pure (n, φ, ← checkPointerKept qt (if ds.isEmpty then .formula Q φ else .allowing Q φ ds))
       let bad := results.filter (·.2.2.failing)
       let compiled : Compiled := { name := Q, ruleCount := overP.length, formulas := (overP.take shownRules) }
       if bad.isEmpty then
@@ -739,6 +767,13 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
             match rp with
             | .signal c start => pure (signalChecked c start (← readSamples p (g "samples")))
             | _ => pure (failed s!"samples {g "samples"}: \"{key}\" is not a signal requirement; samples answer only a signal claim")
+          | "reduced" => do
+            match rp with
+            | .signal c start =>
+              let (input, origin) ← readReduced p (g "program") (g "log")
+              let ch := signalChecked c start input
+              pure (if origin.isEmpty then ch else { ch with reading := s!"{origin}: {ch.reading}" })
+            | _ => pure (failed s!"reduced {g "program"}: \"{key}\" is not a signal requirement; a reduced curve answers only a signal claim")
           | "test" => pure (testChecked (g "test"))
           | "conjecture" => pure (conjectureChecked (g "statement"))
           | "sorry" => pure (sorryChecked (g "text"))
@@ -751,7 +786,7 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
         return put ev (([("evidence", Json.bool true), ("status", Json.str (status rc (some ev)))] : List (String × Json)) ++ scope)
       | none =>
         match kind, ptr with
-        | "conform", _ | "test", _ | "proof", _ | "pure", _ | "readonly", _ | "samples", _ | "conjecture", _ => return put (failed s!"\"{key}\" is not a requirement of {imp.path}")
+        | "conform", _ | "test", _ | "proof", _ | "pure", _ | "readonly", _ | "samples", _ | "reduced", _ | "conjecture", _ => return put (failed s!"\"{key}\" is not a requirement of {imp.path}")
         | _, some x =>
           match pointerProtocol x with
           | none => return put (sorryChecked (g "text"))
@@ -914,7 +949,7 @@ def tableRow (r : Json) (evidence : Array Json) : Json :=
   let standing := if yes r "failing" then "failing" else match ev[0]? with | some e => g e "status" | none => "sorry"
   let keep := ["id", "short", "file", "kind", "name", "formula", "claim", "from", "viewer", "ctl", "reading"]
   let base := keep.foldl (fun acc k => match r.getObjVal? k with | .ok v => acc.setObjVal! k v | .error _ => acc) (Json.mkObj [])
-  base.setObjVal! "marks" (Json.mkObj [("ctl", Json.bool (yes r "met")), ("run", Json.bool (passing ["conform", "samples"])),
+  base.setObjVal! "marks" (Json.mkObj [("ctl", Json.bool (yes r "met")), ("run", Json.bool (passing ["conform", "samples", "reduced"])),
       ("lean", Json.bool (passing ["proof", "pure", "readonly"]))])
     |>.setObjVal! "standing" (Json.str standing)
     |>.setObjVal! "evidence" (Json.arr (ev.map fun e => Json.mkObj [("impl", e.getObjValD "impl"), ("kind", e.getObjValD "kind"),

@@ -720,6 +720,38 @@ def runProgram (program : String) (run : Array Ev) (budget : Nat) : Except Strin
   | .ok outs => return (outs, st.ticks)
   | .error e => throw e
 
+/-- A program's last output as check_signal's samples (selfhost.requirements.signal-reduced): a list
+of samples, each a list of (key value) pairs, keys strings, values numbers except (label s), one key t. -/
+def samplesOf (v : Value) : Except String Json := do
+  let .list xs := v | throw "the program's last output is not a list of samples"
+  let one (i : Nat) (s : Value) : Except String Json := do
+    let .list ps := s | throw s!"sample {i + 1} is not a list of (key value) pairs"
+    let kvs ← ps.mapM fun p => match p with
+      | .list [.str "label", .str l] => pure ("label", Json.str l)
+      | .list [.str k, .num q] => pure (k, numJson q)
+      | .list [.str k, _] => throw s!"sample {i + 1}: the value of {k} is not a number"
+      | .list [_, _] => throw s!"sample {i + 1}: a key is not a string"
+      | _ => throw s!"sample {i + 1}: an element is not a (key value) pair"
+    unless kvs.any (·.1 == "t") do throw s!"sample {i + 1} has no t"
+    -- check_signal reads plain numbers: an exact rational is written as its decimal value
+    let plain ← kvs.mapM fun (k, j) => match j with
+      | .str _ => pure (k, j)
+      | _ => match j.getObjValD "value" with
+        | .num n => pure (k, Json.num n)
+        | _ => throw s!"sample {i + 1}: the value of {k} cannot be written as a JSON number"
+    pure (Json.mkObj plain)
+  return Json.arr (← xs.zipIdx.mapM fun (s, i) => one i s).toArray
+
+/-- Run a program over a run's raw events and answer its last output as samples, with how many. -/
+def reducedSamples (program : String) (raw : Array Json) (budget : Nat := defaultTicks) : Except String (Nat × Json) := do
+  let lim := LeanFM.CallLimits.defaultOf "reduceEvents"
+  if raw.size > lim then throw s!"the run has {raw.size} events, over reduceEvents {lim}"
+  let run ← runOf raw
+  let (outs, _) ← runProgram program run budget
+  let some (_, v) := outs.getLast? | throw "the program has no output (every form is a define)"
+  let s ← samplesOf v
+  return ((s.getArr?.toOption.getD #[]).size, s)
+
 def check (args : Json) (budget : Nat := defaultTicks) : Except String Json := do
   let program ← match args.getObjValD "program" with
     | .str s => pure s

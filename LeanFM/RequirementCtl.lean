@@ -306,7 +306,8 @@ def checkConform (text : String) (req : Text.Pointer) (events : Except String Js
         if v != "conforms" then
           { verdict := v, failing := true, reading := s!"session_conform against {n}: {v}: {get a "reading"}" }
         else match req with
-          | .formula _ φ => judgeRuns n φ a ((evs.getArr?).toOption.getD #[])
+          -- a run of the default model is a run with the drops too, so an allowing entry is judged the same
+          | .formula _ φ | .allowing _ φ _ => judgeRuns n φ a ((evs.getArr?).toOption.getD #[])
           | _ => { verdict := "conforms", met := true,
                    reading := s!"session_conform against {n}: conforms; the protocol's always properties hold on this run" }
 

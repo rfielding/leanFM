@@ -34,6 +34,8 @@ def two := ctl (wide 2) canEnd
 #guard str two "verdict" == "proved" && str two "theorem" == "LeanFM.CompositionProofs.composition"
 #guard ((two.getObjValD "threads").getArr?.toOption.getD #[]).size == 3 && two.getObjValD "thread" == Json.null
 #guard has two "reading" "the interleaved product was not built"
+-- a composed answer decides a formula, so it states what it assumes first (selfhost.mcp.logic.assumptions-stated)
+#guard has two "reading" "Assuming no message is lost and no role crashes: "
 
 -- from b to b + 1: each added thread adds the same number of states; the product multiplies
 def statesOf (b : Nat) : Nat := nat (ctl (wide b) canEnd) "states"

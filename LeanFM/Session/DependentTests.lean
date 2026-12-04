@@ -219,4 +219,19 @@ def twoTypes : String := match types (Json.mkObj [("lean", Json.str twoRequests)
 #guard (twoTypes.splitOn "structure No.Within_self_Ask ").length == 2
 #guard !has twoTypes "structure No.Within (" && !has twoTypes "structure No.Within_self ("
 
+/-! After a choice whose branches bind one label to different messages, a later bound is read once
+per branch, each indexed by the message that branch bound -/
+
+def branchBound : String :=
+  "structure Ask where\n  requestId : Nat\n  deriving TypeName\n" ++
+  "structure Accept where\n  requestId : Nat\n  deriving TypeName\n" ++
+  "structure Reject where\n  requestId : Nat\n  deriving TypeName\n" ++
+  "structure Done where\n  requestId : Echo Nat\n  deriving TypeName\n" ++
+  "protocol P (C, S) { q: Ask from C to S; choice { y: Accept from S to C cause q; } or { y: Reject from S to C cause q; } Done from C to S cause y; }\n"
+def branchArgs : Json := Json.mkObj [("lean", Json.str branchBound), ("protocolName", "P")]
+#guard (boundsOf branchArgs).any fun b => b.label == "Done" && b.earlier == [("y", "Accept")]
+#guard (boundsOf branchArgs).any fun b => b.label == "Done" && b.earlier == [("y", "Reject")]
+-- negative: never only the first branch's message
+#guard ((boundsOf branchArgs).filter (·.label == "Done")).length == 2
+
 end LeanFM.Session.DependentTests

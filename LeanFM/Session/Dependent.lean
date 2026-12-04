@@ -55,7 +55,23 @@ partial def inScope {R : Type} : Global R → List (String × Interaction R) →
   | .msg i k, env =>
     (i, env) :: inScope k (match i.id with | some y => (y, i) :: env | none => env)
   | .act _ _ k, env => inScope k env
-  | .choice bs k, env | .par bs k, env | .join _ bs k, env =>
+  | .choice bs k, env =>
+    let inner := bs.map (inScope · env)
+    let bound := bs.flatMap boundIn
+    -- branches that bind one id to different messages are different paths: what follows the choice
+    -- is read once per distinct binding, so each path's latest binding is the one its bound names
+    -- (only ids a later message reads split the walk, so a clash nothing reads costs nothing)
+    let read := readIn k
+    let clashing := (bound.filter fun (y, j) => read.contains y &&
+      bound.any fun (y', j') => y == y' && j.label != j'.label).map (·.1)
+    if clashing.isEmpty then inner.flatten ++ inScope k (bound ++ env)
+    else
+      let sig (e : List (String × Interaction R)) : List (String × String) :=
+        (clashing.eraseDups.filterMap fun y => (e.lookup y).map fun j => (y, j.label))
+      let envs := bs.map fun b => boundIn b ++ env
+      let distinct := envs.foldl (fun acc e => if acc.any (fun a => sig a == sig e) then acc else acc ++ [e]) []
+      inner.flatten ++ distinct.flatMap (inScope k ·)
+  | .par bs k, env | .join _ bs k, env =>
     let inner := bs.map (inScope · env)
     let bound := bs.flatMap boundIn
     inner.flatten ++ inScope k (bound ++ env)
@@ -67,6 +83,10 @@ where
   /-- the ids a part binds, newest first -/
   boundIn (g : Global R) : List (String × Interaction R) :=
     ((messages g).filterMap fun i => i.id.map (·, i)).reverse
+  /-- the ids the messages of a part read: their causes and the ids their conditions name -/
+  readIn (g : Global R) : List String :=
+    ((messages g).flatMap fun i => i.cause.toList ++
+      ((i.guard.bind fun gd => (Where.parse gd.text).toOption).map (·.paths.map (·.1))).getD []).eraseDups
 
 /-- A condition split at `and`. -/
 partial def conjuncts : Expr → List Expr

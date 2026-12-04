@@ -159,6 +159,14 @@ no id to write one with. LeanFM's own log does the same: each \texttt{Answer} ec
 its \texttt{Call}'s \texttt{kind}. An echo is a condition, not an identity; it names no
 session.
 
+An echo does say which request an answer belongs to, so a log need not. Many real logs
+carry a request id but no cause pointer. Given such a log, \texttt{session\_conform}
+places each answer's cause at the one request whose field the answer repeats, and a
+where conjunct such as \texttt{d.ref = q.rid} does the same. Every request of that
+kind is a candidate, wherever it was logged, so neither timing nor log order decides.
+When two requests carry the same id, the answer is placed at neither, and both are
+named. The answer lists each placed cause with the equation and the values behind it.
+
 \section{The division of labour}
 
 Part~\ref{part:ctl} reduces the protocol's \emph{control}, the order and branching of

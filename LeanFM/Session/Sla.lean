@@ -196,6 +196,10 @@ structure Ev where
   dst : String := ""
   prev : Option Nat := none
   cause : Option Nat := none
+  /-- the sender's clock when it sent and the receiver's when it received, in nanoseconds; each is
+  compared only with readings of its own clock (selfhost.session.instance-deadlines) -/
+  sentAt : Option Nat := none
+  receivedAt : Option Nat := none
   deriving Inhabited
 
 /-- The state of a protocol execution: events keyed by unique timestamp, their causal links, and a
@@ -301,12 +305,45 @@ structure Trial where
   target : Option Nat := none
   deriving Inhabited
 
+/-- An entry with sentAt, judged on its sender's clock (selfhost.session.instance-deadlines): the
+first target in its causal future that its sender received, receivedAt minus sentAt against the
+deadline; a target another role received, or one without receivedAt, leaves it unmeasured; with no
+target, a miss once a later reading of the sender's own clock is past the deadline. -/
+def callerTrial (x : Execution) (r : Requirement) (t : Nat) (e : Ev) (s w : Nat) : Trial :=
+  let last := x.order.back?.getD 0
+  let targets := (x.future t last).filter fun u => r.targets.contains (x.events.get! u).label
+  -- the earliest by the sender's own clock: the ts order of events from two machines means nothing
+  let toSender := targets.filterMap fun u => let v := x.events.get! u
+    if v.dst == e.src then v.receivedAt.map (u, ·) else none
+  -- a reading before the send is wrong, so it times nothing; a valid one beside it still does
+  let received := toSender.filter (·.2 ≥ s)
+  let mine := (received.foldl (fun best (u, r) => match best with
+    | some (_, b) => if r < b then some (u, r) else best
+    | none => some (u, r)) none).map (·.1)
+  match mine with
+  | some u =>
+    let rcv := ((x.events.get! u).receivedAt).getD 0
+    { entry := t, outcome := if rcv - s ≤ w then "hit" else "miss", target := some u }
+  | none =>
+    if !targets.isEmpty then { entry := t, outcome := "unmeasured" }
+    else
+      -- a later reading of the sender's clock: its send of another event, or its receipt of one, in the
+      -- entry's causal future (its own thread by prev), so another instance logging the same role
+      -- name never lends it a clock
+      let past := (x.future t last).any fun u =>
+        let v := x.events.get! u
+        (v.src == e.src && v.sentAt.any (· > s + w)) || (v.dst == e.src && v.receivedAt.any (· > s + w))
+      { entry := t, outcome := if past then "miss" else "pending" }
+
 def trials (x : Execution) (r : Requirement) (label : String) : List Trial := Id.run do
   let last := x.order.back?.getD 0
   let mut out := #[]
   for t in x.order do
     let e := x.events.get! t
     if e.label != label then continue
+    if let (some w, some s) := (r.withinMs, e.sentAt) then
+      out := out.push (callerTrial x r t e s w)
+      continue
     let upTo := match r.withinMs with | some w => t + w | none => last
     let hit := (x.future t upTo).find? fun u => r.targets.contains (x.events.get! u).label
     match hit with
@@ -363,19 +400,32 @@ a time window once the stream has passed its end plus the deadline (so all its e
 an entry window once it holds its N decided entries. Before that it is open, whatever it has seen,
 so an early miss never breaks an agreement that needs the whole period to decide. -/
 def windows (r : Requirement) (ts : List Trial) (last : Nat) : List WindowVerdict := Id.run do
-  let decided := ts.filter (·.outcome != "pending")
+  -- an unmeasured entry is neither a hit nor a miss, so it is no entry of a window either; a pending
+  -- one keeps its place, so a window's members never shift when it resolves
+  let counted := ts.filter fun t => t.outcome != "unmeasured"
   let groups : List (Nat × List Trial × Bool) := match r.window with
     | some (.time w) =>
       let keys := (ts.map (·.entry / w)).eraseDups
-      keys.map fun k => (k * w, decided.filter (·.entry / w == k), decide (last ≥ k * w + w + r.withinMs.getD 0))
+      keys.map fun k => (k * w, counted.filter (·.entry / w == k), decide (last ≥ k * w + w + r.withinMs.getD 0))
     | some (.entries n) =>
-      (List.range ((decided.length + n - 1) / n)).map fun i =>
-        let g := (decided.drop (i * n)).take n
+      (List.range ((counted.length + n - 1) / n)).map fun i =>
+        let g := (counted.drop (i * n)).take n
         ((g.head?.map (·.entry)).getD 0, g, g.length == n)
-    | none => [((decided.head?.map (·.entry)).getD 0, decided, false)]
-  return groups.map fun (start, g, closed) =>
-    let hits := (g.filter (·.outcome == "hit")).length
-    let (v, pv) := judge r g.length hits
-    { start, entries := g.length, hits, closed, verdict := if closed then v else "open", pValue := pv }
+    | none => [((counted.head?.map (·.entry)).getD 0, counted, false)]
+  return groups.map fun (start, g, over) =>
+    let decided := g.filter (·.outcome != "pending")
+    let pending := g.length - decided.length
+    let hits := (decided.filter (·.outcome == "hit")).length
+    let (v, pv) := judge r decided.length hits
+    -- an entry timed on its sender's clock can stay pending past the window's end (the sender logged
+    -- nothing after it): the window is then judged only if it is violated however they resolve
+    let best := match r.bound with
+      | .atLeast _ => judge r g.length (hits + pending)
+      | _ => judge r g.length hits
+    let (closed, verdict, p) :=
+      if over && pending == 0 then (true, v, pv)
+      else if over && best.1 == "violated" then (true, "violated", best.2)
+      else (false, "open", pv)
+    { start, entries := decided.length, hits, closed, verdict, pValue := p }
 
 end LeanFM.Session.Sla

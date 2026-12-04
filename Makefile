@@ -374,12 +374,13 @@ paxos-check: build
 goserver-check: build
 	$(MAKE) -C projects/GoServer check
 
-# IslandUploads' check, and Maqam's kept EARS and specification (its Zig tests need a toolchain CI does
-# not install), so every project's specification is checked in the long tier
+# IslandUploads' check, and Maqam's kept EARS, specification and, where zig is on PATH, its Zig tests
+# (CI installs no Zig, and says it skipped them), so every project's specification is checked in the long tier
 projects-spec-check: build
 	$(MAKE) -C projects/IslandUploads check
 	python3 -I scripts/write_ears.py --root projects/Maqam --check
 	$(MAKE) -C projects/Maqam spec-check
+	$(MAKE) -C projects/Maqam zig-check
 
 validate: build
 	@lake exe leanfm | rg 'Per-task FSM CTL checks|CTL from initial observation|AF terminal|AG capacity'

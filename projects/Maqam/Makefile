@@ -31,7 +31,8 @@ app-check:
 # zig build and test of the Zig port; needs only zig 0.17 and libasound2-dev (Linux) or the
 # Command Line Tools (macOS), never the Rust tree.
 zig-check:
-	$(MAKE) -C impl/zig/source check
+	@if command -v zig >/dev/null 2>&1; then $(MAKE) -C impl/zig/source check; \
+	else echo "zig-check: zig not on PATH; skipped the Zig port's tests"; fi
 
 # the live app, logged (DEBUG=1) unless DEBUG=0 is given (LeanFM's selfhost.project.logs)
 run:

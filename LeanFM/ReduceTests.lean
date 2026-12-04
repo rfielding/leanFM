@@ -198,4 +198,25 @@ def onCurve := "(define (x n) (/ (* 10 n) (+ 1 (/ (- n 1) 10) (/ (* n (- n 1)) 1
 #guard ["pie", "xy", "histogram", "scatter", "stacked", "gantt", "usl"].all fun n => chartForms.any (·.1 == n)
 #guard primitives.all fun n => (description.splitOn (" " ++ n ++ " ")).length > 1 || (description.splitOn ("(" ++ n ++ " ")).length > 1
 
+/-! A program's last output as samples (selfhost.requirements.signal-reduced): pairs with a t, numbers
+written plainly, a label kept; anything else refused naming the first bad sample. -/
+def shopRaw : Array Json := shop.getArr?.toOption.getD #[]
+def samplesFrom (program : String) : Except String (Nat × Json) := reducedSamples program shopRaw
+#guard match samplesFrom "(map (lambda (e) (list (list \"t\" (time e)) (list \"amount\" (field e \"amount\")) (list \"label\" (label e)))) (events \"Pay\"))" with
+  | .ok (2, s) => s.compress == "[{\"amount\":10,\"label\":\"Pay\",\"t\":1},{\"amount\":25,\"label\":\"Pay\",\"t\":4}]"
+  | _ => false
+-- only the last output is the samples
+#guard match samplesFrom "(count (events))\n(list (list (list \"t\" 1) (list \"x\" (/ 1 3))))" with
+  | .ok (1, s) => s.compress.startsWith "[{\"t\":1,\"x\":0.333"
+  | _ => false
+def refusedSamples (program part : String) : Bool :=
+  match samplesFrom program with | .error e => (e.splitOn part).length > 1 | .ok _ => false
+#guard refusedSamples "(count (events))" "not a list of samples"
+#guard refusedSamples "(list (list (list \"x\" 1)))" "sample 1 has no t"
+#guard refusedSamples "(list (list (list \"t\" 1)) 7)" "sample 2 is not a list"
+#guard refusedSamples "(list (list (list \"t\" \"soon\")))" "the value of t is not a number"
+#guard refusedSamples "(list (list (list 3 1)))" "a key is not a string"
+#guard refusedSamples "(define x 1)" "no output"
+#guard refusedSamples "(list (list (list \"t\" undefinedName)))" "undefinedName"
+
 end LeanFM.ReduceTests

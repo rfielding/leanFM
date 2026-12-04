@@ -47,9 +47,13 @@ subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Session.Chain" [label="Chain
 ≈1200 lines", fillcolor="#bfdbfe"];
 }
+subgraph level_8 { rank=same; "level 8" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
+  "LeanFM.Session.Sla" [label="Sla
+≈400 lines", fillcolor="#bfdbfe"];
+}
 subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-≈4200 lines", fillcolor="#bfdbfe"];
+≈4300 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_10 { rank=same; "level 10" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.RequirementCtl" [label="RequirementCtl
@@ -69,7 +73,8 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
 "level 3" -> "level 4" [style=invis];
 "level 4" -> "level 5" [style=invis];
 "level 5" -> "level 7" [style=invis];
-"level 7" -> "level 9" [style=invis];
+"level 7" -> "level 8" [style=invis];
+"level 8" -> "level 9" [style=invis];
 "level 9" -> "level 10" [style=invis];
 "level 10" -> "level 11" [style=invis];
 "level 11" -> "level 12" [style=invis];
@@ -93,6 +98,7 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
 "LeanFM.Session.Skeleton" -> "LeanFM.Session.Global" [style=dashed];
 "LeanFM.Session.Skeleton" -> "LeanFM.Session.Types";
 "LeanFM.Session.SkeletonTs" -> "LeanFM.Session.Skeleton";
+"LeanFM.Session.Sla" -> "LeanFM.Session.Chain";
 "LeanFM.Session.Text" -> "LeanFM.Session.Global";
 "LeanFM.Session.Text" -> "LeanFM.Session.Grammar";
 "LeanFM.Session.Text" -> "LeanFM.Session.Types";
@@ -100,7 +106,7 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
 "LeanFM.SessionCtl" -> "LeanFM.Logic";
 "LeanFM.SessionCtl" -> "LeanFM.Session.Conform";
 "LeanFM.SessionCtl" -> "LeanFM.Session.Text";
-"LeanFM.SessionTools" -> "LeanFM.Session.Chain";
 "LeanFM.SessionTools" -> "LeanFM.Session.SkeletonTs";
+"LeanFM.SessionTools" -> "LeanFM.Session.Sla";
 "LeanFM.SessionTools" -> "LeanFM.SessionCtl";
 }

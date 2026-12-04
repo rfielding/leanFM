@@ -6055,6 +6055,9 @@ fn resolve_id_ref_in_phrases(phrases: &[Phrase], id_ref: isize) -> Option<usize>
 mod tests {
     use super::*;
     use crossbeam_channel::bounded;
+    // a test that never reads its audio receiver takes an unbounded channel: App sends audio commands
+    // as it starts, loads and ticks, and a full bounded channel blocked the send forever
+    use crossbeam_channel::unbounded;
     use std::sync::{Mutex, OnceLock};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -6158,12 +6161,15 @@ mod tests {
 
     fn session_test_lock() -> std::sync::MutexGuard<'static, ()> {
         static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-        LOCK.get_or_init(|| Mutex::new(())).lock().unwrap()
+        // a test that failed holding the lock must not fail every test after it
+        LOCK.get_or_init(|| Mutex::new(())).lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     #[test]
     fn phrase_display_source_preserves_the_users_text() {
-        let (tx, _rx) = bounded(8);
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
 
         app.handle_command("d nah 332,   a hij 44 r3");
@@ -6174,7 +6180,9 @@ mod tests {
 
     #[test]
     fn western_mode_names_parse_as_builtin_jins() {
-        let (tx, _rx) = bounded(8);
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
 
         app.handle_command("d major 332");
@@ -6202,7 +6210,9 @@ mod tests {
 
     #[test]
     fn inserts_sym_drive_as_a_timeline_control() {
-        let (tx, _rx) = bounded(32);
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         for _ in 0..5 {
             app.handle_command("d bayati 4");
@@ -6437,7 +6447,7 @@ mod tests {
         let cache_dir = std::env::temp_dir().join(format!("maqam-empty-nam-cache-{suffix}"));
         std::env::set_var("MAQAM_NAM_CACHE_DIR", &cache_dir);
 
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.load_session_v3(["nam practice", "P|0|1|d bayati 4444"].into_iter())
             .unwrap();
@@ -6486,7 +6496,7 @@ mod tests {
         );
         fs::write(&input_path, source).unwrap();
 
-        let (tx, _rx) = bounded(32);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.vol = 0.42;
         app.load_session(input_path.to_str().unwrap()).unwrap();
@@ -6539,7 +6549,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let output_path = std::env::temp_dir().join(format!("maqam-tuneto-output-{suffix}.mq"));
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
 
         app.handle_command("tuneto a");
@@ -6566,7 +6576,7 @@ mod tests {
         let globals_path = std::env::temp_dir().join(format!("maqam-globals-{suffix}.ml"));
         std::env::set_var("MAQAM_GLOBALS_PATH", &globals_path);
 
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.handle_command("vol 0.7");
         assert_eq!(
@@ -6626,7 +6636,7 @@ mod tests {
     #[test]
     fn targeted_volume_can_be_inserted_into_timeline() {
         let _guard = session_test_lock();
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.handle_command("d bayati 44");
         app.handle_command("i 0 vol mic 0.25");
@@ -6720,7 +6730,7 @@ mod tests {
     #[test]
     fn loads_legacy_control_lines_under_v3_header() {
         let _guard = session_test_lock();
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.load_session_v3(["bpm 180", "s 1.2", "P|2|1|g hijaz 4444"].into_iter())
             .unwrap();
@@ -6739,7 +6749,7 @@ mod tests {
     #[test]
     fn loads_vcf_control_lines_under_v3_header() {
         let _guard = session_test_lock();
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.load_session_v3(
             [
@@ -6768,7 +6778,7 @@ mod tests {
     #[test]
     fn vcf_off_is_a_transparent_control_command() {
         let _guard = session_test_lock();
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
 
         app.handle_command("vcf");
@@ -6802,7 +6812,7 @@ mod tests {
     #[test]
     fn vcf_wave_is_named() {
         let _guard = session_test_lock();
-        let (tx, _rx) = bounded(64);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
 
         app.handle_command("vcf bass 900 0.65 3.5 wave=saw");
@@ -6889,7 +6899,7 @@ mod tests {
     #[test]
     fn vcf_relative_and_tick_changes_are_preserved() {
         let _guard = session_test_lock();
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
 
         app.handle_command("vcf bass 900 0.65 3.5 wave=saw");
@@ -6909,7 +6919,7 @@ mod tests {
     #[test]
     fn fx_commands_use_vcf_style_parameter_rules() {
         let _guard = session_test_lock();
-        let (tx, _rx) = bounded(64);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
 
         app.handle_command("reverb mix=0.25 decay=0.7");
@@ -6971,7 +6981,9 @@ mod tests {
 
     #[test]
     fn jump_times_one_is_noop_and_not_added() {
-        let (tx, _rx) = bounded(16);
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.handle_command("d bayati 4444");
 
@@ -6987,7 +6999,7 @@ mod tests {
     #[test]
     fn load_tab_completion_lists_and_completes_mq_files() {
         let _guard = session_test_lock();
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         let suffix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -7034,7 +7046,9 @@ mod tests {
 
     #[test]
     fn edit_tab_completion_fills_current_timeline_value() {
-        let (tx, _rx) = bounded(16);
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
 
         app.handle_command("d bayati 332 r3");
@@ -7054,7 +7068,9 @@ mod tests {
 
     #[test]
     fn command_metadata_drives_parameter_completion() {
-        let (tx, _rx) = bounded(16);
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
 
         app.input = "vcf".to_string();
@@ -7100,7 +7116,7 @@ mod tests {
         let old_key = std::env::var("OPENAI_API_KEY").ok();
         std::env::remove_var("OPENAI_API_KEY");
 
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.handle_command("chatgpt: what is a jins?");
 
@@ -7116,6 +7132,8 @@ mod tests {
 
     #[test]
     fn llm_edit_intent_requires_prefixed_llm_prompt() {
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
         assert!(llm_prompt_is_edit_request(
             "let's do an e minor that does a d major hemiola turnaround"
         ));
@@ -7130,7 +7148,7 @@ mod tests {
             "what are the valid values for sym decay?"
         ));
 
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.handle_command("let's do an e minor that does a d major hemiola turnaround");
         assert!(app
@@ -7141,6 +7159,8 @@ mod tests {
 
     #[test]
     fn llm_edit_commands_reject_save() {
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
         let commands = extract_tool_commands(&serde_json::json!({
             "commands": ["e minor 332", "save default.mq"]
         }))
@@ -7152,7 +7172,7 @@ mod tests {
         let parsed = command::parse("e minor 332").unwrap();
         assert!(llm_edit_command_allowed(&parsed));
 
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.apply_llm_edit_commands(commands);
         assert!(app.phrases.is_empty());
@@ -7173,8 +7193,10 @@ mod tests {
 
     #[test]
     fn llm_edit_commands_reject_nam_as_live_state() {
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
         let commands = vec!["nam load metallica".to_string()];
-        let (tx, _rx) = bounded(16);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.apply_llm_edit_commands(commands);
         assert!(app.phrases.is_empty());
@@ -7418,7 +7440,9 @@ mod tests {
 
     #[test]
     fn llm_history_remembers_exact_sent_prompt_and_returned_commands() {
-        let (tx, _rx) = bounded(16);
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         let sent = llm_edit_prompt("make a d major turnaround");
         let returned = ["d major 332".to_string(), "g major 332".to_string()];
@@ -7435,7 +7459,9 @@ mod tests {
 
     #[test]
     fn llm_score_context_reports_time_steps_not_just_phrase_rows() {
-        let (tx, _rx) = bounded(16);
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.handle_command("d bayati 43 r16");
 
@@ -7507,7 +7533,9 @@ mod tests {
 
     #[test]
     fn llm_edit_rolls_back_when_an_applied_command_fails() {
-        let (tx, _rx) = bounded(64);
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.handle_command("d bayati 4444");
         let original = app
@@ -7534,7 +7562,9 @@ mod tests {
 
     #[test]
     fn phrase_completion_uses_current_phrase_transition_rules() {
-        let (tx, _rx) = bounded(16);
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
 
         app.handle_command("d bayati 4444");
@@ -7553,7 +7583,7 @@ mod tests {
     #[test]
     fn loads_rewritten_v1_session_with_custom_jins() {
         let _guard = session_test_lock();
-        let (tx, _rx) = bounded(32);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.load_session_v1(
             [
@@ -7580,7 +7610,7 @@ mod tests {
     #[test]
     fn load_session_resets_transient_view_state() {
         let _guard = session_test_lock();
-        let (tx, _rx) = bounded(32);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.input = "stale command".to_string();
         app.show_help = true;
@@ -7632,7 +7662,9 @@ mod tests {
             let source = fs::read_to_string(&path).unwrap();
             assert!(source.starts_with("MAQAM_SESSION_V3\n"), "{name} is not V3");
 
-            let (tx, _rx) = bounded(32);
+            // unbounded: loading a whole session sends more audio commands than a small bounded
+            // channel holds, and nothing here receives them (a bounded(32) send blocked forever)
+            let (tx, _rx) = crossbeam_channel::unbounded();
             let mut app = App::new(tx);
             app.load_session(path.to_str().unwrap())
                 .unwrap_or_else(|error| panic!("{name} failed to load: {error}"));
@@ -7647,7 +7679,9 @@ mod tests {
 
     #[test]
     fn recording_errors_appear_in_response_area() {
-        let (audio_tx, _audio_rx) = bounded(1);
+        // App::new reads and writes the globals file MAQAM_GLOBALS_PATH names, which locked tests change
+        let _guard = session_test_lock();
+        let (audio_tx, _audio_rx) = unbounded();
         let mut app = App::new(audio_tx);
         let (result_tx, result_rx) = bounded(1);
         app.rec_rx = Some(result_rx);
@@ -7669,7 +7703,7 @@ mod tests {
     fn offline_carpet_video_smoke_test() {
         let _guard = session_test_lock();
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("magiccarpet.mq");
-        let (tx, _rx) = bounded(32);
+        let (tx, _rx) = unbounded();
         let mut app = App::new(tx);
         app.load_session(path.to_str().unwrap()).unwrap();
         let (bpm, sustain, vcf, fx) = app.sequence_start_settings();

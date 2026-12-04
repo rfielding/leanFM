@@ -172,6 +172,11 @@ def curve : Json := (Json.parse "[{\"t\": 2.5, \"total\": 19000}, {\"t\": 6.5, \
 #guard match Text.readMaps "import LeanFM.Session.Syntax\nimplementation M of A.B {\n  \"sla\" => samples \"reports/curve.json\";\n}\n" with
   | .ok (_, a) => a.impls.toList.map (·.entries) == [[("sla", .samples "reports/curve.json")]]
   | .error _ => false
+-- or with a reduce program over a log (selfhost.requirements.signal-reduced)
+#guard match Text.readMaps "import LeanFM.Session.Syntax\nimplementation M of A.B {\n  \"sla\" => reduced \"spec/fit.reduce\" over \"logs/run.jsonl\";\n}\n" with
+  | .ok (_, a) => a.impls.toList.map (·.entries) == [[("sla", .reduced "spec/fit.reduce" "logs/run.jsonl")]]
+  | .error _ => false
+#guard (Text.readMaps "import LeanFM.Session.Syntax\nimplementation M of A.B {\n  \"sla\" => reduced \"spec/fit.reduce\";\n}\n").toOption.isNone
 
 /-! An entry may drop assumptions (selfhost.mcp.logic.assumptions): `allowing (crashed R) (lost M)`.
 Until LeanFM builds those models, a default verdict carries only where it must: an all-existential part
@@ -181,13 +186,23 @@ proved, an all-universal part disproved; anything else is sorry with its CTL. -/
   some [("r", .allowing "PlaceOrder" "(possibly (on Receipt))" ["(crashed Bank)", "(lost Charge)"])]
 -- negative: a drop of no known kind is refused where it stands
 #guard refused (withMap "  \"r\" => PlaceOrder satisfies (possibly (on Receipt)) allowing (sleeps Bank);\n") "write (crashed R) for a role R or (lost M)"
+-- a drop is exactly one parenthesized pair; stray or nested parentheses are refused
+#guard Text.Pointer.dropOf "(crashed Bank)" == some ("crashed", "Bank") && Text.Pointer.dropOf " (lost Charge) " == some ("lost", "Charge")
+#guard Text.Pointer.dropOf "crashed Bank)" == none && Text.Pointer.dropOf "((crashed Bank))" == none &&
+  Text.Pointer.dropOf "(crashed (Bank))" == none && Text.Pointer.dropOf "crashed Bank" == none
 def allowing (φ : String) (drops : List String) : Checked := checkPointer (withMap "") (.allowing "PlaceOrder" φ drops)
 def has (s part : String) : Bool := (s.splitOn part).length > 1
 -- a run that exists by default still exists when the bank may crash: proved, saying what it allows
 #guard (allowing "(possibly (on Receipt))" ["(crashed Bank)"]).verdict == "proved"
 #guard (allowing "(possibly (on Receipt))" ["(crashed Bank)"]).reading.startsWith "Assuming no message is lost; Bank may crash: "
--- a default counterexample to an every-run claim is still a run: disproved
-#guard (allowing "(inevitably (on Receipt))" ["(crashed Bank)"]).verdict == "disproved"
+-- a default counterexample to an every-run claim that is a finite prefix is still a run: disproved
+#guard (allowing "(never (on Receipt))" ["(crashed Bank)"]).verdict == "disproved"
+-- negative: an inevitably's counterexample may be an infinite run through a deadlock's stutter loop,
+-- which a crash step out of that state removes, so it is open, not disproved; the same for someAlways
+#guard (allowing "(inevitably (on Receipt))" ["(crashed Bank)"]).verdict == "sorry"
+#guard (LeanFM.Logic.Formula.quantifiers true (.af (.after "A"))) == (true, true)
+#guard (LeanFM.Logic.Formula.quantifiers true (.eg (.after "A"))) == (true, true)
+#guard (LeanFM.Logic.Formula.quantifiers true (.ef (.after "A"))) == (true, false)
 -- an every-run claim proved by default is open once runs are added: sorry with its CTL, never proved
 #guard let c := allowing "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined)))))" ["(crashed Bank)"]
   c.verdict == "sorry" && c.usesSorry && c.ctl.isSome && has c.reading "needs an assumption LeanFM cannot drop yet ((crashed Bank))"

@@ -42,5 +42,9 @@ def own : List Coverage.Row :=
 #guard (own.find? (·.name == "McpCall")).any (·.unnamed.isEmpty)
 -- the MCP grammar LeanFMMcp follows names Initialize, Checked and Bye: they are no longer gaps
 #guard (own.find? (·.name == "LeanFMMcp")).any fun r => r.named.contains "Initialize" && r.named.contains "Bye" && !r.unnamed.contains "Checked"
+-- an allowing entry names its labels as a formula entry does
+#guard match Coverage.ofText "protocol P (A, B) { q: Ask from A to B; Answer from B to A cause q; }\nrequirements {\n  \"r\" => P satisfies (possibly (on Answer)) allowing (crashed B);\n}\n" with
+  | .ok rows => rows.any fun r => r.name == "P" && r.named.contains "Answer"
+  | .error _ => false
 
 end LeanFM.Session.CoverageTests

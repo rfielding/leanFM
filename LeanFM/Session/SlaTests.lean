@@ -120,6 +120,85 @@ def evs (ts : String) (label : String) (cause : Option String := none) : Json :=
   Json.mkObj ([("ts", Json.str ts), ("label", Json.str label), ("from", "A"), ("to", "B")] ++ (cause.map fun c => [("cause", Json.str c)]).getD [])
 #guard observed (withStream [evs "1794506355478000001" "Ask", evs "1794506355478000002" "Answer" (some "1794506355478000001")]) "hits" == toJson 1
 #guard errorHas (withStream [Json.mkObj [("ts", toJson (9007199254740993 : Nat)), ("label", "Ask")]]) "beyond 2^53 - 1"
+
+/-! A deadline on one clock (selfhost.session.instance-deadlines): an entry with sentAt is judged by
+its sender's clock alone, receivedAt of the reply it received minus its own sentAt; the stream's ts,
+here deliberately skewed between the two machines, never times it. -/
+def evc (ts : Nat) (label : String) (cause : Option Nat) (src dst : String) (sent rcvd : Option Nat) : Json :=
+  Json.mkObj ([("ts", toJson ts), ("label", Json.str label), ("from", Json.str src), ("to", Json.str dst)] ++
+    (cause.map (fun c => [("cause", toJson c)])).getD [] ++ (sent.map (fun n => [("sentAt", Json.str (toString n))])).getD [] ++
+    (rcvd.map (fun n => [("receivedAt", Json.str (toString n))])).getD [])
+-- B's ts runs 8 s ahead of A's; A received the answer 250 ms after it sent the ask: a hit
+#guard let r := withStream [evc 1000000000 "Ask" none "A" "B" (some 5000) none, evc 9000000000 "Answer" (some 1000000000) "B" "A" none (some 250005000)]
+  observed r "hits" == toJson 1 && observed r "misses" == toJson 0
+-- the ts are 100 ms apart, but A received the answer 350 ms after sending: a miss
+#guard let r := withStream [evc 1000000000 "Ask" none "A" "B" (some 5000) none, evc 1100000000 "Answer" (some 1000000000) "B" "A" none (some 350005000)]
+  observed r "misses" == toJson 1 && observed r "hits" == toJson 0
+-- an answer without receivedAt is timed by no one clock: unmeasured, never a hit or a miss
+#guard let r := withStream [evc 1000000000 "Ask" none "A" "B" (some 5000) none, evc 1100000000 "Answer" (some 1000000000) "B" "A" none none]
+  observed r "unmeasured" == toJson 1 && observed r "hits" == toJson 0 && observed r "misses" == toJson 0
+-- so is an answer received by another role than the asker
+#guard observed (withStream [evc 1000000000 "Ask" none "A" "B" (some 5000) none, evc 1100000000 "Answer" (some 1000000000) "B" "C" none (some 9000)]) "unmeasured" == toJson 1
+-- a reply received before its request was sent, on the asker's clock, is a wrong reading: unmeasured
+#guard observed (withStream [evc 1000000000 "Ask" none "A" "B" (some 5000000) none, evc 1100000000 "Answer" (some 1000000000) "B" "A" none (some 4000000)]) "unmeasured" == toJson 1
+-- no answer: pending until the asker's own clock is past the deadline, then a miss, whatever the ts say
+#guard observed (withStream [evc 1000000000 "Ask" none "A" "B" (some 0) none, evc 9000000000 "Ask" none "A" "B" (some 200000000) none]) "pending" == toJson 2
+-- the asker's later reading is its next send in its own thread (prev), never another instance's
+#guard let r := withStream [evc 1000000000 "Ask" none "A" "B" (some 0) none, (evc 1000000001 "Ask" none "A" "B" (some 400000000) none).setObjVal! "prev" (toJson (1000000000 : Nat))]
+  observed r "misses" == toJson 1 && observed r "pending" == toJson 1
+#guard observed (withStream [evc 1000000000 "Ask" none "A" "B" (some 0) none, evc 1000000001 "Ask" none "A" "B" (some 400000000) none]) "pending" == toJson 2
+-- an every bound whose entries were all unmeasured is undecided, never met
+def everyTimed := "protocol AskOnce (A, B) { q: Ask from A to B amount 1 USD; Answer from B to A cause q after 100 ms; }
+require per q { every q reaches Answer within 300 ms; }"
+#guard match run everyTimed [("events", Json.arr #[evc 1000000000 "Ask" none "A" "B" (some 5000) none, evc 1100000000 "Answer" (some 1000000000) "B" "A" none none])] with
+  | .ok j => match ((j.getObjValD "observed").getObjValD "requirements").getArr? with
+    | .ok a => a.all fun req => req.getObjValD "verdict" == Json.str "undecided"
+    | _ => false
+  | .error _ => false
+-- a window already violated however its pending entries resolve is judged violated, not left open
+def halfTimed := "protocol AskOnce (A, B) { q: Ask from A to B amount 1 USD; Answer from B to A cause q after 100 ms; }
+require per q { at least 99/100 of q reach Answer within 300 ms over 10 entries; }"
+def lateAsks : List Json := (List.range 9).flatMap fun i =>
+  let t := 1000000000 * (i + 1)
+  [evc t "Ask" none "A" "B" (some (t * 10)) none, evc (t + 1) "Answer" (some t) "B" "A" none (some (t * 10 + 900000000))]
+#guard match run halfTimed [("events", Json.arr (lateAsks ++ [evc 99000000000 "Ask" none "A" "B" (some 0) none]).toArray)] with
+  | .ok j => match ((j.getObjValD "observed").getObjValD "requirements").getArr? with
+    | .ok a => a.any fun req => match (req.getObjValD "windows").getArr? with
+      | .ok ws => ws.any fun w => w.getObjValD "verdict" == Json.str "violated"
+      | _ => false
+    | _ => false
+  | .error _ => false
+-- of two answers the asker received, the earlier on its clock times the ask, whatever order the ts give
+#guard observed (withStream [evc 1000000000 "Ask" none "A" "B" (some 0) none, evc 1100000000 "Answer" (some 1000000000) "B" "A" none (some 900000000),
+  evc 1200000000 "Answer" (some 1000000000) "B" "A" none (some 200000000)]) "hits" == toJson 1
+-- a wrong reading beside a valid one: the valid reply times the ask
+#guard observed (withStream [evc 1000000000 "Ask" none "A" "B" (some 5000000) none, evc 1100000000 "Answer" (some 1000000000) "B" "A" none (some 4000000),
+  evc 1200000000 "Answer" (some 1000000000) "B" "A" none (some 200000000)]) "hits" == toJson 1
+-- a window holding an ask still pending on its sender's clock stays open, though the ts have passed its end
+def timed := "protocol AskOnce (A, B) { q: Ask from A to B amount 1 USD; Answer from B to A cause q after 100 ms; }
+require per q { at least 1/2 of q reach Answer within 300 ms over 1 hour; }"
+#guard match (run timed [("events", Json.arr #[evc 1000000000 "Ask" none "A" "B" (some 0) none,
+    evc 1100000000 "Answer" (some 1000000000) "B" "A" none (some 100000000),
+    evc 1200000000 "Ask" none "A" "B" (some 1000000000) none,
+    evc 9000000000000 "Answer" none "B" "C" none none])]) with
+  | .ok j => match ((j.getObjValD "observed").getObjValD "requirements").getArr? with
+    | .ok a => a.all fun req => match (req.getObjValD "windows").getArr? with
+      | .ok ws => ws.all fun w => w.getObjValD "closed" == Json.bool false
+      | _ => false
+    | _ => false
+  | .error _ => false
+-- a miss timed on the sender's clock shows the reply and the readings
+#guard match (withStream [evc 1000000000 "Ask" none "A" "B" (some 5000) none, evc 1100000000 "Answer" (some 1000000000) "B" "A" none (some 350005000)]) with
+  | .ok j => match ((j.getObjValD "observed").getObjValD "requirements").getArr? with
+    | .ok a => a.any fun req => (req.getObjValD "counterexample").getObjValD "onClockOf" == Json.str "A" &&
+        (req.getObjValD "counterexample").getObjValD "reply" == toJson (1100000000 : Nat)
+    | _ => false
+  | .error _ => false
+-- an unmeasured entry is no entry of a window
+#guard match observed (withStream [evc 1000000000 "Ask" none "A" "B" (some 5000) none, evc 1100000000 "Answer" (some 1000000000) "B" "A" none none]) "windows" with
+  | .arr ws => ws.all fun w => w.getObjValD "entries" == toJson (0 : Nat)
+  | _ => false
+#guard errorHas (withStream [evc 1000000000 "Ask" none "A" "B" none none |>.setObjVal! "sentAt" (Json.str "soon")]) "sentAt is a reading of a clock"
 #guard errorHas (withStream [evs "12.5" "Ask"]) "not a decimal integer"
 -- an observed stream is of this protocol: its labels and the units its amounts use
 #guard errorHas (withStream [ev 1 "Asked" none none "A" "B"]) "Asked is not a message or event of AskOnce"

@@ -208,4 +208,7 @@ requirements {
   ConjecturedStaysConjectured "A claim whose evidence is conjectured stands conjectured, never proved or tested, unless it fails" => sorry "a property of RequirementCtl.Checked.standing, proved for every check";
   ThreadsCompose "Threads that share no state can always end together exactly when each can always end on its own machine, for any number of threads" => sorry "a property of interleaving independent machines, proved for every number of threads";
   BoundsHonest "check_ctl, check_protocol and check_reassembly decide only over a complete model checked within its bounds, never over an unobservable atom; no hidden atom is classed observable" => sorry "a property of Logic.ctlOutcome and Logic.atomClass, proved for every task, formula and bound";
+  -- an SLA over the curve fitted to a run, not one measured point: t is the calls at once, fitted the
+  -- fitted calls per second there (selfhost.requirements.signal-reduced)
+  FittedThroughput "From 8 calls at once the server answers at least 200 session_check calls per second on its fitted curve" => signal (always (above fitted 200)) from "8";
 }

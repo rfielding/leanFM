@@ -35,6 +35,7 @@ import LeanFM.Session.ActorView
 import LeanFM.Session.Realizable
 import LeanFM.Session.Outline
 import LeanFM.Session.Derived
+import LeanFM.Session.DerivedCauses
 import LeanFM.Session.Layout
 import LeanFM.Logic
 
@@ -1815,6 +1816,9 @@ def conformEvents (args : Json) : Except String Json := do
         if a.size > CallLimits.get args "logEvents" then throw s!"at most {CallLimits.get args "logEvents"} events; {CallLimits.raise "logEvents" (CallLimits.get args "logEvents")}"
         a.toList.mapM logEvent
     | _ => throw "events must be an array of logged events {id, session?, from, to, label, cause?} (or {id, at, label, act: true})"
+  -- a log that names no cause ids has its causes placed by the protocol's identity equations (echo
+  -- fields, where conjuncts with the cause), never by timing or order (selfhost.session.derived-causes)
+  let (evs, placedCauses, causeProblems) := DerivedCauses.derive (DerivedCauses.links p.global.messages) evs
   -- a log is read only once it is a Linked log: every prev and cause names one of its events.
   -- One that is not is reported with every dangling link and not replayed.
   let linked ← match Linked.check evs with
@@ -1903,7 +1907,7 @@ def conformEvents (args : Json) : Except String Json := do
     (Session.Types.constraintProblem p.types e.label e.fields).map fun why => s!"session {e.session}, event {e.id}: {why}"
   -- a derived session is formed by its key, so the key check applies only to a log that names sessions
   let keyChecked : List String := match named with | true => keyProblems | false => []
-  let keyProblems : List String := versionIssues ++ linkProblems ++ constraintProblems ++ keyChecked ++
+  let keyProblems : List String := causeProblems ++ versionIssues ++ linkProblems ++ constraintProblems ++ keyChecked ++
     crossProblems ++ placeProblems ++ derived.problems.toList
   let verdict := if bad.isEmpty && keyProblems.isEmpty then "conforms" else "violates"
   let problems := (bad.filterMap fun r => r.problem.map fun (e, why) => s!"session {r.session}, event {e}: {why}") ++ keyProblems
@@ -1934,6 +1938,7 @@ def conformEvents (args : Json) : Except String Json := do
          ("unchecked", toJson (r.unchecked.map fun (e, why) => s!"{e}: {why}")),
          ("problem", match r.problem with | some (e, why) => Json.mkObj [("event", e), ("reason", why)] | none => Json.null)]).toArray)
     , ("derivedSessions", derived.json named), ("events", Json.arr streamEvs)
+    , ("derivedCauses", Json.arr (placedCauses.map (·.json)).toArray)
     , ("diagram", diagramJson p) ]
 
 
@@ -2318,7 +2323,7 @@ def ctl (args : Json) : Except String Json := do
           |>.setObjVal! "thread" Json.null |>.setObjVal! "threads" (Json.arr rows.toArray)
           |>.setObjVal! "theorem" (Json.str SessionCtl.Threads.compositionTheorem) |>.setObjVal! "evidence" Json.null
           |>.setObjVal! "path" (Json.arr #[]) |>.setObjVal! "report" (Json.str "")
-          |>.setObjVal! "reading" (Json.str s!"{p.name} {claim}: each of its {threads.length} threads {claim} on its own machine ({", ".intercalate (answers.map fun (th, a) => s!"{th.name}: {statesOf a} states")}; {total} in all), and threads that share no state {claim} together exactly when each can alone, for any number of threads ({SessionCtl.Threads.compositionTheorem}); the interleaved product was not built")
+          |>.setObjVal! "reading" (Json.str s!"{LeanFM.Logic.Assumptions.sentence}{p.name} {claim}: each of its {threads.length} threads {claim} on its own machine ({", ".intercalate (answers.map fun (th, a) => s!"{th.name}: {statesOf a} states")}; {total} in all), and threads that share no state {claim} together exactly when each can alone, for any number of threads ({SessionCtl.Threads.compositionTheorem}); the interleaved product was not built")
     match SessionCtl.Threads.ownerOf threads formula b with
     | some th =>
       -- every message the formula names is one thread's: decided over that thread's own machine
@@ -2602,7 +2607,13 @@ def slaEvent (j : Json) : Except String (Sla.Ev × Option (List (String × Strin
         | _ => throw s!"event {ts}: reward is {"{"}role: {"{"}unit: amount}}")
     | .ok .null | .error _ => pure none
     | _ => throw s!"event {ts}: reward is {"{"}role: {"{"}unit: amount}}"
-  return ({ ts, label, src, dst := str "to", prev := ← link "prev", cause := ← link "cause" }, reward)
+  let reading (k : String) : Except String (Option Nat) := match j.getObjVal? k with
+    | .ok .null | .error _ => pure none
+    | .ok v => match wireNat v with
+      | .ok n => pure (some n)
+      | .error why => throw s!"event {ts}: {k} is a reading of a clock in nanoseconds ({why})"
+  return ({ ts, label, src, dst := str "to", prev := ← link "prev", cause := ← link "cause",
+            sentAt := ← reading "sentAt", receivedAt := ← reading "receivedAt" }, reward)
 
 /-- A duration for people: ms below a second, otherwise the largest unit. -/
 def msText (ms : Nat) : String := if ms < 1000 then s!"{ms} ms" else Chain.daysText (ms : Rat)
@@ -2678,23 +2689,32 @@ def sla (args : Json) : Except String Json := do
       let ts := Sla.trials x r label
       let misses := ts.filter (·.outcome == "miss")
       let pending := (ts.filter (·.outcome == "pending")).length
+      let unmeasured := (ts.filter (·.outcome == "unmeasured")).length
       let ws := if r.bound == .every then [] else Sla.windows r ts (x.order.back?.getD 0)
-      let verdict := if r.bound == .every then (if misses.isEmpty then "met" else "violated")
+      -- an every bound is met only when each entry was timed: an unmeasured one leaves it undecided
+      let verdict := if r.bound == .every then (if !misses.isEmpty then "violated" else if unmeasured > 0 then "undecided" else "met")
         else if ws.any (·.verdict == "violated") then "violated"
         else if ws.any (·.closed) && (ws.filter (·.closed)).all (·.verdict == "met") then "met"
         else if ws.any (·.closed) then "undecided" else "open"
       perReq := perReq.push (Json.mkObj
         [ ("requirement", r.text), ("verdict", verdict), ("entries", toJson ts.length),
-          ("hits", toJson (ts.filter (·.outcome == "hit")).length), ("misses", toJson misses.length), ("pending", toJson pending),
+          ("hits", toJson (ts.filter (·.outcome == "hit")).length), ("misses", toJson misses.length), ("pending", toJson pending), ("unmeasured", toJson unmeasured),
           ("missedEntries", toJson ((misses.take 20).map (·.entry))),
           ("counterexample", match misses.head? with
-            | some m => Json.mkObj [("entry", toJson m.entry), ("causalFuture", toJson (x.future m.entry (m.entry + (r.withinMs.getD 0))))]
+            | some m =>
+              -- a miss timed on the sender's clock shows its reply and the two readings, never a ts window
+              let ev := x.events.get! m.entry
+              match ev.sentAt, m.target with
+              | some s, some u => Json.mkObj [("entry", toJson m.entry), ("reply", toJson u), ("sentAt", toJson s),
+                  ("receivedAt", toJson ((x.events.get! u).receivedAt.getD 0)), ("onClockOf", Json.str ev.src)]
+              | some s, none => Json.mkObj [("entry", toJson m.entry), ("sentAt", toJson s), ("onClockOf", Json.str ev.src)]
+              | none, _ => Json.mkObj [("entry", toJson m.entry), ("causalFuture", toJson (x.future m.entry (m.entry + (r.withinMs.getD 0))))]
             | none => Json.null),
           ("windows", Json.arr (ws.map fun w => Json.mkObj [("start", toJson w.start), ("entries", toJson w.entries), ("hits", toJson w.hits), ("closed", toJson w.closed), ("verdict", w.verdict), ("pValue", toJson w.pValue)]).toArray) ])
       let wtext := if ws.isEmpty then "" else " Windows: " ++ ", ".intercalate (ws.map fun w => s!"{w.hits}/{w.entries} {w.verdict}") ++
         (if verdict == "open" then " (no observation period has closed yet, so nothing is decided)." else ".")
       observedLines := observedLines ++ [s!"- {r.text}
-  {verdict.toUpper} on the stream: {ts.length} entries, {(ts.filter (·.outcome == "hit")).length} reached a target, {misses.length} missed, {pending} pending.{wtext}{match misses.head? with | some m => s!" First miss: the entry at {m.entry}." | none => ""}"]
+  {verdict.toUpper} on the stream: {ts.length} entries, {(ts.filter (·.outcome == "hit")).length} reached a target, {misses.length} missed, {pending} pending{if unmeasured == 0 then "" else s!", {unmeasured} unmeasured (the target was not received by the entry's sender, so no one clock times it)"}.{wtext}{match misses.head? with | some m => s!" First miss: the entry at {m.entry}." | none => ""}"]
     let views := p.roles.map fun role => (role, (x.view role).length)
     let last := x.order.back?.getD 0
     let finals := p.roles.map fun role => (role, x.view role |>.getLast?.map x.rewardAt |>.getD [])

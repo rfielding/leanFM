@@ -42,4 +42,5 @@ implementation Lean of LeanFM.LLMGenerated.LeanFM {
   hint "Implement in Lean 4; the server is one executable built with lake";
   hint "The MCP surface is read-only: no tool writes, renames or deletes a file";
   hint "Read the project root only through ProjectView.inside, so a symlink cannot escape it";
+  "From 8 calls at once the server answers at least 200 session_check calls per second on its fitted curve" => reduced "book/examples/usl-fitted.reduce" over "book/examples/leanfm-load-run.jsonl";
 }

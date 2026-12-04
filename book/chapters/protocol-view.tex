@@ -127,6 +127,13 @@ simulated run, LeanFM says to give service times instead of counting every real 
 a latency is never measured across two clocks: two events written by different processes are counted
 as unmeasured, and said so.
 
+A \texttt{require per q} deadline on an observed stream keeps the same rule. When an event carries
+\texttt{sentAt} and \texttt{receivedAt}, readings of its sender's and its receiver's clocks, the
+deadline is the caller's view: the reply's \texttt{receivedAt} minus the request's \texttt{sentAt},
+both on the caller's clock. A reply received by some other role cannot be timed that way, so its
+entry is unmeasured, never a hit or a miss. With no reply, the entry stays pending until the
+caller's own clock has passed the deadline.
+
 \section{A spec video}
 
 A specification can be shown before any code exists, as a prompt for the code rather than a

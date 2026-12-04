@@ -1,0 +1,12 @@
+; LeanFM's own SLA over its fitted throughput curve (clause selfhost.requirements.signal-reduced): the
+; Universal Scalability Law fitted to LeanFM's server under load (book/examples/leanfm-load-run.jsonl,
+; as book/examples/usl.reduce fits it), answered as samples, t the calls at once and fitted the curve's
+; calls per second there, from 1 to 48 calls at once
+(define answers (events "Answer"))
+(define (latency e) (- (time e) (time (cause e))))
+(define (at n) (filter (lambda (e) (= (inFlight e) n)) answers))
+(define (throughput n) (/ (* n (count (at n))) (sum (map latency (at n)))))
+(define points (map (lambda (n) (list n (throughput n))) (map first (countBy inFlight answers))))
+(define fit (uslFit points))
+(define (upto n) (if (= n 0) (list) (append (upto (- n 1)) (list n))))
+(map (lambda (n) (list (list "t" n) (list "fitted" (uslAt fit n)))) (upto 48))
