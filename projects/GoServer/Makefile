@@ -15,6 +15,8 @@ DEP_go_run := make -C $(LEANFM) go-toolchain
 # spec/Implementation.lean in the sandbox, validates both and the proto,
 # and derives spec/tasks.json.
 spec-check:
+	@# the board, specified in Lean: laws proved, bounded checks run (clause selfhost.book.bottom-layer)
+	cd $(LEANFM) && lake env lean $(CURDIR)/spec/Board.lean
 	cd $(LEANFM) && python3 scripts/spec_check.py $(CURDIR) \
 	  Project.Requirements.requirements Project.Implementation.implementation
 	@# the generated session module compiles: each indexed form declared once (selfhost.session.dependent)

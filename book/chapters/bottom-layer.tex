@@ -1,0 +1,209 @@
+\chapter{Below the Protocol: TLA+ and Lean}\label{ch:bottom}
+
+A protocol says which messages may arrive and in what order. It says nothing about what a role does
+with a message once it has it. Each role handles one message at a time, so nothing interleaves inside
+the handler, and what is left to specify is a function: what one message does to the role's state.
+This is the layer where TLA+ is usually used \citep{lamport2002specifying}. This chapter writes one
+such function in both, and shows that Lean says the same thing as simply, so an LLM can write either.
+
+The example is one move of Go for any number of players, from GoServer's rules engine. After a stone
+is placed, every neighbouring group of another player with no empty neighbour (no \emph{liberty})
+is removed, and its stones count as that player's losses. If nothing was captured and the placed
+stone's own group has no liberty, that group is removed instead, as suicide, and counts against the
+mover. Then the turn passes to the next player. Ko, resignation and scoring are left out.
+
+\section{The move in TLA+}
+
+TLA+ describes a step as a formula over the state before and the state after. A variable written
+with a prime, \texttt{board'}, is its value after the step. A step that changes nothing else must say
+so, with \texttt{UNCHANGED}. The whole system is \texttt{Next}, the disjunction of every step it may
+take, and TLC, TLA+'s model checker, explores every state \texttt{Next} reaches on a small board.
+
+\begin{lstlisting}[language={}]
+---------------------------- MODULE Board ----------------------------
+EXTENDS Naturals, FiniteSets
+CONSTANTS N, K                      \* board side, number of players
+VARIABLES board, losses, toMove, passed
+Points  == (0..N-1) \X (0..N-1)
+Players == 0..K-1
+Empty   == K                        \* not a player
+
+Adj(a, b) == \/ a[1] = b[1] /\ (a[2] = b[2] + 1 \/ b[2] = a[2] + 1)
+             \/ a[2] = b[2] /\ (a[1] = b[1] + 1 \/ b[1] = a[1] + 1)
+
+RECURSIVE Grow(_, _, _, _)
+Grow(b, col, S, i) ==
+  IF i = 0 THEN S
+  ELSE Grow(b, col,
+            S \cup {d \in Points : b[d] = col /\ \E e \in S : Adj(e, d)},
+            i - 1)
+Group(b, c)      == Grow(b, b[c], {c}, N * N)
+HasLiberty(b, c) == \E d \in Group(b, c), e \in Points : Adj(d, e) /\ b[e] = Empty
+
+Place(m) ==
+  LET p        == toMove
+      b1       == [board EXCEPT ![m] = p]
+      Captured == {d \in Points : b1[d] \notin {Empty, p}
+                     /\ (\E a \in Points : Adj(a, m) /\ d \in Group(b1, a))
+                     /\ ~HasLiberty(b1, d)}
+      Suicide  == IF Captured = {} /\ ~HasLiberty(b1, m) THEN Group(b1, m) ELSE {}
+      Removed  == Captured \cup Suicide
+  IN /\ board[m] = Empty
+     /\ board'  = [d \in Points |-> IF d \in Removed THEN Empty ELSE b1[d]]
+     /\ losses' = [q \in Players |->
+                     losses[q] + Cardinality({d \in Removed : b1[d] = q})]
+     /\ toMove' = (p + 1) % K
+     /\ passed' = {}
+
+Pass == /\ UNCHANGED <<board, losses>>
+        /\ toMove' = (toMove + 1) % K
+        /\ passed' = passed \cup {toMove}
+
+Next == Pass \/ \E m \in Points : Place(m)
+Inv  == \A d \in Points : board[d] = Empty \/ HasLiberty(board, d)
+=======================================================================
+\end{lstlisting}
+
+\noindent This TLA+ is checked by no tool in this repository. It is here to be compared, and TLC
+would check it.
+
+\section{The same move in Lean}
+
+Lean writes the step as a relation: \texttt{Plays s mv s'} holds when \texttt{s'} is what playing
+\texttt{mv} in \texttt{s} leaves. The state after is an ordinary second argument, so nothing needs a
+prime. Groups and liberties are written as their meaning, grown one ring at a time, exactly as the
+TLA+ grows them. Every listing below is taken from \path{projects/GoServer/spec/Board.lean}, which
+GoServer's \texttt{make spec-check} elaborates.
+
+\begin{lstlisting}[language=Lean]
+-- from projects/GoServer/spec/Board.lean
+def group (b : Pos n → Cell k) (c : Pos n) : Pos n → Bool :=
+  look (Nat.repeat (fun a => tab (grow b (b c) (look a))) (n * n) (tab (· == c)))
+
+/-- The group of `c` touches an empty point. -/
+def hasLiberty (b : Pos n → Cell k) (c : Pos n) : Bool :=
+  (cells n).any fun d => group b c d && (cells n).any fun e => adj d e && b e == .empty
+\end{lstlisting}
+
+\noindent Each ring is kept as a table (\texttt{tab}, read back by \texttt{look}). Without it, each ring
+would ask the ring before it about every point again, and the cost would grow as a power of the
+board's size. With it, the naive meaning runs in polynomial time on a small board. The step itself
+reads as the TLA+ does, with the same captured, suicide and removed points:
+
+\begin{lstlisting}[language=Lean]
+-- from projects/GoServer/spec/Board.lean
+def Plays (s : State n k) : Move n → State n k → Prop
+  | .pass, s' =>
+      s'.board = s.board ∧ s'.losses = s.losses ∧ s'.toMove = next s.toMove ∧
+      s'.passed = fun q => q == s.toMove || s.passed q
+  | .place m, s' =>
+      s.board m = .empty ∧
+      (∀ d, s'.board d = if removed s m d then .empty else placed s m d) ∧
+      (∀ q, s'.losses q = s.losses q + count (fun d => removed s m d && placed s m d == .stone q)) ∧
+      s'.toMove = next s.toMove ∧
+      s'.passed = fun _ => false
+\end{lstlisting}
+
+\section{What Lean adds: laws}
+
+In TLA+ a specification is checked by running it. In Lean it is also a mathematical object, so
+facts about it can be proved once for every board size and every number of players. The frame is
+one. TLA+ lists what does not change; in Lean it follows from the step: away from the placed point,
+a point changes only by losing a stone.
+
+\begin{lstlisting}[language=Lean]
+-- from projects/GoServer/spec/Board.lean
+theorem frame (s s' : State n k) (m d : Pos n) (h : Plays s (.place m) s') (hd : d ≠ m)
+    (hc : s'.board d ≠ s.board d) : s'.board d = .empty := by
+\end{lstlisting}
+
+\noindent The file proves three more the same way. A move on an occupied point has no result, no
+player's stone appears except the mover's at the placed point, and two results of the same move are
+equal. The last says the specification pins down the result. What it leaves free is how the result
+is computed.
+
+A specification that nothing can meet passes every check for free. This is the trap of
+\texttt{(always (implies a b))} when \texttt{a} cannot happen, and strong implication avoids it by
+also asking \texttt{(possibly a)}. The function-level version is a result for every legal move:
+
+\begin{lstlisting}[language=Lean]
+-- from projects/GoServer/spec/Board.lean
+theorem not_vacuous (s : State n k) (mv : Move n) (legal : ∀ m, mv = .place m → s.board m = .empty) :
+    ∃ s', Plays s mv s' := ⟨play s mv, play_meets_spec s mv legal⟩
+\end{lstlisting}
+
+\section{Refinement}
+
+TLA+'s deepest idea is refinement: a detailed system implements an abstract one when a mapping reads
+each detailed state as an abstract state, and every detailed step is an abstract step or changes
+nothing. The engine keeps packed cells, hashes and scratch space, and finds groups with a fast flood
+fill; none of that appears in \texttt{Plays}. In Lean, refinement is an ordinary proposition:
+
+\begin{lstlisting}[language=Lean]
+-- from projects/GoServer/spec/Board.lean
+def Refines {E : Type} (abs : E → State n k) (step : E → Move n → E) (legal : E → Move n → Prop) : Prop :=
+  ∀ e mv, legal e mv → Plays (abs e) mv (abs (step e mv))
+\end{lstlisting}
+
+\noindent The slow implementation, \texttt{play}, refines it through the identity, and that is
+proved. The Go engine is not proved to refine it. It is held to it on its logs: each logged
+position, move and result is read as a \texttt{State} and checked against \texttt{Plays}, as the
+protocol is checked against logs one layer up.
+
+\section{The invariant, and what checking it costs}
+
+The rules promise that no group is left on the board without a liberty. TLA+ states it as
+\texttt{Inv} and TLC checks it on every state of a small board. Lean can do the same: the file checks
+every position, mover and legal move of 2 by 2 boards for two, three and four players, and counts
+the cases so that zero failures does not mean zero cases. Within those bounds the invariant is a
+theorem.
+
+\begin{lstlisting}[language=Lean]
+-- from projects/GoServer/spec/Board.lean
+#guard libertyBreaks 2 2 == 0
+#guard libertyBreaks 2 3 == 0
+#guard libertyBreaks 2 4 == 0
+#guard tripleCount 2 4 > 0
+\end{lstlisting}
+
+\noindent Beyond them it is a conjecture, written as the proposition \texttt{LibertiesKept} and
+assumed by no theorem. Proving it for every board means reasoning about \texttt{group} over any
+board, which the file does not do yet. The next size up shows why bounds matter. Every position of a
+3 by 3 board for two players did not finish in eight minutes in Lean's interpreter, though the
+engine plays a move in microseconds. That is the preface's two costs again: the check is what
+grows, not the code.
+
+\section{Side by side}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{.27\linewidth}p{.33\linewidth}p{.33\linewidth}@{}}
+\toprule
+idea & TLA+ & Lean \\
+\midrule
+one step & an action over primed variables & a relation \texttt{Plays s mv s'} \\
+what does not change & \texttt{UNCHANGED} lists & stated in the step; the frame is a theorem \\
+the whole system & \texttt{Next}, a disjunction of steps & one handler per message; the protocol orders them \\
+a step that cannot happen & a deadlock found by TLC & \texttt{not\_vacuous}, proved \\
+the invariant & \texttt{Inv}, checked by TLC on small boards & checked on small boards; a conjecture beyond \\
+facts for every size & TLAPS proofs, rarely used & theorems, the normal case \\
+implementation meets spec & a refinement mapping & \texttt{Refines}, a proposition; held on logs \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The two say the same things, and an LLM writes either from the rules in a few minutes. Lean's
+advantage is that its specification is also a program and a mathematical object, so the same file
+is run on small cases, proved about for every case, and read by LeanFM's other tools. TLA+'s
+advantage is TLC, which explores a small model faster than Lean's interpreter, so it finds a bounded
+counterexample sooner.
+
+\section{Why the bottom stays small}
+
+The table's third row is the one that matters. In TLA+, \texttt{Next} for a concurrent system is a
+disjunction over every thread's steps, and the checker must try them in every order against every
+value of the shared variables. That is where its cost becomes exponential. Here there is no such
+disjunction. Because each role owns its state and handles one message at a time, the bottom layer
+is one function per message, and the protocol above it orders the messages in linear time. Shared
+memory, where a design still needs it, is confined behind one owner and specified there alone, with
+its small bound stated.
