@@ -1,4 +1,5 @@
 import LeanFM.SessionTools
+import LeanFM.SessionTools.ProtocolView
 
 /-! Tests for selfhost.mcp.protocol-view.crash (decision protocol-view-crash): the protocol view draws
 the crash model, with each role allowed to crash marked where it may crash, the roles drawn down with
@@ -77,5 +78,25 @@ def seven := "protocol S (A, B, C, D, E, F, G) {\n  M1 from A to B;\n  M2 from C
 #guard has (err (draw seven [("allowing", Json.arr (#["A", "B", "C", "D", "E", "F", "G"].map fun r => Json.str s!"(crashed {r})"))])) "at most 6 are drawn"
 -- without drops the drawing is the plain protocol's, unchanged
 #guard svgOf (draw finishes) == svgOf (draw finishes [("allowing", Json.arr #[])])
+
+-- the text's requirement marks (selfhost.mcp.protocol-view.requirement-marks): each checked row on the
+-- line its sentence starts, a satisfies entry naming the list's assumptions for its protocol
+def row (id kind name standing : String) : Json :=
+  Json.mkObj [("id", Json.str id), ("kind", Json.str kind), ("name", Json.str name), ("standing", Json.str standing),
+    ("verdict", Json.str standing), ("reading", Json.str s!"{id} reads")]
+def marksOf (text : String) (rows : Array Json) : List Json :=
+  ((requirementMarks text rows).getObjValD "marks").getArr?.toOption.getD #[] |>.toList
+def supRows := #[row "One supervisor is always up" "allows" "Supervised" "assumed", row "SupB restarts SupA" "formula" "Supervised" "proved"]
+#guard (marksOf supervised supRows).map (fun m => (m.getObjValD "line", m.getObjValD "standing", m.getObjValD "under")) ==
+  [(toJson (62 : Nat), Json.str "assumed", Json.arr #[]), (toJson (64 : Nat), Json.str "proved", Json.arr #[Json.str "One supervisor is always up"])]
+#guard has ((requirementMarks supervised supRows).getObjValD "reading").compress "1 checked under an assumption of the list"
+-- negative: an entry of another protocol is not under this one's assumption
+#guard (marksOf (supervised.replace "\"SupB restarts SupA\" => Supervised" "\"SupB restarts SupA\" => Other")
+    #[row "One supervisor is always up" "allows" "Supervised" "assumed", row "SupB restarts SupA" "formula" "Other" "proved"]).map (·.getObjValD "under")
+  == [Json.arr #[], Json.arr #[]]
+-- negative: a row whose sentence starts no line (another file's, or an implicit row) gets no mark,
+-- and a sentence quoted elsewhere on a line is not its line
+#guard marksOf supervised #[row "Not in this file" "formula" "Supervised" "proved"] == []
+#guard marksOf "x \"Ask\" => P satisfies stop;\n" #[row "Ask" "formula" "P" "proved"] == []
 
 end LeanFM.Session.CrashViewTests

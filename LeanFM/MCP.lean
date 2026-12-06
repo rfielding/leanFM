@@ -1173,6 +1173,8 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
                 let names (k : String) := (args.getObjVal? k).isOk
                 -- session_explore's outline carries the file's requirements (selfhost.requirements.tree)
                 let wants := name == "session_explore" && !names "focus" && !names "states" && !names "node"
+                -- protocol_view's text marks them too, in the answer that carries the text (selfhost.mcp.protocol-view.requirement-marks)
+                let wants := wants || (name == "protocol_view" && args.getObjValD "outline" != Json.bool false)
                 match ← (if names "file" then Trace.disk trace "ReadFile" "FileText" (LeanFM.ProjectView.protocolArgs args wants)
                     else LeanFM.ProjectView.protocolArgs args wants) with
                 | .ok args =>

@@ -192,7 +192,7 @@
 <title>LeanFM.SessionTools</title>
 <path fill="#172554" stroke="#e5e7eb" stroke-width="1.4" d="M633.5,-362C633.5,-362 547.5,-362 547.5,-362 541.5,-362 535.5,-356 535.5,-350 535.5,-350 535.5,-332 535.5,-332 535.5,-326 541.5,-320 547.5,-320 547.5,-320 633.5,-320 633.5,-320 639.5,-320 645.5,-326 645.5,-332 645.5,-332 645.5,-350 645.5,-350 645.5,-356 639.5,-362 633.5,-362"/>
 <text text-anchor="middle" x="590.5" y="-346" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">SessionTools</text>
-<text text-anchor="middle" x="590.5" y="-329" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈4400 lines</text>
+<text text-anchor="middle" x="590.5" y="-329" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈4500 lines</text>
 </g>
 <!-- LeanFM.SessionTools&#45;&gt;LeanFM.Ears -->
 <g id="edge28" class="edge">

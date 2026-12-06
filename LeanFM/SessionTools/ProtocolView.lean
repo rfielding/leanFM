@@ -296,9 +296,38 @@ def curveJson (args : Json) (roles : List String) (r : Session.Load.Result) (ser
     ("reading", Json.str s!"the same {r.sessions} sessions at 20 to 120 percent of the capacity ({Session.Load.sig3 r.capacity} per second): 95th percentile {m lo} ms at the lowest rate, {m hi} ms at the highest"),
     ("svg", Json.str (Drawing.Chart.svg spec (match themeOf args with | .dark => true | _ => false)))]
 
+/-- The marks of the file's requirement entries in its text (selfhost.mcp.protocol-view.requirement-marks):
+each checked row of the file (given by the server as _requirements) whose sentence starts a line as
+"sentence" =>, with that line, its kind, standing, verdict and reading, and for a satisfies entry of a
+protocol the list's allows entries hold an assumption for, those entries' sentences. -/
+def requirementMarks (text : String) (reqs : Array Json) : Json := Id.run do
+  let g (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
+  let lines := text.splitOn "\n"
+  let lineOf (id : String) : Option Nat :=
+    let needle := "\"" ++ id ++ "\" =>"
+    (lines.zipIdx.find? fun (l, _) => l.trimAsciiStart.toString.startsWith needle).map (·.2 + 1)
+  let allows := reqs.filter (g · "kind" == "allows")
+  let mut marks : Array Json := #[]
+  for r in reqs do
+    let id := g r "id"
+    let some line := lineOf id | continue
+    let under := if ["formula", "allowing"].contains (g r "kind") then
+        (allows.filter (g · "name" == g r "name")).toList.map (g · "id") else []
+    marks := marks.push (Json.mkObj
+      [ ("id", Json.str id), ("line", toJson line), ("kind", Json.str (g r "kind")), ("protocol", Json.str (g r "name"))
+      , ("standing", Json.str (g r "standing")), ("verdict", Json.str (g r "verdict")), ("reading", Json.str (g r "reading"))
+      , ("under", toJson under) ])
+  let n := marks.size
+  let assumed := (marks.filter fun m => (m.getObjValD "under") != Json.arr #[]).size
+  return Json.mkObj [("marks", Json.arr marks),
+    ("reading", Json.str s!"{n} requirement entr{if n == 1 then "y" else "ies"} marked in the text{if assumed == 0 then "" else s!", {assumed} checked under an assumption of the list"}")]
+
 /-- protocol_view (selfhost.mcp.protocol-view): session_explore's outline with the drawing of one
 node (default the main protocol), so the view opens on the text beside a drawing in one answer. -/
 def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json × Option RunCtx) := do
+  -- the file's checked requirements mark the text; the tree and drawings are the protocol's alone
+  let reqs := ((args.getObjValD "_requirements").getArr?).toOption
+  let args := match args with | .obj kvs => Json.obj (kvs.erase "_requirements") | j => j
   let mut made : Option RunCtx := none
   let node := (args.getObjVal? "node").toOption.getD (toJson (0 : Nat))
   let source := (args.getObjValAs? String "source").toOption.getD "possible"
@@ -427,7 +456,10 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
           ("reading", Json.str s!"requirements name {r.named.length} of {p.name}'s {r.labels.length} labels; possible, named by none: {", ".intercalate r.unnamed}")]
       | none => Json.null
     | .error _ => Json.null
-  return (((outline.setObjVal! "tool" (Json.str "protocol_view")).setObjVal! "drawing" drawing).setObjVal! "unhandled" unhandled, made)
+  let marks := match reqs with
+    | some rs => requirementMarks p.lean rs
+    | none => Json.null
+  return ((((outline.setObjVal! "tool" (Json.str "protocol_view")).setObjVal! "drawing" drawing).setObjVal! "unhandled" unhandled).setObjVal! "requirements" marks, made)
 
 def protocolView (args : Json) : Except String Json := (·.1) <$> protocolViewWith args none
 

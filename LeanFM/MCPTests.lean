@@ -237,6 +237,51 @@ def projectFilesTests : IO Unit := do
     let r ← call "session_check" args
     expect s!"a session tool refuses {label}" (rejected r && (reason r).contains needle)
 
+/-- The crash view's numbers and the text's requirement marks over a project file (selfhost.mcp.protocol-view.crash,
+selfhost.mcp.protocol-view.requirement-marks), with the project tools on and a registry of the test's own. -/
+def crashViewProjectTests : IO Unit := do
+  let expect (label : String) (ok : Bool) : IO Unit :=
+    if ok then IO.println s!"ok: {label}" else throw <| IO.userError s!"failed: {label}"
+  let was ← LeanFM.DiagramRegistry.registryPath.get
+  let reg := System.FilePath.mk ".cache" / "tests" / "crash-diagrams.jsonl"
+  LeanFM.DiagramRegistry.registryPath.set reg
+  if ← reg.pathExists then IO.FS.removeFile reg
+  try
+    -- a crash drawing's number remembers its roles down, and diagram N draws it again so (selfhost.mcp.protocol-view.crash)
+    let supAt (down : List String) : IO String := do
+      let r ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 101), ("method", "tools/call"), ("params", Json.mkObj [("name", "protocol_view"),
+        ("arguments", Json.mkObj [("project", "LeanFM"), ("file", "examples/sessions/Supervised.leanfm"), ("outline", Json.bool false), ("node", toJson (0 : Nat)),
+          ("down", Json.arr (down.map Json.str).toArray)])])]).compress
+      pure r.body
+    let up ← supAt []
+    let aDown ← supAt ["SupA"]
+    let aDownAgain ← supAt ["SupA"]
+    let numOf (body : String) : Option Nat := match Json.parse body with
+      | .ok j => ((((j.getObjValD "result").getObjValD "structuredContent").getObjValD "drawing").getObjValAs? Nat "diagram").toOption
+      | .error _ => none
+    expect s!"a drawing with SupA down has its own number, kept when drawn again ({numOf up}, {numOf aDown}, {numOf aDownAgain})"
+      (numOf up != none && numOf aDown != none && numOf up != numOf aDown && numOf aDown == numOf aDownAgain)
+    let redrawn ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 102), ("method", "tools/call"), ("params", Json.mkObj [("name", "diagram"), ("arguments", Json.mkObj [("n", toJson ((numOf aDown).getD 0))])])]).compress
+    let plain ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 104), ("method", "tools/call"), ("params", Json.mkObj [("name", "protocol_view"),
+      ("arguments", Json.mkObj [("project", "LeanFM"), ("file", "examples/sessions/Supervised.leanfm"), ("outline", Json.bool false), ("node", toJson (0 : Nat))])])]).compress
+    expect "no roles down is the same drawing as down left out, one number" (numOf plain.body == numOf up)
+    expect "diagram N of a crash drawing draws it again with its roles down" (redrawn.body.contains "drawn with SupA down" && redrawn.body.contains "lost StopA")
+    -- the text marks each requirement entry's standing, and what it was checked under (selfhost.mcp.protocol-view.requirement-marks)
+    let marked ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 103), ("method", "tools/call"), ("params", Json.mkObj [("name", "protocol_view"),
+        ("arguments", Json.mkObj [("project", "LeanFM"), ("file", "examples/sessions/Supervised.leanfm")])])]).compress
+    let marksOf : List Json := match Json.parse marked.body with
+      | .ok j => (((((j.getObjValD "result").getObjValD "structuredContent").getObjValD "requirements").getObjValD "marks").getArr?.toOption.getD #[]).toList
+      | .error _ => []
+    let mk (id : String) := marksOf.find? fun m => (m.getObjValAs? String "id").toOption == some id
+    expect "protocol_view marks the assumption assumed, and the entry checked under it proved, naming it"
+      (match mk "One supervisor is always up", mk "SupB restarts SupA" with
+       | some a, some b => a.getObjValD "standing" == Json.str "assumed" && a.getObjValD "line" == toJson (61 + 1 : Nat) &&
+           b.getObjValD "standing" == Json.str "proved" && b.getObjValD "under" == Json.arr #[Json.str "One supervisor is always up"]
+       | _, _ => false)
+    expect "the requirement rows stay out of the protocol view's tree" (!marked.body.contains "\"kind\":\"requirements\"")
+  finally
+    LeanFM.DiagramRegistry.registryPath.set was
+
 /-- project_view (LeanFM/ProjectView.lean, clause selfhost.mcp.session.navigator): the navigator's
 stages, read-only, inside each project root. Runs with the switch on. -/
 def projectViewTests : IO Unit := do
@@ -1103,6 +1148,10 @@ def main : IO Unit := do
     (twin.body.contains "diagram 99 names 2 drawings" && twin.body.contains "Twin")
   expect "a diagram another server added is seen, and the next one drawn is numbered after it, not from a count in memory"
     (d3.contains "\"diagram\":100" && listedAfter.body.contains "4 diagrams drawn so far" && !listedAfter.body.contains "(its text changed since)")
+  expect "the view host opens a numbered crash drawing with its roles down, and takes down= from the address"
+    (host.contains "for (const k of [\"allowing\", \"down\"])" && host.contains "if (down && down.length <= 400")
+  expect "the protocol view puts each mark on its line with what it was checked under"
+    (pv.contains "reqMarks = sc.requirements && Array.isArray(sc.requirements.marks)" && pv.contains "\"under \" + under.map")
   expect "the protocol view names each drawing's number" (pv.contains "\"Diagram \" + d.diagram")
   expect "protocol_view is listed with the versioned protocol view" (protoList.body.contains LeanFM.MCP.protocolViewUri && protoList.body.contains "\"protocol_view\"")
   for uri in [LeanFM.MCP.protocolViewUri, LeanFM.MCP.protocolViewBareUri] do
@@ -1335,6 +1384,7 @@ def main : IO Unit := do
   LeanFM.ServerLogs.enable
   serverInfoTests
   projectViewTests
+  crashViewProjectTests
   projectFilesTests
   let onList ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":72,\"method\":\"tools/list\"}"
   expect "MCP lists server_logs once enabled" (onList.body.contains "\"name\":\"server_logs\"")

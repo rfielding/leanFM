@@ -13,11 +13,14 @@ initialize registryPath : IO.Ref System.FilePath ← IO.mkRef (System.FilePath.m
 
 /-- The arguments that make a drawing what it is: its protocol (example, or project and file, or the
 hash of text sent inline), its part (the path of labels down to it, which an edit that renumbers the
-tree leaves alone) and its run source, nothing about how it is shown. -/
+tree leaves alone), its run source and its crash view, nothing about how it is shown. -/
 def identity (args : Json) (part : Json) : Json :=
-  let keep := ["example", "project", "file", "protocolName", "source", "seed", "service", "capacity", "rate", "sessions", "measured"]
+  -- the crash view's drops, assumption and roles down make a drawing too (selfhost.mcp.protocol-view.crash)
+  let keep := ["example", "project", "file", "protocolName", "source", "seed", "service", "capacity", "rate", "sessions", "measured",
+    "allowing", "assuming", "down"]
   let given := keep.filterMap fun k => match args.getObjVal? k with
-    | .ok v => if v == Json.null then none else some (k, v)
+    -- no roles down, or no assumption, is the same drawing as leaving them out
+    | .ok v => if v == Json.null || ((k == "down" || k == "assuming") && (v == Json.arr #[] || v == Json.str "")) then none else some (k, v)
     | .error _ => none
   let text := if (args.getObjVal? "file").isOk || (args.getObjVal? "example").isOk then [] else
     match args.getObjValAs? String "lean" with

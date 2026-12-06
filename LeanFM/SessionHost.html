@@ -231,6 +231,9 @@ async function openFirst() {
       if (query.get("measured") === "1" && !args.example) args.measured = true;
       if (args.source === "actual" || args.measured) Object.assign(args, { serverLog: !args.project || args.project === "LeanFM" ? "serve" : args.project + "/events", lastLines: 2000, allowIncomplete: true });
       // at a part (node=N) or at a numbered diagram (diagram=N): its source and its part now (selfhost.mcp.diagrams)
+      // roles drawn down, as names: down=SupA,SupB (selfhost.mcp.protocol-view.crash)
+      const down = query.get("down");
+      if (down && down.length <= 400 && /^[A-Za-z_][A-Za-z0-9_]{0,63}(,[A-Za-z_][A-Za-z0-9_]{0,63}){0,5}$/.test(down)) args.down = down.split(",");
       const node = query.get("node"), dnum = query.get("diagram");
       if (node && /^[0-9]{1,6}$/.test(node)) args.node = Number(node);
       if (dnum && /^[0-9]{1,6}$/.test(dnum)) {
@@ -238,6 +241,9 @@ async function openFirst() {
         const sc = found && found.structuredContent;
         if (!sc || found.isError) { say(String((sc && sc.reason) || "LeanFM has no such diagram.")); firstShown(); return; }
         for (const k of ["example", "project", "file"]) { delete args[k]; if (sc.source && typeof sc.source[k] === "string") args[k] = sc.source[k]; }
+        // a crash drawing's drops, assumption and roles down (selfhost.mcp.protocol-view.crash)
+        for (const k of ["allowing", "down"]) { delete args[k]; if (sc.source && Array.isArray(sc.source[k])) args[k] = sc.source[k].map(String); }
+        delete args.assuming; if (sc.source && typeof sc.source.assuming === "string") args.assuming = sc.source.assuming;
         args.node = sc.node;
       }
       toView({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: args } });

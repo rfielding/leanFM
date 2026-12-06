@@ -46,6 +46,14 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 #sources { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 #sources button { background: none; border: 0; padding: 2px 10px; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
 #sources button[aria-pressed="true"] { background: var(--sel); color: var(--fg); font-weight: 600; }
+.std { margin-left: 8px; padding: 0 5px; border-radius: 4px; font: 11px/1.5 system-ui, sans-serif; border: 1px solid var(--line); white-space: nowrap; }
+.std.proved, .std.tested { color: #4ade80; border-color: #4ade80; }
+.std.assumed { color: var(--head); border-color: var(--head); }
+.std.failing { color: #f87171; border-color: #f87171; }
+.std.sorry, .std.conjectured, .std.hint { color: var(--dim); }
+:root[data-theme="light"] .std.proved, :root[data-theme="light"] .std.tested { color: #15803d; border-color: #15803d; }
+:root[data-theme="light"] .std.failing { color: #b91c1c; border-color: #b91c1c; }
+.std .under { font-style: italic; }
 #crash { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 #crash[hidden] { display: none; }
 #crash button { background: none; border: 0; padding: 2px 8px; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
@@ -199,6 +207,20 @@ function markUnhandled() {
   const tl = unhandled && Array.isArray(unhandled.takenLines) ? unhandled.takenLines : [];
   for (const l of tl) if (rows[l - 1]) { rows[l - 1].classList.add("taken"); rows[l - 1].title = "possible, taken in this run, named by no requirement"; }
 }
+// each requirement entry's standing at the end of its line, from LeanFM's check (selfhost.mcp.protocol-view.requirement-marks)
+let reqMarks = [];
+function markRequirements() {
+  for (const m of reqMarks) {
+    const row = rows[Number(m.line) - 1];
+    if (!row || row.querySelector(".std")) continue;
+    const st = String(m.standing || "sorry");
+    const badge = el("span", "std " + (/^[a-z]+$/.test(st) ? st : "sorry"), st);
+    const under = Array.isArray(m.under) ? m.under.map(String) : [];
+    if (under.length) badge.append(" ", el("span", "under", "under " + under.map((u) => "“" + u + "”").join(", ")));
+    badge.title = String(m.reading || "");
+    row.querySelector(".tx").appendChild(badge);
+  }
+}
 function showText(lean) {
   rows = [];
   const frag = document.createDocumentFragment();
@@ -209,6 +231,7 @@ function showText(lean) {
   });
   textPane.replaceChildren(frag);
   markUnhandled();
+  markRequirements();
 }
 textPane.addEventListener("click", (e) => {
   const row = e.target.closest && e.target.closest(".ln");
@@ -503,6 +526,7 @@ function show(result) {
   if (Number.isInteger(given.seed) && given.seed > 0) seed = given.seed;
   downSet = Array.isArray(given.down) ? given.down.map(String) : [];
   unhandled = sc.unhandled && typeof sc.unhandled === "object" ? sc.unhandled : null;
+  reqMarks = sc.requirements && Array.isArray(sc.requirements.marks) ? sc.requirements.marks : [];
   buildTree(sc.tree); showText(sc.lean);
   // an answer over the host's size leaves the text out: ask for the outline alone, which carries it
   if (typeof sc.lean !== "string") {
