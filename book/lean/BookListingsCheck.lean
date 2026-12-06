@@ -52,14 +52,16 @@ def hasLists (text : String) : Bool :=
 def excerpt (body : String) : Option (String × String) :=
   match (body.trimAscii.toString).splitOn "\n" with
   | first :: rest =>
-    if first.startsWith "-- from " then some ((first.drop 8).trimAscii.toString, "\n".intercalate rest)
+    -- a Lean or LeanFM excerpt names its file in a -- comment, a TLA+ excerpt in a \* comment
+    if first.startsWith "-- from " || first.startsWith "\\* from " then
+      some ((first.drop 8).trimAscii.toString, "\n".intercalate rest)
     else none
   | [] => none
 
-/-- A listing excerpted from a Lean file: held verbatim to it, though it is not LeanFM input. -/
+/-- A listing excerpted from a Lean or TLA+ file: held verbatim to it, though it is not LeanFM input. -/
 def isLeanExcerpt (body : String) : Bool :=
   match excerpt body with
-  | some (path, _) => path.endsWith ".lean"
+  | some (path, _) => path.endsWith ".lean" || path.endsWith ".tla"
   | none => false
 
 def safePath (p : String) : Bool :=
@@ -106,7 +108,7 @@ def checkListing (body : String) : IO (Option String) := do
     unless contains fileText rest.trimAscii.toString do
       return some s!"the excerpt is not verbatim in {path}"
     -- a Lean file is elaborated where it lives (selfhost.book.bottom-layer); here it is only matched
-    if path.endsWith ".lean" then return none
+    if path.endsWith ".lean" || path.endsWith ".tla" then return none
     -- a file of only implementation blocks is no protocol: the gate below decides it
     if let .error e := sessionCheck fileText then
       unless contains e "holds only implementation blocks" do return some s!"{path}: {e}"
@@ -156,11 +158,16 @@ def selfTest : IO UInt32 := do
   expect "a teaching protocol with a race passes (issues are allowed)" ((← checkListing race).isNone)
   let fromOrders := "-- from examples/orders/Requirements.leanfm\nstructure Quote where\n  price : Nat"
   expect "a verbatim excerpt of a passing file passes" ((← checkListing fromOrders).isNone)
-  let fromBoard := "-- from projects/GoServer/spec/Board.lean\ndef count (p : Pos n → Bool) : Nat := (cells n).countP p"
+  let fromBoard := "-- from projects/GoServer/spec/Board.lean\ndef width (n : Nat) : Nat := n + 2"
   expect "a Lean excerpt is a listing to check" (isLeanExcerpt fromBoard)
   expect "a verbatim Lean excerpt passes" ((← checkListing fromBoard).isNone)
   expect "a Lean excerpt that differs from its file is refused"
-    ((← checkListing "-- from projects/GoServer/spec/Board.lean\ndef count (p : Pos n → Bool) : Nat := 0").isSome)
+    ((← checkListing "-- from projects/GoServer/spec/Board.lean\ndef width (n : Nat) : Nat := n + 3").isSome)
+  let fromTla := "\\* from projects/GoServer/spec/Board.tla\nW         == N + 2"
+  expect "a TLA+ excerpt is a listing to check" (isLeanExcerpt fromTla)
+  expect "a verbatim TLA+ excerpt passes" ((← checkListing fromTla).isNone)
+  expect "a TLA+ excerpt that differs from its file is refused"
+    ((← checkListing "\\* from projects/GoServer/spec/Board.tla\nW         == N + 3").isSome)
   expect "an excerpt not verbatim in its file is refused"
     ((← checkListing "-- from examples/orders/Requirements.leanfm\nstructure Quote where\n  cost : Nat").isSome)
   expect "an excerpt path with .. is refused" ((← checkListing "-- from ../etc/passwd\nprotocol X (A, B) { M from A to B; }").isSome)
