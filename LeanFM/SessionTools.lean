@@ -2290,11 +2290,59 @@ def interleavedAnswer (threadCount : Nat) (answer : Json) (brokenThread : Option
     |>.setObjVal! "reading" (Json.str s!"{reading} (decided over the interleavings of the protocol's {threadCount} threads: {match brokenThread with | some t => s!"thread {t} cannot always end on its own machine, so the threads were not composed; " | none => ""}an order between threads is an order of interleavings no participant observes; ask a question across threads of their causes)")
     |>.setObjVal! "brokenThread" (match brokenThread with | some t => Json.str t | none => Json.null)
 
+/-- session_ctl's answer for a formula over the protocol's model with the steps an entry's allowing
+adds (selfhost.mcp.logic.assumptions-dropped): `crashed` roles and `lost` messages. The whole state
+graph is used (never one thread's machine: a crash cuts every thread); the reading begins with the
+sentence naming what is dropped, and assumptions lists what is still assumed. -/
+def ctlDropping (args : Json) (crashed lost : List String) : Except String Json := do
+  let p ← parseProtocol args
+  let formula ← args.getObjVal? "formula"
+  let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
+  let wheresOf := conjunctsAt (conjunctTable p)
+  let b := SessionCtl.sessionBoundsOf args
+  let (d, n) ← p.global.draft p.name secretsOf b.maxDraftStates wheresOf
+  let answer ← SessionCtl.checkFormulaOn p.name (SessionCtl.withDrops d crashed lost) n formula b
+  let reading := LeanFM.Logic.Assumptions.strip ((answer.getObjValAs? String "reading").toOption.getD "")
+  let still := LeanFM.Logic.Assumptions.defaults.filter fun a =>
+    !(a == "no role crashes" && !crashed.isEmpty) && !(a == "no message is lost" && !lost.isEmpty)
+  return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
+    |>.setObjVal! "reading" (Json.str (LeanFM.Logic.Assumptions.sentenceDropping crashed lost ++ reading))
+    |>.setObjVal! "assumptions" (Json.arr (still.map Json.str).toArray)
+    |>.setObjVal! "dropped" (Json.arr ((crashed.map (s!"(crashed {·})") ++ lost.map (s!"(lost {·})")).map Json.str).toArray)
+
+/-- The drops a session_ctl call's allowing names (selfhost.mcp.logic.assumptions-dropped): crashed
+roles and lost messages, each checked against the protocol; none when the call has no allowing. -/
+def dropsOf (p : Protocol) (args : Json) : Except String (Option (List String × List String)) := do
+  match args.getObjVal? "allowing" with
+  | .error _ => return none
+  | .ok (.arr ds) =>
+    let mut crashed : List String := []
+    let mut lost : List String := []
+    for d in ds do
+      let some t := d.getStr?.toOption | throw "allowing is a list of strings such as \"(crashed Bank)\""
+      match Text.Pointer.dropOf t with
+      | some ("crashed", r) =>
+        if !p.roles.contains r then throw s!"allowing {t}: {r} is not a role of {p.name} (its roles are {", ".intercalate p.roles})"
+        crashed := crashed ++ [r]
+      | some (_, m) =>
+        if !p.global.labels.contains m then throw s!"allowing {t}: {p.name} has no message {m}"
+        lost := lost ++ [m]
+      | none => throw s!"allowing {t}: write (crashed R) for a role R or (lost M) for a message M"
+    if crashed.isEmpty && lost.isEmpty then throw "allowing names at least one drop: (crashed R) or (lost M)"
+    let threads := (SessionCtl.Threads.threads p.name p.global).length
+    if !lost.isEmpty && threads > 1 then
+      throw s!"allowing (lost ...) in a protocol of {threads} threads is not decided: cutting every thread at the loss would remove the runs in which the other threads go on"
+    return some (crashed.eraseDups, lost.eraseDups)
+  | .ok _ => throw "allowing is a list of strings such as \"(crashed Bank)\""
+
 /-- A CTL formula over one session of the protocol: the protocol's state graph handed to the
 logic tools' checker as an inline task, so `{"on": "Charge"}` holds in the state a Charge has
 just reached, and the answer carries a witness or counterexample path. -/
 def ctl (args : Json) : Except String Json := do
   let p ← parseProtocol args
+  if let some (crashed, lost) ← dropsOf p args then
+    if (args.getObjVal? "formula").toOption.isNone then throw "allowing needs a formula to decide over the model with the drops"
+    return ← ctlDropping args crashed lost
   -- the secret field paths each label carries, for the secret atom (asked, never imposed)
   let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
   let table := conjunctTable p
@@ -2357,26 +2405,6 @@ def ctl (args : Json) : Except String Json := do
       , ("reading", Json.str s!"{p.name}: {rows.length} properties suggested from the protocol, {proved} proved; pass one as formula to decide it with its path")
       , ("suggestions", Json.arr rows.toArray), ("name", Json.str p.name), ("lean", Json.str p.lean) ]
 
-/-- session_ctl's answer for a formula over the protocol's model with the steps an entry's allowing
-adds (selfhost.mcp.logic.assumptions-dropped): `crashed` roles and `lost` messages. The whole state
-graph is used (never one thread's machine: a crash cuts every thread); the reading begins with the
-sentence naming what is dropped, and assumptions lists what is still assumed. -/
-def ctlDropping (args : Json) (crashed lost : List String) : Except String Json := do
-  let p ← parseProtocol args
-  let formula ← args.getObjVal? "formula"
-  let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
-  let wheresOf := conjunctsAt (conjunctTable p)
-  let b := SessionCtl.sessionBoundsOf args
-  let (d, n) ← p.global.draft p.name secretsOf b.maxDraftStates wheresOf
-  let answer ← SessionCtl.checkFormulaOn p.name (SessionCtl.withDrops d crashed lost) n formula b
-  let reading := LeanFM.Logic.Assumptions.strip ((answer.getObjValAs? String "reading").toOption.getD "")
-  let still := LeanFM.Logic.Assumptions.defaults.filter fun a =>
-    !(a == "no role crashes" && !crashed.isEmpty) && !(a == "no message is lost" && !lost.isEmpty)
-  return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
-    |>.setObjVal! "reading" (Json.str (LeanFM.Logic.Assumptions.sentenceDropping crashed lost ++ reading))
-    |>.setObjVal! "assumptions" (Json.arr (still.map Json.str).toArray)
-    |>.setObjVal! "dropped" (Json.arr ((crashed.map (s!"(crashed {·})") ++ lost.map (s!"(lost {·})")).map Json.str).toArray)
-
 /-- Several formulas over one protocol, as ctl decides each, with the interleaved state graph built once
 for every formula that needs it (no single thread owns it and it is not composed from the threads), so a
 spec of many scenarios pays for the product once. Each answer is ctl's answer for that formula. -/
@@ -2411,6 +2439,8 @@ def ctlMany (args : Json) (formulas : List String) : List (Except String Json) :
 suggestions or faithfulness, which build their own (selfhost.mcp.model-token). -/
 def ctlDraft (args : Json) : Except String (Option (Json × Nat)) := do
   if (args.getObjVal? "faithful").isOk || (args.getObjVal? "formula").toOption.isNone then return none
+  -- a call that drops assumptions builds its own model with the dropped steps (ctlDropping)
+  if (args.getObjVal? "allowing").isOk then return none
   let p ← parseProtocol args
   -- a formula one thread owns is decided over that thread's machine, not this graph
   if let some formula := (args.getObjVal? "formula").toOption then

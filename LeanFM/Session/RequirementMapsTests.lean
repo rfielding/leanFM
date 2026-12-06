@@ -231,6 +231,18 @@ def both := "protocol Both (A, B, C) {\n  parallel {\n    q: Ask from A to B;\n 
 #guard let c := checkPointer both (.allowing "Both" "(always (possibly stop))" ["(lost Answer)"])
   c.verdict == "sorry" && has c.reading "would cut threads that go on"
 #guard (checkPointer both (.allowing "Both" "(possibly (on Answer2))" ["(lost Answer)"])).verdict == "proved"
+-- session_ctl takes the same drops as an argument, so a crash can be asked about without an entry
+def ctlAllowing (φ : String) (ds : List String) (t : String := order) : Except String Json :=
+  LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str t), ("formula", Json.str φ), ("allowing", Json.arr (ds.map Json.str).toArray)])
+def verdictOf (r : Except String Json) : String := match r with | .ok j => (j.getObjValAs? String "verdict").toOption.getD "" | .error e => e
+#guard verdictOf (ctlAllowing "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined)))))" ["(crashed Bank)"]) == "disproved"
+#guard match ctlAllowing "(possibly (lost Charge))" ["(lost Charge)"] with
+  | .ok j => (j.getObjValAs? String "reading").toOption.getD "" |>.startsWith "Assuming no role crashes; Charge may be lost: " | .error _ => false
+-- negative: the same refusals as an entry's, and a loss across threads is refused, naming why
+#guard has (verdictOf (ctlAllowing "(possibly stop)" ["(crashed Auditor)"])) "Auditor is not a role of PlaceOrder"
+#guard has (verdictOf (ctlAllowing "(possibly stop)" ["(sleeps Bank)"])) "write (crashed R)"
+#guard has (verdictOf (ctlAllowing "(possibly stop)" ["(lost Answer)"] both)) "would remove the runs"
+#guard has (verdictOf (ctlAllowing "(possibly stop)" [])) "at least one drop"
 -- a crash in that protocol is decided over the interleavings, every thread cut
 #guard (checkPointer both (.allowing "Both" "(possibly (crashed C))" ["(crashed C)"])).verdict == "proved"
 -- negative: a drop must name a role or message of the protocol
