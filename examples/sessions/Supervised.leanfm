@@ -57,3 +57,10 @@ protocol Supervised (SupA, SupB, Web, Db) {
     }
   }
 }
+
+requirements {
+  "One supervisor is always up" => Supervised allows (crashed SupA) (crashed SupB)
+    assuming (never (and (down SupA) (down SupB)));
+  "SupB restarts SupA" => Supervised satisfies
+    (always (implies (crashed SupA) (possibly (on RestartA))));
+}

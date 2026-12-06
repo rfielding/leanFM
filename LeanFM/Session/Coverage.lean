@@ -33,7 +33,7 @@ def ofText (text : String) : Except String (List Row) := do
   let (defs, acc) ← Text.readMaps text
   let entries := (acc.reqMap.getD #[]).toList
   let formulas := entries.filterMap fun (_, ptr) => match ptr with
-    | .formula name sx | .allowing name sx _ => some (name, sx)
+    | .formula name sx | .allowing name sx _ _ => some (name, sx)
     | _ => none
   -- a grammar the protocol follows says what each of its messages may be followed by, so its labels
   -- are named too (selfhost.session.api-grammar)

@@ -160,7 +160,8 @@ inductive Formula where
   | claimed (claim : String)
   /-- the step just taken was a crash of the role or a loss of the message, kind `crashed` or `lost`,
   added by an entry's allowing (selfhost.mcp.logic.assumptions-dropped): a crashed role takes no
-  further step, and a lost message is never received -/
+  further step, and a lost message is never received; kind `down`: the role has crashed on the path
+  here, true in every state after its crash -/
   | cut (kind name : String)
   /-- the step just taken carried a secret field (a path ending in `_secr`), from `sender` to
   `receiver` and named `field` when they are given -/
@@ -312,7 +313,8 @@ partial def reading : Formula → String
   | unsupported op => "the " ++ op ++ " modality holds (not supported by these tools yet)"
   | knows a t => a ++ " can derive " ++ t.render
   | claimed c => "the claim " ++ c ++ " has been made"
-  | cut k n => if k == "crashed" then n ++ " has just crashed and takes no further step" else "the message " ++ n ++ " was just lost, never received"
+  | cut k n => if k == "crashed" then n ++ " has just crashed and takes no further step"
+      else if k == "down" then n ++ " is down" else "the message " ++ n ++ " was just lost, never received"
   | secret a b f => "a secret" ++ (match f with | some x => " " ++ x | none => "") ++ " was just sent" ++
       (match a with | some x => " by " ++ x | none => "") ++ (match b with | some x => " to " ++ x | none => "")
   | whereAtom c => "the message just delivered keeps " ++ c
@@ -1230,6 +1232,7 @@ partial def sexprFormula (ts : Array SexprTok) (b : Bounds) (depth : Nat) : Stat
     | "claimed" => return .claimed (← nameArg ())
     | "crashed" => return .cut "crashed" (← nameArg ())
     | "lost" => return .cut "lost" (← nameArg ())
+    | "down" => return .cut "down" (← nameArg ())
     | "secret" =>
       let rec kv (fr to fi : Option String) : StateT SexprState (Except String) Formula := do
         match ← next () with
@@ -1383,6 +1386,7 @@ partial def parseFormula (j : Json) (depth : Nat := 0) (bnd : Bounds := bounds) 
       | "claimed" => atomStr .claimed
       | "crashed" => atomStr (.cut "crashed")
       | "lost" => atomStr (.cut "lost")
+      | "down" => atomStr (.cut "down")
       | "knows" => throw Dag.retiredKnows
       | "derives" =>
         let actor ← match (arg.getObjVal? "actor").toOption.bind str? with
@@ -1618,8 +1622,11 @@ def unknownAtoms (t : TaskModel) (f : Formula) : List String :=
     | .field m _ _ => if t.messages.contains m then none else some ("unknown message " ++ m ++ " for task " ++ t.id)
     | .claimed c => if t.transitions.any (·.claim == some c) then none
         else some ("no transition of task " ++ t.id ++ " makes the claim " ++ c)
-    | .cut k n => if t.transitions.any (·.message == k ++ " " ++ n) then none
-        else some s!"({k} {n}) is about a step the model of task {t.id} never takes: write allowing ({k} {n}) on the entry, which adds it"
+    | .cut k n =>
+        let step := if k == "down" then s!"crashed {n}" else k ++ " " ++ n
+        let drop := if k == "down" then s!"crashed {n}" else s!"{k} {n}"
+        if t.transitions.any (·.message == step) then none
+        else some s!"({k} {n}) is about a step the model of task {t.id} never takes: write allowing ({drop}) on the entry, which adds it"
     | .knows a v => if !t.knowers.any (·.1 == a) then
           some ("actor " ++ a ++ " has no declared knowledge in task " ++ t.id ++ "; add it to the draft's knowledge field")
         -- asking whether an actor knows a term is a secrecy question; marking the term asks it
@@ -1841,6 +1848,12 @@ def knowsSet (m : Model) (r : String) (s : Array Bool) : Array Bool := Id.run do
 /-- A step another role can take: one sent by a role outside the coalition, or a stutter step,
 which no one sends (selfhost.logic.atl). -/
 def advStep (rs : List String) (os : List String) : Bool := os.isEmpty || os.any (!rs.contains ·)
+/-- The roles down in a state of a model with crashes (selfhost.mcp.logic.assumptions-dropped): the
+copies a crash makes are named `state|R down`, one suffix per role down. -/
+def downsOf (state : String) : List String :=
+  (state.splitOn "|").drop 1 |>.filterMap fun part =>
+    if part.endsWith " down" then some (part.dropEnd 5).toString else none
+
 /-- Who owns a crash or a loss step (selfhost.mcp.logic.assumptions-dropped): no role; a name no role can
 have, since role names are identifiers. -/
 def environment : String := "the environment"
@@ -1874,7 +1887,8 @@ partial def satTree (m : Model) : Formula → Array Bool
   | .terminal => m.nodes.map (fun n => m.task.terminals.contains n.state)
   | .violated => m.nodes.map (·.breach)
   | .claimed c => m.nodes.map (·.claims.contains c)
-  | .cut k n => m.nodes.map (·.message == some (k ++ " " ++ n))
+  | .cut k n => if k == "down" then m.nodes.map (fun nd => Model.downsOf nd.state |>.contains n)
+      else m.nodes.map (·.message == some (k ++ " " ++ n))
   | .secret a b f => m.nodes.map fun n =>
       !n.secrets.isEmpty && (a.all (n.sender == some ·)) && (b.all (n.receiver == some ·)) &&
       (f.all fun x => n.secrets.any (secretPathNames x))
@@ -2626,12 +2640,49 @@ def Assumptions.sentence : String := s!"Assuming {" and ".intercalate Assumption
 
 /-- The sentence for an entry that drops assumptions (selfhost.mcp.logic.assumptions): what it keeps,
 then what it allows, as Assuming no message is lost; Server may crash: -/
-def Assumptions.sentenceDropping (crashed lost : List String) : String :=
+def Assumptions.sentenceDropping (crashed lost : List String) (assumed : Option String := none) : String :=
   let kept := (if lost.isEmpty then ["no message is lost"] else []) ++ (if crashed.isEmpty then ["no role crashes"] else [])
   let dropped := lost.map (s!"{·} may be lost") ++ crashed.map (s!"{·} may crash")
   let k := " and ".intercalate kept
   let d := " and ".intercalate dropped
-  s!"Assuming {k}{if !kept.isEmpty && !dropped.isEmpty then "; " else ""}{d}: "
+  let a := match assumed with | some r => s!"; {r}" | none => ""
+  s!"Assuming {k}{if !kept.isEmpty && !dropped.isEmpty then "; " else ""}{d}{a}: "
+
+/-- An assumption about which roles are down together (selfhost.mcp.logic.assumptions-dropped): the
+formula of down atoms an always or never states, joined by not, and, or and implies; an error naming
+what else it reads. -/
+partial def Assumptions.downBody (f : Formula) : Except String Formula :=
+  let rec plain : Formula → Bool
+    | .tt | .ff | .cut "down" _ => true
+    | .not g => plain g
+    | .and gs | .or gs => gs.all plain
+    | .implies a b => plain a && plain b
+    | _ => false
+  match f.unfold with
+  -- several assumptions together (a list's and an entry's): each must hold
+  | .and fs => do return .and (← fs.mapM downBody)
+  | .ag g => if plain g then .ok g else .error "an assumption reads only down atoms, joined by not, and, or and implies"
+  | .not (.ef g) => if plain g then .ok (.not g) else .error "an assumption reads only down atoms, joined by not, and, or and implies"
+  | _ => .error "an assumption is an always or a never over down atoms, such as (never (and (down A) (down B)))"
+
+/-- Whether a set of roles down satisfies an assumption's body. -/
+partial def Assumptions.holdsDown (downs : List String) : Formula → Bool
+  | .tt => true
+  | .ff => false
+  | .cut "down" r => downs.contains r
+  | .not g => !holdsDown downs g
+  | .and gs => gs.all (holdsDown downs)
+  | .or gs => gs.any (holdsDown downs)
+  | .implies a b => !holdsDown downs a || holdsDown downs b
+  | _ => false
+
+/-- The roles an assumption's body names. -/
+partial def Assumptions.downRoles : Formula → List String
+  | .cut "down" r => [r]
+  | .not g => downRoles g
+  | .and gs | .or gs => gs.flatMap downRoles
+  | .implies a b => downRoles a ++ downRoles b
+  | _ => []
 
 /-- A reading without the sentence, for a report that lists many answers and states it once. -/
 def Assumptions.strip (reading : String) : String :=

@@ -556,7 +556,8 @@ open LeanFM.Session.Text in
 def pointerFields : Pointer → List (String × Json)
   | .protocol n => [("kind", "protocol"), ("name", Json.str n), ("viewer", "explore")]
   | .formula n φ => [("kind", "formula"), ("name", Json.str n), ("formula", Json.str φ), ("viewer", "ctl")]
-  | .allowing n φ ds => [("kind", "allowing"), ("name", Json.str n), ("formula", Json.str φ), ("allowing", toJson ds), ("viewer", "ctl")]
+  | .allowing n φ ds ψ => [("kind", "allowing"), ("name", Json.str n), ("formula", Json.str φ), ("allowing", toJson ds), ("assuming", Json.str ψ), ("viewer", "ctl")]
+  | .allows n ds ψ => [("kind", "allows"), ("name", Json.str n), ("allowing", toJson ds), ("assuming", Json.str ψ), ("viewer", "text")]
   | .sorry_ note => [("kind", "sorry"), ("text", Json.str note), ("viewer", "text")]
   | .signal c start => [("kind", "signal"), ("claim", Json.str c), ("from", Json.str start), ("viewer", "text")]
   | .follows n a rs => [("kind", "follows"), ("name", Json.str n), ("api", Json.str a), ("roles", toJson rs), ("viewer", "text")]
@@ -708,7 +709,8 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
   let fileOf (path : String) := files.find? (·.path == path)
   let ptr : Option Pointer := match kind with
     | "protocol" => some (.protocol (g "name")) | "formula" => some (.formula (g "name") (g "formula"))
-    | "allowing" => some (.allowing (g "name") (g "formula") (((row.getObjValD "allowing").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)))
+    | "allowing" => some (.allowing (g "name") (g "formula") (((row.getObjValD "allowing").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)) (g "assuming"))
+    | "allows" => some (.allows (g "name") (((row.getObjValD "allowing").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)) (g "assuming"))
     | "sorry" => some (.sorry_ (g "text")) | "signal" => some (.signal (g "claim") (g "from"))
     | "follows" => some (.follows (g "name") (g "api") (((row.getObjValD "roles").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)))
     | _ => none
@@ -737,12 +739,12 @@ def checkRow (p : Project) (protocols : Array String) (files : Array MapFile) (r
       let some qt := textFor Q | return put (failed s!"refines by {Q}: no protocol {Q} here or in {imp.path}")
       -- an allowing entry over P is a formula requirement over P too, re-checked over Q with its drops
       let overPD := imp.reqMap.filterMap fun (n, x) => match x with
-        | .formula q φ => if q == P then some (n, φ, ([] : List String)) else none
-        | .allowing q φ ds => if q == P then some (n, φ, ds) else none
+        | .formula q φ => if q == P then some (n, φ, ([] : List String), "") else none
+        | .allowing q φ ds ψ => if q == P then some (n, φ, ds, ψ) else none
         | _ => none
-      let overP := overPD.map fun (n, φ, _) => (n, φ)
-      let results ← overPD.mapM fun (n, φ, ds) => do
-        pure (n, φ, ← checkPointerKept qt (if ds.isEmpty then .formula Q φ else .allowing Q φ ds))
+      let overP := overPD.map fun (n, φ, _, _) => (n, φ)
+      let results ← overPD.mapM fun (n, φ, ds, ψ) => do
+        pure (n, φ, ← checkPointerKept qt (if ds.isEmpty then .formula Q φ else .allowing Q φ ds ψ))
       let bad := results.filter (·.2.2.failing)
       let compiled : Compiled := { name := Q, ruleCount := overP.length, formulas := (overP.take shownRules) }
       if bad.isEmpty then

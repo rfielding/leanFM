@@ -95,6 +95,31 @@ carries where it must, since dropping an assumption only adds runs. A part that 
 proved by a finite witness, stays proved; a part that claims every run, disproved by a finite
 counterexample, stays disproved. Anything else is sorry, its CTL shown and the reason named.
 
+\subsection{Assumptions about which roles are down}
+
+The worked example \texttt{Supervised.leanfm} has two supervisors that watch each other. Dropping
+both, with \texttt{allowing (crashed SupA) (crashed SupB)}, is too much: both may be down at once,
+and nobody restarts \texttt{SupA}. An entry can add back a weaker assumption after its drops,
+\texttt{assuming (never (and (down SupA) (down SupB)))}: one supervisor is always up. The atom
+\texttt{(down R)} holds in every state after \texttt{R} has crashed, and the assumption keeps only
+the crash steps after which it still holds.
+
+An assumption can also be an entry of the list itself, so the list says what world its requirements
+hold in:
+
+\begin{lstlisting}[language=LeanFM]
+-- from examples/sessions/Supervised.leanfm
+requirements {
+  "One supervisor is always up" => Supervised allows (crashed SupA) (crashed SupB)
+    assuming (never (and (down SupA) (down SupB)));
+  "SupB restarts SupA" => Supervised satisfies
+    (always (implies (crashed SupA) (possibly (on RestartA))));
+}
+\end{lstlisting}
+
+Every \texttt{Supervised satisfies} entry of the list is then checked under the assumption, so the
+second entry is proved. The assumption itself is shown as assumed, neither proved nor sorry.
+
 \section{Service levels}\label{sec:service-levels}
 
 Most service levels are claims about measured values, not message order: throughput stays

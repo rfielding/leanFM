@@ -130,7 +130,7 @@ def withAxiom : Json := Json.mkObj [
 #guard let c := conjectureChecked "discrete log is hard"; c.standing == "conjectured" && (c.reading.splitOn "discrete log is hard").length > 1
 #guard status (sorryChecked "") (some (conjectureChecked "x")) == "conjectured"
 #guard status (checkPointer two (.formula "PlaceOrder" "(AG (not (on Pay)))")) (some (conjectureChecked "x")) == "failing"
-#guard standings == ["proved", "tested", "conjectured", "sorry", "failing"]
+#guard standings == ["proved", "tested", "conjectured", "assumed", "sorry", "failing"]
 #guard match Text.readMaps "import LeanFM.Session.Syntax\nimplementation Go of Orders.Requirements {\n  \"pay\" => conjecture \"HMAC-SHA256 cannot be forged without the key\";\n}\n" with
   | .ok (_, a) => a.impls.toList.any fun d => d.entries == [("pay", .conjecture "HMAC-SHA256 cannot be forged without the key")]
   | .error _ => false
@@ -184,14 +184,14 @@ that model cannot be built, a default verdict carries only where it must: an all
 proved, an all-universal part disproved; anything else is sorry with its CTL. -/
 
 #guard (mapOf (withMap "  \"r\" => PlaceOrder satisfies (possibly (on Receipt)) allowing (crashed Bank) (lost Charge);\n")).toOption ==
-  some [("r", .allowing "PlaceOrder" "(possibly (on Receipt))" ["(crashed Bank)", "(lost Charge)"])]
+  some [("r", .allowing "PlaceOrder" "(possibly (on Receipt))" ["(crashed Bank)", "(lost Charge)"] "")]
 -- negative: a drop of no known kind is refused where it stands
 #guard refused (withMap "  \"r\" => PlaceOrder satisfies (possibly (on Receipt)) allowing (sleeps Bank);\n") "write (crashed R) for a role R or (lost M)"
 -- a drop is exactly one parenthesized pair; stray or nested parentheses are refused
 #guard Text.Pointer.dropOf "(crashed Bank)" == some ("crashed", "Bank") && Text.Pointer.dropOf " (lost Charge) " == some ("lost", "Charge")
 #guard Text.Pointer.dropOf "crashed Bank)" == none && Text.Pointer.dropOf "((crashed Bank))" == none &&
   Text.Pointer.dropOf "(crashed (Bank))" == none && Text.Pointer.dropOf "crashed Bank" == none
-def allowing (φ : String) (drops : List String) : Checked := checkPointer (withMap "") (.allowing "PlaceOrder" φ drops)
+def allowing (φ : String) (drops : List String) : Checked := checkPointer (withMap "") (.allowing "PlaceOrder" φ drops "")
 def has (s part : String) : Bool := (s.splitOn part).length > 1
 -- a run that exists by default still exists when the bank may crash: proved, saying what it allows
 #guard (allowing "(possibly (on Receipt))" ["(crashed Bank)"]).verdict == "proved"
@@ -228,9 +228,9 @@ def planned := order.replace "      x: Declined from Bank to Shop cause c;\n    
   "      x: Declined from Bank to Shop cause c;\n      PaymentDeclined from Shop to Client cause x status 402;\n    } or {\n      NoAnswer at Shop;\n      Unknown from Shop to Client cause p after 5000 ms;\n    }"
 def answered := "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined) (on Unknown)))))"
 #guard planned != order
-#guard (checkPointer planned (.allowing "PlaceOrder" answered ["(crashed Bank)"])).verdict == "proved"
+#guard (checkPointer planned (.allowing "PlaceOrder" answered ["(crashed Bank)"] "")).verdict == "proved"
 -- negative: the plan covers the bank, not the shop: a shop crash still leaves the client waiting
-#guard has (checkPointer planned (.allowing "PlaceOrder" answered ["(crashed Shop)"])).reading "crashed Shop (and stays there)"
+#guard has (checkPointer planned (.allowing "PlaceOrder" answered ["(crashed Shop)"] "")).reading "crashed Shop (and stays there)"
 -- negative: a crash step only where the role still takes part: after Receipt, the bank has nothing left
 #guard (allowing "(never (and (on Receipt) (someNext (crashed Bank))))" ["(crashed Bank)"]).verdict == "proved"
 -- negative: (crashed R) without the allowing that adds the step is refused, naming the allowing to write
@@ -243,19 +243,57 @@ def answered := "(always (implies (on Pay) (inevitably (or (on Receipt) (on Paym
 #guard (checkPointer (withMap "") (.formula "PlaceOrder" "(can (Shop Bank) (eventually (on Receipt)))")).verdict == "proved"
 -- a loss in a protocol of several threads keeps the carry: cutting every thread would remove runs
 def both := "protocol Both (A, B, C) {\n  parallel {\n    q: Ask from A to B;\n    Answer from B to A cause q;\n  } and {\n    r: Ask2 from A to C;\n    Answer2 from C to A cause r;\n  }\n}"
-#guard let c := checkPointer both (.allowing "Both" "(always (possibly stop))" ["(lost Answer)"])
+#guard let c := checkPointer both (.allowing "Both" "(always (possibly stop))" ["(lost Answer)"] "")
   c.verdict == "sorry" && has c.reading "would cut threads that go on"
-#guard (checkPointer both (.allowing "Both" "(possibly (on Answer2))" ["(lost Answer)"])).verdict == "proved"
+#guard (checkPointer both (.allowing "Both" "(possibly (on Answer2))" ["(lost Answer)"] "")).verdict == "proved"
 -- a Kubernetes-style app: Web and Db heartbeat to SupA, and two supervisors keep each other alive; a
 -- watcher's timeout branch is its plan, and a formula one thread owns is decided on that thread's machine
-def supervised := include_str "../../examples/sessions/Supervised.leanfm"
-def sup (φ : String) (ds : List String) : Checked := checkPointer supervised (.allowing "Supervised" φ ds)
+-- the file with its requirement list, and its protocol alone (the text before the list)
+def supervisedFile := include_str "../../examples/sessions/Supervised.leanfm"
+def supervised := (supervisedFile.splitOn "\nrequirements {").head!
+def sup (φ : String) (ds : List String) : Checked := checkPointer supervised (.allowing "Supervised" φ ds "")
 #guard (sup "(always (implies (crashed Web) (inevitably (or (on RestartWeb) (lost StopWeb)))))" ["(crashed Web)"]).verdict == "proved"
 #guard (sup "(always (implies (crashed SupA) (possibly (on RestartA))))" ["(crashed SupA)"]).verdict == "proved"
 -- negative: while SupA is down nobody restarts Web; the counterexample is the crash itself
 #guard let c := sup "(always (implies (crashed SupA) (possibly (on RestartWeb))))" ["(crashed SupA)"]
   c.verdict == "disproved" && has c.reading "counterexample: crashed SupA"
 #guard (sup "(always (implies (crashed Web) (never (on WebAlive))))" ["(crashed Web)"]).verdict == "proved"
+-- an assumption adds back a weaker one: one supervisor is always up (selfhost.mcp.logic.assumptions-dropped)
+def bothSup : List String := ["(crashed SupA)", "(crashed SupB)"]
+def oneUp := "(never (and (down SupA) (down SupB)))"
+def restartsA := "(always (implies (crashed SupA) (possibly (on RestartA))))"
+-- without it SupB may be down too, and nobody restarts SupA
+#guard (sup restartsA bothSup).verdict == "disproved"
+#guard let c := checkPointer supervised (.allowing "Supervised" restartsA bothSup oneUp)
+  c.verdict == "proved" && c.reading.startsWith "Assuming no message is lost; SupA may crash and SupB may crash; on every path, never (SupA is down and SupB is down): "
+#guard (checkPointer supervised (.allowing "Supervised" "(possibly (and (down SupA) (down SupB)))" bothSup oneUp)).verdict == "disproved"
+#guard (sup "(possibly (and (down SupA) (down SupB)))" bothSup).verdict == "proved"
+-- (down R) holds after the crash step too, where (crashed R) holds only on it
+#guard (sup "(always (implies (crashed Web) (allNext (down Web))))" ["(crashed Web)"]).verdict == "proved"
+-- negative: an assumption is an always or never over down atoms of roles the entry lets crash
+#guard has (checkPointer supervised (.allowing "Supervised" restartsA bothSup "(possibly (down SupA))")).reading "an assumption is an always or a never"
+#guard has (checkPointer supervised (.allowing "Supervised" restartsA bothSup "(never (on RestartA))")).reading "reads only down atoms"
+#guard has (checkPointer supervised (.allowing "Supervised" restartsA ["(crashed SupA)"] oneUp)).reading "(down SupB) names a role the entry does not let crash"
+-- an assumption can be an entry of the list: every Supervised satisfies entry is checked under it
+-- the list ending examples/sessions/Supervised.leanfm, which the book prints as an excerpt
+def supEntries := "requirements {\n  \"One supervisor is always up\" => Supervised allows (crashed SupA) (crashed SupB)
+    assuming (never (and (down SupA) (down SupB)));
+  \"SupB restarts SupA\" => Supervised satisfies
+    (always (implies (crashed SupA) (possibly (on RestartA))));
+}
+"
+def supList := supervised ++ "\n" ++ supEntries
+#guard supList == supervisedFile
+#guard (mapOf supList).toOption.map (·.map (·.2)) == some [.allows "Supervised" bothSup oneUp, .formula "Supervised" restartsA]
+#guard let c := checkPointer supList (.allows "Supervised" bothSup oneUp)
+  c.verdict == "assumed" && c.standing == "assumed" && !c.met && !c.failing && !c.usesSorry && has c.reading "never (SupA is down and SupB is down)"
+#guard let c := checkPointer supList (.formula "Supervised" restartsA)
+  c.verdict == "proved" && has c.reading "SupA may crash and SupB may crash"
+-- negative: the same formula in a list with no assumption names a crash its model never takes
+#guard has (checkPointer supervised (.formula "Supervised" restartsA)).reading "write allowing (crashed SupA)"
+-- negative: an allows entry naming a role the protocol lacks is refused where it is checked
+#guard has (checkPointer supList (.allows "Supervised" ["(crashed Cache)"] "")).reading "Cache is not a role of Supervised"
+
 -- the heartbeat races the watcher's deadline, and session_check says so: an alive but slow sender looks down
 #guard match LeanFM.SessionTools.check (Json.mkObj [("lean", Json.str supervised)]) with
   | .ok j => has (j.getObjValD "issues").compress "no single role decides a choice, so it is a race: Web starts WebAlive; SupA starts WebSilent or StopWeb"
@@ -273,8 +311,16 @@ def verdictOf (r : Except String Json) : String := match r with | .ok j => (j.ge
 #guard has (verdictOf (ctlAllowing "(possibly stop)" ["(sleeps Bank)"])) "write (crashed R)"
 #guard has (verdictOf (ctlAllowing "(possibly stop)" ["(lost Answer)"] both)) "would remove the runs"
 #guard has (verdictOf (ctlAllowing "(possibly stop)" [])) "at least one drop"
+-- session_ctl takes the same assumption: with it, both supervisors are never down together
+def ctlAssuming (φ ψ : String) : Except String Json :=
+  LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str supervised), ("formula", Json.str φ),
+    ("allowing", Json.arr #["(crashed SupA)", "(crashed SupB)"]), ("assuming", Json.str ψ)])
+#guard verdictOf (ctlAssuming "(possibly (and (down SupA) (down SupB)))" "") == "proved"
+#guard verdictOf (ctlAssuming "(possibly (and (down SupA) (down SupB)))" oneUp) == "disproved"
+-- negative: an assumption that is not an always or never over down atoms is refused
+#guard has (verdictOf (ctlAssuming "(possibly stop)" "(possibly (down SupA))")) "an always or a never over down atoms"
 -- a crash in that protocol is decided over the interleavings, every thread cut
-#guard (checkPointer both (.allowing "Both" "(possibly (crashed C))" ["(crashed C)"])).verdict == "proved"
+#guard (checkPointer both (.allowing "Both" "(possibly (crashed C))" ["(crashed C)"] "")).verdict == "proved"
 -- negative: a drop must name a role or message of the protocol
 #guard has (allowing "(possibly (on Receipt))" ["(crashed Auditor)"]).reading "Auditor is not a role of PlaceOrder"
 #guard (allowing "(possibly (on Receipt))" ["(lost Refund)"]).failing

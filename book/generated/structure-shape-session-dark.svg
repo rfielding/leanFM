@@ -84,7 +84,7 @@
 <title>LeanFM.Logic</title>
 <path fill="#172554" stroke="#e5e7eb" stroke-width="1.4" d="M236.5,-170C236.5,-170 152.5,-170 152.5,-170 146.5,-170 140.5,-164 140.5,-158 140.5,-158 140.5,-140 140.5,-140 140.5,-134 146.5,-128 152.5,-128 152.5,-128 236.5,-128 236.5,-128 242.5,-128 248.5,-134 248.5,-140 248.5,-140 248.5,-158 248.5,-158 248.5,-164 242.5,-170 236.5,-170"/>
 <text text-anchor="middle" x="194.5" y="-154" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">Logic</text>
-<text text-anchor="middle" x="194.5" y="-137" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈3900 lines</text>
+<text text-anchor="middle" x="194.5" y="-137" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈4000 lines</text>
 </g>
 <!-- LeanFM.Logic&#45;&gt;LeanFM.Artifacts -->
 <g id="edge15" class="edge">
@@ -366,7 +366,7 @@
 <title>LeanFM.RequirementCtl</title>
 <path fill="#052e16" stroke="#e5e7eb" stroke-width="1.4" d="M568.5,-618C568.5,-618 458.5,-618 458.5,-618 452.5,-618 446.5,-612 446.5,-606 446.5,-606 446.5,-588 446.5,-588 446.5,-582 452.5,-576 458.5,-576 458.5,-576 568.5,-576 568.5,-576 574.5,-576 580.5,-582 580.5,-588 580.5,-588 580.5,-606 580.5,-606 580.5,-612 574.5,-618 568.5,-618"/>
 <text text-anchor="middle" x="513.5" y="-602" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">RequirementCtl</text>
-<text text-anchor="middle" x="513.5" y="-585" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈400 lines</text>
+<text text-anchor="middle" x="513.5" y="-585" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈500 lines</text>
 </g>
 <!-- LeanFM.RequirementCtl&#45;&gt;LeanFM.SessionTools -->
 <g id="edge21" class="edge">

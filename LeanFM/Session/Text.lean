@@ -119,9 +119,13 @@ over one (`P satisfies φ`, φ an s-expression), or `sorry` with an optional not
 inductive Pointer where
   | protocol (name : String)
   | formula (name : String) (sexpr : String)
-  /-- `P satisfies φ allowing (crashed R) (lost M)`: φ over P with those assumptions dropped
-  (selfhost.mcp.logic.assumptions); each drop as written, `(crashed R)` or `(lost M)` -/
-  | allowing (name : String) (sexpr : String) (drops : List String)
+  /-- `P satisfies φ allowing (crashed R) (lost M) [assuming ψ]`: φ over P with those assumptions dropped
+  (selfhost.mcp.logic.assumptions); each drop as written, `(crashed R)` or `(lost M)`, and ψ, empty
+  when none, which says which roles may be down together (selfhost.mcp.logic.assumptions-dropped) -/
+  | allowing (name : String) (sexpr : String) (drops : List String) (assuming : String)
+  /-- `P allows (crashed R) ... [assuming ψ]`: an assumption of the requirement list, under which every
+  `P satisfies φ` entry of the list is checked (selfhost.mcp.logic.assumptions-dropped) -/
+  | allows (name : String) (drops : List String) (assuming : String)
   | sorry_ (note : String)
   /-- a claim about measured values in check_signal's words, checked from `start` when given
   (selfhost.requirements.signal) -/
@@ -136,7 +140,7 @@ inductive Pointer where
 def Pointer.dropOf (d : String) : Option (String × String) :=
   let t := d.trimAscii.toString
   if !(t.startsWith "(" && t.endsWith ")") then none else
-  let inner := (t.drop 1).dropRight 1
+  let inner := (t.drop 1).dropEnd 1
   if inner.any (fun c => c == '(' || c == ')') then none else
   match (inner.toString.splitOn " ").filter (· != "") with
   | ["crashed", r] => some ("crashed", r)
@@ -1140,6 +1144,14 @@ def pointerOf (stx : Lean.Syntax) : R Pointer := do
       if rest[0].getAtomVal.trimAscii.toString == "⊨" then failAt rest[0] "write satisfies, not ⊨"
       let φ := rest[1].getAtomVal
       if φ.length > (← get).lim.maxBytes then failAt rest "the formula is too long"
+      -- P allows (crashed R) ... [assuming ψ]: an assumption of the list
+      if rest[0].getAtomVal.trimAscii.toString == "allows" then
+        let drops := rest[1].getArgs.toList.map (·.getAtomVal)
+        if drops.isEmpty then failAt rest "allows names what the list drops: (crashed R) or (lost M)"
+        for d in drops do
+          if (Pointer.dropOf d).isNone then failAt rest s!"allows {d}: write (crashed R) for a role R or (lost M) for a message M"
+        let assume := if rest.getNumArgs ≥ 3 && rest[2].getNumArgs ≥ 2 then rest[2][1].getAtomVal else ""
+        return .allows n drops assume
       if rest.getNumArgs ≥ 3 && rest[2].getNumArgs ≥ 2 then
         let drops := rest[2][1].getArgs.toList.map (·.getAtomVal)
         if drops.isEmpty then failAt rest[2] "allowing names what the entry drops: (crashed R) or (lost M)"
@@ -1147,7 +1159,8 @@ def pointerOf (stx : Lean.Syntax) : R Pointer := do
           match Pointer.dropOf d with
           | some _ => pure ()
           | none => failAt rest[2] s!"allowing {d}: write (crashed R) for a role R or (lost M) for a message M"
-        return .allowing n φ drops
+        let assume := if rest[2].getNumArgs ≥ 3 && rest[2][2].getNumArgs ≥ 2 then rest[2][2][1].getAtomVal else ""
+        return .allowing n φ drops assume
       return .formula n φ
     return .protocol n
   let note := if stx[1].getNumArgs ≥ 1 then (stx[1][0].isStrLit?).getD "" else ""
@@ -1168,7 +1181,7 @@ def requirementsDecl (defs : List Def) (body : Lean.Syntax) : R (Array (String �
       shorts := shorts.push (short, n)
     let p ← pointerOf e[3]
     match p with
-    | .protocol q | .formula q _ | .allowing q _ _ =>
+    | .protocol q | .formula q _ | .allowing q _ _ _ | .allows q _ _ =>
       unless defs.any (·.name == q) do failAt e[3] s!"requirement \"{n}\": no protocol {q} is defined in this file"
     | .follows q api roles =>
       let some main := defs.find? (·.name == q) | failAt e[3] s!"requirement \"{n}\": no protocol {q} is defined in this file"

@@ -48,9 +48,11 @@ structure Checked where
   ctl : Option Compiled := none
 
 /-- The standing an entry's check gives (selfhost.requirements.standing): a run that conforms or
-meets its formula is tested, any other met entry proved; a hint has none. -/
+meets its formula is tested, any other met entry proved; a hint has none; an assumption entry is
+assumed: it holds by statement, never by check. -/
 def Checked.standing (c : Checked) : String :=
   if c.failing then "failing"
+  else if c.verdict == "assumed" then "assumed"
   else if c.met && (c.verdict == "tested" || c.verdict == "conforms") then "tested"
   else if c.verdict == "conjectured" then "conjectured"
   else if c.met && c.verdict == "proof" then "proved"
@@ -75,12 +77,12 @@ def get (a : Json) (k : String) : String := (a.getObjValAs? String k).toOption.g
 
 /-- The protocol a pointer names, if any. -/
 def pointerProtocol : Text.Pointer → Option String
-  | .protocol n | .formula n _ | .allowing n _ _ | .follows n _ _ => some n | .sorry_ _ | .signal _ _ => none
+  | .protocol n | .formula n _ | .allowing n _ _ _ | .allows n _ _ | .follows n _ _ => some n | .sorry_ _ | .signal _ _ => none
 
 /-- `n satisfies φ allowing drops` (selfhost.mcp.logic.assumptions): each drop names a role or a message
 of n; until LeanFM builds the model with those steps, the entry is decided only where a default verdict
 carries over (Logic.Formula.carry) and is otherwise sorry with its CTL, naming the part left open. -/
-def checkAllowing (text n φ : String) (drops : List String) : Checked :=
+def checkAllowing (text n φ : String) (drops : List String) (assume : String := "") : Checked :=
   let compiled : Compiled := { name := n, ruleCount := 1, formulas := [("formula", φ)] }
   match Text.textThrough text n, LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str text), ("protocolName", Json.str n)]) with
   | .error e, _ | _, .error e => failed e
@@ -93,6 +95,9 @@ def checkAllowing (text n φ : String) (drops : List String) : Checked :=
     | some r, _ => failed s!"allowing (crashed {r}): {r} is not a role of {n} (its roles are {", ".intercalate p.roles})"
     | _, some m => failed s!"allowing (lost {m}): {n} has no message {m}"
     | none, none =>
+    match LeanFM.SessionTools.assumptionOf assume crashed with
+    | .error e => { failed e with ctl := some compiled }
+    | .ok _ =>
       let decideText (f : String) : Except String Json := LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str t), ("formula", Json.str f)])
       let sentence := LeanFM.Logic.Assumptions.sentenceDropping crashed lost
       -- the default model's verdict carried over, where the model with the drops cannot be built
@@ -116,7 +121,7 @@ def checkAllowing (text n φ : String) (drops : List String) : Checked :=
       if !lost.isEmpty && threads > 1 then
         carried (some s!"a loss in a protocol of {threads} threads would cut threads that go on")
       else
-      match LeanFM.SessionTools.ctlDropping (Json.mkObj [("lean", Json.str t), ("formula", Json.str φ)]) crashed lost with
+      match LeanFM.SessionTools.ctlDropping (Json.mkObj [("lean", Json.str t), ("formula", Json.str φ)]) crashed lost assume with
       | .ok a =>
         let v := get a "verdict"
         let report := get a "report"
@@ -127,6 +132,41 @@ def checkAllowing (text n φ : String) (drops : List String) : Checked :=
       -- a formula the model with the drops refuses (it parses badly, or names what P lacks) is refused;
       -- a model past its bounds falls back to the carry
       | .error e => carried (some e)
+
+/-- The assumptions a requirement list states for protocol n (selfhost.mcp.logic.assumptions-dropped):
+the drops of its `n allows ...` entries and their assuming formulas. -/
+def listAssumptions (text n : String) : List String × List String :=
+  match Text.readText text with
+  | .error _ => ([], [])
+  | .ok (_, a) => ((a.reqMap.getD #[]).toList.filterMap fun (_, p) => match p with
+      | .allows q ds ψ => if q == n then some (ds, ψ) else none
+      | _ => none).foldl (fun (ds, ψs) (d, ψ) => (ds ++ d, if ψ.isEmpty then ψs else ψs ++ [ψ])) ([], [])
+
+/-- Several assumptions as one: each must hold. -/
+def joinAssumptions : List String → String
+  | [] => ""
+  | [a] => a
+  | as => "(and " ++ " ".intercalate as ++ ")"
+
+/-- `n allows drops assuming ψ`, an assumption of the list: checked like an entry's drops and
+assumption, and shown as assumed (neither proved, tested nor sorry). -/
+def checkAllows (text n : String) (drops : List String) (assume : String) : Checked :=
+  match LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str text), ("protocolName", Json.str n)]) with
+  | .error e => failed e
+  | .ok p =>
+    let ds := drops.filterMap Text.Pointer.dropOf
+    let crashed := ds.filterMap fun (k, x) => if k == "crashed" then some x else none
+    let lost := ds.filterMap fun (k, x) => if k == "lost" then some x else none
+    match crashed.find? (!p.roles.contains ·), lost.find? (!p.global.labels.contains ·) with
+    | some r, _ => failed s!"allows (crashed {r}): {r} is not a role of {n} (its roles are {", ".intercalate p.roles})"
+    | _, some m => failed s!"allows (lost {m}): {n} has no message {m}"
+    | none, none =>
+      match LeanFM.SessionTools.assumptionOf assume crashed with
+      | .error e => failed e
+      | .ok body =>
+        let sentence := LeanFM.Logic.Assumptions.sentenceDropping crashed lost (body.map fun (f, _) => f.reading)
+        { verdict := "assumed",
+          reading := s!"{sentence}every {n} satisfies entry of this list is checked under this assumption; it is assumed, not proved" }
 
 /-- Convert a pointer to CTL and decide it, given the text of the file that defines its protocol. -/
 def checkPointer (text : String) : Text.Pointer → Checked
@@ -164,8 +204,14 @@ def checkPointer (text : String) : Text.Pointer → Checked
       | .ok (some f, k) =>
         { verdict := "breaks", failing := true,
           reading := s!"{n} does not follow {api}: {f.why}; the run: {" -> ".intercalate f.path} ({k} product states)" }
-  | .allowing n φ drops => checkAllowing text n φ drops
+  | .allows n ds ψ => checkAllows text n ds ψ
+  | .allowing n φ drops ψ =>
+    let (ld, lψ) := listAssumptions text n
+    checkAllowing text n φ (drops ++ ld).eraseDups (joinAssumptions ((if ψ.isEmpty then [] else [ψ]) ++ lψ))
   | .formula n φ =>
+    let (ld, lψ) := listAssumptions text n
+    -- the list's assumptions for n hold for every entry over n
+    if !ld.isEmpty then checkAllowing text n φ ld.eraseDups (joinAssumptions lψ) else
     match Text.textThrough text n with
     | .error e => failed e
     | .ok t =>
@@ -191,7 +237,8 @@ def keptVerdicts : Nat := 4096
 def entryKey : Text.Pointer → String
   | .protocol n => "protocol\x00" ++ n
   | .formula n φ => "formula\x00" ++ n ++ "\x00" ++ φ
-  | .allowing n φ ds => "allowing\x00" ++ n ++ "\x00" ++ φ ++ "\x00" ++ "\x00".intercalate ds
+  | .allowing n φ ds ψ => "allowing\x00" ++ n ++ "\x00" ++ φ ++ "\x00" ++ "\x00".intercalate ds ++ "\x00" ++ ψ
+  | .allows n ds ψ => "allows\x00" ++ n ++ "\x00" ++ "\x00".intercalate ds ++ "\x00" ++ ψ
   | .sorry_ note => "sorry\x00" ++ note
   | .signal c s => "signal\x00" ++ c ++ "\x00" ++ s
   | .follows n a rs => "follows\x00" ++ n ++ "\x00" ++ a ++ "\x00" ++ "\x00".intercalate rs
@@ -225,7 +272,9 @@ def warmFormulas (text : String) (entries : List Text.Pointer) : IO Unit := do
   let vs ← verdicts.get
   let known (p : Text.Pointer) := vs.any fun (h', t, e', _) => h' == h && e' == entryKey p && t == text
   let todo := entries.filter fun p => match p with | .formula .. => !known p | _ => false
-  let protos := (todo.filterMap fun p => match p with | .formula n _ => some n | _ => none).eraseDups
+  -- a protocol the list states assumptions for is checked entry by entry, under them (checkPointer)
+  let assumed := (entries.filterMap fun p => match p with | .allows n _ _ => some n | _ => none).eraseDups
+  let protos := (todo.filterMap fun p => match p with | .formula n _ => some n | _ => none).eraseDups.filter (!assumed.contains ·)
   for n in protos do
     let .ok t := Text.textThrough text n | continue
     let mine := todo.filterMap fun p => match p with | .formula m φ => if m == n then some (p, φ) else none | _ => none
@@ -326,7 +375,7 @@ def checkConform (text : String) (req : Text.Pointer) (events : Except String Js
           { verdict := v, failing := true, reading := s!"session_conform against {n}: {v}: {get a "reading"}" }
         else match req with
           -- a run of the default model is a run with the drops too, so an allowing entry is judged the same
-          | .formula _ φ | .allowing _ φ _ => judgeRuns n φ a ((evs.getArr?).toOption.getD #[])
+          | .formula _ φ | .allowing _ φ _ _ => judgeRuns n φ a ((evs.getArr?).toOption.getD #[])
           | _ => { verdict := "conforms", met := true,
                    reading := s!"session_conform against {n}: conforms; the protocol's always properties hold on this run" }
 
@@ -425,6 +474,6 @@ def status (req : Checked) (ev : Option Checked) : String :=
   else "sorry"
 
 /-- The standings, strongest first. -/
-def standings : List String := ["proved", "tested", "conjectured", "sorry", "failing"]
+def standings : List String := ["proved", "tested", "conjectured", "assumed", "sorry", "failing"]
 
 end LeanFM.RequirementCtl

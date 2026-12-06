@@ -112,7 +112,7 @@ message to R is the step `lost M` (sent by its sender, received by no one), ever
 kept with what it carries, and a copy may stop where its original may. The crash step is the
 environment's (Logic.Model.environment): no role owns it and none sees it. States are found by one
 backward walk, so this is linear in the draft; each crashed role doubles it at most. -/
-def withCrash (draft : Json) (r : String) : Json := Id.run do
+def withCrash (allowed : List String → Bool) (draft : Json) (r : String) : Json := Id.run do
   let ts : Array Json := match draft.getObjVal? "transitions" with | .ok (.arr a) => a | _ => #[]
   let str (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
   let strs (k : String) : Array Json := match draft.getObjVal? k with | .ok (.arr a) => a | _ => #[]
@@ -130,9 +130,13 @@ def withCrash (draft : Json) (r : String) : Json := Id.run do
     stack := stack ++ (preds.getD x #[])
   let down (x : String) : String := s!"{x}|{r} down"
   let renamed (t : Json) : Json := t.setObjVal! "src" (Json.str (down (str t "src"))) |>.setObjVal! "dst" (Json.str (down (str t "dst")))
+  -- an assumption about which roles are down together keeps only the steps into states it allows,
+  -- which removes crash steps and nothing else: the copies of a step keep its roles' down set
+  let ok (x : String) : Bool := allowed (LeanFM.Logic.Model.downsOf x)
   let mut copies : Array Json := #[]
   for t in ts do
     if str t "from" == r then continue
+    if !ok (down (str t "dst")) then continue
     if str t "to" == r then
       copies := copies.push (Json.mkObj [("src", Json.str (down (str t "src"))), ("dst", Json.str (down (str t "dst"))),
         ("message", Json.str s!"lost {str t "message"}"), ("from", Json.str (str t "from"))])
@@ -141,7 +145,7 @@ def withCrash (draft : Json) (r : String) : Json := Id.run do
   let mut crashes : Array Json := #[]
   for x in states do
     if let some x := x.getStr?.toOption then
-      if seen.contains x then
+      if seen.contains x && ok (down x) then
         crashes := crashes.push (Json.mkObj [("src", Json.str x), ("dst", Json.str (down x)), ("message", Json.str s!"crashed {r}"),
           ("from", Json.str LeanFM.Logic.Model.environment)])
   let downs (a : Array Json) : Array Json := a.filterMap fun x => x.getStr?.toOption.map (Json.str ∘ down)
@@ -152,9 +156,10 @@ def withCrash (draft : Json) (r : String) : Json := Id.run do
 /-- The draft with the steps an entry's allowing adds (selfhost.mcp.logic.assumptions-dropped): each
 crashed role down from wherever it may crash (withCrash, composed: one copy per set of roles down),
 and for each lost message M a step `lost M` from every state with a step M into a cut state of its
-own, which is no terminal (stop does not hold there) and has no step but its stutter. -/
-def withDrops (draft : Json) (crashed lost : List String) : Json := Id.run do
-  let draft := crashed.foldl withCrash draft
+own, which is no terminal (stop does not hold there) and has no step but its stutter. `allowed` says
+which sets of roles may be down together (an entry's assuming); a crash into any other set is left out. -/
+def withDrops (draft : Json) (crashed lost : List String) (allowed : List String → Bool := fun _ => true) : Json := Id.run do
+  let draft := crashed.foldl (withCrash allowed) draft
   let ts : Array Json := match draft.getObjVal? "transitions" with | .ok (.arr a) => a | _ => #[]
   let str (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
   let mut added : Array Json := #[]

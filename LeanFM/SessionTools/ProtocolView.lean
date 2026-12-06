@@ -183,7 +183,7 @@ def deadlinesOf (p : Protocol) (parsed : Text.Parsed) (lines : List (String × N
   -- the requirements map's leads-tos over the main protocol, when A or an answer is in the part
   let reqs : List (String × String × List String) := match Text.readMaps p.lean with
     | .ok (_, acc) => (acc.reqMap.getD #[]).toList.filterMap fun (key, ptr) => match ptr with
-      | .formula name sx | .allowing name sx _ => if name != p.name then none else (Session.Deadlines.leadsTo? sx).bind fun (a, bs) =>
+      | .formula name sx | .allowing name sx _ _ => if name != p.name then none else (Session.Deadlines.leadsTo? sx).bind fun (a, bs) =>
           if (a :: bs).any (fun l => (lines.lookup l).isSome) then some (key, a, bs) else none
       | _ => none
     | .error _ => []
