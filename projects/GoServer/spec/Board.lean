@@ -87,7 +87,8 @@ structure Walked where
 
 /-- Walk the group of colour `col`, from the points on `stack`. The scratch board holds a stamp per
 point: a point is visited in this walk when its stamp is `stamp`. A point is stamped as it is pushed,
-so it is pushed at most once, and `fuel` (the number of points) pops are enough. -/
+so it is pushed at most once; only stones are pushed, and stones sit only on the `n * n` playable
+points, so each visit uses one unit of fuel and `n * n` is enough. -/
 def walkFrom (n : Nat) (b : Array (Cell k)) (col : Cell k) (stamp : Nat) :
     Nat → List Nat → Walked → Walked
   | 0, _, w => w
@@ -105,7 +106,7 @@ def walkFrom (n : Nat) (b : Array (Cell k)) (col : Cell k) (stamp : Nat) :
 
 /-- Walk the group at `p` with a fresh stamp on the given scratch board. -/
 def walk (n : Nat) (b : Array (Cell k)) (scratch : Array Nat) (stamp p : Nat) : Walked :=
-  walkFrom n b (b.getD p .border) stamp b.size [p]
+  walkFrom n b (b.getD p .border) stamp (n * n) [p]
     { group := [], liberty := false, scratch := scratch.setIfInBounds p stamp }
 
 /-- Every point in the list made empty. -/

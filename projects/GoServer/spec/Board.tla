@@ -33,7 +33,7 @@ Walk(b, col, st, fuel) ==
 
 Group(b, p) ==
   Walk(b, b[p], [stack |-> <<p>>, scratch |-> [c \in Cells |-> c = p],
-                 group |-> {}, liberty |-> FALSE], Cardinality(Cells))
+                 group |-> {}, liberty |-> FALSE], N * N)    \* one visit per playable point
 
 \* Step 3a at one neighbour j: mark its group dead if it is another player's and has no liberty.
 \* Every neighbour is judged on the same board b; nothing is removed here.
