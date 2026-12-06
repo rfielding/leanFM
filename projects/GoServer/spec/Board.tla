@@ -37,7 +37,7 @@ Search(b, p) ==
   Visit(b, b[p], p, [scratch |-> Fresh, group |-> {}, liberty |-> FALSE], N * N + 1)
 
 \* Step 2 at one neighbour q: its group is dead if it is another player's and has no liberty.
-\* Every neighbour is judged on the same board b; nothing is picked up here.
+\* Every neighbour is checked on the same board b; nothing is removed here.
 Dead(b, q) ==
   IF b[q] \in Players /\ b[q] # toMove
   THEN LET g == Search(b, q) IN IF g.liberty THEN {} ELSE g.group
@@ -47,10 +47,10 @@ Place(p) ==
   LET me   == toMove
       \* 1. the temporary stone
       b1   == [board EXCEPT ![p] = NextStone]
-      \* 2. judge all four neighbours on b1
+      \* 2. mark dead groups beside p, all on b1
       dead == Dead(b1, West(p)) \cup Dead(b1, East(p))
               \cup Dead(b1, North(p)) \cup Dead(b1, South(p))
-      \* 3. only then pick up the dead
+      \* 3. only then remove the dead
       b2   == [q \in Points |-> IF q \in dead THEN Empty ELSE b1[q]]
       l2   == [c \in Players |-> losses[c] + Cardinality({q \in dead : b1[q] = c})]
       b3   == [b2 EXCEPT ![p] = me]                             \* 4. our colour replaces it

@@ -15,15 +15,15 @@ point has four neighbours. The stone is played at column `x`, row `y`.
    The search visits a point: an empty point is a liberty; a stone of the group's colour not yet on
    the scratch board is marked there, joins the group, and its four neighbours are visited. A
    group with no liberty is marked dead.
-3. Only when all four neighbours have been judged, on the same board, are the dead picked up and
-   counted as their players' losses: picking up stones creates liberties, so nothing is picked up
-   while anything is still being judged. (With three or more players this matters, and the last
-   examples show a position where removing one dead group first would let another live;
+3. Only when all four neighbours have been checked, on the same board, are the dead groups
+   removed and counted as their players' losses: removing stones creates liberties, so nothing is
+   removed until every dead group is marked. (With three or more players this matters, and the
+   last examples show a position where removing one dead group first would let another live;
    source/engine.go and its test TestDeadGroupsAreAllMarkedBeforeAnyIsRemoved follow it.)
-4. The temporary stone is overwritten with the mover's colour.
-5. If nothing died, the mover's neighbours of its colour have joined the placed stone. If that
-   joined group has no liberty, all of it is picked up and counted against the mover: suicide. If
-   something died, the play point has a liberty where it was.
+4. The temporary stone is overwritten with our colour.
+5. If nothing was captured, our neighbouring stones have joined the placed stone into one group.
+   If that group has no liberty, all of it is removed and counted as our losses: suicide. If
+   something was captured, the placed stone has a liberty where it was.
 
 The scratch board is what keeps the recursion from going round in circles: a stone is marked before
 its neighbours are visited, and a marked stone is never visited again. So each search visits each
@@ -77,7 +77,7 @@ inductive Move (n : Nat) where
   | pass
   | place (x y : Fin n)
 
-/-- One position: the board, each player's losses (stones picked up), whose turn it is, and who
+/-- One position: the board, each player's losses (stones captured), whose turn it is, and who
 has passed since the last stone. -/
 structure State (n k : Nat) where
   board : Board k
@@ -131,8 +131,8 @@ def clear (b : Board k) (pts : List (Nat × Nat)) : Board k :=
 /-! ## One move -/
 
 /-- What step 2 has found so far: the scratch board, the stones marked dead, and the losses they
-will cost. Nothing is picked up while judging. -/
-structure Judged (k : Nat) where
+will cost. Nothing is removed while marking. -/
+structure Marks (k : Nat) where
   scratch : Scratch
   dead : List (Nat × Nat)
   losses : Array Nat
@@ -141,7 +141,7 @@ structure Judged (k : Nat) where
 already considered, search its group on the board as it stands, and mark the group dead when it
 has no liberty. A neighbour already considered (another neighbour of the same group) is skipped,
 so no group is counted twice. -/
-def judge (n : Nat) (b : Board k) (me : Fin k) (j : Judged k) (x y : Nat) : Judged k :=
+def markDead (n : Nat) (b : Board k) (me : Fin k) (j : Marks k) (x y : Nat) : Marks k :=
   match get b x y with
   | .stone q =>
     if q == me || seen j.scratch x y then j else
@@ -160,17 +160,17 @@ def place (s : State n k) (x y : Nat) : State n k :=
   let me := s.toMove
   -- 1. the temporary stone
   let b := put s.board x y .next
-  -- 2. judge west, east, north and south, all on this board
-  let j : Judged k := { scratch := fresh n, dead := [], losses := s.losses }
-  let j := judge n b me j (x - 1) y
-  let j := judge n b me j (x + 1) y
-  let j := judge n b me j x (y - 1)
-  let j := judge n b me j x (y + 1)
-  -- 3. only then pick up the dead: picking up stones creates liberties
+  -- 2. mark dead groups west, east, north and south, all on this board
+  let j : Marks k := { scratch := fresh n, dead := [], losses := s.losses }
+  let j := markDead n b me j (x - 1) y
+  let j := markDead n b me j (x + 1) y
+  let j := markDead n b me j x (y - 1)
+  let j := markDead n b me j x (y + 1)
+  -- 3. only then remove the dead: removing stones creates liberties
   let b := clear b j.dead
-  -- 4. the mover's colour replaces the temporary stone
+  -- 4. our colour replaces the temporary stone
   let b := put b x y (.stone me)
-  -- 5. if nothing died, the mover's joined group with no liberty is suicide
+  -- 5. if nothing was captured, our group with no liberty is suicide
   let (b, losses) := if !j.dead.isEmpty then (b, j.losses) else
     let own := search n b (fresh n) x y
     if own.liberty then (b, j.losses)
@@ -350,10 +350,10 @@ def cellAt (s : State 3 3) (x y : Nat) : Cell 3 := get s.board (x + 1) (y + 1)
 #guard (go [".10", "10.", "0.."] 0 0).losses == #[0, 2, 0]
 -- With three players, one move can capture two players' stones.
 #guard (go ["1.2", "0.0", "..."] 1 0).losses == #[0, 1, 1]
--- Mark first, pick up after. Player 1's group (west of the centre) and player 2's (east) touch each
--- other, and the centre is the last liberty of both. Both are judged on the same board, so both
--- are dead. Picking up west before judging east would have given player 2's group liberties and
--- let it live; engine.go does that.
+-- Mark dead first, remove after. Player 1's group (west of the centre) and player 2's (east) touch
+-- each other, and the centre is the last liberty of both. Both are checked on the same board, so
+-- both are marked dead. Removing west before checking east would have given player 2's group
+-- liberties and let it live.
 #guard (go ["112", "1.2", "000"] 1 1).losses == #[0, 3, 2]
 #guard cellAt (go ["112", "1.2", "000"] 1 1) 2 0 == .empty
 -- The turn passes to the next player, and back to the first after the last.

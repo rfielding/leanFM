@@ -4,9 +4,10 @@ package goserver
 // N-player Go engine. Rules (from the stakeholder's N-Player Go Lab):
 //   - The board is bounded by a Wall. Cells are Wall, Open or a player colour.
 //   - After placing, every adjacent group of another player with no liberty is
-//     marked dead, all four judged before any is picked up, then and counted as that owner's losses. If nothing was captured and the
-//     placed group has no liberty, it is removed as suicide and counted as the
-//     mover's losses. Suicide is legal.
+//     marked dead; only when all four neighbours are checked are the dead removed
+//     and counted as their owners' losses. If nothing was captured and the placed
+//     group has no liberty, it is removed as suicide and counted as the mover's
+//     losses. Suicide is legal.
 //   - Territory is an Open region whose neighbours are one player's stones plus Wall.
 //   - Score = Territory - Losses.
 //   - The game ends when every player still in it has passed since the last stone,
@@ -154,8 +155,8 @@ type Work struct {
 	libs  int
 	limit int
 	group []int
-	dead  []int   // the dead judged by one move, removed after
-	dmark []int32 // the scratch board of one move's judgements
+	dead  []int   // the stones one move marks dead, removed after
+	dmark []int32 // the scratch board on which one move marks the dead
 }
 
 func NewWork(g *Geom) *Work {
@@ -294,16 +295,16 @@ func (w *Work) Play(s *State, m int) PlayResult {
 		s.Cells[m] = int8(c)
 		s.Hash ^= g.zob[m*(MaxPlayers+1)+c]
 		capPt, victim := -1, 0
-		// Judge west, east, north and south on this board before removing any: picking up
-		// stones creates liberties, so removing one dead group first could let another live.
+		// Mark dead groups west, east, north and south on this board before removing any:
+		// removing stones creates liberties, so removing one dead group first could let another live.
 		x, y := g.xy(m)
-		dead, judged := w.dead[:0], w.next() // judged marks the dead on one scratch board
+		dead, marked := w.dead[:0], w.next() // marked stamps the dead on one scratch board
 		for _, nb := range [4][2]int{{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}} {
 			n := g.at(nb[0], nb[1])
 			v := int(s.Cells[n])
-			if v > 0 && v != c && w.dmark[n] != judged && w.search(s, nb[0], nb[1], 1) == 0 {
+			if v > 0 && v != c && w.dmark[n] != marked && w.search(s, nb[0], nb[1], 1) == 0 {
 				for _, i := range w.group {
-					w.dmark[i] = judged
+					w.dmark[i] = marked
 				}
 				dead = append(dead, w.group...)
 			}

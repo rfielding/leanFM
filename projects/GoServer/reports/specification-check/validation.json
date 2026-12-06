@@ -24,7 +24,7 @@
     "spec/Requirements.lean": "42c87fa9289fa5c9b8872d71558d2417a92a00c6fa07ddf11678f47443fc4622",
     "spec/Requirements.proto": "8968701f970a454631a6626d00a60345c46ad8cf03ab107a6d882f9fcf537cd2",
     "book/main.tex": "854b0f8b8260515b6eb31a40b54f8bdfa6ce25294cbbf1fd2c2295c29adb0fe0",
-    "spec/Implementation.lean": "e21a8cda2121222ea615d439a2f4662dc850381bb83f9ef7f9986a6458fc2081"
+    "spec/Implementation.lean": "4aec8ae9eed0e9b29f313b06b76fc3c9e8e576902ff8dba662ba3b2c949b1ed4"
   },
   "task_count": 28,
   "acceptance": "unchanged"

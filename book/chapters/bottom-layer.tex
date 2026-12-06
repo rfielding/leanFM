@@ -20,18 +20,18 @@ add a condition to which moves are legal and nothing to the move itself. A move 
 \item For each neighbour west, east, north and south that holds another player's stone, search the
   stones of that colour connected to it, marking each on a scratch board. Meeting an empty point
   means the group has a \emph{liberty}; a group with none is marked dead.
-\item Only when all four neighbours have been judged, on the same board, are the dead groups
+\item Only when all four neighbours have been checked, on the same board, are the dead groups
   removed and counted as their players' losses.
-\item The temporary stone is overwritten with the mover's colour.
-\item If nothing died, the mover's neighbours of its own colour have joined the placed stone. If
-  that joined group has no liberty, all of it is removed and counted against the mover: suicide.
+\item The temporary stone is overwritten with our colour.
+\item If nothing was captured, our neighbouring stones have joined the placed stone into one
+  group. If that group has no liberty, all of it is removed and counted as our losses: suicide.
 \end{enumerate}
 
 If something died, step 5 is not needed: a removed neighbour leaves the play point a liberty. The
 scratch board is what makes each search visit each stone once, so a move costs time linear in the
-stones of at most five groups. Marking before removing matters because picking up stones creates
+stones of at most five groups. Marking before removing matters because removing stones creates
 liberties. With three or more players, two dying groups of different players can touch; removing the
-first before judging the second would leave empty points beside the second and let it live.
+first before checking the second would leave empty points beside the second and let it live.
 
 \section{The move in TLA+}
 
@@ -55,18 +55,18 @@ Visit(b, col, p, st, fuel) ==
        IN  Visit(b, col, South(p), s3, fuel - 1)
 \end{lstlisting}
 
-\noindent The move judges all four neighbours on the board with the temporary stone, as sets, and
-picks up their union. Sets make judging before picking up natural in TLA+: the four judgements all
-read the same board \texttt{b1}.
+\noindent The move marks the dead groups beside the play point on the board with the temporary
+stone, as sets, and removes their union. Sets make marking before removing natural in TLA+: the
+four checks all read the same board \texttt{b1}.
 
 \begin{lstlisting}[language={}]
 \* from projects/GoServer/spec/Board.tla
       \* 1. the temporary stone
       b1   == [board EXCEPT ![p] = NextStone]
-      \* 2. judge all four neighbours on b1
+      \* 2. mark dead groups beside p, all on b1
       dead == Dead(b1, West(p)) \cup Dead(b1, East(p))
               \cup Dead(b1, North(p)) \cup Dead(b1, South(p))
-      \* 3. only then pick up the dead
+      \* 3. only then remove the dead
       b2   == [q \in Points |-> IF q \in dead THEN Empty ELSE b1[q]]
 \end{lstlisting}
 
@@ -114,24 +114,24 @@ def visit (b : Board k) (col : Cell k) : Nat → Nat → Nat → Search → Sear
 \end{lstlisting}
 
 \noindent The move is the five steps in order, at column \texttt{x}, row \texttt{y}. All four
-neighbours are judged on the board \texttt{b} with the temporary stone on it; the dead are picked up
+neighbours are checked on the board \texttt{b} with the temporary stone on it; the dead are removed
 only afterwards:
 
 \begin{lstlisting}[language=Lean]
 -- from projects/GoServer/spec/Board.lean
   -- 1. the temporary stone
   let b := put s.board x y .next
-  -- 2. judge west, east, north and south, all on this board
-  let j : Judged k := { scratch := fresh n, dead := [], losses := s.losses }
-  let j := judge n b me j (x - 1) y
-  let j := judge n b me j (x + 1) y
-  let j := judge n b me j x (y - 1)
-  let j := judge n b me j x (y + 1)
-  -- 3. only then pick up the dead: picking up stones creates liberties
+  -- 2. mark dead groups west, east, north and south, all on this board
+  let j : Marks k := { scratch := fresh n, dead := [], losses := s.losses }
+  let j := markDead n b me j (x - 1) y
+  let j := markDead n b me j (x + 1) y
+  let j := markDead n b me j x (y - 1)
+  let j := markDead n b me j x (y + 1)
+  -- 3. only then remove the dead: removing stones creates liberties
   let b := clear b j.dead
-  -- 4. the mover's colour replaces the temporary stone
+  -- 4. our colour replaces the temporary stone
   let b := put b x y (.stone me)
-  -- 5. if nothing died, the mover's joined group with no liberty is suicide
+  -- 5. if nothing was captured, our group with no liberty is suicide
   let (b, losses) := if !j.dead.isEmpty then (b, j.losses) else
     let own := search n b (fresh n) x y
     if own.liberty then (b, j.losses)
@@ -140,11 +140,21 @@ only afterwards:
 
 \section{What Lean adds: laws and refinement}
 
-The specification of a move is \texttt{Plays s mv s'}: the move is legal and \texttt{s'} is what
-\texttt{play} leaves. Some laws follow at once and are proved: a move on an occupied point has no
-result, two results of the same move are equal, and every legal move has a result. The last is the
-function-level \texttt{possibly}: a specification nothing can meet passes every check for free, as
-\texttt{(always (implies a b))} does when \texttt{a} cannot happen.
+\texttt{Plays s mv s'} says: in position \texttt{s}, move \texttt{mv} (a stone or a pass) is
+legal, and \texttt{s'} is the position after it. Four facts about it are proved for every board
+size and number of players:
+\begin{itemize}
+\item a stone cannot be played on an occupied point (\texttt{occupied\_has\_no\_result});
+\item a pass leaves the board as it was (\texttt{pass\_keeps\_board});
+\item a move gives one position after it, never two (\texttt{deterministic});
+\item every legal move gives a position after it (\texttt{not\_vacuous}).
+\end{itemize}
+
+The last one rules out a broken rule set in which no move can be played. Most checks read ``after
+any move, something holds''. If no move can be played, those checks pass without testing anything.
+This is the same trap as writing a feature as \texttt{(always (implies a b))}, which passes when
+\texttt{a} never happens. Proving that every legal move can be played is the function-level form
+of \texttt{possibly a}.
 
 TLA+'s deepest idea is refinement: a detailed system implements an abstract one when a mapping reads
 each detailed state as an abstract one and every detailed step is an abstract step. In Lean it is an
@@ -169,7 +179,7 @@ protocol is checked against logs one layer up.
 Five facts about a move need the search itself. The result is valid: every stone's group touches an
 empty point. The border is never captured: it is never searched as a group, so no point of it changes.
 A point other than the play point changes only by losing a stone. No stone appears
-except the mover's, at the play point. Each player's losses grow by exactly the stones of theirs that
+except ours, at the play point. Each player's losses grow by exactly the stones of theirs that
 left the board.
 
 \begin{lstlisting}[language=Lean]
@@ -212,7 +222,7 @@ one step & an action over primed variables & a function \texttt{play}; \texttt{P
 what does not change & \texttt{UNCHANGED} lists & every field of the result is written \\
 the search & a \texttt{RECURSIVE} operator & a recursive function; fuel bounds its depth \\
 the scratch board & a function from points to \texttt{BOOLEAN} & rows of booleans \\
-judging before picking up & a union of sets read from one board & a list of dead points, cleared after \\
+marking dead before removing & a union of sets read from one board & a list of dead points, cleared after \\
 the whole system & \texttt{Next}, a disjunction of steps & one handler per message; the protocol orders them \\
 a step that cannot happen & a deadlock found by TLC & \texttt{not\_vacuous}, proved \\
 the invariant & \texttt{Inv}, checked by TLC on small boards & checked on small boards; a conjecture beyond \\
