@@ -17,7 +17,7 @@ add a condition to which moves are legal and nothing to the move itself. A move 
 \begin{enumerate}
 \item A temporary stone, \emph{next}, is written at the play point. It may suffocate the other
   players' stones beside it.
-\item For each neighbour west, east, north and south that holds another player's stone, walk the
+\item For each neighbour west, east, north and south that holds another player's stone, search the
   stones of that colour connected to it, marking each on a scratch board. Meeting an empty point
   means the group has a \emph{liberty}; a group with none is marked dead.
 \item Only when all four neighbours have been judged, on the same board, are the dead groups
@@ -28,7 +28,7 @@ add a condition to which moves are legal and nothing to the move itself. A move 
 \end{enumerate}
 
 If something died, step 5 is not needed: a removed neighbour leaves the play point a liberty. The
-scratch board is what makes each walk visit each stone once, so a move costs time linear in the
+scratch board is what makes each search visit each stone once, so a move costs time linear in the
 stones of at most five groups. Marking before removing matters because picking up stones creates
 liberties. With three or more players, two dying groups of different players can touch; removing the
 first before judging the second would leave empty points beside the second and let it live.
@@ -37,34 +37,37 @@ first before judging the second would leave empty points beside the second and l
 
 TLA+ describes a step as a formula over the state before and the state after. A variable written
 with a prime, \texttt{board'}, is its value after the step, and a step that changes nothing else must
-say so with \texttt{UNCHANGED}. Loops are recursive operators, and a record carries the walk's
-state: its stack, its scratch board, the group so far and whether it met an empty point.
+say so with \texttt{UNCHANGED}. The board is a function from points \texttt{<<x, y>>} to colours,
+the search is a recursive operator, and a record carries what the search has found: the scratch
+board, the stones of the group, and whether it met an empty point.
 
 \begin{lstlisting}[language={}]
 \* from projects/GoServer/spec/Board.tla
-RECURSIVE Walk(_, _, _, _)
-Walk(b, col, st, fuel) ==
-  IF st.stack = << >> \/ fuel = 0 THEN st
-  ELSE LET i  == Head(st.stack)
-           s0 == [st EXCEPT !.stack = Tail(@), !.group = @ \cup {i}]
-           Look(s, j) ==
-             IF b[j] = Empty THEN [s EXCEPT !.liberty = TRUE]
-             ELSE IF b[j] = col /\ ~s.scratch[j]
-                  THEN [s EXCEPT !.stack = <<j>> \o @, !.scratch[j] = TRUE]
-                  ELSE s
-           n  == Nbrs(i)
-       IN Walk(b, col, Look(Look(Look(Look(s0, n[1]), n[2]), n[3]), n[4]), fuel - 1)
+RECURSIVE Visit(_, _, _, _, _)
+Visit(b, col, p, st, fuel) ==
+  IF fuel = 0 THEN st
+  ELSE IF b[p] = Empty THEN [st EXCEPT !.liberty = TRUE]
+  ELSE IF b[p] # col \/ st.scratch[p] THEN st
+  ELSE LET s0 == [st EXCEPT !.scratch[p] = TRUE, !.group = @ \cup {p}]
+           s1 == Visit(b, col, West(p),  s0, fuel - 1)
+           s2 == Visit(b, col, East(p),  s1, fuel - 1)
+           s3 == Visit(b, col, North(p), s2, fuel - 1)
+       IN  Visit(b, col, South(p), s3, fuel - 1)
 \end{lstlisting}
 
-\noindent The move marks every dead group as a set, then removes their union. Sets make marking
-before removing natural in TLA+: the four judgements all read the same board \texttt{b1}.
+\noindent The move judges all four neighbours on the board with the temporary stone, as sets, and
+picks up their union. Sets make judging before picking up natural in TLA+: the four judgements all
+read the same board \texttt{b1}.
 
 \begin{lstlisting}[language={}]
 \* from projects/GoServer/spec/Board.tla
-      b1   == [board EXCEPT ![m] = NextStone]                \* 2. the temporary stone
-      dead == Dead(b1, n[1]) \cup Dead(b1, n[2])                  \* 3a. mark every dead group
-              \cup Dead(b1, n[3]) \cup Dead(b1, n[4])
-      b2   == [c \in Cells |-> IF c \in dead THEN Empty ELSE b1[c]]  \* 3b. then remove them
+      \* 1. the temporary stone
+      b1   == [board EXCEPT ![p] = NextStone]
+      \* 2. judge all four neighbours on b1
+      dead == Dead(b1, West(p)) \cup Dead(b1, East(p))
+              \cup Dead(b1, North(p)) \cup Dead(b1, South(p))
+      \* 3. only then pick up the dead
+      b2   == [q \in Points |-> IF q \in dead THEN Empty ELSE b1[q]]
 \end{lstlisting}
 
 \noindent The file \path{projects/GoServer/spec/Board.tla} has the rest: the suicide test, the
@@ -87,49 +90,52 @@ inductive Cell (k : Nat) where
   deriving DecidableEq, Repr, Inhabited
 \end{lstlisting}
 
-\noindent The walk is the TLA+ walk: pop a point, look at its four neighbours, push the unvisited
-stones of the colour. The scratch board holds a stamp per point, as the engine's does, so starting a
-new walk is one increment rather than a cleared board. Lean updates an array in place when only one
-reference to it exists, so the code is pure and each mark still costs constant time.
+\noindent The board is rows of cells, read with \texttt{get b x y}, and the scratch board is rows
+of booleans. The search is the TLA+ search, visiting a point and then its west, east, north and
+south neighbours. A stone is marked before its neighbours are visited, so the recursion never goes
+round in circles and each stone is visited once. The fuel bounds the depth: a chain of nested visits
+passes through distinct marked stones, so it is at most $n \times n$ deep, plus one visit to look
+at a last neighbour.
 
 \begin{lstlisting}[language=Lean]
 -- from projects/GoServer/spec/Board.lean
-def walkFrom (n : Nat) (b : Array (Cell k)) (col : Cell k) (stamp : Nat) :
-    Nat → List Nat → Walked → Walked
-  | 0, _, w => w
-  | _, [], w => w
-  | fuel + 1, i :: stack, w =>
-    let step := fun (acc : List Nat × Walked) (j : Nat) =>
-      let (st, w) := acc
-      let c := b.getD j .border
-      if c == .empty then (st, { w with liberty := true })
-      else if c == col && w.scratch.getD j 0 != stamp then
-        (j :: st, { w with scratch := w.scratch.setIfInBounds j stamp })
-      else (st, w)
-    let (stack, w) := (neighbours n i).foldl step (stack, { w with group := i :: w.group })
-    walkFrom n b col stamp fuel stack w
+def visit (b : Board k) (col : Cell k) : Nat → Nat → Nat → Search → Search
+  | 0, _, _, s => s
+  | fuel + 1, x, y, s =>
+    let c := get b x y
+    if c == .empty then { s with liberty := true }
+    else if c != col || seen s.scratch x y then s
+    else
+      let s := { s with scratch := see s.scratch x y, group := (x, y) :: s.group }
+      let s := visit b col fuel (x - 1) y s  -- west
+      let s := visit b col fuel (x + 1) y s  -- east
+      let s := visit b col fuel x (y - 1) s  -- north
+      visit b col fuel x (y + 1) s           -- south
 \end{lstlisting}
 
-\noindent The move is the five steps in order. Marking reads the board \texttt{b} with the
-temporary stone on it; the dead are removed only after all four neighbours are judged:
+\noindent The move is the five steps in order, at column \texttt{x}, row \texttt{y}. All four
+neighbours are judged on the board \texttt{b} with the temporary stone on it; the dead are picked up
+only afterwards:
 
 \begin{lstlisting}[language=Lean]
 -- from projects/GoServer/spec/Board.lean
-  -- 3a. each neighbouring group of another player without a liberty is
-  -- marked dead, all on the same board: nothing is removed until all four
-  -- neighbours are judged
-  let w := (neighbours n m).foldl (mark n b me) w
-  -- 3b. only then are the dead removed
-  let b := clear b w.dead
+  -- 1. the temporary stone
+  let b := put s.board x y .next
+  -- 2. judge west, east, north and south, all on this board
+  let j : Judged k := { scratch := fresh n, dead := [], losses := s.losses }
+  let j := judge n b me j (x - 1) y
+  let j := judge n b me j (x + 1) y
+  let j := judge n b me j x (y - 1)
+  let j := judge n b me j x (y + 1)
+  -- 3. only then pick up the dead: picking up stones creates liberties
+  let b := clear b j.dead
   -- 4. the mover's colour replaces the temporary stone
-  let b := b.setIfInBounds m (.stone me)
-  -- 5. if nothing died, the mover's neighbours of its colour have joined
-  -- the placed stone; if that group has no liberty, it is all removed:
-  -- suicide. A capture leaves the play point a liberty.
-  let (b, losses) := if !w.dead.isEmpty then (b, w.losses) else
-    let own := walk n b w.scratch (w.stamp + 1) m
-    if own.liberty then (b, w.losses)
-    else (clear b own.group, w.losses.modify me.val (· + own.group.length))
+  let b := put b x y (.stone me)
+  -- 5. if nothing died, the mover's joined group with no liberty is suicide
+  let (b, losses) := if !j.dead.isEmpty then (b, j.losses) else
+    let own := search n b (fresh n) x y
+    if own.liberty then (b, j.losses)
+    else (clear b own.group, j.losses.modify me.val (· + own.group.length))
 \end{lstlisting}
 
 \section{What Lean adds: laws and refinement}
@@ -160,8 +166,8 @@ protocol is checked against logs one layer up.
 
 \section{The laws on boards, and what checking them costs}
 
-Five facts about a move need the walk itself. The result is valid: every stone's group touches an
-empty point. The border is never captured: it is never walked as a group, so no point of it changes.
+Five facts about a move need the search itself. The result is valid: every stone's group touches an
+empty point. The border is never captured: it is never searched as a group, so no point of it changes.
 A point other than the play point changes only by losing a stone. No stone appears
 except the mover's, at the play point. Each player's losses grow by exactly the stones of theirs that
 left the board.
@@ -178,9 +184,9 @@ left the board.
 number of players, and counts the cases, so zero failures is not zero cases. This is exhaustive
 testing by evaluation, so its standing is tested, not proved. Beyond these sizes the five facts are
 the conjecture \texttt{MoveLawsHold}, stated and assumed by no theorem. Proving them means loop
-invariants for the walk, which is the next proof to write.
+invariants for the search, which is the next proof to write.
 
-The checks run in about seven seconds. An earlier version of this file grew each group ring by ring,
+The checks run in about fifteen seconds. An earlier version of this file grew each group ring by ring,
 scanning the whole board for neighbours, at a cost of $n^6$ per group; checking every 3 by 3
 position with it did not finish in eight minutes. The rules were the same. That is the preface's two
 costs at the smallest scale: how a specification is written decides what can be checked.
@@ -204,9 +210,9 @@ idea & TLA+ & Lean \\
 the state & global variables & a value of type \texttt{State} \\
 one step & an action over primed variables & a function \texttt{play}; \texttt{Plays} for the relation \\
 what does not change & \texttt{UNCHANGED} lists & every field of the result is written \\
-a loop & a \texttt{RECURSIVE} operator & structural recursion with fuel \\
-the scratch board & a function to \texttt{BOOLEAN} in a record & an array of stamps, updated in place \\
-marking before removing & a union of sets read from one board & a list of dead points, cleared after \\
+the search & a \texttt{RECURSIVE} operator & a recursive function; fuel bounds its depth \\
+the scratch board & a function from points to \texttt{BOOLEAN} & rows of booleans \\
+judging before picking up & a union of sets read from one board & a list of dead points, cleared after \\
 the whole system & \texttt{Next}, a disjunction of steps & one handler per message; the protocol orders them \\
 a step that cannot happen & a deadlock found by TLC & \texttt{not\_vacuous}, proved \\
 the invariant & \texttt{Inv}, checked by TLC on small boards & checked on small boards; a conjecture beyond \\

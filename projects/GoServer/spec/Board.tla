@@ -3,58 +3,61 @@
 (* LeanFM reads and checks only the Lean; no tool in this repository checks this file.           *)
 (* Suicide is legal. Ko, where a game has it, only makes some points illegal to play; it would *)
 (* add a condition to Place's guard and change nothing else.                                    *)
-EXTENDS Naturals, Sequences, FiniteSets
+EXTENDS Naturals, FiniteSets
 CONSTANTS N, K                      \* board side, number of players
 VARIABLES board, losses, toMove, passed
 
-W         == N + 2                  \* the stored side: the board and its border
-Cells     == 0..(W * W - 1)
+Rows      == 0..(N + 1)             \* the board and its border, both ways
+Points    == Rows \X Rows           \* <<x, y>>: column x, row y
 Players   == 0..(K - 1)
 Empty     == K                      \* the colours that are not players
 NextStone == K + 1                  \* the temporary stone
 Border    == K + 2
-Playable(c) == c % W \in 1..N /\ c \div W \in 1..N
-Nbrs(i) == <<i - 1, i + 1, i - W, i + W>>       \* west, east, north, south
+Playable(p) == p[1] \in 1..N /\ p[2] \in 1..N
+West(p)  == <<p[1] - 1, p[2]>>
+East(p)  == <<p[1] + 1, p[2]>>
+North(p) == <<p[1], p[2] - 1>>
+South(p) == <<p[1], p[2] + 1>>
 
-\* Walk the group of colour col. st holds the stack, the scratch board (visited points), the
-\* group found so far and whether an empty point was met. A point is marked as it is pushed.
-RECURSIVE Walk(_, _, _, _)
-Walk(b, col, st, fuel) ==
-  IF st.stack = << >> \/ fuel = 0 THEN st
-  ELSE LET i  == Head(st.stack)
-           s0 == [st EXCEPT !.stack = Tail(@), !.group = @ \cup {i}]
-           Look(s, j) ==
-             IF b[j] = Empty THEN [s EXCEPT !.liberty = TRUE]
-             ELSE IF b[j] = col /\ ~s.scratch[j]
-                  THEN [s EXCEPT !.stack = <<j>> \o @, !.scratch[j] = TRUE]
-                  ELSE s
-           n  == Nbrs(i)
-       IN Walk(b, col, Look(Look(Look(Look(s0, n[1]), n[2]), n[3]), n[4]), fuel - 1)
+\* Visit point p in the search for a group of colour col. st holds the scratch board (the points
+\* already considered), the stones of the group and whether an empty point was met.
+RECURSIVE Visit(_, _, _, _, _)
+Visit(b, col, p, st, fuel) ==
+  IF fuel = 0 THEN st
+  ELSE IF b[p] = Empty THEN [st EXCEPT !.liberty = TRUE]
+  ELSE IF b[p] # col \/ st.scratch[p] THEN st
+  ELSE LET s0 == [st EXCEPT !.scratch[p] = TRUE, !.group = @ \cup {p}]
+           s1 == Visit(b, col, West(p),  s0, fuel - 1)
+           s2 == Visit(b, col, East(p),  s1, fuel - 1)
+           s3 == Visit(b, col, North(p), s2, fuel - 1)
+       IN  Visit(b, col, South(p), s3, fuel - 1)
 
-Group(b, p) ==
-  Walk(b, b[p], [stack |-> <<p>>, scratch |-> [c \in Cells |-> c = p],
-                 group |-> {}, liberty |-> FALSE], N * N)    \* one visit per playable point
+Fresh == [p \in Points |-> FALSE]   \* a scratch board with nothing considered
+Search(b, p) ==
+  Visit(b, b[p], p, [scratch |-> Fresh, group |-> {}, liberty |-> FALSE], N * N + 1)
 
-\* Step 3a at one neighbour j: mark its group dead if it is another player's and has no liberty.
-\* Every neighbour is judged on the same board b; nothing is removed here.
-Dead(b, j) ==
-  IF b[j] \in Players /\ b[j] # toMove
-  THEN LET g == Group(b, j) IN IF g.liberty THEN {} ELSE g.group
+\* Step 2 at one neighbour q: its group is dead if it is another player's and has no liberty.
+\* Every neighbour is judged on the same board b; nothing is picked up here.
+Dead(b, q) ==
+  IF b[q] \in Players /\ b[q] # toMove
+  THEN LET g == Search(b, q) IN IF g.liberty THEN {} ELSE g.group
   ELSE {}
 
-Place(m) ==
+Place(p) ==
   LET me   == toMove
-      n    == Nbrs(m)
-      b1   == [board EXCEPT ![m] = NextStone]                \* 2. the temporary stone
-      dead == Dead(b1, n[1]) \cup Dead(b1, n[2])                  \* 3a. mark every dead group
-              \cup Dead(b1, n[3]) \cup Dead(b1, n[4])
-      b2   == [c \in Cells |-> IF c \in dead THEN Empty ELSE b1[c]]  \* 3b. then remove them
-      l2   == [q \in Players |-> losses[q] + Cardinality({c \in dead : b1[c] = q})]
-      b3   == [b2 EXCEPT ![m] = me]                              \* 4. our colour replaces it
-      own  == Group(b3, m)                                       \* 5. our joined group
-      dies == dead = {} /\ ~own.liberty                          \*    suicide, if nothing died
-  IN /\ Playable(m) /\ board[m] = Empty
-     /\ board'  = IF dies THEN [c \in Cells |-> IF c \in own.group THEN Empty ELSE b3[c]]
+      \* 1. the temporary stone
+      b1   == [board EXCEPT ![p] = NextStone]
+      \* 2. judge all four neighbours on b1
+      dead == Dead(b1, West(p)) \cup Dead(b1, East(p))
+              \cup Dead(b1, North(p)) \cup Dead(b1, South(p))
+      \* 3. only then pick up the dead
+      b2   == [q \in Points |-> IF q \in dead THEN Empty ELSE b1[q]]
+      l2   == [c \in Players |-> losses[c] + Cardinality({q \in dead : b1[q] = c})]
+      b3   == [b2 EXCEPT ![p] = me]                             \* 4. our colour replaces it
+      own  == Search(b3, p)                                     \* 5. our joined group
+      dies == dead = {} /\ ~own.liberty                         \*    suicide, if nothing died
+  IN /\ Playable(p) /\ board[p] = Empty
+     /\ board'  = IF dies THEN [q \in Points |-> IF q \in own.group THEN Empty ELSE b3[q]]
                   ELSE b3
      /\ losses' = IF dies THEN [l2 EXCEPT ![me] = @ + Cardinality(own.group)]
                   ELSE l2
@@ -65,13 +68,13 @@ Pass == /\ UNCHANGED <<board, losses>>
         /\ toMove' = (toMove + 1) % K
         /\ passed' = passed \cup {toMove}
 
-Init == /\ board  = [c \in Cells |-> IF Playable(c) THEN Empty ELSE Border]
-        /\ losses = [q \in Players |-> 0]
+Init == /\ board  = [p \in Points |-> IF Playable(p) THEN Empty ELSE Border]
+        /\ losses = [c \in Players |-> 0]
         /\ toMove = 0
         /\ passed = {}
 
-Next == Pass \/ \E m \in Cells : Place(m)
+Next == Pass \/ \E p \in Points : Place(p)
 
 \* Every stone's group touches an empty point.
-Inv == \A c \in Cells : board[c] \in Players => Group(board, c).liberty
+Inv == \A p \in Points : board[p] \in Players => Search(board, p).liberty
 =======================================================================

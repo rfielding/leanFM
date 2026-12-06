@@ -1,4 +1,4 @@
-/-! # The board of n-player Go, specified as a reasonable algorithm
+/-! # The board of n-player Go: what one move does
 
 This is the bottom layer under GoServer's protocol. The protocol (spec/GoServer.leanfm) says when a
 `PlayMove` may arrive; this file says what one move does to the board. It is the handler of one
@@ -6,23 +6,28 @@ message, so nothing interleaves inside it: share memory by communicating leaves 
 to specify, not a TLA+-style relation over every thread's steps. spec/Board.tla says the same in
 TLA+, for comparison only; LeanFM reads and checks only this file.
 
-The move, in words:
-1. The board has a border: an `n` by `n` board is stored as `n + 2` by `n + 2`, with the outer ring
-   coloured `border`, so every playable point has exactly four neighbours.
-2. A temporary stone, `next`, is written at the play point.
-3. For each of the four neighbours (west, east, north, south): when it holds another player's
-   stone, walk the stones of that colour connected to it, marking each on a scratch board; meeting
-   an empty point means the group has a liberty. A group with no liberty is marked dead. Only when
-   all four neighbours have been judged, on the same board, are the dead groups removed and counted
-   as their players' losses: picking up stones creates liberties, so nothing is picked up while
-   anything is still being judged. (source/engine.go removes each dead group as soon as it finds it, so
-   with three or more players a later neighbour can survive by the earlier removal; it disagrees
-   with this rule, and the example at the end shows a position where it does.)
+The move, in words. The board is stored with a border: rows 0 and `n + 1` and columns 0 and
+`n + 1` are coloured `border`, and the playable points are 1 to `n` both ways, so every playable
+point has four neighbours. The stone is played at column `x`, row `y`.
+1. A temporary stone, `next`, is written at (x, y). It may suffocate the other players' stones
+   beside it.
+2. West, east, north and south: when the neighbour holds another player's stone, search its group.
+   The search visits a point: an empty point is a liberty; a stone of the group's colour not yet on
+   the scratch board is marked there, joins the group, and its four neighbours are visited. A
+   group with no liberty is marked dead.
+3. Only when all four neighbours have been judged, on the same board, are the dead picked up and
+   counted as their players' losses: picking up stones creates liberties, so nothing is picked up
+   while anything is still being judged. (source/engine.go picks each dead group up as soon as it
+   finds it; with three or more players it disagrees with this rule, and the last examples show a
+   position where it does.)
 4. The temporary stone is overwritten with the mover's colour.
-5. If nothing died, the mover's group is walked from the play point. It has joined every
-   neighbouring group of the mover's colour; if it has no liberty, all of it is removed and counted
-   as the mover's losses: suicide. If something died, the play point has a liberty where it was. Each walk visits each stone of its group once, so a move costs
-time linear in the stones of at most five groups: at most O(n^2), usually far less.
+5. If nothing died, the mover's neighbours of its colour have joined the placed stone. If that
+   joined group has no liberty, all of it is picked up and counted against the mover: suicide. If
+   something died, the play point has a liberty where it was.
+
+The scratch board is what keeps the recursion from going round in circles: a stone is marked before
+its neighbours are visited, and a marked stone is never visited again. So each search visits each
+stone of its group once, and a move costs time linear in the stones of at most five groups.
 
 What is pinned down is the result. What is left free is everything an engine does differently:
 incremental liberty counts, bitboards, union-find. `Refines` says when such an engine meets this
@@ -32,7 +37,7 @@ Resignation, timeouts and scoring are left out here. -/
 
 namespace GoServer.Board
 
-/-- What a point holds, for `k` players. `next` is the temporary stone of step 2. -/
+/-- What a point holds, for `k` players. `next` is the temporary stone of step 1. -/
 inductive Cell (k : Nat) where
   | border
   | empty
@@ -40,21 +45,42 @@ inductive Cell (k : Nat) where
   | stone (p : Fin k)
   deriving DecidableEq, Repr, Inhabited
 
-/-- The side of the stored board: the playable `n` plus the border on each side. -/
-def width (n : Nat) : Nat := n + 2
+/-- A board with its border, as rows of cells: `b[y][x]` is column `x` of row `y`. -/
+abbrev Board (k : Nat) := Array (Array (Cell k))
 
-/-- The index of the playable point at column `x`, row `y` (both from 0), inside the border. -/
-def idx (n : Nat) (x y : Fin n) : Nat := (y.val + 1) * width n + (x.val + 1)
+/-- What the board holds at column `x`, row `y`. Off the stored board reads as border. -/
+def get (b : Board k) (x y : Nat) : Cell k := (b.getD y #[]).getD x .border
 
-/-- A move: pass, or place a stone at column `x`, row `y`. A point off the board cannot be written. -/
+/-- The board with column `x`, row `y` set to `c`. -/
+def put (b : Board k) (x y : Nat) (c : Cell k) : Board k := b.modify y (·.setIfInBounds x c)
+
+/-- The scratch board: which points have already been considered. -/
+abbrev Scratch := Array (Array Bool)
+
+/-- A scratch board with nothing considered, for a board of side `n` and its border. -/
+def fresh (n : Nat) : Scratch := Array.replicate (n + 2) (Array.replicate (n + 2) false)
+
+/-- Whether column `x`, row `y` has been considered. -/
+def seen (s : Scratch) (x y : Nat) : Bool := (s.getD y #[]).getD x false
+
+/-- The scratch board with column `x`, row `y` marked considered. -/
+def see (s : Scratch) (x y : Nat) : Scratch := s.modify y (·.setIfInBounds x true)
+
+/-- The empty board of side `n`: border all round, empty inside. -/
+def emptyBoard (n k : Nat) : Board k :=
+  Array.ofFn fun (y : Fin (n + 2)) => Array.ofFn fun (x : Fin (n + 2)) =>
+    if 1 ≤ x.val ∧ x.val ≤ n ∧ 1 ≤ y.val ∧ y.val ≤ n then .empty else .border
+
+/-- A move: pass, or place a stone at column `x`, row `y` of the playable board (from 0). A point
+off the board cannot be written. -/
 inductive Move (n : Nat) where
   | pass
   | place (x y : Fin n)
 
-/-- One position: the bordered board, each player's losses (stones removed), whose turn it is, and
-who has passed since the last stone. -/
+/-- One position: the board, each player's losses (stones picked up), whose turn it is, and who
+has passed since the last stone. -/
 structure State (n k : Nat) where
-  board : Array (Cell k)
+  board : Board k
   losses : Array Nat
   toMove : Fin k
   passed : Array Bool
@@ -62,119 +88,104 @@ structure State (n k : Nat) where
 
 variable {n k : Nat}
 
-/-- The empty board: border on the outer ring, empty inside. -/
-def emptyBoard (n k : Nat) : Array (Cell k) :=
-  Array.ofFn fun (i : Fin (width n * width n)) =>
-    let x := i.val % width n
-    let y := i.val / width n
-    if 1 ≤ x && x ≤ n && 1 ≤ y && y ≤ n then .empty else .border
-
 /-- The first position of a game of `k + 1` players. -/
 def start (n k : Nat) : State n (k + 1) :=
   { board := emptyBoard n (k + 1), losses := Array.replicate (k + 1) 0, toMove := 0,
     passed := Array.replicate (k + 1) false }
 
-/-- The four neighbours of a point, in the engine's order: west, east, north, south. -/
-def neighbours (n : Nat) (i : Nat) : List Nat := [i - 1, i + 1, i - width n, i + width n]
+/-! ## The search, with a scratch board -/
 
-/-! ## The walk, with a scratch board -/
-
-/-- What a walk finds: the points of the group, whether it touched an empty point, and the scratch
-board as the walk left it. -/
-structure Walked where
-  group : List Nat
+/-- What a search has found so far: the scratch board, the stones of the group, and whether it
+has met an empty point. -/
+structure Search where
+  scratch : Scratch
+  group : List (Nat × Nat)
   liberty : Bool
-  scratch : Array Nat
 
-/-- Walk the group of colour `col`, from the points on `stack`. The scratch board holds a stamp per
-point: a point is visited in this walk when its stamp is `stamp`. A point is stamped as it is pushed,
-so it is pushed at most once; only stones are pushed, and stones sit only on the `n * n` playable
-points, so each visit uses one unit of fuel and `n * n` is enough. -/
-def walkFrom (n : Nat) (b : Array (Cell k)) (col : Cell k) (stamp : Nat) :
-    Nat → List Nat → Walked → Walked
-  | 0, _, w => w
-  | _, [], w => w
-  | fuel + 1, i :: stack, w =>
-    let step := fun (acc : List Nat × Walked) (j : Nat) =>
-      let (st, w) := acc
-      let c := b.getD j .border
-      if c == .empty then (st, { w with liberty := true })
-      else if c == col && w.scratch.getD j 0 != stamp then
-        (j :: st, { w with scratch := w.scratch.setIfInBounds j stamp })
-      else (st, w)
-    let (stack, w) := (neighbours n i).foldl step (stack, { w with group := i :: w.group })
-    walkFrom n b col stamp fuel stack w
+/-- Visit column `x`, row `y` in the search for a group of colour `col`. An empty point is a
+liberty. A stone of the colour not yet considered is marked on the scratch board, joins the group,
+and its four neighbours are visited. Anything else (the border, another colour, a stone already
+considered) ends the search there. A chain of nested visits passes through distinct marked stones,
+so it is at most `n * n` deep, plus one visit to look at a last neighbour: `fuel` bounds the depth. -/
+def visit (b : Board k) (col : Cell k) : Nat → Nat → Nat → Search → Search
+  | 0, _, _, s => s
+  | fuel + 1, x, y, s =>
+    let c := get b x y
+    if c == .empty then { s with liberty := true }
+    else if c != col || seen s.scratch x y then s
+    else
+      let s := { s with scratch := see s.scratch x y, group := (x, y) :: s.group }
+      let s := visit b col fuel (x - 1) y s  -- west
+      let s := visit b col fuel (x + 1) y s  -- east
+      let s := visit b col fuel x (y - 1) s  -- north
+      visit b col fuel x (y + 1) s           -- south
 
-/-- Walk the group at `p` with a fresh stamp on the given scratch board. -/
-def walk (n : Nat) (b : Array (Cell k)) (scratch : Array Nat) (stamp p : Nat) : Walked :=
-  walkFrom n b (b.getD p .border) stamp (n * n) [p]
-    { group := [], liberty := false, scratch := scratch.setIfInBounds p stamp }
+/-- Search the group at column `x`, row `y`, on the given scratch board. -/
+def search (n : Nat) (b : Board k) (scratch : Scratch) (x y : Nat) : Search :=
+  visit b (get b x y) (n * n + 1) x y { scratch, group := [], liberty := false }
 
-/-- Every point in the list made empty. -/
-def clear (b : Array (Cell k)) (pts : List Nat) : Array (Cell k) :=
-  pts.foldl (fun b i => b.setIfInBounds i .empty) b
+/-- Every listed point made empty. -/
+def clear (b : Board k) (pts : List (Nat × Nat)) : Board k :=
+  pts.foldl (fun b (x, y) => put b x y .empty) b
 
 /-! ## One move -/
 
-/-- What step 3 has found so far: the points marked dead, the losses they will cost, and the scratch
-board. Nothing is removed while marking. -/
-structure Marks (k : Nat) where
-  dead : List Nat
+/-- What step 2 has found so far: the scratch board, the stones marked dead, and the losses they
+will cost. Nothing is picked up while judging. -/
+structure Judged (k : Nat) where
+  scratch : Scratch
+  dead : List (Nat × Nat)
   losses : Array Nat
-  scratch : Array Nat
-  stamp : Nat
 
-/-- Step 3a at one neighbour `j`: when it holds another player's stone not already walked in this
-move, walk its group on the board as it stands, and mark the group dead when it has no liberty. A
-neighbour already walked (another neighbour of the same group) is skipped, so no group is counted
-twice. -/
-def mark (n : Nat) (b : Array (Cell k)) (me : Fin k) (w : Marks k) (j : Nat) : Marks k :=
-  match b.getD j .border with
+/-- Step 2 at the neighbour at column `x`, row `y`: when it holds another player's stone not
+already considered, search its group on the board as it stands, and mark the group dead when it
+has no liberty. A neighbour already considered (another neighbour of the same group) is skipped,
+so no group is counted twice. -/
+def judge (n : Nat) (b : Board k) (me : Fin k) (j : Judged k) (x y : Nat) : Judged k :=
+  match get b x y with
   | .stone q =>
-    if q == me || w.scratch.getD j 0 != 0 then w else
-    let r := walk n b w.scratch (w.stamp + 1) j
-    if r.liberty then { w with scratch := r.scratch, stamp := w.stamp + 1 }
-    else { dead := r.group ++ w.dead, losses := w.losses.modify q.val (· + r.group.length),
-           scratch := r.scratch, stamp := w.stamp + 1 }
-  | _ => w
+    if q == me || seen j.scratch x y then j else
+    let s := search n b j.scratch x y
+    if s.liberty then { j with scratch := s.scratch }
+    else { scratch := s.scratch, dead := s.group ++ j.dead,
+           losses := j.losses.modify q.val (· + s.group.length) }
+  | _ => j
 
 /-- The next player in turn. -/
 def nextPlayer (t : Fin k) : Fin k :=
   ⟨(t.val + 1) % k, Nat.mod_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le _) t.isLt)⟩
 
-/-- Placing a stone at `m`, by the five steps. -/
-def place (s : State n k) (m : Nat) : State n k :=
+/-- Placing a stone at column `x`, row `y` of the stored board, by the five steps. -/
+def place (s : State n k) (x y : Nat) : State n k :=
   let me := s.toMove
-  -- 2. the temporary stone, and a scratch board for the move
-  let b := s.board.setIfInBounds m .next
-  let w : Marks k :=
-    { dead := [], losses := s.losses, scratch := Array.replicate s.board.size 0, stamp := 0 }
-  -- 3a. each neighbouring group of another player without a liberty is
-  -- marked dead, all on the same board: nothing is removed until all four
-  -- neighbours are judged
-  let w := (neighbours n m).foldl (mark n b me) w
-  -- 3b. only then are the dead removed
-  let b := clear b w.dead
+  -- 1. the temporary stone
+  let b := put s.board x y .next
+  -- 2. judge west, east, north and south, all on this board
+  let j : Judged k := { scratch := fresh n, dead := [], losses := s.losses }
+  let j := judge n b me j (x - 1) y
+  let j := judge n b me j (x + 1) y
+  let j := judge n b me j x (y - 1)
+  let j := judge n b me j x (y + 1)
+  -- 3. only then pick up the dead: picking up stones creates liberties
+  let b := clear b j.dead
   -- 4. the mover's colour replaces the temporary stone
-  let b := b.setIfInBounds m (.stone me)
-  -- 5. if nothing died, the mover's neighbours of its colour have joined
-  -- the placed stone; if that group has no liberty, it is all removed:
-  -- suicide. A capture leaves the play point a liberty.
-  let (b, losses) := if !w.dead.isEmpty then (b, w.losses) else
-    let own := walk n b w.scratch (w.stamp + 1) m
-    if own.liberty then (b, w.losses)
-    else (clear b own.group, w.losses.modify me.val (· + own.group.length))
+  let b := put b x y (.stone me)
+  -- 5. if nothing died, the mover's joined group with no liberty is suicide
+  let (b, losses) := if !j.dead.isEmpty then (b, j.losses) else
+    let own := search n b (fresh n) x y
+    if own.liberty then (b, j.losses)
+    else (clear b own.group, j.losses.modify me.val (· + own.group.length))
   { board := b, losses, toMove := nextPlayer me, passed := Array.replicate k false }
 
-/-- One move. -/
+/-- One move. A playable point (x, y) is (x + 1, y + 1) on the stored board. -/
 def play (s : State n k) : Move n → State n k
   | .pass => { s with toMove := nextPlayer s.toMove, passed := s.passed.setIfInBounds s.toMove.val true }
-  | .place x y => place s (idx n x y)
+  | .place x y => place s (x.val + 1) (y.val + 1)
 
 /-- A move is legal when it is a pass, or places on an empty point. -/
 def legal (s : State n k) : Move n → Prop
   | .pass => True
-  | .place x y => s.board.getD (idx n x y) .border = .empty
+  | .place x y => get s.board (x.val + 1) (y.val + 1) = .empty
 
 instance (s : State n k) (mv : Move n) : Decidable (legal s mv) := by
   cases mv <;> unfold legal <;> infer_instance
@@ -187,7 +198,8 @@ def Plays (s : State n k) (mv : Move n) (s' : State n k) : Prop := legal s mv �
 
 /-- Placing on an occupied point is not a move. -/
 theorem occupied_has_no_result (s s' : State n k) (x y : Fin n)
-    (h : s.board.getD (idx n x y) .border ≠ .empty) : ¬ Plays s (.place x y) s' := fun hp => h hp.1
+    (h : get s.board (x.val + 1) (y.val + 1) ≠ .empty) : ¬ Plays s (.place x y) s' :=
+  fun hp => h hp.1
 
 /-- Passing leaves the board as it was. -/
 theorem pass_keeps_board (s s' : State n k) (h : Plays s .pass s') : s'.board = s.board := by
@@ -238,35 +250,38 @@ every mover and every legal placement:
 They are checked by evaluation (`#guard`) for every such case of the sizes below, and the cases are
 counted, so zero failures is not zero cases. That is exhaustive testing, trusted as compiled code
 is: its standing is tested, not proved. Beyond these sizes the facts are a conjecture,
-`MoveLawsHold`, stated and assumed nowhere. Proving them means loop invariants for `walkFrom` and
-the folds, which is the next proof to write. -/
+`MoveLawsHold`, stated and assumed nowhere. Proving them means invariants for `visit` and the
+folds, which is the next proof to write. -/
 
-/-- The playable points. -/
-def points (n : Nat) : List Nat :=
-  (List.finRange n).flatMap fun y => (List.finRange n).map fun x => idx n x y
+/-- The playable points, as (column, row) on the stored board. -/
+def points (n : Nat) : List (Nat × Nat) :=
+  (List.range n).flatMap fun y => (List.range n).map fun x => (x + 1, y + 1)
+
+/-- Every point of the stored board, border included. -/
+def allPoints (n : Nat) : List (Nat × Nat) :=
+  (List.range (n + 2)).flatMap fun y => (List.range (n + 2)).map fun x => (x, y)
 
 /-- Every stone's group touches an empty point. -/
-def valid (n : Nat) (b : Array (Cell k)) : Bool :=
-  (points n).all fun i => match b.getD i .border with
-    | .stone _ => (walk n b (Array.replicate b.size 0) 1 i).liberty
+def valid (n : Nat) (b : Board k) : Bool :=
+  (points n).all fun (x, y) => match get b x y with
+    | .stone _ => (search n b (fresh n) x y).liberty
     | _ => true
 
 /-- How many stones player `q` has on the board. -/
-def stones (n : Nat) (b : Array (Cell k)) (q : Fin k) : Nat :=
-  (points n).countP fun i => b.getD i .border == .stone q
+def stones (n : Nat) (b : Board k) (q : Fin k) : Nat :=
+  (points n).countP fun (x, y) => get b x y == .stone q
 
-/-- The five laws for one placement at `m` from `s`. -/
-def lawsHold (s : State n k) (m : Nat) : Bool :=
-  let s' := place s m
+/-- The five laws for one placement at column `x`, row `y` (stored coordinates) from `s`. -/
+def lawsHold (s : State n k) (x y : Nat) : Bool :=
+  let s' := place s x y
+  let before (p : Nat × Nat) := get s.board p.1 p.2
+  let after (p : Nat × Nat) := get s'.board p.1 p.2
   valid n s'.board &&
-  -- the border is never captured: no point of it changes, and the board keeps its size
-  s'.board.size == s.board.size &&
-  (List.range s.board.size).all (fun i => (points n).contains i ||
-                                          s'.board.getD i .border == s.board.getD i .border) &&
-  (points n).all (fun i => i == m || s'.board.getD i .border == s.board.getD i .border ||
-                            s'.board.getD i .border == .empty) &&
-  (points n).all (fun i => match s'.board.getD i .border with
-    | .stone q => s.board.getD i .border == .stone q || (i == m && q == s.toMove)
+  -- the border is never captured: no point of it changes
+  (allPoints n).all (fun p => (points n).contains p || after p == before p) &&
+  (points n).all (fun p => p == (x, y) || after p == before p || after p == .empty) &&
+  (points n).all (fun p => match after p with
+    | .stone q => before p == .stone q || (p == (x, y) && q == s.toMove)
     | _ => true) &&
   (List.finRange k).all fun q =>
     let placedHere := if q == s.toMove then 1 else 0
@@ -275,12 +290,12 @@ def lawsHold (s : State n k) (m : Nat) : Bool :=
 /-- The conjecture beyond the checked sizes. -/
 def MoveLawsHold : Prop :=
   ∀ (n k : Nat) (s : State n k) (x y : Fin n),
-    valid n s.board = true → legal s (.place x y) → lawsHold s (idx n x y) = true
+    valid n s.board = true → legal s (.place x y) → lawsHold s (x.val + 1) (y.val + 1) = true
 
-/-- Every bordered board of side `n` for `k` players. -/
-def boards (n k : Nat) : List (Array (Cell k)) :=
+/-- Every board of side `n` for `k` players. -/
+def boards (n k : Nat) : List (Board k) :=
   let vals : List (Cell k) := .empty :: (List.finRange k).map .stone
-  (points n).foldl (fun acc i => acc.flatMap fun b => vals.map fun v => b.setIfInBounds i v)
+  (points n).foldl (fun acc (x, y) => acc.flatMap fun b => vals.map fun v => put b x y v)
     [emptyBoard n k]
 
 /-- The (position, mover, point) cases of side `n` and `k` players: how many there are, and how many
@@ -291,9 +306,9 @@ def checkLaws (n k : Nat) : Nat × Nat :=
     (List.finRange k).foldl (fun acc t =>
       let s : State n k := { board := b, losses := Array.replicate k 0, toMove := t,
                              passed := Array.replicate k false }
-      (points n).foldl (fun (cases, breaks) m =>
-        if b.getD m .border != .empty then (cases, breaks)
-        else (cases + 1, if lawsHold s m then breaks else breaks + 1)) acc) acc) (0, 0)
+      (points n).foldl (fun (cases, breaks) (x, y) =>
+        if get b x y != .empty then (cases, breaks)
+        else (cases + 1, if lawsHold s x y then breaks else breaks + 1)) acc) acc) (0, 0)
 
 -- Every valid position, mover and legal placement of each size: many cases, no law broken.
 #guard checkLaws 2 2 == (200, 0)
@@ -306,22 +321,22 @@ def checkLaws (n k : Nat) : Nat × Nat :=
 Three players on a 3 by 3 board, players 0, 1 and 2; player 0 moves. A board is written as rows
 of characters: `.` empty, `0` to `2` a player's stone. -/
 
-/-- A 3 by 3 board, bordered, from three rows of characters. -/
-def ofRows (rows : List String) : Array (Cell 3) :=
-  (List.finRange 3).foldl (fun b y => (List.finRange 3).foldl (fun b x =>
-    let c : Cell 3 := match (rows.getD y.val "").toList.getD x.val '.' with
+/-- A 3 by 3 board, with its border, from three rows of characters. -/
+def ofRows (rows : List String) : Board 3 :=
+  (List.range 3).foldl (fun b y => (List.range 3).foldl (fun b x =>
+    let c : Cell 3 := match (rows.getD y "").toList.getD x '.' with
       | '0' => .stone 0 | '1' => .stone 1 | '2' => .stone 2 | _ => .empty
-    b.setIfInBounds (idx 3 x y) c) b) (emptyBoard 3 3)
+    put b (x + 1) (y + 1) c) b) (emptyBoard 3 3)
 
 /-- The position with player 0 to move. -/
-def at3 (b : Array (Cell 3)) : State 3 3 :=
+def at3 (b : Board 3) : State 3 3 :=
   { board := b, losses := Array.replicate 3 0, toMove := 0, passed := Array.replicate 3 false }
 
 /-- Player 0 places at column `x`, row `y`. -/
 def go (rows : List String) (x y : Fin 3) : State 3 3 := play (at3 (ofRows rows)) (.place x y)
 
-/-- What the result holds at column `x`, row `y`. -/
-def cellAt (s : State 3 3) (x y : Fin 3) : Cell 3 := s.board.getD (idx 3 x y) .border
+/-- What the result holds at column `x`, row `y` of the playable board. -/
+def cellAt (s : State 3 3) (x y : Nat) : Cell 3 := get s.board (x + 1) (y + 1)
 
 -- Player 0 fills player 1's last liberty at column 1, row 0: the stone in the corner is captured.
 #guard cellAt (go ["1..", "0..", "..."] 1 0) 0 0 == .empty
@@ -335,10 +350,10 @@ def cellAt (s : State 3 3) (x y : Fin 3) : Cell 3 := s.board.getD (idx 3 x y) .b
 #guard (go [".10", "10.", "0.."] 0 0).losses == #[0, 2, 0]
 -- With three players, one move can capture two players' stones.
 #guard (go ["1.2", "0.0", "..."] 1 0).losses == #[0, 1, 1]
--- Mark first, remove after. Player 1's group (west of the centre) and player 2's (east) touch each
--- other, and the centre is the last liberty of both. Both are judged on the same board, so both are
--- dead. Removing west before judging east would have freed points beside player 2's group and let
--- it live; engine.go does that.
+-- Mark first, pick up after. Player 1's group (west of the centre) and player 2's (east) touch each
+-- other, and the centre is the last liberty of both. Both are judged on the same board, so both
+-- are dead. Picking up west before judging east would have given player 2's group liberties and
+-- let it live; engine.go does that.
 #guard (go ["112", "1.2", "000"] 1 1).losses == #[0, 3, 2]
 #guard cellAt (go ["112", "1.2", "000"] 1 1) 2 0 == .empty
 -- The turn passes to the next player, and back to the first after the last.
