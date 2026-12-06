@@ -512,6 +512,35 @@ can tell the two programs apart, though they share no code. In return, every
 claim is a requirement anyone can check against a real log, and how to build the system is
 left to whoever builds it.
 
+\section*{Two costs}
+
+\medskip
+\noindent\fcolorbox{leanblue}{diagramblue}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+\color{foregroundink}\textbf{Share memory by communicating. It is not a style; it is the cost of checking.}
+
+\smallskip
+A program has two costs: running it, and checking that it is correct. They are different, and
+fast code can be impossible to check. When each process owns its memory and the processes only
+send messages, the only moments where they interleave are the messages, and the protocol names
+them. Each conversation is then checked on its own, and the costs add: the check grows linearly
+with the protocol and the claim.
+
+\smallskip
+When threads write shared memory, every step of every thread can interleave with every other,
+against every value the shared variables can hold. The costs multiply: $n$ threads of $k$ states
+each make $k^n$ combinations, and a lock adds to them. The code may run in nanoseconds while
+its check runs past the age of the universe.
+
+\smallskip
+So shared memory belongs only where its $n$ is known, small and stated. Put it behind one owner
+that the rest of the system reaches by messages, so everything outside stays linear. Check the
+owner by itself: every case within its small bound, or a proof in Lean, which covers every
+interleaving without listing them. Where neither can be done, the claim is a
+\emph{conjecture}: it stands \texttt{conjectured}, never proved, and names what it rests on
+(Chapter~\ref{ch:lists}). Common use of a pattern is evidence, but weak evidence:
+no one was trying to break it.}}
+\medskip
+
 \section*{Evidence, LLMs and this book}
 
 The parallel with Lean goes further. A requirement is a statement; an implementation is
