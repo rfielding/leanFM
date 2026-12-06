@@ -96,4 +96,23 @@ def after (s a b : String) : Bool := match s.splitOn a with | _ :: rest :: _ => 
 #guard after tierSvg "[o.total &gt;= 100]" ">Gold<" && after tierSvg "[o.total &lt; 100]" ">Plain<"
 #guard (tierSvg.splitOn "[o.total &gt;= 100]").length == 2
 
+-- a function call is refused saying conditions have none, naming the word and what there is instead
+def refusal (t : String) : String := match Where.parse t with | .ok _ => "parsed" | .error e => e
+def says (s part : String) : Bool := (s.splitOn part).length > 1
+#guard refusal "max(p.amount, q.price) = 3" == "max(...) is a function call, and where conditions have no functions; " ++ Where.instead
+#guard says (refusal "abs p.amount = q.price") "abs p.amount is a function call, and where conditions have no functions"
+#guard says (refusal "p.amount = len(q.items)") "len(...) is a function call"
+#guard says (refusal "p.total(3) = 1") "p.total(...) is a function call"
+#guard says (refusal "sqrt 4 = 2") "sqrt followed by a value is a function call"
+#guard says (refusal "p.a = 1, q.b = 2") "a comma separates nothing in a condition"
+-- what the language has is said in the refusal
+#guard says Where.instead "= != < <= > >=" && says Where.instead "and, or and not"
+-- negative: conditions that are not calls still parse, a word before and, or or not is not a call
+#guard refusal "p.amount = q.price and not (q.price < 0) or p.ok" == "parsed"
+#guard refusal "(p.amount + 1) * 2 = q.price" == "parsed"
+-- the refusal reaches session_check, in the protocol it is written in
+#guard match check (Json.mkObj [("lean", Json.str "structure Pay where\n  amount : Nat\n\nprotocol P (C, S) {\n  p: Pay from C to S where max(p.amount, 1) = 1;\n}\n")]) with
+  | .ok _ => false
+  | .error e => says e "in P, Pay: where max(p.amount, 1) = 1: max(...) is a function call, and where conditions have no functions"
+
 end LeanFM.Session.WhereTests

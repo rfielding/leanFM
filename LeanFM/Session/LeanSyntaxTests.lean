@@ -201,7 +201,7 @@ protocol Bad3 (A, A) { Pay from A to A; }
 
 -- Lean code is not a condition: the condition language has no function application or tactics, so
 -- such a condition is an error, and nothing in it is elaborated
-/-- error: where f p.amount: unexpected text after the condition -/
+/-- error: where f p.amount: f p.amount is a function call, and where conditions have no functions; a condition compares message fields (p.amount), numbers, strings, true and false with = != < <= > >=, computes with + - * /, and joins conditions with and, or and not -/
 #guard_msgs (error) in
 protocol Bad4 (A, B) { p: Pay from A to B where f p.amount; }
 

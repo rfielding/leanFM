@@ -65,7 +65,16 @@ partial def lexString (cs : List Char) (acc : String := "") : Option (String × 
   | c :: rest => lexString rest (acc.push c)
   | [] => none
 
-def symbols : List String := ["/\\", "\\/", "==", "!=", "<=", ">=", "&&", "||", "≠", "≤", "≥", "∧", "∨", "¬", "=", "<", ">", "+", "-", "*", "/", "(", ")", ".", "!"]
+def symbols : List String := ["/\\", "\\/", "==", "!=", "<=", ">=", "&&", "||", "≠", "≤", "≥", "∧", "∨", "¬", "=", "<", ">", "+", "-", "*", "/", "(", ")", ".", "!", ","]
+
+/-- What a condition can say instead of calling a function (selfhost.session.where). -/
+def instead : String :=
+  "a condition compares message fields (p.amount), numbers, strings, true and false with = != < <= > >=, " ++
+  "computes with + - * /, and joins conditions with and, or and not"
+
+/-- The refusal of a word written as a function: conditions have no functions. -/
+def noFunction (name : String) (shape : String) : String :=
+  s!"{shape} is a function call, and where conditions have no functions; {instead}"
 
 partial def lex (cs : List Char) (acc : Array Tok := #[]) : Except String (Array Tok) :=
   match cs with
@@ -174,6 +183,21 @@ partial def pAtom : Parse Expr := do
         | some (.ident f) => advance; field := field ++ [f]
         | _ => throw s!"a field name must follow {x}."
       else break
+    let name := ".".intercalate (x :: field)
+    -- a word written as a function, max(a, b) or abs x: say there are none, and what there is
+    match ← peek with
+    | some (.sym "(") => throw (noFunction name s!"{name}(...)")
+    | some (.ident y) =>
+      if field.isEmpty && !["and", "or", "not", "Not"].contains y then
+        -- the argument as written: y and its fields, y.f.g
+        let toks := (← get).toks
+        let rec arg (i : Nat) (acc : String) (fuel : Nat) : String := match fuel, toks[i]?, toks[i + 1]? with
+          | f + 1, some (.sym "."), some (.ident g) => arg (i + 2) (acc ++ "." ++ g) f
+          | _, _, _ => acc
+        throw (noFunction name s!"{name} {arg ((← get).pos + 1) y 16}")
+      else pure ()
+    | some (.num _) | some (.str _) => if field.isEmpty then throw (noFunction name s!"{name} followed by a value") else pure ()
+    | _ => pure ()
     return .path x field
   | some (.sym "(") =>
     advance
@@ -181,6 +205,7 @@ partial def pAtom : Parse Expr := do
     if (isSym (← peek) [")"]).isNone then throw "a ( is not closed"
     advance
     return e
+  | some (.sym ",") => throw s!"a comma separates nothing in a condition: there are no functions or lists; {instead}"
   | some t => throw s!"unexpected {repr t}"
   | none => throw "the condition ends too early"
 end
@@ -190,7 +215,10 @@ def parse (text : String) : Except String Expr := do
   if text.length > maxText then throw s!"a condition is over {maxText} characters"
   let toks ← lex text.toList
   let (e, s) ← pOr.run { toks }
-  if s.pos != toks.size then throw s!"unexpected text after the condition"
+  if s.pos != toks.size then
+    match toks[s.pos]? with
+    | some (.sym ",") => throw s!"a comma separates nothing in a condition: there are no functions or lists; {instead}"
+    | _ => throw s!"unexpected text after the condition"
   return e
 
 /-- Every (message id, field path) a condition reads. -/
