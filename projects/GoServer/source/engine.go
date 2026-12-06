@@ -148,77 +148,99 @@ type Work struct {
 	stamp int32
 	stack []int
 	buf   []int
+	// the search's state: colour, scratch-board stamp, liberties found, the limit, the group
+	col   int8
+	st    int32
+	libs  int
+	limit int
+	group []int
+	dead  []int   // the dead judged by one move, removed after
+	dmark []int32 // the scratch board of one move's judgements
 }
 
 func NewWork(g *Geom) *Work {
-	return &Work{g: g, mark: make([]int32, g.A), lmark: make([]int32, g.A), stack: make([]int, g.A), buf: make([]int, g.A)}
+	return &Work{g: g, mark: make([]int32, g.A), lmark: make([]int32, g.A), stack: make([]int, g.A), buf: make([]int, g.A), group: make([]int, 0, g.A), dead: make([]int, 0, g.A), dmark: make([]int32, g.A)}
 }
 
 func (w *Work) next() int32 {
 	w.stamp++
 	if w.stamp == math.MaxInt32 {
 		for i := range w.mark {
-			w.mark[i], w.lmark[i] = 0, 0
+			w.mark[i], w.lmark[i], w.dmark[i] = 0, 0, 0
 		}
 		w.stamp = 1
 	}
 	return w.stamp
 }
 
-func (w *Work) libsUpTo(s *State, p, limit int) int {
-	c, st, off := s.Cells, w.next(), w.g.off
-	col := c[p]
-	sp, libs := 0, 0
-	w.stack[sp] = p
-	sp++
-	w.mark[p] = st
-	for sp > 0 {
-		sp--
-		q := w.stack[sp]
-		for d := 0; d < 4; d++ {
-			n := q + off[d]
-			v := c[n]
-			if v == Open {
-				if w.lmark[n] != st {
-					w.lmark[n] = st
-					libs++
-					if libs >= limit {
-						return libs
-					}
-				}
-			} else if v == col && w.mark[n] != st {
-				w.mark[n] = st
-				w.stack[sp] = n
-				sp++
-			}
-		}
+// The search, as in spec/Board.lean: column x, row y count from 0 at the border, so the
+// playable board is 1..N both ways and every playable point has four neighbours.
+
+// at is the cell index of column x, row y: the board's get b x y.
+func (g *Geom) at(x, y int) int { return y*g.W + x }
+
+// xy is the column and row of cell index i, border included.
+func (g *Geom) xy(i int) (int, int) { return i % g.W, i / g.W }
+
+// visit is spec/Board.lean's visit: one point of the search for the group of colour w.col.
+// An empty point is a liberty, counted once. A stone of the colour not yet on the scratch
+// board (w.mark at stamp w.st) is marked there, joins the group, and its west, east, north
+// and south neighbours are visited. Fuel bounds the depth: N*N+1, since nested visits pass
+// through distinct marked stones. The search stops once it has w.limit liberties.
+func (w *Work) visit(c []int8, fuel, x, y int) {
+	if fuel == 0 || w.libs >= w.limit {
+		return
 	}
-	return libs
+	i := w.g.at(x, y)
+	v := c[i]
+	if v == Open {
+		if w.lmark[i] != w.st {
+			w.lmark[i] = w.st
+			w.libs++
+		}
+		return
+	}
+	if v != w.col || w.mark[i] == w.st {
+		return
+	}
+	w.mark[i] = w.st
+	w.group = append(w.group, i)
+	w.visit(c, fuel-1, x-1, y) // west
+	w.visit(c, fuel-1, x+1, y) // east
+	w.visit(c, fuel-1, x, y-1) // north
+	w.visit(c, fuel-1, x, y+1) // south
 }
 
-func (w *Work) removeGroup(s *State, p int) int {
-	c, st, off, g := s.Cells, w.next(), w.g.off, w.g
-	col := c[p]
-	sp, cnt := 0, 0
-	w.stack[sp] = p
-	sp++
-	w.mark[p] = st
-	for sp > 0 {
-		sp--
-		q := w.stack[sp]
-		c[q] = Open
-		s.Hash ^= g.zob[q*(MaxPlayers+1)+int(col)]
-		cnt++
-		for d := 0; d < 4; d++ {
-			n := q + off[d]
-			if c[n] == col && w.mark[n] != st {
-				w.mark[n] = st
-				w.stack[sp] = n
-				sp++
-			}
-		}
+// search is spec/Board.lean's search: the group at column x, row y, on a fresh scratch
+// board, stopping once it has limit liberties. It returns the liberties found; the group's
+// cells are in w.group until the next search.
+func (w *Work) search(s *State, x, y, limit int) int {
+	w.col, w.st, w.libs, w.limit, w.group = s.Cells[w.g.at(x, y)], w.next(), 0, limit, w.group[:0]
+	w.visit(s.Cells, w.g.N*w.g.N+1, x, y)
+	return w.libs
+}
+
+// libsUpTo counts the liberties of the group at cell p, stopping at limit.
+func (w *Work) libsUpTo(s *State, p, limit int) int {
+	x, y := w.g.xy(p)
+	return w.search(s, x, y, limit)
+}
+
+// clear empties the cells of group, keeping the position hash, and returns how many.
+func (w *Work) clear(s *State, group []int) int {
+	g := w.g
+	for _, i := range group {
+		s.Hash ^= g.zob[i*(MaxPlayers+1)+int(s.Cells[i])]
+		s.Cells[i] = Open
 	}
-	return cnt
+	return len(group)
+}
+
+// removeGroup empties the whole group at cell p and returns how many stones it held.
+func (w *Work) removeGroup(s *State, p int) int {
+	x, y := w.g.xy(p)
+	w.search(s, x, y, w.g.A)
+	return w.clear(s, w.group)
 }
 
 // IsLegal reports whether move m is legal for the player to move, ignoring superko.
@@ -272,31 +294,33 @@ func (w *Work) Play(s *State, m int) PlayResult {
 		s.Cells[m] = int8(c)
 		s.Hash ^= g.zob[m*(MaxPlayers+1)+c]
 		capPt, victim := -1, 0
-		// Judge all four neighbours on this board before removing any: picking up stones
-		// creates liberties, so removing one dead group first could let another live.
-		var dead [4]int
-		nd := 0
-		for d := 0; d < 4; d++ {
-			n := m + g.off[d]
+		// Judge west, east, north and south on this board before removing any: picking up
+		// stones creates liberties, so removing one dead group first could let another live.
+		x, y := g.xy(m)
+		dead, judged := w.dead[:0], w.next() // judged marks the dead on one scratch board
+		for _, nb := range [4][2]int{{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}} {
+			n := g.at(nb[0], nb[1])
 			v := int(s.Cells[n])
-			if v > 0 && v != c && w.libsUpTo(s, n, 1) == 0 {
-				dead[nd] = n
-				nd++
-			}
-		}
-		for _, n := range dead[:nd] {
-			v := int(s.Cells[n])
-			if v != Open { // two neighbours of one group: removed once
-				cnt := w.removeGroup(s, n)
-				s.Losses[v] += cnt
-				res.Captured += cnt
-				capPt, victim = n, v
-				if res.Victims == nil {
-					res.Victims = map[int]int{}
+			if v > 0 && v != c && w.dmark[n] != judged && w.search(s, nb[0], nb[1], 1) == 0 {
+				for _, i := range w.group {
+					w.dmark[i] = judged
 				}
-				res.Victims[v] += cnt
+				dead = append(dead, w.group...)
 			}
 		}
+		// Only then pick up the dead, counted as their owners' losses.
+		for _, n := range dead {
+			v := int(s.Cells[n])
+			s.Losses[v]++
+			res.Captured++
+			capPt, victim = n, v
+			if res.Victims == nil {
+				res.Victims = map[int]int{}
+			}
+			res.Victims[v]++
+		}
+		w.clear(s, dead)
+		w.dead = dead
 		if res.Captured == 0 {
 			if w.libsUpTo(s, m, 1) == 0 {
 				res.Suicide = w.removeGroup(s, m)

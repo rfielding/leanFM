@@ -180,3 +180,38 @@ func TestDeadGroupsAreAllMarkedBeforeAnyIsRemoved(t *testing.T) {
 		}
 	}
 }
+
+// One group touching the placed stone on three sides (west, north and east) is judged and
+// counted once: the four judgements share one scratch board, as in spec/Board.lean.
+//
+//	2 2 2 1
+//	2 . 2 1
+//	1 1 1
+func TestOneGroupOnSeveralSidesIsCapturedOnce(t *testing.T) {
+	g := GeomFor(5)
+	w := NewWork(g)
+	s := NewState(g, 2, false)
+	for _, st := range []struct{ x, y, seat int }{
+		{0, 0, 2}, {1, 0, 2}, {2, 0, 2}, {3, 0, 1},
+		{0, 1, 2}, {2, 1, 2}, {3, 1, 1},
+		{0, 2, 1}, {1, 2, 1}, {2, 2, 1},
+	} {
+		m, _ := g.Point(st.x, st.y)
+		s.Cells[m] = int8(st.seat)
+		s.Hash ^= g.zob[m*(MaxPlayers+1)+st.seat]
+	}
+	r := place(t, g, w, s, 1, 1, 1)
+	if r.Captured != 5 || s.Losses[2] != 5 || r.Victims[2] != 5 {
+		t.Fatalf("captured once: %+v losses %v", r, s.Losses)
+	}
+	empty := NewState(g, 2, false)
+	m, _ := g.Point(1, 1)
+	want := empty.Hash
+	for _, p := range [][2]int{{3, 0}, {3, 1}, {0, 2}, {1, 2}, {2, 2}, {1, 1}} {
+		q, _ := g.Point(p[0], p[1])
+		want ^= g.zob[q*(MaxPlayers+1)+1]
+	}
+	if s.Hash != want || s.Cells[m] != 1 {
+		t.Fatalf("hash after capture %x, want %x", s.Hash, want)
+	}
+}
