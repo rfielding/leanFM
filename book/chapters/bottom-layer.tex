@@ -190,24 +190,15 @@ left the board.
 #guard checkLaws 3 2 == (89926, 0)
 \end{lstlisting}
 
-\noindent Each line checks every valid position, mover and legal placement of a board size and
+\noindent Each line checks every valid position, player to move and legal stone of a board size and
 number of players, and counts the cases, so zero failures is not zero cases. This is exhaustive
 testing by evaluation, so its standing is tested, not proved. Beyond these sizes the five facts are
 the conjecture \texttt{MoveLawsHold}, stated and assumed by no theorem. Proving them means loop
 invariants for the search, which is the next proof to write.
 
-The checks run in about fifteen seconds. An earlier version of this file grew each group ring by ring,
-scanning the whole board for neighbours, at a cost of $n^6$ per group; checking every 3 by 3
-position with it did not finish in eight minutes. The rules were the same. That is the preface's two
-costs at the smallest scale: how a specification is written decides what can be checked.
-
-\section{A finding}
-
-Writing the rule precisely found a disagreement. GoServer's engine removes each dead group as soon
-as it finds it, so with three or more players a later neighbour can survive by the earlier removal.
-The specification marks first and removes after, and an example in the file shows a position where
-the two differ. Holding the engine's logs to \texttt{Plays} would report it; the engine is what must
-change.
+The checks run in about fifteen seconds, because each search visits each stone of its group once.
+That is the preface's two costs at the smallest scale: how a specification is written decides what
+can be checked.
 
 \section{Side by side}
 

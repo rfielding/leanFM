@@ -17,9 +17,8 @@ point has four neighbours. The stone is played at column `x`, row `y`.
    group with no liberty is marked dead.
 3. Only when all four neighbours have been checked, on the same board, are the dead groups
    removed and counted as their players' losses: removing stones creates liberties, so nothing is
-   removed until every dead group is marked. (With three or more players this matters, and the
-   last examples show a position where removing one dead group first would let another live;
-   source/engine.go and its test TestDeadGroupsAreAllMarkedBeforeAnyIsRemoved follow it.)
+   removed until every dead group is marked. With three or more players this matters: the last
+   examples show a position where removing one dead group first would let another live.
 4. The temporary stone is overwritten with our colour.
 5. If nothing was captured, our neighbouring stones have joined the placed stone into one group.
    If that group has no liberty, all of it is removed and counted as our losses: suicide. If
