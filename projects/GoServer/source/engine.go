@@ -4,7 +4,7 @@ package goserver
 // N-player Go engine. Rules (from the stakeholder's N-Player Go Lab):
 //   - The board is bounded by a Wall. Cells are Wall, Open or a player colour.
 //   - After placing, every adjacent group of another player with no liberty is
-//     removed and counted as that owner's losses. If nothing was captured and the
+//     marked dead, all four judged before any is picked up, then and counted as that owner's losses. If nothing was captured and the
 //     placed group has no liberty, it is removed as suicide and counted as the
 //     mover's losses. Suicide is legal.
 //   - Territory is an Open region whose neighbours are one player's stones plus Wall.
@@ -272,10 +272,21 @@ func (w *Work) Play(s *State, m int) PlayResult {
 		s.Cells[m] = int8(c)
 		s.Hash ^= g.zob[m*(MaxPlayers+1)+c]
 		capPt, victim := -1, 0
+		// Judge all four neighbours on this board before removing any: picking up stones
+		// creates liberties, so removing one dead group first could let another live.
+		var dead [4]int
+		nd := 0
 		for d := 0; d < 4; d++ {
 			n := m + g.off[d]
 			v := int(s.Cells[n])
 			if v > 0 && v != c && w.libsUpTo(s, n, 1) == 0 {
+				dead[nd] = n
+				nd++
+			}
+		}
+		for _, n := range dead[:nd] {
+			v := int(s.Cells[n])
+			if v != Open { // two neighbours of one group: removed once
 				cnt := w.removeGroup(s, n)
 				s.Losses[v] += cnt
 				res.Captured += cnt

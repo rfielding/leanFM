@@ -57,8 +57,11 @@ function play(g,s,m){
   else{
     s.passes=0;s.pm=0;cells[m]=c;s.hash^=g.zob[m*(MAXP+1)+c];
     var capPt=-1,victim=0;
-    for(var d=0;d<4;d++){var n=m+g.off[d],v=cells[n];
-      if(v>0&&v!==c&&libsUpTo(g,s,n,1)===0){var cnt=removeGroup(g,s,n);s.losses[v]+=cnt;res.captured+=cnt;capPt=n;victim=v;
+    // judge all four neighbours before removing any: picking up stones creates liberties
+    var dead=[];
+    for(var d=0;d<4;d++){var n=m+g.off[d],v=cells[n];if(v>0&&v!==c&&libsUpTo(g,s,n,1)===0)dead.push(n);}
+    for(var i=0;i<dead.length;i++){var n=dead[i],v=cells[n];
+      if(v>0){var cnt=removeGroup(g,s,n);s.losses[v]+=cnt;res.captured+=cnt;capPt=n;victim=v;
         if(!res.victims)res.victims={};res.victims[v]=(res.victims[v]||0)+cnt;}}
     if(res.captured===0){
       if(libsUpTo(g,s,m,1)===0){res.suicide=removeGroup(g,s,m);s.losses[c]+=res.suicide;}

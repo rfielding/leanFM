@@ -148,3 +148,35 @@ func TestWinningBotPassesInsteadOfFillingItsTerritory(t *testing.T) {
 		t.Fatalf("a won position should pass, got %d,%d (top %+v)", x, y, res.Top[0])
 	}
 }
+
+// spec/Board.lean's mark-first position, in the corner of a 5x5 board (seat s is Lean's player
+// s-1; seat 1 also holds 3,0 and 3,1 so seat 3's group has no liberty off the 3x3 corner):
+//
+//	2 2 3 1
+//	2 . 3 1
+//	1 1 1
+//
+// Seat 1 plays the centre. Seats 2 and 3 are both dead on the board with the stone placed;
+// removing seat 2's group first would give seat 3's a liberty at 1,0.
+func TestDeadGroupsAreAllMarkedBeforeAnyIsRemoved(t *testing.T) {
+	g := GeomFor(5)
+	w := NewWork(g)
+	s := NewState(g, 3, false)
+	for _, st := range []struct{ x, y, seat int }{
+		{0, 0, 2}, {1, 0, 2}, {2, 0, 3}, {3, 0, 1},
+		{0, 1, 2}, {2, 1, 3}, {3, 1, 1},
+		{0, 2, 1}, {1, 2, 1}, {2, 2, 1},
+	} {
+		m, _ := g.Point(st.x, st.y)
+		s.Cells[m] = int8(st.seat)
+	}
+	r := place(t, g, w, s, 1, 1, 1)
+	if r.Captured != 5 || s.Losses[2] != 3 || s.Losses[3] != 2 || r.Suicide != 0 {
+		t.Fatalf("mark first: %+v losses %v", r, s.Losses)
+	}
+	for _, p := range [][2]int{{0, 0}, {1, 0}, {2, 0}, {0, 1}, {2, 1}} {
+		if m, _ := g.Point(p[0], p[1]); s.Cells[m] != Open {
+			t.Fatalf("%v still holds %d", p, s.Cells[m])
+		}
+	}
+}

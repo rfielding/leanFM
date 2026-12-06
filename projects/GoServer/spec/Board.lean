@@ -17,9 +17,9 @@ point has four neighbours. The stone is played at column `x`, row `y`.
    group with no liberty is marked dead.
 3. Only when all four neighbours have been judged, on the same board, are the dead picked up and
    counted as their players' losses: picking up stones creates liberties, so nothing is picked up
-   while anything is still being judged. (source/engine.go picks each dead group up as soon as it
-   finds it; with three or more players it disagrees with this rule, and the last examples show a
-   position where it does.)
+   while anything is still being judged. (With three or more players this matters, and the last
+   examples show a position where removing one dead group first would let another live;
+   source/engine.go and its test TestDeadGroupsAreAllMarkedBeforeAnyIsRemoved follow it.)
 4. The temporary stone is overwritten with the mover's colour.
 5. If nothing died, the mover's neighbours of its colour have joined the placed stone. If that
    joined group has no liberty, all of it is picked up and counted against the mover: suicide. If
