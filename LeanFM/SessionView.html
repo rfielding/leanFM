@@ -9,7 +9,7 @@
     --bg: #0b0f14; --panel: #16202b; --edge: #263445; --fg: #eceae6; --dim: #9aa6b2;
     --good: #4ade80; --bad: #f87171; --amber: #fbbf24; --cyan: #67e8f9;
     --ink-bg: #0b0f14; --ink-fg: #e5e7eb; --ink-line: #4b5563; --ink-arrow: #93c5fd;
-    --ink-frame: #fbbf24; --ink-muted: #9ca3af; --ink-actFill: #1f2937; --ink-hl: #f472b6;
+    --ink-frame: #fbbf24; --ink-muted: #9ca3af; --ink-actFill: #1f2937; --ink-crash: #f87171; --ink-hl: #f472b6;
     --stage: #111111; --req: #60a5fa; --rep: #4ade80; --life: #64748b;
     --t0: #34d399; --t1: #7dafff; --t2: #c4a0ff; --t3: #f472b6; --t4: #22d3ee; --t5: #a3e635; --t6: #fb923c; --t7: #e2e8f0;
     color-scheme: dark;
@@ -18,7 +18,7 @@
     --bg: #ffffff; --panel: #f4f5f7; --edge: #d5dae1; --fg: #1d2430; --dim: #5d6876;
     --good: #15803d; --bad: #b91c1c; --amber: #b45309; --cyan: #0e7490;
     --ink-bg: #ffffff; --ink-fg: #111827; --ink-line: #9ca3af; --ink-arrow: #1d4ed8;
-    --ink-frame: #b45309; --ink-muted: #4b5563; --ink-actFill: #f3f4f6; --ink-hl: #be185d;
+    --ink-frame: #b45309; --ink-muted: #4b5563; --ink-actFill: #f3f4f6; --ink-crash: #dc2626; --ink-hl: #be185d;
     --stage: #fbfaf7; --req: #1d4ed8; --rep: #15803d; --life: #94a3b8;
     --t0: #047857; --t1: #1d4ed8; --t2: #6d28d9; --t3: #be185d; --t4: #0e7490; --t5: #4d7c0f; --t6: #c2410c; --t7: #334155;
     color-scheme: light;
@@ -421,7 +421,7 @@ function drawing(r, opts) {
   return el("p", "err", "No drawing came back for this protocol." + why);
 }
 
-const INKS = ["bg", "fg", "line", "arrow", "frame", "muted", "actFill"];
+const INKS = ["bg", "fg", "line", "arrow", "frame", "muted", "actFill", "crash"];
 function ink(name) { return INKS.includes(name) ? `var(--ink-${name})` : "none"; }
 function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
 

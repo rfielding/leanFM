@@ -46,6 +46,11 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 #sources { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 #sources button { background: none; border: 0; padding: 2px 10px; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
 #sources button[aria-pressed="true"] { background: var(--sel); color: var(--fg); font-weight: 600; }
+#crash { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+#crash[hidden] { display: none; }
+#crash button { background: none; border: 0; padding: 2px 8px; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
+#crash button[aria-pressed="true"] { background: var(--sel); color: var(--fg); font-weight: 600; }
+#crash button:disabled { text-decoration: line-through; cursor: not-allowed; }
 .ln.ev { box-shadow: inset 4px 0 0 var(--head); }
 .ln.ev .tx { color: var(--head); }
 #run { border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 2px; }
@@ -63,8 +68,9 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 <body>
 <div id="app">
   <div id="bar"><span id="name">LeanFM protocol</span><nav id="crumbs" aria-label="Selection"></nav>
-    <span id="keys">↑ ↓ sibling · → into · ← out · 1 2 3 source · n p event · u unhandled · + − size · h contrast</span>
-    <div id="sources" role="group" aria-label="What to show"><button data-source="possible" aria-pressed="true">Possible</button><button data-source="simulated" aria-pressed="false">Simulated</button><button data-source="actual" aria-pressed="false">Actual</button></div></div>
+    <span id="keys">↑ ↓ sibling · → into · ← out · 1 2 3 source · n p event · u unhandled · c crash · + − size · h contrast</span>
+    <div id="sources" role="group" aria-label="What to show"><button data-source="possible" aria-pressed="true">Possible</button><button data-source="simulated" aria-pressed="false">Simulated</button><button data-source="actual" aria-pressed="false">Actual</button></div>
+    <div id="crash" role="group" aria-label="Roles drawn down" hidden></div></div>
   <div id="panes">
     <div id="text" class="pane" tabindex="0" role="tree" aria-label="Protocol text"></div>
     <div id="draw" class="pane" aria-live="polite"><div id="reading">Waiting for LeanFM.</div></div>
@@ -238,7 +244,32 @@ function showCrumbs(id) {
 // events of a run that fall in the part, and their lines, come from LeanFM (protocol_view's run).
 const drawings = new Map();
 let sourceKind = "possible", seed = 1, asked = 0, runEvents = [], evAt = -1;
-function keyOf(id) { return sourceKind + ":" + seed + ":" + theme + ":" + id; }
+// the roles drawn as crashed (selfhost.mcp.protocol-view.crash): LeanFM answers the sets it allows
+let downSet = [], crashSets = [];
+function keyOf(id) { return sourceKind + ":" + seed + ":" + theme + ":" + downSet.join(",") + ":" + id; }
+function setDown(ds) {
+  const k = ds.join(",");
+  if (k === downSet.join(",")) return;
+  downSet = ds.slice();
+  showCrash(null);
+  select(selected);
+}
+// one button per set of roles that may be down together; a set the assumption excludes is disabled
+function showCrash(c) {
+  const box = document.getElementById("crash");
+  if (c) crashSets = Array.isArray(c.downSets) ? c.downSets : [];
+  if (!crashSets.length) { box.hidden = true; box.replaceChildren(); return; }
+  box.hidden = false;
+  const here = downSet.join(",");
+  box.replaceChildren(...crashSets.map((x) => {
+    const ds = Array.isArray(x.down) ? x.down.map(String) : [];
+    const b = el("button", "", ds.length ? ds.join(" + ") + " down" : "none down");
+    b.setAttribute("aria-pressed", String(ds.join(",") === here));
+    if (!x.allowed) { b.disabled = true; b.title = "the assumption excludes this set"; }
+    b.addEventListener("click", () => { setDown(ds); textPane.focus({ preventScroll: true }); });
+    return b;
+  }));
+}
 function setSource(kind) {
   if (!["possible", "simulated", "actual"].includes(kind) || kind === sourceKind) return;
   sourceKind = kind;
@@ -358,6 +389,9 @@ function showDrawing(d) {
   runEvents = []; evAt = -1;
   for (const row of rows) row.classList.remove("ev");
   if (d.run) parts.push(runPanel(d.run));
+  // the crash view's sentence, and the sets of roles that may be down (selfhost.mcp.protocol-view.crash)
+  if (d.crash && typeof d.crash.reading === "string") parts.push(el("div", "", d.crash.reading));
+  showCrash(d.crash || { downSets: [] });
   drawPane.replaceChildren(...parts); reportSize();
 }
 async function select(id, redraw) {
@@ -369,6 +403,7 @@ async function select(id, redraw) {
   const key = keyOf(id);
   if (!redraw && drawings.has(key)) { showDrawing(drawings.get(key)); return; }
   const args = Object.assign({}, source, { node: id, theme, outline: false, source: sourceKind });
+  if (downSet.length) args.down = downSet;
   if (sourceKind === "simulated") args.seed = seed;
   // measured service times are read from the project's log, for a simulated run as for the actual one
   if (args.measured === true && sourceKind === "simulated") {
@@ -428,6 +463,15 @@ document.addEventListener("keydown", (e) => {
     const m = line === undefined ? null : nodeAtLine(line);
     if (m) to = m.id;
   }
+  else if (e.key === "c" || e.key === "C") {
+    // the next (previous) set of roles the assumption lets be down, wrapping
+    const ok = crashSets.filter((x) => x.allowed).map((x) => (Array.isArray(x.down) ? x.down.map(String) : []));
+    if (ok.length) {
+      const at = ok.findIndex((ds) => ds.join(",") === downSet.join(","));
+      setDown(ok[(at + (e.key === "c" ? 1 : ok.length - 1)) % ok.length]);
+    }
+    e.preventDefault(); return;
+  }
   else if (e.key === "n" || e.key === "p") {
     if (runEvents.length) markEvent(e.key === "n" ? Math.min(runEvents.length - 1, evAt + 1) : Math.max(0, evAt - 1));
     e.preventDefault(); return;
@@ -439,7 +483,7 @@ document.addEventListener("keydown", (e) => {
 
 // ---- a result: protocol_view (outline and a drawing) or session_explore's outline ----
 // the protocol and, for a simulated run, its parameters (selfhost.session.load), forwarded with every selection
-const SOURCE_KEYS = ["lean", "example", "project", "file", "protocolName", "proto", "overlay", "service", "capacity", "rate", "sessions", "measured"];
+const SOURCE_KEYS = ["lean", "example", "project", "file", "protocolName", "proto", "overlay", "service", "capacity", "rate", "sessions", "measured", "allowing", "assuming"];
 function show(result) {
   const sc = result && result.structuredContent;
   if (!sc) { setReading("LeanFM sent no structured answer.", true); return; }
@@ -457,6 +501,7 @@ function show(result) {
     for (const b of document.querySelectorAll("#sources button")) b.setAttribute("aria-pressed", String(b.dataset.source === sourceKind));
   }
   if (Number.isInteger(given.seed) && given.seed > 0) seed = given.seed;
+  downSet = Array.isArray(given.down) ? given.down.map(String) : [];
   unhandled = sc.unhandled && typeof sc.unhandled === "object" ? sc.unhandled : null;
   buildTree(sc.tree); showText(sc.lean);
   // an answer over the host's size leaves the text out: ask for the outline alone, which carries it
@@ -468,7 +513,7 @@ function show(result) {
   drawings.clear();
   const first = sc.drawing && typeof sc.drawing.node === "number" ? sc.drawing.node : 0;
   // the first drawing came in the answer, drawn in the theme the call asked for
-  if (sc.drawing && typeof sc.drawing.node === "number") drawings.set(sourceKind + ":" + seed + ":" + (given.theme === "light" ? "light" : "dark") + ":" + first, sc.drawing);
+  if (sc.drawing && typeof sc.drawing.node === "number") drawings.set(sourceKind + ":" + seed + ":" + (given.theme === "light" ? "light" : "dark") + ":" + downSet.join(",") + ":" + first, sc.drawing);
   select(byId.has(first) ? first : (tree[0] ? tree[0].id : 0));
   textPane.focus({ preventScroll: true });
 }

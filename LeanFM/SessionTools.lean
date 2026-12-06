@@ -2906,6 +2906,83 @@ def requirementNodes (start : Nat) (reqs : Array Json) (main : String) (defs : L
       next := next + 1
   return (out, mainRow)
 
+/-- Whether a set of roles can be down together: no role down, or one of them crashing last from a
+set reachable before it, with the assumption holding after each crash (selfhost.mcp.protocol-view.crash). -/
+def downReachable (allowed : List String → Bool) : Nat → List String → Bool
+  | 0, ds => ds.isEmpty
+  | f + 1, ds => ds.isEmpty || (allowed ds && ds.any fun r => downReachable allowed f (ds.erase r))
+
+/-- Every subset of a list, in the list's order, the empty one first. -/
+def subsetsOf : List String → List (List String)
+  | [] => [[]]
+  | x :: xs => let rest := subsetsOf xs; rest ++ rest.map (x :: ·)
+
+/-- The crash view of a drawing (selfhost.mcp.protocol-view.crash): the drops given as allowing (an
+empty list draws no crashes), else the protocol's allows entries in the file's requirement list; the
+assumption; and the roles drawn down. Answers the view for the diagram, the answer's crash field and
+the legend's lines, or none when nothing may crash. -/
+def crashViewOf (args : Json) (p : Protocol) : Except String (Option (Session.Diagram.CrashView × Json × List String)) := do
+  let strs (k what : String) : Except String (Option (List String)) := match args.getObjVal? k with
+    | .error _ | .ok .null => pure none
+    | .ok (.arr xs) => some <$> xs.toList.mapM fun x => match x.getStr? with
+        | .ok t => pure t
+        | .error _ => throw s!"{k} is {what}"
+    | .ok _ => throw s!"{k} is {what}"
+  let given ← strs "allowing" "a list of strings such as \"(crashed Bank)\""
+  let (drops, assume) ← match given with
+    | some ds => pure (ds, (args.getObjValAs? String "assuming").toOption.getD "")
+    | none => pure <| match Text.readText p.lean with
+      | .error _ => ([], "")
+      | .ok (_, a) =>
+        let es := (a.reqMap.getD #[]).toList.filterMap fun (_, q) => match q with
+          | .allows n ds ψ => if n == p.name then some (ds, ψ) else none
+          | _ => none
+        let ψs := (es.map (·.2)).filter (!·.isEmpty)
+        (es.flatMap (·.1), match ψs with | [] => "" | [a] => a | as => "(and " ++ " ".intercalate as ++ ")")
+  let down := ((← strs "down" "a list of role names") |>.getD []).eraseDups
+  let mut crashed : List String := []
+  let mut lost : List String := []
+  for t in drops do
+    match Text.Pointer.dropOf t with
+    | some ("crashed", r) =>
+      if !p.roles.contains r then throw s!"allowing {t}: {r} is not a role of {p.name} (its roles are {", ".intercalate p.roles})"
+      crashed := crashed ++ [r]
+    | some (_, m) =>
+      if !p.global.labels.contains m then throw s!"allowing {t}: {p.name} has no message {m}"
+      lost := lost ++ [m]
+    | none => throw s!"allowing {t}: write (crashed R) for a role R or (lost M) for a message M"
+  crashed := crashed.eraseDups
+  lost := lost.eraseDups
+  if crashed.isEmpty then
+    if !down.isEmpty then throw s!"down {", ".intercalate down}: no role is allowed to crash; write allowing [\"(crashed {down.head!})\"] or an allows entry"
+    return none
+  if crashed.length > 6 then
+    throw s!"{crashed.length} roles allowed to crash; at most 6 are drawn, since the sets of roles down double with each"
+  let body ← assumptionOf assume crashed
+  let allowed : List String → Bool := match body with
+    | some (_, g) => fun ds => LeanFM.Logic.Assumptions.holdsDown ds g
+    | none => fun _ => true
+  let reach := downReachable allowed (crashed.length + 1)
+  let assumedReading := body.map fun (f, _) => f.reading
+  for r in down do
+    unless crashed.contains r do
+      throw s!"down {r}: {r} is not allowed to crash; write allowing (crashed {r})"
+  unless reach down do
+    throw s!"down {", ".intercalate down}: {match assumedReading with | some a => s!"the assumption ({a}) excludes it" | none => "no order of allowed crashes reaches it"}"
+  let excluded := crashed.filter fun r => !down.contains r && !reach (down ++ [r])
+  let sentence := LeanFM.Logic.Assumptions.sentenceDropping crashed lost assumedReading
+  let sentence := (if sentence.endsWith ": " then sentence.dropEnd 2 else sentence).toString
+  let drawn := if down.isEmpty then "drawn with no role down" else s!"drawn with {" and ".intercalate down} down"
+  let legend := (sentence.splitOn "; ") ++ [drawn]
+  let sets := (subsetsOf crashed).map fun ds => Json.mkObj
+    [ ("down", toJson ds), ("allowed", toJson (reach ds)) ]
+  let json := Json.mkObj
+    [ ("allowing", toJson (crashed.map (s!"(crashed {·})") ++ lost.map (s!"(lost {·})")))
+    , ("assuming", Json.str assume), ("down", toJson down), ("excluded", toJson excluded)
+    , ("from", Json.str (if given.isSome then "allowing" else "the requirement list's allows entries"))
+    , ("reading", Json.str s!"{sentence}; {drawn}"), ("downSets", Json.arr sets.toArray) ]
+  return some ({ crashable := crashed, down, excluded }, json, legend)
+
 /-- The protocol as a tree to browse, or, with `focus`, the sequence diagram of one protocol the text
 defines. The tree: the main protocol's structure (included protocols with their own lines,
 choices and their branches, parallel branches, loops, independent sessions, messages and events
@@ -3013,7 +3090,11 @@ def explore (args : Json) : Except String Json := do
     let used := Outline.partRoles n.part
     let roles := p.roles.filter used.contains
     let msgs := messageCount n.part
-    let svg := if used.isEmpty then "" else (n.part.diagramModel roles n.label (keys := p.keys)).svg (themeOf args)
+    -- the crash view, when roles may crash (selfhost.mcp.protocol-view.crash)
+    let crash ← crashViewOf args p
+    let cv := (crash.map (·.1)).getD {}
+    let svg := if used.isEmpty then "" else
+      (n.part.diagramModel roles n.label (keys := p.keys) (footer := (crash.map (·.2.2)).getD []) (crash := cv)).svg (themeOf args)
     let lines := match n.first, n.last with
       | some f, some l => s!" (lines {f} to {l})"
       | _, _ => ""
@@ -3026,7 +3107,8 @@ def explore (args : Json) : Except String Json := do
       , ("reading", if used.isEmpty then s!"{n.label}: no messages or events to draw{lines}"
           else s!"{n.label}: {msgs} message{if msgs == 1 then "" else "s"} across {roles.length} lifeline{if roles.length == 1 then "" else "s"}{lines}")
       , ("name", p.name), ("roles", Json.arr (roles.map Json.str).toArray)
-      , ("first", toJson n.first), ("last", toJson n.last), ("svg", Json.str svg) ]
+      , ("first", toJson n.first), ("last", toJson n.last), ("svg", Json.str svg)
+      , ("crash", match crash with | some (_, j, _) => j | none => Json.null) ]
   match focused with
   | some (q, d) =>
     let name := q.name

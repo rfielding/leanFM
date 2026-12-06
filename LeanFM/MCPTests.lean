@@ -1046,12 +1046,15 @@ def main : IO Unit := do
   expect "the protocol view switches between possible, simulated and actual, by button and by 1 2 3, and steps a run with n and p"
     (["data-source=\"possible\"", "data-source=\"simulated\"", "data-source=\"actual\"", "e.key === \"1\"", "e.key === \"n\"", "e.key === \"p\""].all (fun k : String => pv.contains k))
   expect "the protocol view shows an answer only while its source, seed, theme and node hold" (pv.contains "if (selected === id && d.node === id && keyOf(id) === key) showDrawing(d);")
-  expect "the protocol view forwards a run's parameters and shows its load" (pv.contains "\"service\", \"capacity\", \"rate\", \"sessions\", \"measured\"]" && pv.contains "load.reading")
+  expect "the protocol view forwards a run's parameters and shows its load" (pv.contains "\"service\", \"capacity\", \"rate\", \"sessions\", \"measured\", \"allowing\", \"assuming\"]" && pv.contains "load.reading")
+  -- the crash view: one button per set of roles down, sent with each drawing, c to move (selfhost.mcp.protocol-view.crash)
+  expect "the protocol view offers the sets of roles down and sends the one picked"
+    (pv.contains "id=\"crash\"" && pv.contains "if (downSet.length) args.down = downSet;" && pv.contains "e.key === \"c\"" && pv.contains "b.disabled = true")
   expect "the protocol view marks the lines of possibilities no requirement names, from LeanFM's answer"
     (pv.contains "unhandled = sc.unhandled && typeof sc.unhandled === \"object\"" && pv.contains "rows[l - 1].title = \"possible, named by no requirement\"" &&
      pv.contains "if (q && typeof q.question === \"string\") parts.push(el(\"div\", \"question\", q.question));" &&
      pv.contains "rows[l - 1].title = \"possible, taken in this run, named by no requirement\"" &&
-     pv.contains "else if (e.key === \"u\" || e.key === \"U\") {" && pv.contains "n p event · u unhandled · + − size · h contrast" && pv.contains ":root[data-contrast=\"high\"]" && pv.contains "document.body.style.zoom = String(zoom);")
+     pv.contains "else if (e.key === \"u\" || e.key === \"U\") {" && pv.contains "n p event · u unhandled · c crash · + − size · h contrast" && pv.contains ":root[data-contrast=\"high\"]" && pv.contains "document.body.style.zoom = String(zoom);")
   expect "the protocol view lists each eventually's deadline and marks a late pair" (pv.contains "const dl = run.deadlines;" && pv.contains "markPair(o.cause, o.answer)")
   expect "the protocol view shows LeanFM's SVG as a data: image" (pv.contains "img.src = \"data:image/svg+xml;charset=utf-8,\" + encodeURIComponent(d.svg);")
   let protoList ← dispatch (Json.mkObj [("jsonrpc", "2.0"), ("id", 91), ("method", "tools/list")]).compress

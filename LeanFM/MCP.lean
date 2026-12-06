@@ -396,6 +396,9 @@ def toolDefinitions : Array Json := #[
       ("focus", stringSchema "optional: a protocol the text defines, to draw its sequence diagram"),
       ("states", stringSchema "optional: a role, to answer its state machine; with focus, the role's state machine in that protocol"),
       ("node", Json.mkObj [("type", "integer"), ("description", Json.str "optional: the id of a node of the tree, to draw that part alone (a choice alone, a branch, a message, a block, an included protocol)")]),
+      ("allowing", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional, the crash view: roles allowed to crash, such as [\"(crashed SupA)\"], drawn with a mark wherever each may crash; default the protocol's allows entries in the file's requirement list; [] draws no crashes")]),
+      ("assuming", stringSchema "optional, with allowing: an assumption over (down R) atoms, such as (never (and (down SupA) (down SupB))); a crash it rules out is drawn muted"),
+      ("down", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional, the crash view: the roles drawn as already crashed (their sends not sent, messages to them lost); the set must be one the assumption allows")]),
       ("theme", stringSchema "dark (default) or light")] []),
   tool "protocol_view" "A protocol's text beside a drawing of the part picked"
     "Show a protocol in the protocol view: its text on the left and, on the right, LeanFM's sequence diagram of the part selected alone (a choice alone, a branch, a message, a loop, an included protocol, or the whole). The person moves with the arrow keys: up and down a sibling, right into a more specific part, left back out. Answers session_explore's outline of the protocol and the drawing of node (default 0, the main protocol); the view asks session_explore with node for each later selection. Use example: \"goserver\" or project and file for a project's protocol."
@@ -410,6 +413,9 @@ def toolDefinitions : Array Json := #[
       ("rate", Json.mkObj [("type", "number"), ("description", Json.str "with source simulated: sessions started per second (default 4/5 of the derived capacity)")]),
       ("sessions", Json.mkObj [("type", "integer"), ("description", Json.str "with source simulated: sessions to generate (default 100 when a run parameter is given, else 1; at most 200)")]),
       ("measured", Json.mkObj [("type", "boolean"), ("description", Json.str "with serverLog: measure each label's service time from the log (the median time its receiver takes to answer it); labels given in service keep theirs")]),
+      ("allowing", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional, the crash view: roles allowed to crash, such as [\"(crashed SupA)\"], drawn with a mark wherever each may crash; default the protocol's allows entries in the file's requirement list; [] draws no crashes")]),
+      ("assuming", stringSchema "optional, with allowing: an assumption over (down R) atoms, such as (never (and (down SupA) (down SupB))); a crash it rules out is drawn muted"),
+      ("down", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional, the crash view: the roles drawn as already crashed (their sends not sent, messages to them lost); the set must be one the assumption allows")]),
       ("theme", stringSchema "dark (default) or light")] []),
   tool "diagram" "What a numbered diagram is"
     "Every drawing protocol_view (or session_explore with node) shows is Diagram N. Answer what Diagram N is: its file, the part of the protocol (the path of labels down to it) and its lines, drawn again from the text as it is now, with whether the text changed since it was drawn. Use it when a person says \"go back to diagram 22\": the answer names the lines to edit."

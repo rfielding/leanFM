@@ -36,6 +36,8 @@ structure DiagramTheme where
   frame : String
   muted : String
   actFill : String
+  /-- crash marks, down lifelines and lost messages (selfhost.mcp.protocol-view.crash) -/
+  crash : String := "#f87171"
 
 def DiagramTheme.dark : DiagramTheme :=
   { bg := "#111111", fg := "#e5e7eb", line := "#4b5563", arrow := "#93c5fd", frame := "#fbbf24"
@@ -43,7 +45,7 @@ def DiagramTheme.dark : DiagramTheme :=
 
 def DiagramTheme.light : DiagramTheme :=
   { bg := "#ffffff", fg := "#111827", line := "#9ca3af", arrow := "#1d4ed8", frame := "#b45309"
-    muted := "#4b5563", actFill := "#f3f4f6" }
+    muted := "#4b5563", actFill := "#f3f4f6", crash := "#dc2626" }
 
 def diagramEscape (s : String) : String :=
   String.join <| s.toList.map fun c =>
@@ -53,16 +55,16 @@ def diagramEscape (s : String) : String :=
 /-- A colour by role, resolved by a theme: the SVG renderer and the MCP view each map it to their
 own palette, so the same drawing reads in dark and light. -/
 inductive Ink where
-  | none | bg | fg | line | arrow | frame | muted | actFill
+  | none | bg | fg | line | arrow | frame | muted | actFill | crash
   deriving DecidableEq, Repr
 
 def Ink.name : Ink → String
   | .none => "none" | .bg => "bg" | .fg => "fg" | .line => "line" | .arrow => "arrow"
-  | .frame => "frame" | .muted => "muted" | .actFill => "actFill"
+  | .frame => "frame" | .muted => "muted" | .actFill => "actFill" | .crash => "crash"
 
 def DiagramTheme.ink (t : DiagramTheme) : Ink → String
   | .none => "none" | .bg => t.bg | .fg => t.fg | .line => t.line | .arrow => t.arrow
-  | .frame => t.frame | .muted => t.muted | .actFill => t.actFill
+  | .frame => t.frame | .muted => t.muted | .actFill => t.actFill | .crash => t.crash
 
 /-- One drawn element. A diagram is a list of these, so it can be written out as SVG text or handed
 to a view as data that the view turns into SVG elements itself, never as markup. -/
@@ -87,7 +89,8 @@ def replyDash : String := "1 6"
 private def clsAttr (c : String) : String := if c == "" then "" else s!" class=\"{c}\""
 private def dashAttr (d : String) : String :=
   if d == "" then "" else s!" stroke-dasharray=\"{d}\"" ++ (if d == replyDash then " stroke-linecap=\"round\"" else "")
-private def headAttr (a : Bool) : String := if a then " marker-end=\"url(#head)\"" else ""
+private def headAttr (a : Bool) (muted : Bool := false) : String :=
+  if a then s!" marker-end=\"url(#{if muted then "headMuted" else "head"})\"" else ""
 
 def svg (t : DiagramTheme) : Shape → String
   | .rect c x y w h rx fill stroke =>
@@ -95,10 +98,10 @@ def svg (t : DiagramTheme) : Shape → String
       (if rx == 0 then "" else s!" rx=\"{rx}\"") ++ s!" fill=\"{t.ink fill}\" stroke=\"{t.ink stroke}\"/>"
   | .line c x1 y1 x2 y2 stroke width dash arrow =>
       s!"<line{clsAttr c} x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke=\"{t.ink stroke}\"" ++
-      (if width == "" then "" else s!" stroke-width=\"{width}\"") ++ dashAttr dash ++ headAttr arrow ++ "/>"
+      (if width == "" then "" else s!" stroke-width=\"{width}\"") ++ dashAttr dash ++ headAttr arrow (stroke == .muted) ++ "/>"
   | .path c d fill stroke dash arrow =>
       s!"<path{clsAttr c} d=\"{d}\" fill=\"{t.ink fill}\" stroke=\"{t.ink stroke}\"" ++
-      (if arrow then s!" stroke-width=\"{arrowWidth}\"" else "") ++ dashAttr dash ++ headAttr arrow ++ "/>"
+      (if arrow then s!" stroke-width=\"{arrowWidth}\"" else "") ++ dashAttr dash ++ headAttr arrow (stroke == .muted) ++ "/>"
   | .text c x y anchor fill size bold content =>
       -- a halo in the background colour, so a lifeline or frame edge never cuts through letters
       -- (text inside a filled box, a role's name or an action, needs none)
@@ -160,7 +163,22 @@ structure Group where
   members  : List Nat := []
   deriving Repr
 
+/-- What the crash view draws (selfhost.mcp.protocol-view.crash): the roles allowed to crash, the
+roles drawn as already down, and the roles whose crash the assumption rules out with those down. -/
+structure CrashView where
+  crashable : List String := []
+  down : List String := []
+  excluded : List String := []
+  deriving Repr, Inhabited
+
+/-- A crash mark: a cross of two short strokes centred at (x, y). -/
+def crossAt (x y : Nat) (ink : Ink) (cls : String) : List Shape :=
+  [ .line cls (x - 5) (y - 5) (x + 5) (y + 5) ink "2" "" false
+  , .line cls (x - 5) (y + 5) (x + 5) (y - 5) ink "2" "" false ]
+
 structure St (R : Type) where
+  /-- the crash view being drawn; empty draws the protocol without crashes -/
+  crash : CrashView := {}
   /-- Parallel, join and sessions frames around what is being drawn: inside one, other branches or
   instances interleave with it, so a group there is a bracket that does not fold. -/
   conc  : Nat := 0
@@ -320,13 +338,29 @@ def arrow [DecidableEq R] [ToString R] (roles : List R) (i : Interaction R) : M 
     (match i.route with | some r => s!" - {r}" | none => "") ++
     (match i.status with | some s => s!" - {s}" | none => "")
   let dash := if reply then Shape.replyDash else ""
-  let cls := if reply then "msg reply" else "msg"
+  -- the crash view (selfhost.mcp.protocol-view.crash): a mark where each end may crash; a message
+  -- from a down role is not sent, one to a down role is lost
+  let cv := st.crash
+  let (srcS, dstS) := (toString i.src, toString i.dst)
+  for (r, x) in [(srcS, x1), (dstS, x2)].eraseDups do
+    if cv.crashable.contains r && !cv.down.contains r then
+      let ex := cv.excluded.contains r
+      for sh in crossAt x (y - 18) (if ex then .muted else .crash) (if ex then "crash excluded" else "crash") do emit sh
+  let notSent := cv.down.contains srcS
+  let lost := !notSent && cv.down.contains dstS
+  let label := if notSent then label ++ " (not sent)" else if lost then "lost " ++ label else label
+  let ink := if notSent then Ink.muted else .arrow
+  -- a message not sent is dashed as well as muted, so it does not read as one that happens
+  let dash := if notSent && dash == "" then "6 5" else dash
+  let cls := (if reply then "msg reply" else "msg") ++ (if notSent then " notsent" else if lost then " lost" else "")
   if x1 == x2 then
-    emit (.path cls s!"M{x1} {y - 8} h40 v16 h-40" .none .arrow dash true)
-    emit (text (x1 + 46) (y + 4) label "start")
+    emit (.path cls s!"M{x1} {y - 8} h40 v16 h-40" .none ink dash true)
+    emit (text (x1 + 46) (y + 4) label "start" (if notSent then .muted else .fg))
   else
-    emit (.line cls x1 y x2 y .arrow Shape.arrowWidth dash true)
-    emit (text ((x1 + x2) / 2) (y - 6) label)
+    emit (.line cls x1 y x2 y ink Shape.arrowWidth dash true)
+    emit (text ((x1 + x2) / 2) (y - 6) label "middle" (if notSent then .muted else .fg))
+    if lost then
+      for sh in crossAt (if x1 < x2 then x2 - 18 else x2 + 18) y .crash "crash lostmark" do emit sh
   -- a where clause goes under the arrow, so a long one cannot push the label off its arrow; the
   -- fields the message echoes from its cause go there too (selfhost.session.identity.echo)
   let conditions := (i.guard.map (·.text)).toList ++
@@ -381,8 +415,14 @@ def act [DecidableEq R] [ToString R] (roles : List R) (r : R) (label : String) :
   let y ← getY
   let x ← xOf roles r
   let w := 16 + 7 * label.length
-  emit (.rect "act" (x - w / 2) y w 24 10 .actFill .arrow)
-  emit (text x (y + 16) label (cls := "boxed"))
+  let cv := (← get).crash
+  let rs := toString r
+  if cv.crashable.contains rs && !cv.down.contains rs then
+    let ex := cv.excluded.contains rs
+    for sh in crossAt (x - w / 2 - 12) (y + 12) (if ex then .muted else .crash) (if ex then "crash excluded" else "crash") do emit sh
+  let isDown := cv.down.contains rs
+  emit (.rect (if isDown then "act notsent" else "act") (x - w / 2) y w 24 10 .actFill (if isDown then .muted else .arrow))
+  emit (text x (y + 16) label (color := if isDown then .muted else .fg) (cls := "boxed"))
   adv 26
   if note != "" then
     emit (text x (y + 40) note "middle" .frame 11 (cls := "note"))
@@ -605,10 +645,11 @@ structure DiagramModel where
 
 /-- The shapes of a sequence diagram of `g` with one lifeline per role in `roles`, in that order. -/
 def Global.diagramModel [DecidableEq R] [ToString R] (g : Global R) (roles : List R)
-    (title : String := "") (notes : Array String := #[]) (footer : List String := []) (keys : List (String × String) := []) : DiagramModel :=
+    (title : String := "") (notes : Array String := #[]) (footer : List String := []) (keys : List (String × String) := [])
+    (crash : Diagram.CrashView := {}) : DiagramModel :=
   let widestNote := notes.foldl (fun m n => max m n.length) 0
   let cw := max (Diagram.columnWidth g) (min Diagram.maxColW (7 * widestNote + 36))
-  let ((), st) := (Diagram.draw roles 0 g).run { colW := cw, notes, keys }
+  let ((), st) := (Diagram.draw roles 0 g).run { colW := cw, notes, keys, crash }
   let bottom := st.y + 30
   let width := Diagram.margin * 2 + cw * (roles.length - 1)
   let height := bottom + 40
@@ -618,7 +659,15 @@ def Global.diagramModel [DecidableEq R] [ToString R] (g : Global R) (roles : Lis
     let w := 24 + 8 * name.length
     [ Shape.rect "role" (x - w / 2) 20 w 28 4 .actFill .fg, Diagram.text x 39 name (cls := "boxed")
     , Shape.rect "role" (x - w / 2) bottom w 28 4 .actFill .fg, Diagram.text x (bottom + 19) name (cls := "boxed")
-    , Shape.line "lifeline" x 48 x bottom .line "" "4 4" false ]
+    , Shape.line "lifeline" x 48 x bottom .line "" "4 4" false ] ++
+    -- the crash view: a caption under each head that may crash, a down lifeline in the crash colour
+    (if crash.down.contains name then
+      [ Shape.line "lifeline down" x 48 x bottom .crash "2" "2 6" false
+      , Diagram.text x 62 "down" "middle" .crash 10 (cls := "crashcap") ]
+    else if crash.crashable.contains name then
+      [ if crash.excluded.contains name then Diagram.text x 62 "crash excluded" "middle" .muted 10 (cls := "crashcap")
+        else Diagram.text x 62 "may crash" "middle" .crash 10 (cls := "crashcap") ]
+    else [])
   let bars := st.bars.filterMap fun (_, r, inset, top, bot) =>
     if bot ≤ top then none else
     some (Shape.rect "activation" (Diagram.xAt cw roles r - 5 + 7 * inset) top 10 (bot - top) 0 .actFill .arrow)
@@ -635,7 +684,10 @@ def Global.diagramModel [DecidableEq R] [ToString R] (g : Global R) (roles : Lis
 /-- The model written out as SVG text in a theme. -/
 def DiagramModel.svg (m : DiagramModel) (t : DiagramTheme := .dark) : String :=
   s!"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{m.width}\" height=\"{m.height}\" viewBox=\"0 0 {m.width} {m.height}\" font-family=\"ui-sans-serif, system-ui, sans-serif\">" ++
-  s!"<defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerUnits=\"userSpaceOnUse\" markerWidth=\"12\" markerHeight=\"12\" orient=\"auto-start-reverse\"><path d=\"M0 0 L10 5 L0 10 z\" fill=\"{t.arrow}\"/></marker></defs>" ++
+  s!"<defs><marker id=\"head\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerUnits=\"userSpaceOnUse\" markerWidth=\"12\" markerHeight=\"12\" orient=\"auto-start-reverse\"><path d=\"M0 0 L10 5 L0 10 z\" fill=\"{t.arrow}\"/></marker>" ++
+  -- a muted head only where a muted arrow uses it (a message not sent, selfhost.mcp.protocol-view.crash)
+  (if m.shapes.any (fun | .line _ _ _ _ _ .muted _ _ true | .path _ _ _ .muted _ true => true | _ => false) then
+    s!"<marker id=\"headMuted\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerUnits=\"userSpaceOnUse\" markerWidth=\"12\" markerHeight=\"12\" orient=\"auto-start-reverse\"><path d=\"M0 0 L10 5 L0 10 z\" fill=\"{t.muted}\"/></marker>" else "") ++ "</defs>" ++
   s!"<rect width=\"100%\" height=\"100%\" fill=\"{t.bg}\"/>" ++
   String.join (m.shapes.toList.map (Shape.svg t)) ++ "</svg>"
 

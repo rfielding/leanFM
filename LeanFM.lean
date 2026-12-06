@@ -19,6 +19,7 @@ import LeanFM.Session.SlaTests
 import LeanFM.Session.WhereTests
 import LeanFM.Session.TypesTests
 import LeanFM.Session.RequirementMapsTests
+import LeanFM.Session.CrashViewTests
 import LeanFM.Session.EnvelopeTests
 import LeanFM.Session.ProtoTests
 import LeanFM.Session.OAuthTests

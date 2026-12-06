@@ -122,7 +122,7 @@
 <title>LeanFM.Session.Diagram</title>
 <path fill="#bfdbfe" stroke="#000000" stroke-width="1.4" d="M582.5,-170C582.5,-170 508.5,-170 508.5,-170 502.5,-170 496.5,-164 496.5,-158 496.5,-158 496.5,-140 496.5,-140 496.5,-134 502.5,-128 508.5,-128 508.5,-128 582.5,-128 582.5,-128 588.5,-128 594.5,-134 594.5,-140 594.5,-140 594.5,-158 594.5,-158 594.5,-164 588.5,-170 582.5,-170"/>
 <text text-anchor="middle" x="545.5" y="-154" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">Diagram</text>
-<text text-anchor="middle" x="545.5" y="-137" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈600 lines</text>
+<text text-anchor="middle" x="545.5" y="-137" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈700 lines</text>
 </g>
 <!-- LeanFM.Session.Diagram&#45;&gt;LeanFM.Session.Global -->
 <g id="edge25" class="edge">
@@ -335,7 +335,7 @@
 <title>LeanFM.SessionTools</title>
 <path fill="#bfdbfe" stroke="#000000" stroke-width="1.4" d="M568.5,-554C568.5,-554 482.5,-554 482.5,-554 476.5,-554 470.5,-548 470.5,-542 470.5,-542 470.5,-524 470.5,-524 470.5,-518 476.5,-512 482.5,-512 482.5,-512 568.5,-512 568.5,-512 574.5,-512 580.5,-518 580.5,-524 580.5,-524 580.5,-542 580.5,-542 580.5,-548 574.5,-554 568.5,-554"/>
 <text text-anchor="middle" x="525.5" y="-538" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">SessionTools</text>
-<text text-anchor="middle" x="525.5" y="-521" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈4300 lines</text>
+<text text-anchor="middle" x="525.5" y="-521" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈4400 lines</text>
 </g>
 <!-- LeanFM.SessionTools&#45;&gt;LeanFM.Session.SkeletonTs -->
 <g id="edge40" class="edge">

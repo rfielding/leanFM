@@ -23,7 +23,7 @@ subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Session.Conform" [label="Conform
 ≈600 lines", fillcolor="#bfdbfe"];
   "LeanFM.Session.Diagram" [label="Diagram
-≈600 lines", fillcolor="#bfdbfe"];
+≈700 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.Session.Skeleton" [label="Skeleton
@@ -53,7 +53,7 @@ subgraph level_8 { rank=same; "level 8" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-≈4300 lines", fillcolor="#bfdbfe"];
+≈4400 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_10 { rank=same; "level 10" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.RequirementCtl" [label="RequirementCtl
