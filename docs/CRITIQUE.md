@@ -152,8 +152,8 @@ them from releases would keep the repository text-only.
   only the fields conditions read (2026-11-12).
 - The book documents the language: superseded notations (task FSMs as the main
   model, the scenario authoring language, channel presets and the topology tree as
-  proposed notation) and the Chat UI guide were cut (2026-11-12).
-- The chat UI is gone: LeanFM is driven from an MCP client, and leanfm-server
+  proposed notation) were cut (2026-11-12).
+- LeanFM is driven from an MCP client, and leanfm-server
   serves only MCP and the views (selfhost.server.mcp-only, 2026-12-01).
 - Rebuilding the book from the same sources changes no tracked file: fixed PDF
   dates and IDs (selfhost.build.reproducible, 2026-12-01).

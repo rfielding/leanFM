@@ -206,16 +206,31 @@ def has (s part : String) : Bool := (s.splitOn part).length > 1
 -- an every-run claim proved by default is disproved once the bank may crash, with the run that crashes
 #guard let c := allowing "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined)))))" ["(crashed Bank)"]
   c.verdict == "disproved" && c.failing && c.ctl.isSome && has c.reading "Charge -> crashed Bank (and stays there)"
--- and holds when the requirement names the crash as an allowed outcome
-#guard (allowing "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined) (crashed Bank)))))" ["(crashed Bank)"]).verdict == "proved"
+-- naming the crash as an outcome is no plan: the bank may crash before the payment, and the client waits
+#guard (allowing "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined) (crashed Bank)))))" ["(crashed Bank)"]).verdict == "disproved"
 -- a lost Charge leaves the client waiting: the guarantee is disproved by the run that loses it
 #guard let c := allowing "(stronglyImplies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined))))" ["(lost Charge)"]
   c.verdict == "disproved" && has c.reading "Assuming no role crashes; Charge may be lost: " && has c.reading "Pay -> lost Charge"
 #guard (allowing "(possibly (lost Charge))" ["(lost Charge)"]).verdict == "proved"
 -- a cut is no clean end: stop never holds where the run was cut, and nothing follows a crash
 #guard (allowing "(never (and (crashed Bank) stop))" ["(crashed Bank)"]).verdict == "proved"
-#guard (allowing "(always (implies (crashed Bank) (allNext (crashed Bank))))" ["(crashed Bank)"]).verdict == "proved"
 #guard (allowing "(always (possibly stop))" ["(crashed Bank)"]).verdict == "disproved"
+-- a crash stops one role: the bank sends nothing after it, the others go on, a Charge to it is lost
+#guard (allowing "(always (implies (crashed Bank) (never (or (on Charged) (on Declined)))))" ["(crashed Bank)"]).verdict == "proved"
+#guard (allowing "(possibly (and (crashed Bank) (possibly (on SoldOut))))" ["(crashed Bank)"]).verdict == "proved"
+#guard has (allowing "(possibly (lost Charge))" ["(crashed Bank)"]).reading "crashed Bank -> lost Charge"
+-- negative: a message to the crashed bank is never received
+#guard (allowing "(never (and (crashed Bank) (possibly (on Charge))))" ["(crashed Bank)"]).verdict == "proved"
+-- crashes compose: the bank and then the shop
+#guard (allowing "(possibly (and (crashed Bank) (possibly (crashed Shop))))" ["(crashed Bank)", "(crashed Shop)"]).verdict == "proved"
+-- a survivor's plan for the crash is its own branch: a timeout at the shop makes the guarantee hold
+def planned := order.replace "      x: Declined from Bank to Shop cause c;\n      PaymentDeclined from Shop to Client cause x status 402;\n    }"
+  "      x: Declined from Bank to Shop cause c;\n      PaymentDeclined from Shop to Client cause x status 402;\n    } or {\n      NoAnswer at Shop;\n      Unknown from Shop to Client cause p after 5000 ms;\n    }"
+def answered := "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined) (on Unknown)))))"
+#guard planned != order
+#guard (checkPointer planned (.allowing "PlaceOrder" answered ["(crashed Bank)"])).verdict == "proved"
+-- negative: the plan covers the bank, not the shop: a shop crash still leaves the client waiting
+#guard has (checkPointer planned (.allowing "PlaceOrder" answered ["(crashed Shop)"])).reading "crashed Shop (and stays there)"
 -- negative: a crash step only where the role still takes part: after Receipt, the bank has nothing left
 #guard (allowing "(never (and (on Receipt) (someNext (crashed Bank))))" ["(crashed Bank)"]).verdict == "proved"
 -- negative: (crashed R) without the allowing that adds the step is refused, naming the allowing to write
@@ -231,6 +246,21 @@ def both := "protocol Both (A, B, C) {\n  parallel {\n    q: Ask from A to B;\n 
 #guard let c := checkPointer both (.allowing "Both" "(always (possibly stop))" ["(lost Answer)"])
   c.verdict == "sorry" && has c.reading "would cut threads that go on"
 #guard (checkPointer both (.allowing "Both" "(possibly (on Answer2))" ["(lost Answer)"])).verdict == "proved"
+-- a Kubernetes-style app: Web and Db heartbeat to SupA, and two supervisors keep each other alive; a
+-- watcher's timeout branch is its plan, and a formula one thread owns is decided on that thread's machine
+def supervised := include_str "../../examples/sessions/Supervised.leanfm"
+def sup (φ : String) (ds : List String) : Checked := checkPointer supervised (.allowing "Supervised" φ ds)
+#guard (sup "(always (implies (crashed Web) (inevitably (or (on RestartWeb) (lost StopWeb)))))" ["(crashed Web)"]).verdict == "proved"
+#guard (sup "(always (implies (crashed SupA) (possibly (on RestartA))))" ["(crashed SupA)"]).verdict == "proved"
+-- negative: while SupA is down nobody restarts Web; the counterexample is the crash itself
+#guard let c := sup "(always (implies (crashed SupA) (possibly (on RestartWeb))))" ["(crashed SupA)"]
+  c.verdict == "disproved" && has c.reading "counterexample: crashed SupA"
+#guard (sup "(always (implies (crashed Web) (never (on WebAlive))))" ["(crashed Web)"]).verdict == "proved"
+-- the heartbeat races the watcher's deadline, and session_check says so: an alive but slow sender looks down
+#guard match LeanFM.SessionTools.check (Json.mkObj [("lean", Json.str supervised)]) with
+  | .ok j => has (j.getObjValD "issues").compress "no single role decides a choice, so it is a race: Web starts WebAlive; SupA starts WebSilent or StopWeb"
+  | .error _ => false
+
 -- session_ctl takes the same drops as an argument, so a crash can be asked about without an entry
 def ctlAllowing (φ : String) (ds : List String) (t : String := order) : Except String Json :=
   LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str t), ("formula", Json.str φ), ("allowing", Json.arr (ds.map Json.str).toArray)])

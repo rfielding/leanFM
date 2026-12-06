@@ -21,7 +21,7 @@ Only project cache is writable. Trusted host code writes protected runtime
 receipts bound to source, book and canonical specifications. Completion checks
 current receipts, feeds launch failures back into the same bounded client task,
 and retains caller, cancellation, spend, unchanged-failure and both human gates.
-MCP generation guidance and durable ChatUI context carry the same contract.
+MCP generation guidance carries the same contract.
 Libraries remain library targets. Bounded startup checks do not prove complete
 application conformance; known counterexamples must remain explicit.
 

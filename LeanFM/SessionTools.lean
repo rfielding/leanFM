@@ -2292,7 +2292,7 @@ def interleavedAnswer (threadCount : Nat) (answer : Json) (brokenThread : Option
 
 /-- session_ctl's answer for a formula over the protocol's model with the steps an entry's allowing
 adds (selfhost.mcp.logic.assumptions-dropped): `crashed` roles and `lost` messages. The whole state
-graph is used (never one thread's machine: a crash cuts every thread); the reading begins with the
+graph is used, or the machine of the one thread that owns the formula (Threads.ownerOfDropping); the reading begins with the
 sentence naming what is dropped, and assumptions lists what is still assumed. -/
 def ctlDropping (args : Json) (crashed lost : List String) : Except String Json := do
   let p ← parseProtocol args
@@ -2300,8 +2300,14 @@ def ctlDropping (args : Json) (crashed lost : List String) : Except String Json 
   let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
   let wheresOf := conjunctsAt (conjunctTable p)
   let b := SessionCtl.sessionBoundsOf args
-  let (d, n) ← p.global.draft p.name secretsOf b.maxDraftStates wheresOf
-  let answer ← SessionCtl.checkFormulaOn p.name (SessionCtl.withDrops d crashed lost) n formula b
+  -- a formula one thread owns is decided over that thread's machine, the crash steps added there
+  let owner := SessionCtl.Threads.ownerOfDropping (SessionCtl.Threads.threads p.name p.global) formula crashed b
+  let (name, g) := match owner with | some th => (th.name, th.body) | none => (p.name, p.global)
+  let (d, n) ← g.draft name secretsOf b.maxDraftStates wheresOf
+  let answer ← SessionCtl.checkFormulaOn name (SessionCtl.withDrops d crashed lost) n formula b
+  let answer := match owner with
+    | some th => answer.setObjVal! "thread" (Json.str th.name)
+    | none => answer
   let reading := LeanFM.Logic.Assumptions.strip ((answer.getObjValAs? String "reading").toOption.getD "")
   let still := LeanFM.Logic.Assumptions.defaults.filter fun a =>
     !(a == "no role crashes" && !crashed.isEmpty) && !(a == "no message is lost" && !lost.isEmpty)

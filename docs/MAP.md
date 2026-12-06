@@ -43,7 +43,7 @@ root unless the lakefile changes.
 | File | Executable | What it does | Run by |
 |---|---|---|---|
 | `Main.lean` | `leanfm` | Prints `LeanFM.textReport` (per-task FSM and CTL checks) | `make run`, `make validate` |
-| `Server.lean` (589) | `leanfm-server` | TCP listener and HTTP loop on 127.0.0.1:8080; serves MCP at `/mcp` and the views, nothing else (LeanFM has no chat UI) | `make serve`, `make build` |
+| `Server.lean` (589) | `leanfm-server` | TCP listener and HTTP loop on 127.0.0.1:8080; serves MCP at `/mcp` and the views, nothing else | `make serve`, `make build` |
 | `Diagrams.lean` | `leanfm-diagrams` | Writes Graphviz `.dot` files and an SVG gallery into `diagrams/` | `make diagrams` |
 | `Validate.lean` | `leanfm-validate` | Prints the validation reports for the canonical requirements and implementation | `make validate` |
 
@@ -287,8 +287,7 @@ These are things that look wrong or stale. None of them has been changed.
 2. **`OverlayTests.lean` is run by nothing.**
 3. **One script is referenced by nothing**; it is listed above.
 4. **`make/leanfm.mk`**, a stale near-copy of the `Makefile`, was removed.
-5. **Generated book files nothing reads:** `book/generated/cover-preview.png`,
-   `night-handoff.md` and `ui-guide-page.png`. The
+5. **Generated book files nothing reads:** `book/generated/cover-preview.png`. The
    `*-provenance.txt` files are not read either, but they are meant to be.
 6. **`book/main.pdf` is listed in `.gitignore` but tracked.** Git still tracks it
    because it was added before the rule, so the rule only confuses.

@@ -159,7 +159,8 @@ inductive Formula where
   /-- some role has made this claim, such as `commit(B, A)`, on the path to this state -/
   | claimed (claim : String)
   /-- the step just taken was a crash of the role or a loss of the message, kind `crashed` or `lost`,
-  added by an entry's allowing (selfhost.mcp.logic.assumptions-dropped): the run is cut here -/
+  added by an entry's allowing (selfhost.mcp.logic.assumptions-dropped): a crashed role takes no
+  further step, and a lost message is never received -/
   | cut (kind name : String)
   /-- the step just taken carried a secret field (a path ending in `_secr`), from `sender` to
   `receiver` and named `field` when they are given -/
@@ -311,7 +312,7 @@ partial def reading : Formula → String
   | unsupported op => "the " ++ op ++ " modality holds (not supported by these tools yet)"
   | knows a t => a ++ " can derive " ++ t.render
   | claimed c => "the claim " ++ c ++ " has been made"
-  | cut k n => if k == "crashed" then n ++ " has just crashed, and the run is cut" else "the message " ++ n ++ " was just lost, and the run is cut"
+  | cut k n => if k == "crashed" then n ++ " has just crashed and takes no further step" else "the message " ++ n ++ " was just lost, never received"
   | secret a b f => "a secret" ++ (match f with | some x => " " ++ x | none => "") ++ " was just sent" ++
       (match a with | some x => " by " ++ x | none => "") ++ (match b with | some x => " to " ++ x | none => "")
   | whereAtom c => "the message just delivered keeps " ++ c
@@ -3795,7 +3796,7 @@ def reference : String := String.intercalate "\n"
   , "| `{\"where\": \"c.amount = p.amount\"}`, `(where \"c.amount = p.amount\")` | the message just delivered keeps this where conjunct in the protocol: session_ctl decides it over a protocol's restrictions (a message written in several places keeps only what all keep); a draft's transitions name theirs in wheres |"
   , "| `{\"derived\": \"name\"}` | a declared reducer, policy or knowledge predicate |"
   , "| `{\"claimed\": \"commit(B, A)\"}` | some transition on the path made this claim (drafts with claims, and check_protocol) |"
-  , "| `(crashed R)` `{\"crashed\": \"R\"}`, `(lost M)` `{\"lost\": \"M\"}` | the step just taken was R crashing, or M being lost, and the run is cut there for ever (stop does not hold); only in an entry whose allowing drops that assumption, which adds those steps (selfhost.mcp.logic.assumptions-dropped); refused elsewhere |"
+  , "| `(crashed R)` `{\"crashed\": \"R\"}`, `(lost M)` `{\"lost\": \"M\"}` | the step just taken was R crashing (R takes no further step; the others go on, and a message to R is lost), or M being lost (an allowing (lost M) ends that conversation, stop not holding); only in an entry whose allowing drops that assumption, which adds those steps (selfhost.mcp.logic.assumptions-dropped); refused elsewhere |"
   , "| `{\"secret\": {\"from\": \"A\", \"to\": \"B\", \"field\": \"card_secr\"}}` | the step just taken carried a secret field (a path ending in _secr), from A to B and named card_secr; each key is optional and `{}` is any secret (drafts whose transitions carry secrets, and session_ctl, which reads them from the message types). Secrecy is a question a protocol test asks, not a rule: `{\"AG\": {\"not\": {\"secret\": {\"to\": \"Log\"}}}}` |"
   , "| `{\"derives\": {\"actor\": \"Ivo\", \"term\": t}}` (once named knows, now refused naming derives) | the actor can derive term t from what reached it on the path (observable when the draft declares the actor's knowledge; terms as in the derives tool). t must carry a name ending in _secr, the only way to mark a secret: derives(Ivo, nb) is refused, derives(Ivo, nb_secr) is the question |"
   , "| `{\"predicate\": \"text\"}` | free text: never observable; classify it first |"

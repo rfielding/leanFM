@@ -235,7 +235,7 @@
 <title>LeanFM.SessionCtl</title>
 <path fill="#bfdbfe" stroke="#000000" stroke-width="1.4" d="M349.5,-362C349.5,-362 265.5,-362 265.5,-362 259.5,-362 253.5,-356 253.5,-350 253.5,-350 253.5,-332 253.5,-332 253.5,-326 259.5,-320 265.5,-320 265.5,-320 349.5,-320 349.5,-320 355.5,-320 361.5,-326 361.5,-332 361.5,-332 361.5,-350 361.5,-350 361.5,-356 355.5,-362 349.5,-362"/>
 <text text-anchor="middle" x="307.5" y="-346" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">SessionCtl</text>
-<text text-anchor="middle" x="307.5" y="-329" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈1100 lines</text>
+<text text-anchor="middle" x="307.5" y="-329" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈1200 lines</text>
 </g>
 <!-- LeanFM.SessionCtl&#45;&gt;LeanFM.Logic -->
 <g id="edge37" class="edge">

@@ -72,18 +72,22 @@ crashes}. Message order is not among them. The protocol constrains it and the CT
 step; messages on concurrent threads are ordered only by their causes.
 
 An entry may drop an assumption, as in \texttt{PlaceOrder satisfies (possibly (on Receipt)) allowing
-(crashed Bank)}. LeanFM then decides it over the model with the dropped steps added. A crash of
-\texttt{Bank} is a step out of every state from which the bank still has a part to play, into a cut
-state where \texttt{(crashed Bank)} holds. Nothing follows it, and \texttt{stop} does not hold there,
-since a cut is no clean end. A loss of \texttt{Charge} is a step \texttt{lost Charge} out of every
-state where \texttt{Charge} could be sent, cut the same way.
+(crashed Bank)}. LeanFM then decides it over the model with the dropped steps added. A crash stops
+one role, as a crashed process's log simply ends while the others' logs go on. From every state where
+the bank still has a part to play, a step \texttt{crashed Bank} leads to a copy of the protocol in
+which the bank sends nothing, and a message sent to it is \texttt{lost}. A loss of \texttt{Charge}
+written as \texttt{allowing (lost Charge)} ends that conversation.
 
 So the guarantee that a payment is answered, \texttt{(always (implies (on Pay) (inevitably (or (on
 Receipt) (on PaymentDeclined)))))}, is disproved once the bank may crash, through the run that ends
-\texttt{Charge -> crashed Bank}. Written with \texttt{(crashed Bank)} as a third outcome, it is
-proved: the requirement now says what a crash must leave behind. No role owns a crash, and none can
-count on one, so \texttt{(can (Shop) (eventually (crashed Bank)))} is disproved. The atoms
-\texttt{(crashed R)} and \texttt{(lost M)} are refused in an entry that does not drop them.
+\texttt{Charge -> crashed Bank}. Naming the crash as an outcome does not help, since the bank may
+crash before the payment. A plan does: a branch of the shop's own, \texttt{NoAnswer at Shop} and then
+\texttt{Unknown} to the client after a deadline, makes the guarantee with \texttt{Unknown} hold. The
+same plan says nothing about a crash of the shop, which still leaves the client waiting.
+
+No role owns a crash, and none can count on one, so \texttt{(can (Shop) (eventually (crashed Bank)))}
+is disproved. The atoms \texttt{(crashed R)} and \texttt{(lost M)} are refused in an entry that does
+not drop them.
 
 The model cannot always be built. It may grow past its bounds, and a loss in a protocol of several
 threads would cut threads that go on without the lost message. There the default model's verdict

@@ -91,13 +91,14 @@ def Thread.typestates (t : Thread) (b : LeanFM.Logic.Bounds) : Except String Fai
 
 /-- The message labels a formula names with on, when every atom it reads is on, stop, true or false;
 none when it reads anything else (a state of the whole model, a field, a secret, knowledge). -/
-def onLabels (formula : Json) (b : LeanFM.Logic.Bounds) : Option (List String) :=
+def onLabels (formula : Json) (b : LeanFM.Logic.Bounds) (drops : Bool := false) : Option (List String) :=
   match LeanFM.Logic.parseShared formula b with
   | .error _ => none
   | .ok f =>
     let atoms := f.atoms
-    if atoms.all (fun a => match a with | .after _ | .terminal | .tt | .ff => true | _ => false) then
-      some (atoms.filterMap fun a => match a with | .after m => some m | _ => none).eraseDups
+    -- with drops (selfhost.mcp.logic.assumptions-dropped), (crashed R) names no message and (lost M) names M
+    if atoms.all (fun a => match a with | .after _ | .terminal | .tt | .ff => true | .cut .. => drops | _ => false) then
+      some (atoms.filterMap fun a => match a with | .after m | .cut "lost" m => some m | _ => none).eraseDups
     else none
 
 /-- Whether a formula's claim is one a thread answers alone: an always about every point of it, a
@@ -127,6 +128,23 @@ def ownerOf (ts : List Thread) (formula : Json) (b : LeanFM.Logic.Bounds) : Opti
   match holders with
   -- a thread that is never started is left to the interleaved model, which knows it has no runs
   | [t] => if ls.all t.labels.contains && t.started b then some t else none
+  | _ => none
+
+/-- The one thread a formula over a model with crashes is about (selfhost.mcp.logic.assumptions-dropped):
+as ownerOf, reading (lost M) as naming M, and only when every crashed role sends or receives in that
+thread, so the crash steps are in its own machine. Threads share no state, so a crash seen by one
+thread's formula is decided there; the interleaved model would let another thread's loop starve it. -/
+def ownerOfDropping (ts : List Thread) (formula : Json) (crashed : List String) (b : LeanFM.Logic.Bounds) : Option Thread := do
+  if ts.length ≤ 1 then none
+  let f ← (LeanFM.Logic.parseShared formula b).toOption
+  if !oneThreadShape f.unfold then none
+  let ls ← onLabels formula b (drops := true)
+  if ls.isEmpty then none
+  let holders := ts.filter fun t => ls.any t.labels.contains
+  match holders with
+  | [t] =>
+    let roles := t.body.messages.flatMap fun i => [i.src, i.dst]
+    if ls.all t.labels.contains && t.started b && crashed.all roles.contains then some t else none
   | _ => none
 
 /-- The claim a composed formula makes, in words: (always (possibly stop)) can always end, (possibly

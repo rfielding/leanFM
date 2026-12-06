@@ -14,7 +14,6 @@ example : spec.messages.length = 14 := by native_decide
 example : clauses.length = 219 := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.logic.assumptions-dropped" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.server.mcp-only" = true := by native_decide
-example : (clauses.map (·.id)).contains "selfhost.chatui.switch" = false := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.session.navigator" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.hosting" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.server-info" = true := by native_decide

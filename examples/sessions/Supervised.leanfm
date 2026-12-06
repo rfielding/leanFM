@@ -1,0 +1,59 @@
+import LeanFM.Session.Syntax
+
+/-- A small Kubernetes-style app: a web server and a database send heartbeats to supervisor SupA,
+    and two supervisors keep each other alive. A watcher reads the timestamp of the last heartbeat it
+    received; when none has come for 3 s it decides the sender is down (XSilent) and restarts it, a
+    new incarnation in a new session, so this session of its heartbeats ends there. A crash is a
+    truncation of the crashed process's log (selfhost.mcp.logic.assumptions-dropped): the watcher's
+    timeout branch is the plan for it. Every thread can end, by its watcher's stop. -/
+protocol Supervised (SupA, SupB, Web, Db) {
+  parallel {
+    loop WebBeats {
+      choice {
+        WebAlive from Web to SupA;
+        continue WebBeats;
+      } or {
+        WebSilent at SupA after 3000 ms;
+        RestartWeb at SupA;
+      } or {
+        StopWeb from SupA to Web;
+      }
+    }
+  } and {
+    loop DbBeats {
+      choice {
+        DbAlive from Db to SupA;
+        continue DbBeats;
+      } or {
+        DbSilent at SupA after 3000 ms;
+        RestartDb at SupA;
+      } or {
+        StopDb from SupA to Db;
+      }
+    }
+  } and {
+    loop AWatchesB {
+      choice {
+        BAlive from SupB to SupA;
+        continue AWatchesB;
+      } or {
+        BSilent at SupA after 3000 ms;
+        RestartB at SupA;
+      } or {
+        StopB from SupA to SupB;
+      }
+    }
+  } and {
+    loop BWatchesA {
+      choice {
+        AAlive from SupA to SupB;
+        continue BWatchesA;
+      } or {
+        ASilent at SupB after 3000 ms;
+        RestartA at SupB;
+      } or {
+        StopA from SupB to SupA;
+      }
+    }
+  }
+}

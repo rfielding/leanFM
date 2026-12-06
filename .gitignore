@@ -53,7 +53,7 @@
 #!/projects/PaxosKV/
 /logs/
 
-# Operator-only inventories can include private account/project metadata (kept from the removed chat UI).
+# Operator-only inventories can include private account/project metadata.
 /reports/shared-projects/migration-preflight.json
 /reports/shared-projects/preflight-verification.json
 __pycache__/

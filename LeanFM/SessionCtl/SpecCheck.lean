@@ -105,43 +105,67 @@ def _root_.LeanFM.Session.Global.draft (g : Global String) (name : String) (secr
     ("transitions", Json.arr (graph.edges.map transition).toArray)]
   return (draft, graph.states.length)
 
-/-- The draft with the steps an entry's allowing adds (selfhost.mcp.logic.assumptions-dropped): for
-each crashed role R, a step `crashed R` from every state some path of which still has a step R sends
-or receives, and for each lost message M, a step `lost M` from every state with a step M; each into a
-cut state of its own, which is no terminal (stop does not hold there) and has no step but its
-stutter. The added steps are sent by Logic.Model.environment and received by no one: no role owns a crash
-or a loss, and none sees it; the game never lets a coalition wait on one (Model.waitStep). States are found by one backward walk per crashed role, so this is linear in the draft. -/
-def withDrops (draft : Json) (crashed lost : List String) : Json := Id.run do
+/-- The draft with one role down from wherever it may crash (selfhost.mcp.logic.assumptions-dropped):
+a step `crashed R` from every state some path of which still has a step R sends or receives, into a
+copy of that state in which R is down. In the copies R sends nothing and takes no local step, a
+message to R is the step `lost M` (sent by its sender, received by no one), every other step is
+kept with what it carries, and a copy may stop where its original may. The crash step is the
+environment's (Logic.Model.environment): no role owns it and none sees it. States are found by one
+backward walk, so this is linear in the draft; each crashed role doubles it at most. -/
+def withCrash (draft : Json) (r : String) : Json := Id.run do
   let ts : Array Json := match draft.getObjVal? "transitions" with | .ok (.arr a) => a | _ => #[]
   let str (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
+  let strs (k : String) : Array Json := match draft.getObjVal? k with | .ok (.arr a) => a | _ => #[]
   let mut preds : Std.HashMap String (Array String) := {}
   for t in ts do
     preds := preds.insert (str t "dst") ((preds.getD (str t "dst") #[]).push (str t "src"))
+  -- the states from which R still takes part: sources of R's steps and everything that reaches one
+  let mut seen : Std.HashSet String := {}
+  let mut stack : Array String := (ts.filter fun t => str t "from" == r || str t "to" == r).map (str · "src")
+  while stack.size > 0 do
+    let x := stack.back!
+    stack := stack.pop
+    if seen.contains x then continue
+    seen := seen.insert x
+    stack := stack ++ (preds.getD x #[])
+  let down (x : String) : String := s!"{x}|{r} down"
+  let renamed (t : Json) : Json := t.setObjVal! "src" (Json.str (down (str t "src"))) |>.setObjVal! "dst" (Json.str (down (str t "dst")))
+  let mut copies : Array Json := #[]
+  for t in ts do
+    if str t "from" == r then continue
+    if str t "to" == r then
+      copies := copies.push (Json.mkObj [("src", Json.str (down (str t "src"))), ("dst", Json.str (down (str t "dst"))),
+        ("message", Json.str s!"lost {str t "message"}"), ("from", Json.str (str t "from"))])
+    else copies := copies.push (renamed t)
+  let states := strs "states"
+  let mut crashes : Array Json := #[]
+  for x in states do
+    if let some x := x.getStr?.toOption then
+      if seen.contains x then
+        crashes := crashes.push (Json.mkObj [("src", Json.str x), ("dst", Json.str (down x)), ("message", Json.str s!"crashed {r}"),
+          ("from", Json.str LeanFM.Logic.Model.environment)])
+  let downs (a : Array Json) : Array Json := a.filterMap fun x => x.getStr?.toOption.map (Json.str ∘ down)
+  return draft.setObjVal! "states" (Json.arr (states ++ downs states))
+    |>.setObjVal! "terminals" (Json.arr (strs "terminals" ++ downs (strs "terminals")))
+    |>.setObjVal! "transitions" (Json.arr (ts ++ crashes ++ copies))
+
+/-- The draft with the steps an entry's allowing adds (selfhost.mcp.logic.assumptions-dropped): each
+crashed role down from wherever it may crash (withCrash, composed: one copy per set of roles down),
+and for each lost message M a step `lost M` from every state with a step M into a cut state of its
+own, which is no terminal (stop does not hold there) and has no step but its stutter. -/
+def withDrops (draft : Json) (crashed lost : List String) : Json := Id.run do
+  let draft := crashed.foldl withCrash draft
+  let ts : Array Json := match draft.getObjVal? "transitions" with | .ok (.arr a) => a | _ => #[]
+  let str (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
   let mut added : Array Json := #[]
   let mut cuts : Array String := #[]
-  for r in crashed do
-    -- the states from which R still takes part: sources of R's steps and everything that reaches one
-    let mut seen : Std.HashSet String := {}
-    let mut stack : Array String := (ts.filter fun t => str t "from" == r || str t "to" == r).map (str · "src")
-    while h : stack.size > 0 do
-      let x := stack[stack.size - 1]
-      stack := stack.pop
-      if seen.contains x then continue
-      seen := seen.insert x
-      stack := stack ++ (preds.getD x #[])
-    let cut := s!"cut:crashed {r}"
-    cuts := cuts.push cut
-    let order : Array String := match draft.getObjVal? "states" with
-      | .ok (.arr a) => a.filterMap (·.getStr?.toOption) | _ => #[]
-    for x in order do
-      if seen.contains x then
-        added := added.push (Json.mkObj [("src", Json.str x), ("dst", Json.str cut), ("message", Json.str s!"crashed {r}"), ("from", Json.str LeanFM.Logic.Model.environment)])
   for m in lost do
     let cut := s!"cut:lost {m}"
     cuts := cuts.push cut
     let srcs := ((ts.filter (str · "message" == m)).map (str · "src")).toList.eraseDups
     for x in srcs do
-      added := added.push (Json.mkObj [("src", Json.str x), ("dst", Json.str cut), ("message", Json.str s!"lost {m}"), ("from", Json.str LeanFM.Logic.Model.environment)])
+      added := added.push (Json.mkObj [("src", Json.str x), ("dst", Json.str cut), ("message", Json.str s!"lost {m}"),
+        ("from", Json.str LeanFM.Logic.Model.environment)])
   let states : Array Json := match draft.getObjVal? "states" with | .ok (.arr a) => a | _ => #[]
   return draft.setObjVal! "states" (Json.arr (states ++ cuts.map Json.str))
     |>.setObjVal! "transitions" (Json.arr (ts ++ added))

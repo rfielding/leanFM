@@ -119,7 +119,7 @@ def responseBody (path : String) (request : String) : IO Response := do
   | _ => pure <| response 404 "text/plain; charset=utf-8" "not found\n"
 
 /-- What leanfm-server serves (clause selfhost.server.mcp-only): its MCP endpoint and the views an MCP
-client opens. LeanFM has no chat UI of its own; the conversation happens in the agent. -/
+client opens; the conversation happens in the agent. -/
 def served (path : String) : Bool :=
   ["/mcp", "/view", "/view/", "/view/app", "/view/protocol", "/health", "/metrics", "/renders/", "/openapi.yaml", "/report"].contains path ||
     path.startsWith "/tools/"

@@ -2,7 +2,7 @@
   "status": "validated",
   "requirement": "Project.Requirements.requirements",
   "implementation": null,
-  "prompt": "Make the selected project's current specification usable in ChatUI",
+  "prompt": "Make the selected project's current specification usable from an MCP client",
   "question": "Does the canonical typed specification validate and yield its own task views?",
   "event_source": "spec/Requirements.lean and spec/Requirements.proto",
   "reducer": "validateRequirementSpec; optional validateImplementationSpec; tasksJson using the same RequirementSpec",

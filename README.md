@@ -229,8 +229,7 @@ each role's typestate, code that logs its messages, and `session_conform` on tho
 ### The explorer
 
 The session tools declare an MCP Apps view, so Claude Desktop draws their answers inline, and the
-view is an explorer as well as a picture. LeanFM has no chat UI of its own: the conversation
-happens in your MCP client. The same view opens in a whole browser window from `make serve`, at
+view is an explorer as well as a picture, and the conversation happens in your MCP client. The same view opens in a whole browser window from `make serve`, at
 <http://127.0.0.1:8080/view?project=LeanFM&stage=requirements> (any project, and stage `book`,
 `requirements`, `impl` or `code`); a Claude Code session shows tool answers as text, so open that
 address there instead.
