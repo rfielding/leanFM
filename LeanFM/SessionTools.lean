@@ -3177,9 +3177,85 @@ def diagramAt (args : Json) (entry : Json) : Except String Json := do
     , ("path", Json.arr (path.map Json.str).toArray), ("node", toJson k), ("nodeThen", entry.getObjValD "node")
     , ("changed", Json.bool changed), ("source", entry.getObjValD "args"), ("drawing", drawing) ]
 
+/-- A requirement entry's formula checked as the file is read (selfhost.requirements.read-checked):
+parsed by the logic's own parser (operators, arity, bare names), its message, event and step atoms
+looked up in the entry's protocol, its crash and loss atoms in the drops its allowing and the list's
+allows entries for that protocol give, its assumption as assumptionOf reads it. The first problem,
+naming the entry's sentence and line; none for a file whose formulas are well formed. -/
+def requirementFormulaIssue (text : String) : Option String := Id.run do
+  let .ok (_, a) := Text.readText text | return none
+  let entries := (a.reqMap.getD #[]).toList
+  let lines := text.splitOn "\n"
+  let lineOf (id : String) : String :=
+    let needle := "\"" ++ id ++ "\" =>"
+    match lines.zipIdx.find? (fun (l, _) => l.trimAsciiStart.toString.startsWith needle) with
+    | some (_, i) => s!"line {i + 1}: "
+    | none => ""
+  -- the drops and assumption of the list's allows entries, by protocol
+  let listDrops (n : String) : List String × List String :=
+    entries.foldl (fun (ds, ψs) (_, q) => match q with
+      | .allows m d ψ => if m == n then (ds ++ d, if ψ.isEmpty then ψs else ψs ++ [ψ]) else (ds, ψs)
+      | _ => (ds, ψs)) ([], [])
+  let mut labelsOf : List (String × Option (List String × List String)) := []
+  for (id, ptr) in entries do
+    let (n, sx, own, ownψ) := match ptr with
+      | .formula n sx => (n, some sx, [], "")
+      | .allowing n sx ds ψ => (n, some sx, ds, ψ)
+      | .allows n ds ψ => (n, none, ds, ψ)
+      | _ => ("", none, [], "")
+    if n.isEmpty then continue
+    let where_ := s!"{lineOf id}requirement \"{id}\": "
+    -- the protocol's labels and roles, read once per protocol
+    let known ← match labelsOf.lookup n with
+      | some k => pure k
+      | none =>
+        let k := match Text.textThrough text n with
+          | .ok t => match parseProtocol (Json.mkObj [("lean", Json.str t)]) with
+            | .ok p => some (p.global.labels.eraseDups, p.roles)
+            | .error _ => none
+          | .error _ => none
+        labelsOf := (n, k) :: labelsOf
+        pure k
+    let some (labels, roles) := known | continue
+    let (ld, lψ) := listDrops n
+    let drops := (if ptr matches .allows .. then own else own ++ ld).filterMap Text.Pointer.dropOf
+    let crashed := drops.filterMap fun (k, x) => if k == "crashed" then some x else none
+    let lost := drops.filterMap fun (k, x) => if k == "lost" then some x else none
+    for r in crashed do
+      if !roles.contains r then return some s!"{where_}allowing (crashed {r}): {r} is not a role of {n} (its roles are {", ".intercalate roles})"
+    for m in lost do
+      if !labels.contains m then return some s!"{where_}allowing (lost {m}): {n} has no message {m}"
+    let ψs := (if ptr matches .allows .. then [ownψ] else lψ ++ [ownψ]).filter (!·.isEmpty)
+    let ψ := match ψs with | [] => "" | [x] => x | xs => "(and " ++ " ".intercalate xs ++ ")"
+    if let .error e := assumptionOf ψ crashed then return some s!"{where_}{e}"
+    let some sexpr := sx | continue
+    let f ← match LeanFM.Logic.parseShared (Json.str sexpr) with
+      | .ok f => pure f
+      | .error e => return some s!"{where_}{e}"
+    for atom in f.atoms do
+      let problem : Option String := match atom with
+        | .after m | .state m _ | .final m | .field m _ _ =>
+          if labels.contains m then none else some s!"{n} has no message or event {m}"
+        | .cut "crashed" r | .cut "down" r =>
+          if crashed.contains r then none
+          else if !roles.contains r then some s!"{r} is not a role of {n}"
+          else some s!"({if atom matches .cut "down" _ then "down" else "crashed"} {r}) is about a step the model of {n} never takes: write allowing (crashed {r})"
+        | .cut "lost" m =>
+          if lost.contains m then none
+          else if !labels.contains m then some s!"{n} has no message {m}"
+          else some s!"(lost {m}) is about a step the model of {n} never takes: write allowing (lost {m})"
+        | _ => none
+      if let some why := problem then return some s!"{where_}{why}"
+  return none
+
 def run (name : String) (args : Json) : Option (Except String Json) :=
   match name with
-  | "session_check" => some (checkWithRestrictions args)
+  | "session_check" => some do
+      -- the requirement formulas too, as the file is read (selfhost.requirements.read-checked)
+      let r ← checkWithRestrictions args
+      match (args.getObjValAs? String "lean").toOption.bind requirementFormulaIssue with
+      | some e => throw e
+      | none => pure r
   | "session_diagram" => some (diagram args)
   | "session_mdp" => some (mdp args)
   | "session_sla" => some (sla args)
