@@ -6,7 +6,8 @@ import LeanFM.Session.Diagram
 Random formulas of growing size are checked over one fixed random model. For each candidate order
 g(n) the average times are divided by g(|f|): a ratio that falls toward 0 says g grows too fast, one
 that climbs says it grows too slowly, and the order whose ratio stays flat is the one found. "Flat"
-is the slope of log ratio against log |f|, fitted by least squares. |f| is the number of distinct
+is a drift of 0, the drift being the slope of log ratio against log |f| fitted by least squares: signed, so a guess
+that grows too fast and one that grows too slowly point in opposite directions. |f| is the number of distinct
 subformulas the checker evaluates, read from the formula's DAG. -/
 
 namespace LeanFM.CtlRatio
@@ -115,44 +116,56 @@ def slope (xs ys : List Float) : Float :=
   let den := xs.foldl (fun a x => a + (x - mx) * (x - mx)) 0
   if den == 0 then 0 else num / den
 
-/-- The sum of squared distances of `ys` from their mean: 0 exactly when they are all equal. -/
-def spread (ys : List Float) : Float :=
-  let m := ys.foldl (· + ·) 0 / ys.length.toFloat
-  ys.foldl (fun a y => a + (y - m) * (y - m)) 0
-
 structure Order where
   name : String
   ratios : List Float
-  /-- the slope of log ratio against log |f|: which way the ratio leaves flat -/
+  /-- the drift: the slope of log ratio against log |f|, signed, so the two ways a guess can be wrong
+  point in opposite directions (below 0, g grows too fast; above 0, too slowly) -/
   slope : Float
-  /-- the sum of squared distances of the log ratios from their mean: how far from flat -/
-  spread : Float
   deriving Inhabited
 
-/-- Each order's ratios (time / g(|f|)), their slope and their spread, on log ratios. -/
+/-- Each order's ratios (time / g(|f|)) and their drift, the slope on log ratios. -/
 def ratios (pts : List Point) : List Order :=
   orders.map fun (name, g) =>
     let rs := pts.map fun p => p.ms / g p.size.toFloat
     let ls := rs.map Float.log
-    { name, ratios := rs, slope := slope (pts.map (Float.log ·.size.toFloat)) ls, spread := spread ls }
+    { name, ratios := rs, slope := slope (pts.map (Float.log ·.size.toFloat)) ls }
 
 /-- What a slope says, in words. -/
 def reading (s : Float) : String :=
   if s < -0.2 then "falls toward 0: grows too fast" else if s > 0.2 then "climbs: grows too slowly" else "flat"
 
-/-- The order found: the smallest spread, the ratio nearest a constant. -/
+/-- The order found: the drift nearest 0. A sum of squares would also be 0 at the right order, but it
+loses the sign, so it cannot say which way a wrong guess is wrong. -/
 def found (rs : List Order) : String :=
   (rs.foldl (fun (best : Option Order) o =>
     match best with
-    | some b => if o.spread < b.spread then some o else best
+    | some b => if o.slope.abs < b.slope.abs then some o else best
     | none => some o) none).map (·.name) |>.getD ""
+
+/-- The two neighbouring orders whose drifts change sign, climbing to falling: the true order lies
+between them. The orders are listed slowest growing first, so the drifts run from positive to
+negative; none when no drift is negative or the first already is. -/
+def bracket (rs : List Order) : Option (String × String) :=
+  match (rs.zip rs.tail).find? fun (a, b) => a.slope ≥ 0 && b.slope < 0 with
+  | some (a, b) => some (a.name, b.name)
+  | none => none
+
+/-- The order found in words, with the bracket when it is known. -/
+def foundWords (rs : List Order) : String :=
+  match bracket rs with
+  | some (a, b) => s!"{found rs} (the drift changes sign between {a} and {b})"
+  | none => found rs
 
 /-- The three conditions the target holds the result to; the failures, in words. -/
 def failures (rs : List Order) : List String :=
   let s (n : String) := ((rs.find? (·.name == n)).map (·.slope)).getD 0
   (if s "n^2" > -0.5 then [s!"n^2's ratio does not fall (slope {s "n^2"})"] else []) ++
   (if s "1" < 0.5 then [s!"1's ratio does not climb (slope {s "1"})"] else []) ++
-  (if !["n", "n lg n"].contains (found rs) then [s!"the order found (smallest spread) is {found rs}, not n or n lg n"] else [])
+  (if !["n", "n lg n"].contains (found rs) then [s!"the order found (drift nearest 0) is {found rs}, not n or n lg n"] else []) ++
+  (match bracket rs with
+   | some (a, b) => if [a, b].contains (found rs) then [] else [s!"the drift changes sign between {a} and {b}, away from the order found, {found rs}"]
+   | none => ["no drift changes sign from climbing to falling"])
 
 /-! ## Charts, drawn with the diagram shapes so both themes read -/
 
@@ -208,7 +221,7 @@ def scatter (pts : List Point) (xLabel : String := "|f|, distinct subformulas") 
   return { width := W, height := H, shapes := sh }
 
 /-- The ratio test: each order's ratios normalised to its first, on a log scale against log |f|;
-each line is labelled with its order and its slope in words. -/
+each line is labelled with its order, its drift and the drift in words. -/
 def ratioChart (pts : List Point) (rs : List Order) (xLabel : String := "|f|") : DiagramModel := Id.run do
   let lx := pts.map (Float.log ·.size.toFloat)
   let best := found rs
@@ -234,7 +247,7 @@ def ratioChart (pts : List Point) (rs : List Order) (xLabel : String := "|f|") :
     sh := sh.push (.path "ratio" d .none k "" false)
     let last := v.getLast!
     sh := sh.push (Diagram.text (W - right + 8) (y last + 4)
-      s!"{o.name}: spread {fmt o.spread 3}, slope {fmt o.slope}{if won then ", the order found" else ""}" "start" k 12 won)
+      s!"{o.name}: drift {fmt o.slope}, {reading o.slope}{if won then ", the order found" else ""}" "start" k 12 won)
   return { width := W2, height := H, shapes := sh }
 
 end LeanFM.CtlRatio

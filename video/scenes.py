@@ -184,14 +184,15 @@ def linear_words(ratio):
     o = {x["order"]: x for x in ratio["orders"]}; pts = ratio["points"]
     return (f"Finally, the evidence that checking scales. Random formulas, from about {pts[0]['size']} to {pts[-1]['size']} "
             f"distinct subformulas, were checked during this capture, on this machine. Divide each time by a guess at the order. "
-            f"The guess whose ratio stays flat wins: linear, with a sum of squares of {float(o['n']['spread']):.3f}, against "
-            f"{float(o['n lg n']['spread']):.2f} for n log n, and {float(o['n^2']['spread']):.1f} for n squared.")
+            f"A guess that grows too slowly climbs, one that grows too fast falls, and the one that stays flat wins: linear, "
+            f"drifting {float(o['n']['slope']):.2f}, against {float(o['n lg n']['slope']):.2f} for n log n, "
+            f"and {float(o['n^2']['slope']):.1f} for n squared.")
 
 
 def linear_card(p, data, ratio):
     img, d = base("evidence", "Checking is linear in the formula", "the ratio test, measured during this capture")
     picture(img, os.path.join(data, "ctl-ratio-scatter.png"), (80, 240, 760, 700))
     picture(img, os.path.join(data, "ctl-ratio-test.png"), (800, 240, W - 80, 700))
-    rows = [f"{o['order']:>7}   spread {float(o['spread']):9.4f}   slope {float(o['slope']):6.2f}   {o['reading']}" for o in ratio["orders"]]
+    rows = [f"{o['order']:>7}   drift {float(o['slope']):6.2f}   {o['reading']}" for o in ratio["orders"]]
     tool_out(d, 80, 740, W - 160, 290, f"leanfm-ctl-ratio: order found {ratio['found']}", rows, 26)
     img.save(p)

@@ -23,7 +23,7 @@ own_lines = text("own").splitlines()
 nshop = len([l for l in shop_lines if l.startswith("- ")])
 ratio = body("ratio")
 orders_ = {o["order"]: o for o in ratio["orders"]}
-sp = lambda k: float(orders_[k]["spread"])
+sp = lambda k: float(orders_[k]["slope"])
 pts = ratio["points"]
 check_lines = [l for l in CAP["init"]["check"].splitlines() if not l.startswith("python3 ")]
 
@@ -98,13 +98,13 @@ def _(p):
 
 @scene("linear", f"Finally, the evidence that checking scales. Random formulas, from about {pts[0]['size']} to {pts[-1]['size']} "
        f"distinct subformulas, were checked during this capture, on this machine. Divide each time by a guess at the order. The "
-       f"guess whose ratio stays flat wins: linear, with a sum of squares of {sp('n'):.3f}, against {sp('n lg n'):.2f} for n log n, "
-       f"and {sp('n^2'):.1f} for n squared.")
+       f"guess that grows too slowly climbs, one that grows too fast falls, and the one that stays flat wins: linear, drifting "
+       f"{sp('n'):.2f}, against {sp('n lg n'):.2f} for n log n, and {sp('n^2'):.1f} for n squared.")
 def _(p):
     img, d = base("7 · evidence", "Checking is linear in the formula", "the ratio test, measured during this capture")
     picture(img, os.path.join(DATA, "ctl-ratio-scatter.png"), (80, 240, 760, 700))
     picture(img, os.path.join(DATA, "ctl-ratio-test.png"), (800, 240, W - 80, 700))
-    rows = [f"{o['order']:>7}   spread {float(o['spread']):9.4f}   slope {float(o['slope']):6.2f}   {o['reading']}" for o in ratio["orders"]]
+    rows = [f"{o['order']:>7}   drift {float(o['slope']):6.2f}   {o['reading']}" for o in ratio["orders"]]
     tool_out(d, 80, 740, W - 160, 290, f"leanfm-ctl-ratio: order found {ratio['found']}", rows, 26)
     img.save(p)
 

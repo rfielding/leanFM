@@ -1,4 +1,4 @@
-\noindent Model: 2878 nodes. Sizes: 82 to 24175 distinct subformulas, 5 formulas at each. Order found: $n$.
+\noindent Model: 2878 nodes. Sizes: 82 to 24175 distinct subformulas, 5 formulas at each. Order found: $n$. The drift changes sign between $\lg n$ and $n$.
 \begin{center}\begin{tabular}{rr}
 $|f|$ & average finish (ms) \\ \hline
 82 & 2.859 \\
@@ -7,11 +7,11 @@ $|f|$ & average finish (ms) \\ \hline
 2439 & 81.583 \\
 8088 & 261.654 \\
 24175 & 814.050 \\
-\end{tabular}\qquad\begin{tabular}{lrrl}
-order $g$ & spread & slope & the ratio \\ \hline
-$1$ & 22.440 & 0.99 & climbs: grows too slowly \\
-$\lg n$ & 16.392 & 0.85 & climbs: grows too slowly \\
-$n$ & 0.003 & -0.01 & flat \\
-$n \lg n$ & 0.552 & -0.15 & flat \\
-$n^2$ & 23.316 & -1.01 & falls toward 0: grows too fast \\
+\end{tabular}\qquad\begin{tabular}{lrl}
+order $g$ & drift & the ratio \\ \hline
+$1$ & 0.99 & climbs: grows too slowly \\
+$\lg n$ & 0.85 & climbs: grows too slowly \\
+$n$ & -0.01 & flat \\
+$n \lg n$ & -0.15 & flat \\
+$n^2$ & -1.01 & falls toward 0: grows too fast \\
 \end{tabular}\end{center}
