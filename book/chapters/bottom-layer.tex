@@ -1,10 +1,11 @@
-\chapter{Below the Protocol: TLA+ and Lean}\label{ch:bottom}
+\chapter{Below the Protocol: TLA+ vs Lean}\label{ch:bottom}
 
 A protocol says which messages may arrive and in what order. It says nothing about what a role does
 with a message once it has it. Each role handles one message at a time, so nothing interleaves inside
 the handler, and what is left to specify is a function: what one message does to the role's state.
 This is the layer where TLA+ is usually used \citep{lamport2002specifying}. This chapter writes one
-such function in both, and shows that Lean says the same thing as simply, so an LLM can write either.
+such function in both. LeanFM supports only Lean, and an LLM working with it writes only Lean; the
+TLA+ is here so that a reader who knows it can see each idea carried over.
 
 The example is one move of Go for any number of players, from GoServer's rules engine. After a stone
 is placed, every neighbouring group of another player with no empty neighbour (no \emph{liberty})
@@ -192,11 +193,11 @@ implementation meets spec & a refinement mapping & \texttt{Refines}, a propositi
 \end{tabular}
 \end{center}
 
-The two say the same things, and an LLM writes either from the rules in a few minutes. Lean's
-advantage is that its specification is also a program and a mathematical object, so the same file
-is run on small cases, proved about for every case, and read by LeanFM's other tools. TLA+'s
-advantage is TLC, which explores a small model faster than Lean's interpreter, so it finds a bounded
-counterexample sooner.
+The two say the same things. LeanFM chooses Lean because its specification is also a program and a
+mathematical object, so the same file is run on small cases, proved about for every case, and read
+by LeanFM's other tools; one language from the protocol down is one language to check. What TLA+
+has that this does not is TLC, which explores a small model faster than Lean's interpreter, so it
+finds a bounded counterexample sooner.
 
 \section{Why the bottom stays small}
 
