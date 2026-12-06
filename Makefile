@@ -25,6 +25,11 @@ GO_VERSION ?= 1.23.12
 GO_SHA256 ?= d3847fef834e9db11bf64e3fb34db9c04db14e068eeb064f49af747010454f90
 GO_ARCHIVE := /tmp/leanfm-go$(GO_VERSION).linux-amd64.tar.gz
 LOCAL_GO := $(CURDIR)/.toolchains/go/bin/go
+# Zig for Maqam's Zig port (its check skips without zig); pinned and checksum-verified like Go
+ZIG_VERSION ?= 0.17.1
+ZIG_SHA256 ?= 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+ZIG_ARCHIVE := /tmp/leanfm-zig-x86_64-linux-$(ZIG_VERSION).tar.xz
+LOCAL_ZIG := $(CURDIR)/.toolchains/zig/zig
 export PATH := $(CURDIR)/.toolchains/go/bin:$(PATH)
 export GOCACHE := $(CURDIR)/.cache/go-build
 export GOMODCACHE := $(CURDIR)/.cache/go-mod
@@ -36,7 +41,7 @@ BASE_URL := http://$(HOST):$(PORT)
 
 .DEFAULT_GOAL := all
 
-.PHONY: all lean build run serve claude stop check test go-toolchain paxos-check goserver-check projects-spec-check http-check validate diagrams mdp-example-check scripts bakery-data bakery-stats book book-clean video-check video video-narrated clean
+.PHONY: all lean build run serve claude stop check test go-toolchain zig-toolchain paxos-check goserver-check projects-spec-check http-check validate diagrams mdp-example-check scripts bakery-data bakery-stats book book-clean video-check video video-narrated clean
 
 # `make` rebuilds everything: every Lean target, and the book. The book is an
 # artifact make all may skip: when its programs are missing it is named with them, not failed
@@ -363,6 +368,25 @@ go-toolchain:
 	  tar -C .toolchains -xzf "$(GO_ARCHIVE)"; \
 	  rm -f "$(GO_ARCHIVE)"; \
 	  "$(LOCAL_GO)" version; \
+	fi
+
+zig-toolchain:
+	@set -e; if [[ -x "$(LOCAL_ZIG)" ]]; then \
+	  "$(LOCAL_ZIG)" version; \
+	elif command -v zig >/dev/null 2>&1; then \
+	  echo "zig-toolchain: zig $$(zig version) is on PATH; nothing fetched"; \
+	elif [[ "$$(uname -sm)" != "Linux x86_64" ]]; then \
+	  echo "zig-toolchain: the pinned archive is for Linux x86_64; install zig 0.17 for $$(uname -sm)"; exit 1; \
+	elif [[ -e .toolchains/zig ]]; then \
+	  echo "zig-toolchain: .toolchains/zig exists without zig in it; remove it, then run this again"; exit 1; \
+	else \
+	  mkdir -p .toolchains; \
+	  curl -fsSL "https://ziglang.org/download/$(ZIG_VERSION)/zig-x86_64-linux-$(ZIG_VERSION).tar.xz" -o "$(ZIG_ARCHIVE)"; \
+	  echo "$(ZIG_SHA256)  $(ZIG_ARCHIVE)" | sha256sum -c -; \
+	  tar -C .toolchains -xJf "$(ZIG_ARCHIVE)"; \
+	  mv ".toolchains/zig-x86_64-linux-$(ZIG_VERSION)" .toolchains/zig; \
+	  rm -f "$(ZIG_ARCHIVE)"; \
+	  "$(LOCAL_ZIG)" version; \
 	fi
 
 # The reference example project: spec check plus go vet/test.

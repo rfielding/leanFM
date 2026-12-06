@@ -2357,6 +2357,26 @@ def ctl (args : Json) : Except String Json := do
       , ("reading", Json.str s!"{p.name}: {rows.length} properties suggested from the protocol, {proved} proved; pass one as formula to decide it with its path")
       , ("suggestions", Json.arr rows.toArray), ("name", Json.str p.name), ("lean", Json.str p.lean) ]
 
+/-- session_ctl's answer for a formula over the protocol's model with the steps an entry's allowing
+adds (selfhost.mcp.logic.assumptions-dropped): `crashed` roles and `lost` messages. The whole state
+graph is used (never one thread's machine: a crash cuts every thread); the reading begins with the
+sentence naming what is dropped, and assumptions lists what is still assumed. -/
+def ctlDropping (args : Json) (crashed lost : List String) : Except String Json := do
+  let p ← parseProtocol args
+  let formula ← args.getObjVal? "formula"
+  let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
+  let wheresOf := conjunctsAt (conjunctTable p)
+  let b := SessionCtl.sessionBoundsOf args
+  let (d, n) ← p.global.draft p.name secretsOf b.maxDraftStates wheresOf
+  let answer ← SessionCtl.checkFormulaOn p.name (SessionCtl.withDrops d crashed lost) n formula b
+  let reading := LeanFM.Logic.Assumptions.strip ((answer.getObjValAs? String "reading").toOption.getD "")
+  let still := LeanFM.Logic.Assumptions.defaults.filter fun a =>
+    !(a == "no role crashes" && !crashed.isEmpty) && !(a == "no message is lost" && !lost.isEmpty)
+  return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
+    |>.setObjVal! "reading" (Json.str (LeanFM.Logic.Assumptions.sentenceDropping crashed lost ++ reading))
+    |>.setObjVal! "assumptions" (Json.arr (still.map Json.str).toArray)
+    |>.setObjVal! "dropped" (Json.arr ((crashed.map (s!"(crashed {·})") ++ lost.map (s!"(lost {·})")).map Json.str).toArray)
+
 /-- Several formulas over one protocol, as ctl decides each, with the interleaved state graph built once
 for every formula that needs it (no single thread owns it and it is not composed from the threads), so a
 spec of many scenarios pays for the product once. Each answer is ctl's answer for that formula. -/

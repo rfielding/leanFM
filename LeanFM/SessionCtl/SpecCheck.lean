@@ -105,6 +105,47 @@ def _root_.LeanFM.Session.Global.draft (g : Global String) (name : String) (secr
     ("transitions", Json.arr (graph.edges.map transition).toArray)]
   return (draft, graph.states.length)
 
+/-- The draft with the steps an entry's allowing adds (selfhost.mcp.logic.assumptions-dropped): for
+each crashed role R, a step `crashed R` from every state some path of which still has a step R sends
+or receives, and for each lost message M, a step `lost M` from every state with a step M; each into a
+cut state of its own, which is no terminal (stop does not hold there) and has no step but its
+stutter. The added steps are sent by Logic.Model.environment and received by no one: no role owns a crash
+or a loss, and none sees it; the game never lets a coalition wait on one (Model.waitStep). States are found by one backward walk per crashed role, so this is linear in the draft. -/
+def withDrops (draft : Json) (crashed lost : List String) : Json := Id.run do
+  let ts : Array Json := match draft.getObjVal? "transitions" with | .ok (.arr a) => a | _ => #[]
+  let str (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
+  let mut preds : Std.HashMap String (Array String) := {}
+  for t in ts do
+    preds := preds.insert (str t "dst") ((preds.getD (str t "dst") #[]).push (str t "src"))
+  let mut added : Array Json := #[]
+  let mut cuts : Array String := #[]
+  for r in crashed do
+    -- the states from which R still takes part: sources of R's steps and everything that reaches one
+    let mut seen : Std.HashSet String := {}
+    let mut stack : Array String := (ts.filter fun t => str t "from" == r || str t "to" == r).map (str · "src")
+    while h : stack.size > 0 do
+      let x := stack[stack.size - 1]
+      stack := stack.pop
+      if seen.contains x then continue
+      seen := seen.insert x
+      stack := stack ++ (preds.getD x #[])
+    let cut := s!"cut:crashed {r}"
+    cuts := cuts.push cut
+    let order : Array String := match draft.getObjVal? "states" with
+      | .ok (.arr a) => a.filterMap (·.getStr?.toOption) | _ => #[]
+    for x in order do
+      if seen.contains x then
+        added := added.push (Json.mkObj [("src", Json.str x), ("dst", Json.str cut), ("message", Json.str s!"crashed {r}"), ("from", Json.str LeanFM.Logic.Model.environment)])
+  for m in lost do
+    let cut := s!"cut:lost {m}"
+    cuts := cuts.push cut
+    let srcs := ((ts.filter (str · "message" == m)).map (str · "src")).toList.eraseDups
+    for x in srcs do
+      added := added.push (Json.mkObj [("src", Json.str x), ("dst", Json.str cut), ("message", Json.str s!"lost {m}"), ("from", Json.str LeanFM.Logic.Model.environment)])
+  let states : Array Json := match draft.getObjVal? "states" with | .ok (.arr a) => a | _ => #[]
+  return draft.setObjVal! "states" (Json.arr (states ++ cuts.map Json.str))
+    |>.setObjVal! "transitions" (Json.arr (ts ++ added))
+
 def checkDraft (name : String) (draft formula : Json) (b : LeanFM.Logic.Bounds := sessionBounds) : Except String Json :=
   checkDraftWith name (LeanFM.Logic.checkCtl {} (Json.mkObj [("task", draft), ("formula", formula)]) b)
 

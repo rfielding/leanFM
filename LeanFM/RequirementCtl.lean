@@ -94,20 +94,39 @@ def checkAllowing (text n φ : String) (drops : List String) : Checked :=
     | _, some m => failed s!"allowing (lost {m}): {n} has no message {m}"
     | none, none =>
       let decideText (f : String) : Except String Json := LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str t), ("formula", Json.str f)])
-      -- the whole formula first: it parses and names only what the protocol declares, like any entry
-      match decideText φ, LeanFM.Logic.parseShared (Json.str φ) with
-      | .error e, _ | _, .error e => { failed e with ctl := some compiled }
-      | .ok whole, .ok f =>
-        let decide (g : LeanFM.Logic.Formula) : Option Bool :=
-          match decideText (LeanFM.Logic.Dag.ofFormula g).toSexpr with
-          | .ok a => match get a "verdict" with | "proved" => some true | "disproved" => some false | _ => none
-          | .error _ => none
-        let sentence := LeanFM.Logic.Assumptions.sentenceDropping crashed lost
-        let said := LeanFM.Logic.Assumptions.strip (get whole "reading")
-        match f.carry decide with
-        | .holds => { verdict := "proved", met := true, ctl := some compiled, reading := s!"{sentence}{said}; it holds with what it allows too: every part it rests on is proved by a run, and every run of the default model is still a run" }
-        | .fails => { verdict := "disproved", failing := true, ctl := some compiled, reading := s!"{sentence}{said}; it fails with what it allows too: its default counterexample is still a run" }
-        | .open_ g => { verdict := "sorry", usesSorry := true, ctl := some compiled, reading := s!"sorry, needs an assumption LeanFM cannot drop yet ({" ".intercalate drops}): {g.reading} is not decided by the default model; by default, {said}" }
+      let sentence := LeanFM.Logic.Assumptions.sentenceDropping crashed lost
+      -- the default model's verdict carried over, where the model with the drops cannot be built
+      let carried (why : Option String) : Checked :=
+        -- the whole formula first: it parses and names only what the protocol declares, like any entry
+        match decideText φ, LeanFM.Logic.parseShared (Json.str φ) with
+        | .error e, _ | _, .error e => { failed (why.getD e) with ctl := some compiled }
+        | .ok whole, .ok f =>
+          let decide (g : LeanFM.Logic.Formula) : Option Bool :=
+            match decideText (LeanFM.Logic.Dag.ofFormula g).toSexpr with
+            | .ok a => match get a "verdict" with | "proved" => some true | "disproved" => some false | _ => none
+            | .error _ => none
+          let said := LeanFM.Logic.Assumptions.strip (get whole "reading")
+          match f.carry decide with
+          | .holds => { verdict := "proved", met := true, ctl := some compiled, reading := s!"{sentence}{said}; it holds with what it allows too: every part it rests on is proved by a run, and every run of the default model is still a run" }
+          | .fails => { verdict := "disproved", failing := true, ctl := some compiled, reading := s!"{sentence}{said}; it fails with what it allows too: its default counterexample is still a run" }
+          | .open_ g => { verdict := "sorry", usesSorry := true, ctl := some compiled, reading := s!"sorry, needs an assumption LeanFM cannot drop yet ({" ".intercalate drops}): {g.reading} is not decided by the default model{(why.map (s!" ({·})")).getD ""}; by default, {said}" }
+      -- decided over the model with the dropped steps added (selfhost.mcp.logic.assumptions-dropped),
+      -- except a loss in a protocol of several threads, where cutting every thread would remove runs
+      let threads := (LeanFM.SessionCtl.Threads.threads p.name p.global).length
+      if !lost.isEmpty && threads > 1 then
+        carried (some s!"a loss in a protocol of {threads} threads would cut threads that go on")
+      else
+      match LeanFM.SessionTools.ctlDropping (Json.mkObj [("lean", Json.str t), ("formula", Json.str φ)]) crashed lost with
+      | .ok a =>
+        let v := get a "verdict"
+        let report := get a "report"
+        let r := s!"{get a "reading"}{if report.isEmpty then "" else s!" ({report})"}"
+        if v == "proved" then { verdict := "proved", met := true, ctl := some compiled, reading := r }
+        else if v == "disproved" then { verdict := "disproved", failing := true, ctl := some compiled, reading := r }
+        else { verdict := "sorry", usesSorry := true, ctl := some compiled, reading := r }
+      -- a formula the model with the drops refuses (it parses badly, or names what P lacks) is refused;
+      -- a model past its bounds falls back to the carry
+      | .error e => carried (some e)
 
 /-- Convert a pointer to CTL and decide it, given the text of the file that defines its protocol. -/
 def checkPointer (text : String) : Text.Pointer → Checked

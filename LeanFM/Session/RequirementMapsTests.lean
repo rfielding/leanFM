@@ -179,7 +179,8 @@ def curve : Json := (Json.parse "[{\"t\": 2.5, \"total\": 19000}, {\"t\": 6.5, \
 #guard (Text.readMaps "import LeanFM.Session.Syntax\nimplementation M of A.B {\n  \"sla\" => reduced \"spec/fit.reduce\";\n}\n").toOption.isNone
 
 /-! An entry may drop assumptions (selfhost.mcp.logic.assumptions): `allowing (crashed R) (lost M)`.
-Until LeanFM builds those models, a default verdict carries only where it must: an all-existential part
+It is decided over the model with those steps added (selfhost.mcp.logic.assumptions-dropped); where
+that model cannot be built, a default verdict carries only where it must: an all-existential part
 proved, an all-universal part disproved; anything else is sorry with its CTL. -/
 
 #guard (mapOf (withMap "  \"r\" => PlaceOrder satisfies (possibly (on Receipt)) allowing (crashed Bank) (lost Charge);\n")).toOption ==
@@ -197,20 +198,41 @@ def has (s part : String) : Bool := (s.splitOn part).length > 1
 #guard (allowing "(possibly (on Receipt))" ["(crashed Bank)"]).reading.startsWith "Assuming no message is lost; Bank may crash: "
 -- a default counterexample to an every-run claim that is a finite prefix is still a run: disproved
 #guard (allowing "(never (on Receipt))" ["(crashed Bank)"]).verdict == "disproved"
--- negative: an inevitably's counterexample may be an infinite run through a deadlock's stutter loop,
--- which a crash step out of that state removes, so it is open, not disproved; the same for someAlways
-#guard (allowing "(inevitably (on Receipt))" ["(crashed Bank)"]).verdict == "sorry"
+-- decided over the model with the crash steps: a declined payment never reaches Receipt
+#guard (allowing "(inevitably (on Receipt))" ["(crashed Bank)"]).verdict == "disproved"
 #guard (LeanFM.Logic.Formula.quantifiers true (.af (.after "A"))) == (true, true)
 #guard (LeanFM.Logic.Formula.quantifiers true (.eg (.after "A"))) == (true, true)
 #guard (LeanFM.Logic.Formula.quantifiers true (.ef (.after "A"))) == (true, false)
--- an every-run claim proved by default is open once runs are added: sorry with its CTL, never proved
+-- an every-run claim proved by default is disproved once the bank may crash, with the run that crashes
 #guard let c := allowing "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined)))))" ["(crashed Bank)"]
-  c.verdict == "sorry" && c.usesSorry && c.ctl.isSome && has c.reading "needs an assumption LeanFM cannot drop yet ((crashed Bank))"
--- stronglyImplies: its possibly part carries, so it waits only on its always part, which it names
+  c.verdict == "disproved" && c.failing && c.ctl.isSome && has c.reading "Charge -> crashed Bank (and stays there)"
+-- and holds when the requirement names the crash as an allowed outcome
+#guard (allowing "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined) (crashed Bank)))))" ["(crashed Bank)"]).verdict == "proved"
+-- a lost Charge leaves the client waiting: the guarantee is disproved by the run that loses it
 #guard let c := allowing "(stronglyImplies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined))))" ["(lost Charge)"]
-  c.verdict == "sorry" && has c.reading "on every path, always" && c.reading.startsWith "sorry"
--- negative: a mixed part (always possibly) is never carried, proved or not
-#guard (allowing "(always (possibly stop))" ["(crashed Bank)"]).verdict == "sorry"
+  c.verdict == "disproved" && has c.reading "Assuming no role crashes; Charge may be lost: " && has c.reading "Pay -> lost Charge"
+#guard (allowing "(possibly (lost Charge))" ["(lost Charge)"]).verdict == "proved"
+-- a cut is no clean end: stop never holds where the run was cut, and nothing follows a crash
+#guard (allowing "(never (and (crashed Bank) stop))" ["(crashed Bank)"]).verdict == "proved"
+#guard (allowing "(always (implies (crashed Bank) (allNext (crashed Bank))))" ["(crashed Bank)"]).verdict == "proved"
+#guard (allowing "(always (possibly stop))" ["(crashed Bank)"]).verdict == "disproved"
+-- negative: a crash step only where the role still takes part: after Receipt, the bank has nothing left
+#guard (allowing "(never (and (on Receipt) (someNext (crashed Bank))))" ["(crashed Bank)"]).verdict == "proved"
+-- negative: (crashed R) without the allowing that adds the step is refused, naming the allowing to write
+#guard has (allowing "(possibly (crashed Bank))" ["(lost Charge)"]).reading "write allowing (crashed Bank)"
+#guard has (checkPointer (withMap "") (.formula "PlaceOrder" "(possibly (crashed Bank))")).reading "write allowing (crashed Bank)"
+-- negative: no role owns a crash, so the shop cannot use one to its ends
+#guard (allowing "(can (Shop) (eventually (crashed Bank)))" ["(crashed Bank)"]).verdict == "disproved"
+-- and the shop and the bank together cannot make sure of a receipt once the bank may crash
+#guard (allowing "(can (Shop Bank) (eventually (on Receipt)))" ["(crashed Bank)"]).verdict == "disproved"
+#guard (checkPointer (withMap "") (.formula "PlaceOrder" "(can (Shop Bank) (eventually (on Receipt)))")).verdict == "proved"
+-- a loss in a protocol of several threads keeps the carry: cutting every thread would remove runs
+def both := "protocol Both (A, B, C) {\n  parallel {\n    q: Ask from A to B;\n    Answer from B to A cause q;\n  } and {\n    r: Ask2 from A to C;\n    Answer2 from C to A cause r;\n  }\n}"
+#guard let c := checkPointer both (.allowing "Both" "(always (possibly stop))" ["(lost Answer)"])
+  c.verdict == "sorry" && has c.reading "would cut threads that go on"
+#guard (checkPointer both (.allowing "Both" "(possibly (on Answer2))" ["(lost Answer)"])).verdict == "proved"
+-- a crash in that protocol is decided over the interleavings, every thread cut
+#guard (checkPointer both (.allowing "Both" "(possibly (crashed C))" ["(crashed C)"])).verdict == "proved"
 -- negative: a drop must name a role or message of the protocol
 #guard has (allowing "(possibly (on Receipt))" ["(crashed Auditor)"]).reading "Auditor is not a role of PlaceOrder"
 #guard (allowing "(possibly (on Receipt))" ["(lost Refund)"]).failing

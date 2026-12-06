@@ -109,6 +109,8 @@ def by_kind(changed):
         runs.append(("proofs.json written again, purity and read-only reach checked", ["lake", "env", "lean", "--run", "scripts/lean/ProofCheck.lean"]))
     if any(c.startswith("book/") and c.endswith(".tex") for c in changed):
         runs.append(("the book's listings", ["lake", "env", "lean", "--run", "book/lean/BookListingsCheck.lean"]))
+        # the bounds CI holds the prose to (paragraph and run lengths), cheap enough for every chapter edit
+        runs.append(("the book's paragraph bounds", ["python3", "-I", "scripts/book_structure_check.py", "--strict"]))
     for c in changed:
         project_book = c.startswith("projects/") and "/book/" in c and c.endswith(".tex") and \
             os.path.exists(os.path.join(ROOT, "projects", c.split("/")[1], "book", "Makefile"))
@@ -355,6 +357,10 @@ def self_test():
     runs, _ = by_kind(["LeanFM/LLMGenerated/SelfHosting.lean", "x/Y.leanfm"])
     assert ("reports/self-hosting-review.md written again", ["lake", "env", "lean", "--run", "scripts/lean/ReviewSelfHosting.lean"]) in runs
     assert any(label.startswith("proofs.json written again") for label, _ in runs), "a requirements map's change writes proofs.json again"
+    runs3, _ = by_kind(["book/chapters/requirement-lists.tex"])
+    assert ("the book's paragraph bounds", ["python3", "-I", "scripts/book_structure_check.py", "--strict"]) in runs3, \
+        "a chapter's change checks the paragraph bounds CI holds"
+    assert not any(label == "the book's paragraph bounds" for label, _ in by_kind(["LeanFM/MCP.lean"])[0]), "a Lean change does not"
     runs2, _ = by_kind(["LeanFM/MCP.lean"])
     assert any(label == "the book's Lean generators elaborate" for label, _ in runs2), "a library change elaborates the book's generators"
     assert any(label.startswith("proofs.json written again") for label, _ in runs2), "a library change checks read-only reach again"

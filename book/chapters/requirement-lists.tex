@@ -72,15 +72,24 @@ crashes}. Message order is not among them. The protocol constrains it and the CT
 step; messages on concurrent threads are ordered only by their causes.
 
 An entry may drop an assumption, as in \texttt{PlaceOrder satisfies (possibly (on Receipt)) allowing
-(crashed Bank)}. Dropping one only adds runs. A part that claims only that some run exists, proved
-by default, stays proved, since its witness is still a run. A part that claims every run, disproved by
-default, stays disproved. A part that mixes the two carries nothing: \texttt{(always (possibly stop))}
-disproved names a state that cannot reach stop, and an added step might reach it. Only a finite witness
-carries. A stuck state repeats itself forever, and a crash step out of it ends that repetition, so a
-run that loops there is gone. A claim such as \texttt{inevitably}, disproved by a run stuck short of
-its goal, therefore stays open too, as do \texttt{someAlways} and the next-step operators. Until LeanFM builds
-the model with crash and loss steps, any other such entry is sorry, its CTL shown and its open part
-named.
+(crashed Bank)}. LeanFM then decides it over the model with the dropped steps added. A crash of
+\texttt{Bank} is a step out of every state from which the bank still has a part to play, into a cut
+state where \texttt{(crashed Bank)} holds. Nothing follows it, and \texttt{stop} does not hold there,
+since a cut is no clean end. A loss of \texttt{Charge} is a step \texttt{lost Charge} out of every
+state where \texttt{Charge} could be sent, cut the same way.
+
+So the guarantee that a payment is answered, \texttt{(always (implies (on Pay) (inevitably (or (on
+Receipt) (on PaymentDeclined)))))}, is disproved once the bank may crash, through the run that ends
+\texttt{Charge -> crashed Bank}. Written with \texttt{(crashed Bank)} as a third outcome, it is
+proved: the requirement now says what a crash must leave behind. No role owns a crash, and none can
+count on one, so \texttt{(can (Shop) (eventually (crashed Bank)))} is disproved. The atoms
+\texttt{(crashed R)} and \texttt{(lost M)} are refused in an entry that does not drop them.
+
+The model cannot always be built. It may grow past its bounds, and a loss in a protocol of several
+threads would cut threads that go on without the lost message. There the default model's verdict
+carries where it must, since dropping an assumption only adds runs. A part that claims some run,
+proved by a finite witness, stays proved; a part that claims every run, disproved by a finite
+counterexample, stays disproved. Anything else is sorry, its CTL shown and the reason named.
 
 \section{Service levels}\label{sec:service-levels}
 

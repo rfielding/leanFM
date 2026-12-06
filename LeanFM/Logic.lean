@@ -158,6 +158,9 @@ inductive Formula where
   | knows (actor : String) (term : LeanFM.Session.Knowledge.Msg)
   /-- some role has made this claim, such as `commit(B, A)`, on the path to this state -/
   | claimed (claim : String)
+  /-- the step just taken was a crash of the role or a loss of the message, kind `crashed` or `lost`,
+  added by an entry's allowing (selfhost.mcp.logic.assumptions-dropped): the run is cut here -/
+  | cut (kind name : String)
   /-- the step just taken carried a secret field (a path ending in `_secr`), from `sender` to
   `receiver` and named `field` when they are given -/
   | secret (sender receiver field : Option String)
@@ -255,6 +258,7 @@ partial def toJson : Formula → Json
   | unsupported op => Json.mkObj [(op, Json.null)]
   | knows a t => Json.mkObj [("derives", Json.mkObj [("actor", Json.str a), ("term", LeanFM.Session.Attack.termJson t)])]
   | claimed c => Json.mkObj [("claimed", Json.str c)]
+  | cut k n => Json.mkObj [(k, Json.str n)]
   | secret a b f => Json.mkObj [("secret", Json.mkObj ((a.toList.map (("from", Json.str ·))) ++ (b.toList.map (("to", Json.str ·))) ++ (f.toList.map (("field", Json.str ·)))))]
   | whereAtom c => Json.mkObj [("where", Json.str c)]
   | not f => Json.mkObj [("not", toJson f)]
@@ -286,7 +290,7 @@ partial def toJson : Formula → Json
   | knowsThat r f => Json.mkObj [("knowsThat", Json.mkObj [("role", Json.str r), ("that", toJson f)])]
 
 def isAtomic : Formula → Bool
-  | tt | ff | atState _ | after _ | terminal | field .. | predicate _ | derived _ | unsupported _ | knows .. | claimed _ | secret .. | whereAtom _ => true
+  | tt | ff | atState _ | after _ | terminal | field .. | predicate _ | derived _ | unsupported _ | knows .. | claimed _ | cut .. | secret .. | whereAtom _ => true
   | _ => false
 
 mutual
@@ -307,6 +311,7 @@ partial def reading : Formula → String
   | unsupported op => "the " ++ op ++ " modality holds (not supported by these tools yet)"
   | knows a t => a ++ " can derive " ++ t.render
   | claimed c => "the claim " ++ c ++ " has been made"
+  | cut k n => if k == "crashed" then n ++ " has just crashed, and the run is cut" else "the message " ++ n ++ " was just lost, and the run is cut"
   | secret a b f => "a secret" ++ (match f with | some x => " " ++ x | none => "") ++ " was just sent" ++
       (match a with | some x => " by " ++ x | none => "") ++ (match b with | some x => " to " ++ x | none => "")
   | whereAtom c => "the message just delivered keeps " ++ c
@@ -363,6 +368,7 @@ partial def symbols : Formula → String
   | unsupported op => op
   | knows a t => "derives(" ++ a ++ ", " ++ t.render ++ ")"
   | claimed c => c
+  | cut k n => k ++ "(" ++ n ++ ")"
   | secret a b f => "secret" ++ (match f with | some x => "(" ++ x ++ ")" | none => "") ++
       (if a.isNone && b.isNone then "" else " " ++ a.getD "" ++ "→" ++ b.getD "")
   | whereAtom c => "where(" ++ c ++ ")"
@@ -722,6 +728,7 @@ def atomText : Formula → String
   | .start b => if b then "(start stop)" else "start"
   | .atState x => s!"(at {nameText x})"
   | .claimed c => s!"(claimed {nameText c})"
+  | .cut k n => s!"({k} {nameText n})"
   | .terminal => "stop"
   | .violated => "violated"
   | .secret a b f => "(secret" ++ (a.map (" from " ++ nameText ·)).getD "" ++ (b.map (" to " ++ nameText ·)).getD "" ++
@@ -1220,6 +1227,8 @@ partial def sexprFormula (ts : Array SexprTok) (b : Bounds) (depth : Nat) : Stat
     | "at" => return .atState (← nameArg ())
     | "where" => return .whereAtom (← nameArg ())
     | "claimed" => return .claimed (← nameArg ())
+    | "crashed" => return .cut "crashed" (← nameArg ())
+    | "lost" => return .cut "lost" (← nameArg ())
     | "secret" =>
       let rec kv (fr to fi : Option String) : StateT SexprState (Except String) Formula := do
         match ← next () with
@@ -1371,6 +1380,8 @@ partial def parseFormula (j : Json) (depth : Nat := 0) (bnd : Bounds := bounds) 
       | "predicate" => atomStr .predicate
       | "derived" => atomStr .derived
       | "claimed" => atomStr .claimed
+      | "crashed" => atomStr (.cut "crashed")
+      | "lost" => atomStr (.cut "lost")
       | "knows" => throw Dag.retiredKnows
       | "derives" =>
         let actor ← match (arg.getObjVal? "actor").toOption.bind str? with
@@ -1606,6 +1617,8 @@ def unknownAtoms (t : TaskModel) (f : Formula) : List String :=
     | .field m _ _ => if t.messages.contains m then none else some ("unknown message " ++ m ++ " for task " ++ t.id)
     | .claimed c => if t.transitions.any (·.claim == some c) then none
         else some ("no transition of task " ++ t.id ++ " makes the claim " ++ c)
+    | .cut k n => if t.transitions.any (·.message == k ++ " " ++ n) then none
+        else some s!"({k} {n}) is about a step the model of task {t.id} never takes: write allowing ({k} {n}) on the entry, which adds it"
     | .knows a v => if !t.knowers.any (·.1 == a) then
           some ("actor " ++ a ++ " has no declared knowledge in task " ++ t.id ++ "; add it to the draft's knowledge field")
         -- asking whether an actor knows a term is a secrecy question; marking the term asks it
@@ -1827,6 +1840,12 @@ def knowsSet (m : Model) (r : String) (s : Array Bool) : Array Bool := Id.run do
 /-- A step another role can take: one sent by a role outside the coalition, or a stutter step,
 which no one sends (selfhost.logic.atl). -/
 def advStep (rs : List String) (os : List String) : Bool := os.isEmpty || os.any (!rs.contains ·)
+/-- Who owns a crash or a loss step (selfhost.mcp.logic.assumptions-dropped): no role; a name no role can
+have, since role names are identifiers. -/
+def environment : String := "the environment"
+/-- A step that lets the coalition wait: another role's step or a stutter, never a crash or loss alone,
+which may happen but never must (selfhost.mcp.logic.assumptions-dropped). -/
+def waitStep (rs : List String) (os : List String) : Bool := advStep rs os && os != [environment]
 /-- A step the coalition can take: one sent by one of its roles. -/
 def coalStep (rs : List String) (os : List String) : Bool := os.any (rs.contains ·)
 
@@ -1838,7 +1857,7 @@ def coalPre (m : Model) (rs : List String) (z : Array Bool) (i : Nat) : Bool :=
   let os := m.owners[i]?.getD #[]
   let steps := ss.zipIdx.map fun (j, q) => (j, os[q]?.getD [])
   steps.all (fun (j, o) => !advStep rs o || get z j) &&
-    (steps.any (fun (_, o) => advStep rs o) || steps.any (fun (j, o) => coalStep rs o && get z j))
+    (steps.any (fun (_, o) => waitStep rs o) || steps.any (fun (j, o) => coalStep rs o && get z j))
 def allSucc (m : Model) (z : Array Bool) (i : Nat) : Bool := (m.succ[i]?.getD #[]).all (get z ·)
 
 /-- Satisfaction sets by explicit fixpoint labelling, walking the formula as a tree: the meaning the
@@ -1854,6 +1873,7 @@ partial def satTree (m : Model) : Formula → Array Bool
   | .terminal => m.nodes.map (fun n => m.task.terminals.contains n.state)
   | .violated => m.nodes.map (·.breach)
   | .claimed c => m.nodes.map (·.claims.contains c)
+  | .cut k n => m.nodes.map (·.message == some (k ++ " " ++ n))
   | .secret a b f => m.nodes.map fun n =>
       !n.secrets.isEmpty && (a.all (n.sender == some ·)) && (b.all (n.receiver == some ·)) &&
       (f.all fun x => n.secrets.any (secretPathNames x))
@@ -2218,7 +2238,7 @@ def satE (m : Model) (f : Formula) (b : Bounds := bounds) : Except String (Array
             let o := edgeOwners[e]!
             let inS := bitGet s (fwd.tgt[e]!)
             if Model.advStep rs o then
-              hasAdv := true
+              if Model.waitStep rs o then hasAdv := true
               if !inS then advOk := false
             if Model.coalStep rs o && inS then coalHit := true
           -- where another role has a step the coalition may wait (hasAdv); otherwise it must move
@@ -2236,7 +2256,7 @@ def satE (m : Model) (f : Formula) (b : Bounds := bounds) : Except String (Array
         for e in [0:edgeOwners.size] do
           if Model.advStep rs (edgeOwners[e]!) then
             advLeft := advLeft.modify (edgeSrc[e]!) (· + 1)
-            hasAdv := hasAdv.set! (edgeSrc[e]!) true
+            if Model.waitStep rs (edgeOwners[e]!) then hasAdv := hasAdv.set! (edgeSrc[e]!) true
         let mut coalHit : Array Bool := Array.replicate n false
         let mut work : Array Nat := (Array.range n).filter (bitGet r ·)
         while !work.isEmpty do
@@ -2265,7 +2285,7 @@ def satE (m : Model) (f : Formula) (b : Bounds := bounds) : Except String (Array
           if Model.coalStep rs (edgeOwners[e]!) then coalLeft := coalLeft.modify (edgeSrc[e]!) (· + 1)
         -- a node where another role has a step is lost only through such a step
         for e in [0:edgeOwners.size] do
-          if Model.advStep rs (edgeOwners[e]!) then coalLeft := coalLeft.set! (edgeSrc[e]!) (n + edgeOwners.size + 1)
+          if Model.waitStep rs (edgeOwners[e]!) then coalLeft := coalLeft.set! (edgeSrc[e]!) (n + edgeOwners.size + 1)
         let mut work : Array Nat := (Array.range n).filter (bitGet lost ·)
         while !work.isEmpty do
           let j := work.back!
@@ -2359,7 +2379,8 @@ def coalUntilOrder (m : Model) (rs : List String) (sa sb : Array Bool) : Array (
   for v in [0:n] do
     for (j, o) in m.steps v do
       preds := preds.modify j (·.push (v, o))
-      if advStep rs o then advLeft := advLeft.modify v (· + 1); hasAdv := hasAdv.set! v true
+      if advStep rs o then advLeft := advLeft.modify v (· + 1)
+      if waitStep rs o then hasAdv := hasAdv.set! v true
   let mut coalHit : Array Bool := Array.replicate n false
   let mut work : Array Nat := #[]
   for v in [0:n] do
@@ -2391,7 +2412,7 @@ def advForceOrder (m : Model) (rs : List String) (keep : Array Bool) : Array (Op
       preds := preds.modify j (·.push (v, o))
       if coalStep rs o then coalLeft := coalLeft.modify v (· + 1)
     -- where another role has a step, only such a step loses the node (the coalition may wait)
-    if ss.any (fun (_, o) => advStep rs o) then coalLeft := coalLeft.set! v (ss.size + 1)
+    if ss.any (fun (_, o) => waitStep rs o) then coalLeft := coalLeft.set! v (ss.size + 1)
   let mut work : Array Nat := #[]
   for v in [0:n] do
     if !get keep v then order := order.set! v (some k); k := k + 1; work := work.push v
@@ -3774,6 +3795,7 @@ def reference : String := String.intercalate "\n"
   , "| `{\"where\": \"c.amount = p.amount\"}`, `(where \"c.amount = p.amount\")` | the message just delivered keeps this where conjunct in the protocol: session_ctl decides it over a protocol's restrictions (a message written in several places keeps only what all keep); a draft's transitions name theirs in wheres |"
   , "| `{\"derived\": \"name\"}` | a declared reducer, policy or knowledge predicate |"
   , "| `{\"claimed\": \"commit(B, A)\"}` | some transition on the path made this claim (drafts with claims, and check_protocol) |"
+  , "| `(crashed R)` `{\"crashed\": \"R\"}`, `(lost M)` `{\"lost\": \"M\"}` | the step just taken was R crashing, or M being lost, and the run is cut there for ever (stop does not hold); only in an entry whose allowing drops that assumption, which adds those steps (selfhost.mcp.logic.assumptions-dropped); refused elsewhere |"
   , "| `{\"secret\": {\"from\": \"A\", \"to\": \"B\", \"field\": \"card_secr\"}}` | the step just taken carried a secret field (a path ending in _secr), from A to B and named card_secr; each key is optional and `{}` is any secret (drafts whose transitions carry secrets, and session_ctl, which reads them from the message types). Secrecy is a question a protocol test asks, not a rule: `{\"AG\": {\"not\": {\"secret\": {\"to\": \"Log\"}}}}` |"
   , "| `{\"derives\": {\"actor\": \"Ivo\", \"term\": t}}` (once named knows, now refused naming derives) | the actor can derive term t from what reached it on the path (observable when the draft declares the actor's knowledge; terms as in the derives tool). t must carry a name ending in _secr, the only way to mark a secret: derives(Ivo, nb) is refused, derives(Ivo, nb_secr) is the question |"
   , "| `{\"predicate\": \"text\"}` | free text: never observable; classify it first |"

@@ -85,6 +85,9 @@ def deps : List Dep :=
       provides := ["google-chrome"] }
   , { id := "go", name := "Go (checksum-pinned, in .toolchains/)", purpose := "the Go example's checks", targets := ["check"],
       test := "test -x .toolchains/go/bin/go", run := "make go-toolchain", provides := ["go"] }
+  , { id := "zig", name := "Zig 0.17 (on PATH, or checksum-pinned in .toolchains/)", purpose := "Maqam's Zig port check (skipped without it)",
+      targets := ["check"], test := "(command -v zig || test -x .toolchains/zig/zig) && { [ \"$(uname)\" = Darwin ] || test -f /usr/include/alsa/asoundlib.h; }", run := "make zig-toolchain",
+      apt := ["libasound2-dev"], brew := ["zig"], provides := ["zig"] }
   , { id := "ffmpeg", name := "FFmpeg", purpose := "the videos", targets := ["videos"], test := "command -v ffmpeg",
       apt := ["ffmpeg"], brew := ["ffmpeg"], provides := ["ffmpeg"] }
   , { id := "videoenv", name := "the video environment (video/.conda: Python with Manim and Piper)",

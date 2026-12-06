@@ -133,6 +133,7 @@ one list, `LeanFM/Deps.lean`, and the MCP tool `setup_script` answers the same s
 | ss | finding a running server's port | check |
 | Google Chrome | the headless viewer in make run-log-check and the videos | check, videos |
 | Go (checksum-pinned, in .toolchains/) | the Go example's checks | check |
+| Zig 0.17 (on PATH, or checksum-pinned in .toolchains/) | Maqam's Zig port check (skipped without it) | check |
 | FFmpeg | the videos | videos |
 | the video environment (video/.conda: Python with Manim and Piper) | rendering and narrating the videos | videos |
 | Java | TLC and Spectra, for the TLA+ and Spectra comparisons (make tla-check, make spectra-check) | tla, spectra |

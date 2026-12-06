@@ -76,6 +76,9 @@ fi
 if [ "$mode" = list ] && needed 'check'; then
   printf '%s\n' '- Go (checksum-pinned, in .toolchains/): the Go example'\''s checks' '  test: test -x .toolchains/go/bin/go' '  run: make go-toolchain'
 fi
+if [ "$mode" = list ] && needed 'check'; then
+  printf '%s\n' '- Zig 0.17 (on PATH, or checksum-pinned in .toolchains/): Maqam'\''s Zig port check (skipped without it)' '  test: (command -v zig || test -x .toolchains/zig/zig) && { [ "$(uname)" = Darwin ] || test -f /usr/include/alsa/asoundlib.h; }' '  apt: sudo apt-get install -y libasound2-dev' '  brew: brew install zig' '  run: make zig-toolchain'
+fi
 if [ "$mode" = list ] && needed 'videos'; then
   printf '%s\n' '- FFmpeg: the videos' '  test: command -v ffmpeg' '  apt: sudo apt-get install -y ffmpeg' '  brew: brew install ffmpeg'
 fi
@@ -148,6 +151,10 @@ if needed 'check' && ! present 'test -x .toolchains/go/bin/go'; then
   missing+=('Go (checksum-pinned, in .toolchains/)'); apt+=(); brew+=(); cask+=()
   runs+=(go)
 fi
+if needed 'check' && ! present '(command -v zig || test -x .toolchains/zig/zig) && { [ "$(uname)" = Darwin ] || test -f /usr/include/alsa/asoundlib.h; }'; then
+  missing+=('Zig 0.17 (on PATH, or checksum-pinned in .toolchains/)'); apt+=(libasound2-dev); brew+=(zig); cask+=()
+  runs+=(zig)
+fi
 if needed 'videos' && ! present 'command -v ffmpeg'; then
   missing+=('FFmpeg'); apt+=(ffmpeg); brew+=(ffmpeg); cask+=()
 fi
@@ -181,6 +188,9 @@ run_chrome() {
 }
 run_go() {
   make go-toolchain
+}
+run_zig() {
+  make zig-toolchain
 }
 run_videoenv() {
   if command -v conda >/dev/null; then conda create -y -p video/.conda python=3.11 pip && video/.conda/bin/python -m pip install manim piper-tts; else echo 'install conda (Miniforge: https://conda-forge.org/download), then run ./setup.sh videos again'; fi

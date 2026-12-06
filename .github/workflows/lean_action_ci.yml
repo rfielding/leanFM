@@ -23,8 +23,9 @@ jobs:
         run: |
           sudo apt-get update
           # only what CI's steps run: the sandbox, rg, protoc (the protobuf round trip), poppler and Graphviz
-          # (project_view renders book pages from the committed PDFs); CI builds no book and no video
-          sudo apt-get install --yes --no-install-recommends bubblewrap ripgrep protobuf-compiler poppler-utils graphviz
+          # (project_view renders book pages from the committed PDFs), and ALSA's headers for Maqam's Zig port;
+          # CI builds no book and no video
+          sudo apt-get install --yes --no-install-recommends bubblewrap ripgrep protobuf-compiler poppler-utils graphviz libasound2-dev
           rg --version
       - uses: actions/setup-python@v6
         with:
@@ -79,6 +80,11 @@ jobs:
         run: lake build leanfm-server leanfm-mcp LeanFM
       - name: Install the project-local Go toolchain (checksum verified)
         run: make go-toolchain
+      # Maqam's Zig port is checked in projects-spec-check (make zig-check), which skips without zig
+      - name: Install the project-local Zig toolchain (checksum verified)
+        run: |
+          make zig-toolchain
+          echo "$PWD/.toolchains/zig" >> "$GITHUB_PATH"
       - run: cp book/main-dark.pdf book/main.pdf
       # the long tier: every step of make check (clause selfhost.build.changed-tests)
       - name: Run every check (make check's steps)
