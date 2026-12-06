@@ -14,7 +14,8 @@ The move, in words:
    stone, walk the stones of that colour connected to it, marking each on a scratch board; meeting
    an empty point means the group has a liberty. A group with no liberty is marked dead. Only when
    all four neighbours have been judged, on the same board, are the dead groups removed and counted
-   as their players' losses. (source/engine.go removes each dead group as soon as it finds it, so
+   as their players' losses: picking up stones creates liberties, so nothing is picked up while
+   anything is still being judged. (source/engine.go removes each dead group as soon as it finds it, so
    with three or more players a later neighbour can survive by the earlier removal; it disagrees
    with this rule, and the example at the end shows a position where it does.)
 4. The temporary stone is overwritten with the mover's colour.

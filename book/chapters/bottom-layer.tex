@@ -29,9 +29,9 @@ add a condition to which moves are legal and nothing to the move itself. A move 
 
 If something died, step 5 is not needed: a removed neighbour leaves the play point a liberty. The
 scratch board is what makes each walk visit each stone once, so a move costs time linear in the
-stones of at most five groups. Marking before removing matters with three or more players. Two dying
-groups of different players can touch; removing the first before judging the second would free
-points beside the second and let it live.
+stones of at most five groups. Marking before removing matters because picking up stones creates
+liberties. With three or more players, two dying groups of different players can touch; removing the
+first before judging the second would leave empty points beside the second and let it live.
 
 \section{The move in TLA+}
 
