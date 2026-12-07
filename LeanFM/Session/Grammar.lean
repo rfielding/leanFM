@@ -184,7 +184,8 @@ def block (st : Parser) : Parser := node `LeanFM.Session.Grammar.block ("{" >> m
 def msg : Parser := node `LeanFM.Session.Grammar.msg
   (optionalP (atomic (identP >> ":")) >> identP >> W "from" >> identP >> W "to" >> identP >>
     optionalP (W "cause" >> identP) >> optionalP (W "route" >> strLitP) >> optionalP (W "status" >> numLitP) >>
-    optionalP (W "media" >> strLitP) >> optionalP amount >> optionalP timing >> optionalP (W "where" >> cond) >> optionalP (W "breach") >> ";")
+    optionalP (W "media" >> strLitP) >> optionalP amount >> optionalP timing >> optionalP (W "where" >> cond) >> optionalP (W "breach") >>
+    optionalP (W "handled" >> W "by" >> identP) >> ";")
 def event : Parser := node `LeanFM.Session.Grammar.event
   (atomic (identP >> W "at") >> identP >> optionalP eventTiming >> ";")
 def choice (st : Parser) : Parser := node `LeanFM.Session.Grammar.choice

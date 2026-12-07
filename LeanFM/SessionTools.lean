@@ -85,7 +85,7 @@ def limitsJson : Json :=
 def stepKinds : List String := ["msg", "event", "choice", "parallel", "join", "loop", "continue", "sessions", "include"]
 
 def allowedKeys : String → List String
-  | "msg" => ["msg", "from", "to", "id", "cause", "route", "status", "media", "where"]
+  | "msg" => ["msg", "from", "to", "id", "cause", "route", "status", "media", "where", "handler"]
   | "event" => ["event", "at"]
   | "choice" => ["choice"]
   | "parallel" => ["parallel"]
@@ -193,7 +193,9 @@ partial def steps (c : Ctx) (js : List Json) (index : Nat := 0) : P (Global Stri
         let guardText ← optString c j "where"
         -- a where clause in the JSON form is text: conformance interprets it, nothing runs it as code
         let guard := guardText.map fun t => ({ text := t } : Guard)
-        let i : Interaction String := { id, label, src, dst, cause, status, route, media, guard }
+        -- handled by (selfhost.session.handler-binding): a name; the Lean form checks its type
+        let handler ← optString c j "handler"
+        let i : Interaction String := { id, label, src, dst, cause, status, route, media, guard, handler }
         return .msg i (← next ())
     | "event" =>
         let label ← reqString c j "event"
@@ -304,7 +306,7 @@ partial def stmt (roles : List String) (j : Json) : W Stmt := do
     return .msg (str j "id") l ((str j "from").getD "") ((str j "to").getD "") (str j "cause") (str j "route")
       ((j.getObjVal? "status").toOption.bind (·.getNat?.toOption))
       ((str j "media").filter Session.Text.validMedia) (str j "where")
-      ((j.getObjValAs? Bool "breach").toOption.getD false)
+      ((j.getObjValAs? Bool "breach").toOption.getD false) (str j "handler")
   if let some l := str j "event" then return .event l ((str j "at").getD "")
   if (j.getObjVal? "choice").isOk then return .choice (← branchesOf roles j "choice")
   if (j.getObjVal? "parallel").isOk then return .par (← branchesOf roles j "parallel")
@@ -574,7 +576,7 @@ where
       let note := " - ".intercalate (pending.toList ++ amounts.map amountNote ++ (time.map timeNote).toList)
       modify (·.push note)
       let tagged := match core with
-        | .msg id label src dst cause route status media guard br => Text.Stmt.msg id (label ++ tag ++ toString k) src dst cause route status media guard br
+        | .msg id label src dst cause route status media guard br h => Text.Stmt.msg id (label ++ tag ++ toString k) src dst cause route status media guard br h
         | .event label role => .event (label ++ tag ++ toString k) role
         | other => other
       -- the annotations wrap the tagged step again, in the order the parser wrote them
@@ -3449,6 +3451,20 @@ A sessions block may name its key: `sessions by a.caller { a: Ask from A to B; .
 `Nat` or `String` field of a message of the block; generated code logs it with that message, and
 conformance requires every event of a session to name the key's value as its session, so threads
 are told apart by data the protocol declares.
+
+## Handlers
+
+`m: PlayMove from Person to Server handled by GoServer.Board.onPlayMove;` names the total Lean
+function the receiving role handles the message with (JSON: `\"handler\"`). The protocol orders the
+messages and is checked with no handler state in its model; each handler is checked one message at
+a time. When the protocol is elaborated as Lean and the function is already defined, its type is
+checked there: two explicit arguments, the role's state and a structure whose every field is a
+field of the message's payload with the same type; the result is the next state, paired with a
+reply type when the protocol answers the message (some message has it as `cause`), whose every
+constructor, capitalized, ends the name of exactly one allowed reply (`played` for `MovePlayed`).
+A protocol file elaborated alone records a binding it cannot see yet; a project's handler check
+(`scripts/handler_check.py`) elaborates the handlers' files before the protocol and ends with
+`#check_handlers`, which refuses any binding still unresolved.
 
 ## Conditions
 

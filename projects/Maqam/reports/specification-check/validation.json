@@ -30,10 +30,10 @@
   "unit": "task grammars",
   "boundary": ".",
   "artifacts": {
-    "spec/Requirements.lean": "89016f4151d83b0781c47f10ee58b6e25827deb67fe19ff7b0068526bb380cd3",
+    "spec/Requirements.lean": "c2b41a4c1ff36e74237f128d0c29e98e011d9663cec078adaa52967bafaedee7",
     "spec/Requirements.proto": "df60bd819312ad2f71adc11a07e787a2fa79200605652e2ce7cf491fe5951663",
     "book/main.tex": "ff0cbb04cb511f9c7ecc0bb5d9156efff1dd3ec2ba9e5093456fd4009c80e896",
-    "impl/zig/Implementation.lean": "93cd864e9cf0c7ec5f6313c84a4677f9dbb7b296adf6280794b238b702d42c3f",
+    "impl/zig/Implementation.lean": "41a9adc416f055908c27bcd2a2dce5a58b9a8415600d62b2e2d657a1530d05ac",
     "impl/rust/Implementation.lean": "cd69bf63413572b828d1f4813d72a3142244d9cc1273a97e78f6c01aef58346a"
   },
   "task_count": 6,

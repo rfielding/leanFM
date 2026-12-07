@@ -200,6 +200,27 @@ The checks run in about fifteen seconds, because each search visits each stone o
 That is the preface's two costs at the smallest scale: how a specification is written decides what
 can be checked.
 
+\section{Exploring the handler, as TLC does}
+
+TLC starts from \texttt{Init}, applies \texttt{Next} in every way it can, and checks the invariant
+in each state it reaches. LeanFM's \texttt{exploreHandler} does the same for one handler. It offers
+every message in every reached state and visits each state once. GoServer's protocol binds
+\texttt{PlayMove} to \texttt{onPlayMove}, which plays a legal move and rejects any other, so the
+explorer runs it from the empty 2 by 2 board for two players. Losses grow without end, so a
+position with a loss over 2 is checked but not expanded, as TLC's \texttt{CONSTRAINT} does.
+
+\begin{lstlisting}[language=Lean]
+-- from projects/GoServer/spec/Board.lean
+#guard let r := explore2 (· == .played)
+  r.states == 680 && r.steps == 3672 && r.failures == 0 && r.complete && r.fired == 1524
+#guard (explore2 (· != .played)).fired == 2148
+\end{lstlisting}
+
+\noindent It reaches 680 positions and none is invalid. Both replies occur, so the handler can
+play a move: a rule set that accepts nothing would show 0 in the first count, not pass. Like the
+checks above, this is tested, not proved. It costs the handler's own reachable positions, and
+nothing is multiplied by the protocol: the protocol's states hold no board.
+
 \section{Side by side}
 
 \begin{center}
@@ -216,7 +237,7 @@ the scratch board & a function from points to \texttt{BOOLEAN} & rows of boolean
 marking dead before removing & a union of sets read from one board & a list of dead points, cleared after \\
 the whole system & \texttt{Next}, a disjunction of steps & one handler per message; the protocol orders them \\
 a step that cannot happen & a deadlock found by TLC & \texttt{not\_vacuous}, proved \\
-the invariant & \texttt{Inv}, checked by TLC on small boards & checked on small boards; a conjecture beyond \\
+the invariant & \texttt{Inv}, checked by TLC on small boards & checked on small boards and by \texttt{exploreHandler}; a conjecture beyond \\
 implementation meets spec & a refinement mapping & \texttt{Refines}, three facts; held on logs \\
 \bottomrule
 \end{tabular}

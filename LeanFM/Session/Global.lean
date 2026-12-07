@@ -72,6 +72,9 @@ structure Interaction (R : Type) where
   echoes : List String := []
   /-- marked breach (selfhost.logic.deontic): the atom violated holds after it; no other rule reads it -/
   breach : Bool := false
+  /-- handled by (selfhost.session.handler-binding): the Lean function the receiving role handles
+  this message with; the protocol's elaboration checks its type, and no rule of the protocol reads it -/
+  handler : Option String := none
   deriving Repr
 
 inductive Global (R : Type) where

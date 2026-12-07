@@ -108,12 +108,13 @@ partial def gen (scope : List (String × String)) : List Text.Stmt → MacroM Te
     | .timed _ m | .valued _ m => gen scope (m :: rest)
     | .accrue _ | .clock .. | .obligation _ => gen scope rest
     | .bounded .. => Macro.throwError "a bounded loop is unrolled when it is read"
-    | .msg i l a b cause route status _media guard _breach =>
+    | .msg i l a b cause route status _media guard _breach handler =>
       let scope' := match i with | some x => scope ++ [(x, l)] | none => scope
       let idT ← match i with | some x => `(some $(str x)) | none => `(none)
       let causeT ← match cause with | some c => `(some $(str c)) | none => `(none)
       let routeT ← match route with | some r => `(some $(str r)) | none => `(none)
       let statusT ← match status with | some n => `(some $(Syntax.mkNumLit (toString n))) | none => `(none)
+      let handlerT ← match handler with | some h => `(some $(str h)) | none => `(none)
       let guardT ← match guard with
         | none => `(none)
         | some text =>
@@ -131,7 +132,7 @@ partial def gen (scope : List (String × String)) : List Text.Stmt → MacroM Te
           `(let _typed := $check; some ({ text := $(str text) } : LeanFM.Session.Guard))
       `(LeanFM.Session.Global.msg
           { id := $idT, label := $(← labelTerm l), src := $(nm a), dst := $(nm b), cause := $causeT,
-            status := $statusT, route := $routeT, guard := $guardT }
+            status := $statusT, route := $routeT, guard := $guardT, handler := $handlerT }
           $(← gen scope' rest))
     | .event l r => `(LeanFM.Session.Global.act $(nm r) $(← labelTerm l) $(← gen scope rest))
     | .choice bs | .weighted _ _ _ bs =>
@@ -184,6 +185,137 @@ partial def includesOf : List Text.Stmt -> List String
       | .loop _ b | .sessions b | .group _ b => includesOf b
       | .bounded _ _ b o => includesOf b ++ includesOf o
       | _ => []) ++ includesOf rest
+
+/-! ## Handler bindings (selfhost.session.handler-binding)
+
+`m: PlayMove from Person to Server handled by GoServer.Board.onPlayMove;` names the total Lean
+function the receiving role handles the message with. When the protocol elaborates and the name
+resolves, its type is checked here: the role's state and the message in, the next state and (when
+the protocol answers the message) a reply out. A name that does not resolve yet is recorded, and
+`#check_handlers` refuses it: a project's handler check elaborates the handlers' files before the
+protocol file and ends with `#check_handlers`, so no binding passes unchecked. -/
+
+/-- One binding as the protocol states it: the message, the function, and the labels of the
+messages that answer it (those whose cause is its id). -/
+structure HandlerBinding where
+  proto : String
+  label : String
+  handler : String
+  replies : List String
+  checked : Bool
+  deriving Inhabited, Repr
+
+/-- Bindings are recorded as declarations, `_handlerBinding.checked.…` or `_handlerBinding.pending.…`,
+each a String naming the binding, so `#check_handlers` reads them from the environment. -/
+def bindingPrefix : Name := `_handlerBinding
+
+/-- The messages of a body that name a handler: id, label and handler. -/
+partial def bindingsOf : List Text.Stmt -> List (Prod (Option String) (Prod String String))
+  | [] => []
+  | s :: rest => (match s with
+      | .msg id l _ _ _ _ _ _ _ _ (some h) => [(id, (l, h))]
+      | .timed _ m | .valued _ m => bindingsOf [m]
+      | .weighted _ _ _ bs | .choice bs | .par bs | .join _ bs => bs.flatMap bindingsOf
+      | .loop _ b | .sessions b | .group _ b => bindingsOf b
+      | .bounded _ _ b o => bindingsOf b ++ bindingsOf o
+      | _ => []) ++ bindingsOf rest
+
+/-- The labels of the messages of a body caused by message `id`: the replies the protocol allows. -/
+partial def answersOf (id : String) : List Text.Stmt -> List String
+  | [] => []
+  | s :: rest => (match s with
+      | .msg _ l _ _ (some c) .. => if c == id then [l] else []
+      | .timed _ m | .valued _ m => answersOf id [m]
+      | .weighted _ _ _ bs | .choice bs | .par bs | .join _ bs => bs.flatMap (answersOf id)
+      | .loop _ b | .sessions b | .group _ b => answersOf id b
+      | .bounded _ _ b o => answersOf id b ++ answersOf id o
+      | _ => []) ++ answersOf id rest
+
+/-- The type of field `f` of the structure `s`, which has no parameters. -/
+def fieldType (s f : Name) : MetaM Expr := do
+  let t := (← getConstInfo (s ++ f)).type
+  Meta.forallTelescopeReducing t fun _ body => pure body
+
+/-- Check the handler `h` against binding `b`: its arguments, its result and the fields it reads. -/
+def checkHandler (b : HandlerBinding) (h : Name) : TermElabM Unit := do
+  let at_ := s!"{b.proto}: {b.label} handled by {b.handler}"
+  let allowed := ", ".intercalate b.replies
+  let info ← getConstInfo h
+  Meta.forallTelescopeReducing info.type fun xs body => do
+    let mut explicit : Array Expr := #[]
+    for x in xs do
+      if (← x.fvarId!.getBinderInfo).isExplicit then explicit := explicit.push x
+    unless explicit.size == 2 do
+      throwError "{at_}: a handler takes the role's state and the message, two explicit arguments; it takes {explicit.size}"
+    let st ← Meta.inferType explicit[0]!
+    let msg ← Meta.inferType explicit[1]!
+    -- the result: the next state, with a reply when the protocol answers the message
+    if body.isAppOfArity ``Prod 2 then
+      let next := body.appFn!.appArg!
+      let reply := body.appArg!
+      unless ← Meta.isDefEq next st do
+        throwError "{at_}: it returns {next} as the next state, not the state it takes ({st})"
+      if b.replies.isEmpty then
+        throwError "{at_}: it gives a reply ({reply}), but the protocol answers {b.label} with no message"
+      let some rn := (← Meta.whnf reply).getAppFn.constName? |
+        throwError "{at_}: its reply type {reply} is not an inductive type"
+      let .inductInfo ind ← getConstInfo rn |
+        throwError "{at_}: its reply type {reply} is not an inductive type"
+      for c in ind.ctors do
+        let cn := (c.componentsRev.headD c).toString.capitalize
+        let hits := b.replies.filter (·.endsWith cn)
+        unless hits.length == 1 do
+          throwError "{at_}: its reply {cn} ends {hits.length} of the names of the replies the protocol allows ({allowed}); each reply constructor ends exactly one"
+    else
+      unless ← Meta.isDefEq body st do
+        throwError "{at_}: it returns {body}, neither the next state ({st}) nor the next state and a reply"
+      unless b.replies.isEmpty do
+        throwError "{at_}: the protocol answers {b.label} with {allowed}, but the handler gives no reply"
+    -- the message: every field the handler reads is a field of the payload, of the same type
+    let some mn := (← Meta.whnf msg).getAppFn.constName? |
+      throwError "{at_}: its message argument {msg} is not a structure"
+    let env ← getEnv
+    unless isStructure env mn do throwError "{at_}: its message argument {msg} is not a structure"
+    unless (← Meta.whnf msg).getAppArgs.isEmpty do
+      throwError "{at_}: its message type {msg} takes parameters; a handler reads a structure without any"
+    let payload ← realizeGlobalConstNoOverloadWithInfo (mkIdent (Name.mkSimple b.label))
+    let fields := getStructureFields env payload
+    for f in getStructureFields env mn do
+      unless fields.contains f do
+        throwError "{at_}: it reads {f}, which {b.label} does not carry"
+      let want ← fieldType payload f
+      let got ← fieldType mn f
+      unless ← Meta.isDefEq want got do
+        throwError "{at_}: it reads {f} as {got}, but {b.label} carries it as {want}"
+
+/-- Record the bindings of protocol `name` and check every one whose handler resolves now. -/
+def recordBindings (name : String) (body : List Text.Stmt) : CommandElabM Unit := do
+  for ((id, (label, h)), k) in (bindingsOf body).zipIdx do
+    let replies := (match id with | some i => answersOf i body | none => []).eraseDups
+    let b : HandlerBinding := { proto := name, label, handler := h, replies, checked := false }
+    let found := (← resolveGlobalName h.toName).find? (·.2.isEmpty)
+    let b ← match found with
+      | some (c, _) => do liftTermElabM (checkHandler b c); pure { b with checked := true }
+      | none => pure b
+    let state := if b.checked then `checked else `pending
+    let n := bindingPrefix ++ state ++ Name.mkSimple name ++ Name.mkSimple s!"{label}_{k}"
+    let text := s!"{b.proto}: {b.label} handled by {b.handler}"
+    elabCommand (← `(def $(mkIdent (`_root_ ++ n)) : String := $(Syntax.mkStrLit text)))
+
+/-- `#check_handlers`: every binding so far was checked, its handler elaborated before it. -/
+syntax (name := checkHandlersCmd) "#check_handlers" : command
+
+@[command_elab checkHandlersCmd]
+def elabCheckHandlers : CommandElab := fun _ => do
+  let env ← getEnv
+  let ours := env.constants.foldStage2 (fun acc n _ => if bindingPrefix.isPrefixOf n then acc.push n else acc) #[]
+  let textOf (n : Name) : String := match env.find? n with
+    | some (.defnInfo d) => match d.value with | .lit (.strVal t) => t | _ => n.toString
+    | _ => n.toString
+  for n in ours do
+    if (bindingPrefix ++ `pending).isPrefixOf n then
+      throwError "{textOf n}: no such function is defined before the protocol"
+  logInfo m!"handlers: {ours.size} bound, all checked"
 
 /-- The body with each include of `p` naming `target` instead. -/
 partial def retarget (targets : List (Prod String String)) : List Text.Stmt -> List Text.Stmt
@@ -238,6 +370,8 @@ def elabProtocol : CommandElab := fun stx => do
   let doc : Option (TSyntax ``Lean.Parser.Command.docComment) := stx[0].getOptional?.map (⟨·⟩)
   let body := stx[1]
   let d ← withRef body (read (Text.protocolDef body))
+  -- handled by: each handler checked against its message and replies (selfhost.session.handler-binding)
+  withRef body (recordBindings d.name d.body)
   -- a label no structure declares is a message that carries nothing
   for l in (Text.labelsOf d.body).eraseDups do
     let known ← (do let cs ← resolveGlobalName (Name.mkSimple l); pure (cs.any (·.2.isEmpty)))

@@ -17,6 +17,8 @@ DEP_go_run := make -C $(LEANFM) go-toolchain
 spec-check:
 	@# the board, specified in Lean: laws proved, bounded checks run (clause selfhost.book.bottom-layer)
 	cd $(LEANFM) && lake env lean $(CURDIR)/spec/Board.lean
+	@# each handled-by binding resolves and fits its message and replies (selfhost.session.handler-binding)
+	cd $(LEANFM) && python3 scripts/handler_check.py $(CURDIR) spec/Session.lean spec/Board.lean
 	cd $(LEANFM) && python3 scripts/spec_check.py $(CURDIR) \
 	  Project.Requirements.requirements Project.Implementation.implementation
 	@# the generated session module compiles: each indexed form declared once (selfhost.session.dependent)

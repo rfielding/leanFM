@@ -202,8 +202,8 @@ partial def expand (ss : List Stmt) (lim : Nat := maxPaths) : Except String (Lis
   | s :: rest => appendPaths (← expandStmt s lim) (← expand rest lim) lim
 partial def expandStmt (s : Stmt) (lim : Nat := maxPaths) : Except String (List Path) := do
   match s with
-  | .msg id label src dst cause route status media guard breach =>
-    let i : Interaction String := { id, label, src, dst, cause, route, status, media, guard := guard.map (fun text => { text }), breach }
+  | .msg id label src dst cause route status media guard breach handler =>
+    let i : Interaction String := { id, label, src, dst, cause, route, status, media, guard := guard.map (fun text => { text }), breach, handler }
     return [{ actions := [.msg i none] }]
   | .timed _ (.event ..) => throw "after on an event is used by the chain view (view chain); the tree times messages only"
   | .accrue _ => throw "accrue needs the chain view: a rate accrues over time spent in states (view chain, or a session with rec)"

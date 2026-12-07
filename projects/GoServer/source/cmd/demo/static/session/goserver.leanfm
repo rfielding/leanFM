@@ -540,7 +540,8 @@ protocol Challenge (Person, Server) given sessionId gameId {
 /-- A person's move is a request in its own session. The server answers it, or refuses it:
 not this person's turn, a stale move number, the seat's byo-yomi clock already run out. -/
 protocol PlayMoveP (Person, Server) given sessionId gameId {
-  m: PlayMove from Person to Server route "POST /api/play_move";
+  m: PlayMove from Person to Server route "POST /api/play_move"
+     handled by GoServer.Board.onPlayMove;
   choice {
     p: MovePlayed from Server to Person cause m status 200
        where p.requestId = m.requestId ∧ p.moveNo = m.moveNo;

@@ -41,6 +41,10 @@ subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#
   "LeanFM.SessionCtl" [label="SessionCtl
 ≈1200 lines", fillcolor="#172554"];
 }
+subgraph level_6 { rank=same; "level 6" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
+  "LeanFM.Session.Syntax" [label="Syntax
+≈500 lines", fillcolor="#172554"];
+}
 subgraph level_7 { rank=same; "level 7" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.LLMGenerated" [label="LLMGenerated
 ≈2600 lines", fillcolor="#422006"];
@@ -72,7 +76,8 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
 "level 2" -> "level 3" [style=invis];
 "level 3" -> "level 4" [style=invis];
 "level 4" -> "level 5" [style=invis];
-"level 5" -> "level 7" [style=invis];
+"level 5" -> "level 6" [style=invis];
+"level 6" -> "level 7" [style=invis];
 "level 7" -> "level 8" [style=invis];
 "level 8" -> "level 9" [style=invis];
 "level 9" -> "level 10" [style=invis];
@@ -99,6 +104,8 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
 "LeanFM.Session.Skeleton" -> "LeanFM.Session.Types";
 "LeanFM.Session.SkeletonTs" -> "LeanFM.Session.Skeleton";
 "LeanFM.Session.Sla" -> "LeanFM.Session.Chain";
+"LeanFM.Session.Syntax" -> "LeanFM.Session.Diagram" [style=dashed];
+"LeanFM.Session.Syntax" -> "LeanFM.Session.Text";
 "LeanFM.Session.Text" -> "LeanFM.Session.Global";
 "LeanFM.Session.Text" -> "LeanFM.Session.Grammar";
 "LeanFM.Session.Text" -> "LeanFM.Session.Types";

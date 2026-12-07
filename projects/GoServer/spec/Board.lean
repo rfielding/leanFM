@@ -1,3 +1,5 @@
+import LeanFM.Session.HandlerExplore
+
 /-! # The board of n-player Go: what one move does
 
 This is the bottom layer under GoServer's protocol. The protocol (spec/GoServer.leanfm) says when a
@@ -358,5 +360,109 @@ def cellAt (s : State 3 3) (x y : Nat) : Cell 3 := get s.board (x + 1) (y + 1)
 -- The turn passes to the next player, and back to the first after the last.
 #guard (play (at3 (ofRows ["...", "...", "..."])) .pass).toMove == 1
 #guard (play (n := 3) { at3 (ofRows ["...", "...", "..."]) with toMove := 2 } .pass).toMove == 0
+
+/-! ## The handler of `PlayMove`: the protocol's message bound to the board's action
+
+`spec/Session.lean`'s protocol `PlayMoveP` orders the messages: `PlayMove` from Person to Server,
+answered by `MovePlayed` or `RequestRejected`. What the Server does with it is this handler, and
+the protocol names it (SelfHosting clause `selfhost.session.handler-binding`):
+
+    m: PlayMove from Person to Server route "POST /api/play_move"
+       handled by GoServer.Board.onPlayMove;
+
+`make spec-check` elaborates this file before the protocol and checks the binding: `PlayMoveIn`'s
+fields are fields of `PlayMove`, and `played` and `rejected` end `MovePlayed` and `RequestRejected`.
+The protocol keeps the order and is checked by CTL with no board in its states; the handler keeps
+the board and is checked one message at a time. A resignation is the game's, not the board's, so
+this handler covers `place` and `pass`. -/
+
+/-- The fields of `PlayMove` the board reads (`spec/Session.lean`): `kind` is "place" or
+"pass", and `x`, `y` count from 0. -/
+structure PlayMoveIn where
+  kind : String
+  x : Nat
+  y : Nat
+
+/-- What the Server answers: `MovePlayed` or `RequestRejected`. -/
+inductive Reply where
+  | played
+  | rejected (reason : String)
+  deriving DecidableEq, Repr
+
+/-- The board move a `PlayMove` names, if it names one on this board. -/
+def decode (m : PlayMoveIn) : Option (Move n) :=
+  if m.kind == "pass" then some .pass
+  else if m.kind == "place" then
+    if hx : m.x < n then if hy : m.y < n then some (.place ⟨m.x, hx⟩ ⟨m.y, hy⟩) else none else none
+  else none
+
+/-- The handler: the next state and the reply. A move that is not legal changes nothing. -/
+def onPlayMove (s : State n k) (m : PlayMoveIn) : State n k × Reply :=
+  match decode (n := n) m with
+  | none => (s, .rejected "not a move on this board")
+  | some mv => if legal s mv then (play s mv, .played) else (s, .rejected "point is occupied")
+
+/-- The handler as a TLA-style action over (s, message, s', reply). -/
+def HandlePlayMove (s : State n k) (m : PlayMoveIn) (s' : State n k) (r : Reply) : Prop :=
+  onPlayMove s m = (s', r)
+
+/-- A law of the handler: every `MovePlayed` is a step of the specification. -/
+theorem played_is_plays (s s' : State n k) (m : PlayMoveIn) (h : HandlePlayMove s m s' .played) :
+    ∃ mv, Plays s mv s' := by
+  unfold HandlePlayMove onPlayMove at h
+  split at h
+  · simp at h
+  · rename_i mv _
+    split at h
+    · simp only [Prod.mk.injEq] at h
+      exact ⟨mv, by assumption, h.1.symm⟩
+    · simp at h
+
+/-- A law of the handler: a `RequestRejected` leaves the state as it was. -/
+theorem rejected_keeps_state (s s' : State n k) (m : PlayMoveIn) (why : String)
+    (h : HandlePlayMove s m s' (.rejected why)) : s' = s := by
+  unfold HandlePlayMove onPlayMove at h
+  split at h
+  · simp only [Prod.mk.injEq] at h; exact h.1.symm
+  · split at h
+    · simp at h
+    · simp only [Prod.mk.injEq] at h; exact h.1.symm
+
+-- A place on an empty point is played; on an occupied point, or off the board, it is rejected.
+#guard (onPlayMove (at3 (ofRows ["...", "...", "..."])) { kind := "place", x := 1, y := 1 }).2
+  == .played
+#guard (onPlayMove (at3 (ofRows ["...", ".1.", "..."])) { kind := "place", x := 1, y := 1 }).2
+  == .rejected "point is occupied"
+#guard (onPlayMove (at3 (ofRows ["...", "...", "..."])) { kind := "place", x := 3, y := 0 }).2
+  == .rejected "not a move on this board"
+
+/-! ## Exploring the handler, as TLC would
+
+`LeanFM.Session.exploreHandler` runs `onPlayMove` from the empty board, offering every message in
+every reached state, and visits each reached position once (GoServer requirement "the board move
+is a checked handler"). Losses grow without end, so a state with a loss over 2 is checked but not
+expanded, as TLC's CONSTRAINT does. This is exhaustive testing of the reachable positions within
+that constraint, not a proof. -/
+
+deriving instance Hashable for Cell
+deriving instance Hashable for State
+
+/-- Every message offered on an n by n board: a pass, a place at each point, and one place off
+the board. -/
+def offered (n : Nat) : List PlayMoveIn :=
+  { kind := "pass", x := 0, y := 0 } :: { kind := "place", x := n, y := 0 } ::
+    (List.range n).flatMap fun y => (List.range n).map fun x => { kind := "place", x, y }
+
+/-- Explore `onPlayMove` on the empty 2 by 2 board for 2 players, counting the replies `fires`
+accepts; every reached position must be valid. -/
+def explore2 (fires : Reply → Bool) : LeanFM.Session.HandlerExplored (State 2 2) :=
+  LeanFM.Session.exploreHandler (onPlayMove (n := 2) (k := 2)) (fun _ => offered 2)
+    (fun s => s.losses.all (· ≤ 2)) (fun s => valid 2 s.board) fires (start 2 1) 100000
+
+-- 680 positions reached, 6 messages offered in each of the 612 expanded, none invalid, the whole
+-- constrained space expanded; MovePlayed is reached in 1524 steps and RequestRejected in 2148
+#guard let r := explore2 (· == .played)
+  r.states == 680 && r.steps == 3672 && r.failures == 0 && r.complete && r.fired == 1524
+#guard (explore2 (· != .played)).fired == 2148
 
 end GoServer.Board
