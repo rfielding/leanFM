@@ -1,4 +1,4 @@
-import LeanFM.Session.HandlerExplore
+import LeanFM.Session.Handler
 
 /-! # The board of n-player Go: what one move does
 
@@ -403,11 +403,22 @@ def decode (m : PlayMoveIn) : Option (Move n) :=
     if hx : m.x < n then if hy : m.y < n then some (.place ⟨m.x, hx⟩ ⟨m.y, hy⟩) else none else none
   else none
 
-/-- The handler: the next state and the reply. A move that is not legal changes nothing. -/
-def onPlayMove (s : State n k) (m : PlayMoveIn) : State n k × Reply :=
-  match decode (n := n) m with
-  | none => (s, .rejected "not a move on this board")
-  | some mv => if legal s mv then (play s mv, .played) else (s, .rejected "point is occupied")
+/-- The action of `PlayMove`, in TLA+'s vocabulary (LeanFM clause `selfhost.session.handler-library`):
+enabled when the message names a move on this board and the move is legal; then the move is
+played and `MovePlayed` sent. -/
+def doPlay : LeanFM.Session.Action (State n k) PlayMoveIn Reply := fun s m => do
+  let mv ← decode (n := n) m
+  guard (legal s mv)
+  pure (play s mv, .played)
+
+/-- Why a message `doPlay` does not take is refused. -/
+def refusal (_ : State n k) (m : PlayMoveIn) : Reply :=
+  if (decode (n := n) m).isNone then .rejected "not a move on this board"
+  else .rejected "point is occupied"
+
+/-- The handler: `doPlay` when it is enabled, otherwise the position kept and the refusal sent. -/
+def onPlayMove : State n k → PlayMoveIn → State n k × Reply :=
+  LeanFM.Session.handler doPlay refusal
 
 /-- The handler as a TLA-style action over (s, message, s', reply). -/
 def HandlePlayMove (s : State n k) (m : PlayMoveIn) (s' : State n k) (r : Reply) : Prop :=
@@ -416,24 +427,27 @@ def HandlePlayMove (s : State n k) (m : PlayMoveIn) (s' : State n k) (r : Reply)
 /-- A law of the handler: every `MovePlayed` is a step of the specification. -/
 theorem played_is_plays (s s' : State n k) (m : PlayMoveIn) (h : HandlePlayMove s m s' .played) :
     ∃ mv, Plays s mv s' := by
-  unfold HandlePlayMove onPlayMove at h
-  split at h
-  · simp at h
-  · rename_i mv _
-    split at h
-    · simp only [Prod.mk.injEq] at h
-      exact ⟨mv, by assumption, h.1.symm⟩
-    · simp at h
+  rcases LeanFM.Session.handler_cases doPlay refusal s s' m .played h with h | ⟨_, _, h⟩
+  · unfold doPlay at h
+    cases e : decode (n := n) m with
+    | none => simp [e] at h
+    | some mv =>
+      by_cases hl : legal s mv
+      · simp [e, hl, guard, failure] at h
+        exact ⟨mv, hl, h.symm⟩
+      · simp [e, hl, guard, failure] at h
+  · unfold refusal at h
+    split at h <;> simp at h
 
 /-- A law of the handler: a `RequestRejected` leaves the state as it was. -/
 theorem rejected_keeps_state (s s' : State n k) (m : PlayMoveIn) (why : String)
     (h : HandlePlayMove s m s' (.rejected why)) : s' = s := by
-  unfold HandlePlayMove onPlayMove at h
-  split at h
-  · simp only [Prod.mk.injEq] at h; exact h.1.symm
-  · split at h
-    · simp at h
-    · simp only [Prod.mk.injEq] at h; exact h.1.symm
+  rcases LeanFM.Session.handler_cases doPlay refusal s s' m _ h with h | ⟨_, h, _⟩
+  · unfold doPlay at h
+    cases e : decode (n := n) m with
+    | none => simp [e] at h
+    | some mv => by_cases hl : legal s mv <;> simp [e, hl, guard, failure] at h
+  · exact h
 
 -- A place on an empty point is played; on an occupied point, or off the board, it is rejected
 -- (scenario "The occupied centre is refused").
@@ -513,7 +527,7 @@ def scenarioShow (s : State n 3) : List String :=
 
 /-! ## Exploring the handler, as TLC would
 
-`LeanFM.Session.exploreHandler` runs `onPlayMove` from the empty board, offering every message in
+`model2` is TLC's configuration of `onPlayMove` and its `explore` runs it from the empty board, offering every message in
 every reached state, and visits each reached position once (GoServer requirement "the board move
 is a checked handler"). Losses grow without end, so a state with a loss over 2 is checked but not
 expanded, as TLC's CONSTRAINT does. This is exhaustive testing of the reachable positions within
@@ -528,11 +542,15 @@ def offered (n : Nat) : List PlayMoveIn :=
   { kind := "pass", x := 0, y := 0 } :: { kind := "place", x := n, y := 0 } ::
     (List.range n).flatMap fun y => (List.range n).map fun x => { kind := "place", x, y }
 
-/-- Explore `onPlayMove` on the empty 2 by 2 board for 2 players, counting the replies `fires`
-accepts; every reached position must be valid. -/
+/-- TLC's configuration of `onPlayMove` on the empty 2 by 2 board for 2 players: every message
+offered, a state with a loss over 2 checked but not expanded, every reached position valid. -/
+def model2 : LeanFM.Session.Model (State 2 2) PlayMoveIn Reply :=
+  { next := onPlayMove, init := start 2 1, offered := fun _ => offered 2,
+    constraint := fun s => s.losses.all (· ≤ 2), invariant := fun s => valid 2 s.board }
+
+/-- Explore `model2`, counting the replies `fires` accepts. -/
 def explore2 (fires : Reply → Bool) : LeanFM.Session.HandlerExplored (State 2 2) :=
-  LeanFM.Session.exploreHandler (onPlayMove (n := 2) (k := 2)) (fun _ => offered 2)
-    (fun s => s.losses.all (· ≤ 2)) (fun s => valid 2 s.board) fires (start 2 1) 100000
+  model2.explore fires 100000
 
 -- 680 positions reached, 6 messages offered in each of the 612 expanded, none invalid, the whole
 -- constrained space expanded; MovePlayed is reached in 1524 steps and RequestRejected in 2148

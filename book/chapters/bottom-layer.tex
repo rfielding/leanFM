@@ -221,6 +221,38 @@ play a move: a rule set that accepts nothing would show 0 in the first count, no
 checks above, this is tested, not proved. It costs the handler's own reachable positions, and
 nothing is multiplied by the protocol: the protocol's states hold no board.
 
+\section{Writing the handler in TLA+'s words}
+
+A TLA+ author writes an action as an enabling condition and a next state, joins actions with
+\texttt{\textbackslash/}, and says what stays put with \texttt{UNCHANGED}. LeanFM's handler library
+gives the same words to a pure handler. An \texttt{Action} is enabled on some messages in some
+states, and then gives the next state and the reply. Lean's \texttt{guard} is the enabling
+condition, \texttt{Action.first} joins actions in order, and \texttt{handler} closes an action into
+the step the protocol binds: a message no action enables keeps the state and gets the refusal.
+
+\begin{lstlisting}[language=Lean]
+-- from projects/GoServer/spec/Board.lean
+def doPlay : LeanFM.Session.Action (State n k) PlayMoveIn Reply := fun s m => do
+  let mv ← decode (n := n) m
+  guard (legal s mv)
+  pure (play s mv, .played)
+\end{lstlisting}
+
+\noindent When \texttt{doPlay} is not enabled, \texttt{refusal} names the reason, and the
+handler joins the two:
+
+\begin{lstlisting}[language=Lean]
+-- from projects/GoServer/spec/Board.lean
+def onPlayMove : State n k → PlayMoveIn → State n k × Reply :=
+  LeanFM.Session.handler doPlay refusal
+\end{lstlisting}
+
+\noindent The library proves once, as \texttt{handler\_cases}, that a handler either took its
+action's step or kept the state and sent the refusal. GoServer's two laws, that every
+\texttt{MovePlayed} is a \texttt{Plays} step and every \texttt{RequestRejected} keeps the position,
+follow from it. A \texttt{Model} holds what TLC's configuration file holds: the start, the messages
+offered, the constraint and the invariant. The exploration above is \texttt{model2.explore}.
+
 \section{Side by side}
 
 \begin{center}
@@ -231,11 +263,11 @@ idea & TLA+ & Lean \\
 \midrule
 the state & global variables & a value of type \texttt{State} \\
 one step & an action over primed variables & a function \texttt{play}; \texttt{Plays} for the relation \\
-what does not change & \texttt{UNCHANGED} lists & every field of the result is written \\
+what does not change & \texttt{UNCHANGED} lists & every field of the result is written; \texttt{handler} keeps the state on a refusal \\
 the search & a \texttt{RECURSIVE} operator & a recursive function; fuel bounds its depth \\
 the scratch board & a function from points to \texttt{BOOLEAN} & rows of booleans \\
 marking dead before removing & a union of sets read from one board & a list of dead points, cleared after \\
-the whole system & \texttt{Next}, a disjunction of steps & one handler per message; the protocol orders them \\
+the whole system & \texttt{Next}, a disjunction of steps & one handler per message, its actions joined by \texttt{Action.first}; the protocol orders the messages \\
 a step that cannot happen & a deadlock found by TLC & \texttt{not\_vacuous}, proved \\
 the invariant & \texttt{Inv}, checked by TLC on small boards & checked on small boards and by \texttt{exploreHandler}; a conjecture beyond \\
 implementation meets spec & a refinement mapping & \texttt{Refines}, three facts; held on logs \\
