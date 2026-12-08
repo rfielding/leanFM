@@ -1,0 +1,15 @@
+name = "PaxosKVSpec"
+version = "0.1.0"
+defaultTargets = ["PaxosKVSpec"]
+
+# The project's own Lean, so an editor elaborates each spec file as it is: spec/Implementation.lean imports spec.Requirements.
+# It depends on LeanFM by path; what it builds stays below the project root, in .lake.
+#   lake -d projects/PaxosKV build && lake -d projects/PaxosKV env lean projects/PaxosKV/spec/<File>.lean
+
+[[require]]
+name = "LeanFM"
+path = "../.."
+
+[[lean_lib]]
+name = "PaxosKVSpec"
+roots = ["spec.Requirements"]

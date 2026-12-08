@@ -30,14 +30,15 @@ def inside(root: str, rel: str, who: str = "handler check") -> str:
     return path
 
 
-def split_imports(text: str, joined=()):
-    """A file's imports and its body; an import of a file being joined with it (`import Board` beside
-    spec/Board.lean) is dropped, since that file's text is already in the join."""
-    stems = {os.path.splitext(os.path.basename(f))[0] for f in joined}
+def split_imports(text: str, joined=(), root=""):
+    """A file's imports and its body; an import of a file being joined with it (`import spec.Board`
+    for spec/Board.lean below the project root) is dropped, since that file's text is already in the join."""
+    paths = {os.path.realpath(f) for f in joined}
     imports, body = [], []
     for line in text.splitlines():
         if line.startswith("import "):
-            if line.split()[1] not in stems:
+            module = line.split()[1]
+            if os.path.realpath(os.path.join(root, *module.split(".")) + ".lean") not in paths:
                 imports.append(line)
         else:
             body.append(line)
@@ -52,7 +53,7 @@ def main() -> int:
     handlers = [inside(root, h) for h in sys.argv[3:]]
     imports, parts = ["import LeanFM.Session", "import LeanFM.Session.HandlerMachines"], []
     for f in handlers + [protocol]:
-        imps, body = split_imports(open(f, encoding="utf-8").read(), handlers + [protocol])
+        imps, body = split_imports(open(f, encoding="utf-8").read(), handlers + [protocol], root)
         imports += [i for i in imps if i not in imports]
         parts.append(f"-- from {os.path.relpath(f, root)}\n{body}")
     out_dir = os.path.join(root, ".cache", "handler-check")

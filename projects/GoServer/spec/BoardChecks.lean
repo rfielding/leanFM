@@ -1,5 +1,5 @@
 import LeanFM.Session.HandlerCtl
-import Board
+import spec.Board
 
 /-! # The board's engine, laws and examples
 

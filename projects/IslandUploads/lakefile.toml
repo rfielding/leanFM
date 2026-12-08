@@ -1,0 +1,15 @@
+name = "IslandUploadsSpec"
+version = "0.1.0"
+defaultTargets = ["IslandUploadsSpec"]
+
+# The project's own Lean, so an editor elaborates each spec file as it is: spec/Implementation.lean imports spec.Requirements.
+# It depends on LeanFM by path; what it builds stays below the project root, in .lake.
+#   lake -d projects/IslandUploads build && lake -d projects/IslandUploads env lean projects/IslandUploads/spec/<File>.lean
+
+[[require]]
+name = "LeanFM"
+path = "../.."
+
+[[lean_lib]]
+name = "IslandUploadsSpec"
+roots = ["spec.Requirements"]

@@ -326,7 +326,7 @@ def package_of(path):
 
 
 def own_imports(path, pkg):
-    """The modules a file imports that are files of its own package (import Board beside Board.lean)."""
+    """The modules a file imports that are files of its own package (import spec.Board for spec/Board.lean)."""
     mods = re.findall(r"^import\s+(\S+)", open(os.path.join(ROOT, path)).read(), re.M)
     return [m for m in mods if os.path.isfile(os.path.join(ROOT, pkg, *m.split(".")) + ".lean")]
 
@@ -336,7 +336,7 @@ def command(path):
         return ["node", path]
     if path.endswith(".lean"):
         has_main = re.search(r"^def main\b[^\n]*:\s*IO\b", open(os.path.join(ROOT, path)).read(), re.M)
-        # a file of a Lean package of its own (book/lean, a project's spec/) is checked in that package,
+        # a file of a Lean package of its own (book/lean, a project with a lakefile) is checked in that package,
         # the nearest folder above it with a lakefile, as an editor elaborates it; the package's own
         # modules the file imports are built first
         pkg = package_of(path)
@@ -389,7 +389,7 @@ def self_test():
     assert "lake -d book/lean env lean --run book/lean/SessionExample.lean" in " ".join(command("book/lean/SessionExample.lean")), \
         "a file of the book's own Lean package is checked in that package"
     assert command("projects/GoServer/spec/BoardChecks.lean") == ["sh", "-c",
-        "lake -d projects/GoServer/spec build -q Board && lake -d projects/GoServer/spec env lean projects/GoServer/spec/BoardChecks.lean"], \
+        "lake -d projects/GoServer build -q spec.Board && lake -d projects/GoServer env lean projects/GoServer/spec/BoardChecks.lean"], \
         "a project's own package builds the modules a file imports from it, then checks the file there"
     names = [n for n, _ in by_kind(["projects/GoServer/spec/BoardChecks.lean"])[0]]
     assert "the book's listings" in names and "the book's listings checker" in names, \
@@ -427,7 +427,7 @@ def self_test():
     assert "projects/GoServer/README.md" not in pcov, "a file outside source/, spec/ and impl/ is not the project's code"
     assert not any(l.endswith("make check") for l, _ in by_kind(["projects/NoSuch/source/x.go"])[0]), "no Makefile, no check"
     print("ok: changed_tests selects by file and by test, reports the uncovered, ignores planned entries, "
-          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks the book's listings when a file they quote changes, checks book/lean files and a project's spec/ files in their own package (building the package's modules they import first), runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output, runs .js with node, runs a project's make test (else its make check) for its own code and runs the tests most likely to fail first")
+          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks the book's listings when a file they quote changes, checks book/lean files and a project's files in their own package (building the package's modules they import first), runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output, runs .js with node, runs a project's make test (else its make check) for its own code and runs the tests most likely to fail first")
 
 
 SAY = threading.Lock()
