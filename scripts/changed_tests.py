@@ -73,6 +73,14 @@ def project_checks(changed):
     return sorted({p for p in map(project_code, changed) if p and project_target(p)})
 
 
+def quoted_files():
+    """The files the book's listings quote (-- from PATH, or \\* from PATH in a TLA+ listing)."""
+    out = set()
+    for tex in glob.glob(os.path.join(ROOT, "book", "chapters", "*.tex")):
+        out.update(re.findall(r"^(?:--|\\\*) from (\S+)", open(tex, encoding="utf-8").read(), re.M))
+    return out
+
+
 def by_kind(changed):
     """Checks a changed file's kind calls for: a protocol file its project's requirement list, a book
     chapter the book's listings, the specification its checks, any Lean file the executables' build."""
@@ -107,8 +115,13 @@ def by_kind(changed):
     # ProofCheck also walks what the pure and read-only entry points reach, which any library change can break
     if any(c.endswith(".leanfm") or (c.startswith("LeanFM/") and c.endswith(".lean")) or c == "scripts/lean/ProofCheck.lean" for c in changed):
         runs.append(("proofs.json written again, purity and read-only reach checked", ["lake", "env", "lean", "--run", "scripts/lean/ProofCheck.lean"]))
-    if any(c.startswith("book/") and c.endswith(".tex") for c in changed):
+    # a listing breaks when its chapter changes, when the file it quotes changes, or when the check does
+    quoted = quoted_files()
+    if any(c == "book/lean/BookListingsCheck.lean" or c in quoted for c in changed):
+        runs.append(("the book's listings checker", ["lake", "env", "lean", "--run", "book/lean/BookListingsCheck.lean", "--self-test"]))
+    if any((c.startswith("book/") and c.endswith(".tex")) or c in quoted or c == "book/lean/BookListingsCheck.lean" for c in changed):
         runs.append(("the book's listings", ["lake", "env", "lean", "--run", "book/lean/BookListingsCheck.lean"]))
+    if any(c.startswith("book/") and c.endswith(".tex") for c in changed):
         # the bounds CI holds the prose to (paragraph and run lengths), cheap enough for every chapter edit
         runs.append(("the book's paragraph bounds", ["python3", "-I", "scripts/book_structure_check.py", "--strict"]))
     for c in changed:
@@ -378,6 +391,9 @@ def self_test():
     assert command("projects/GoServer/spec/BoardChecks.lean") == ["sh", "-c",
         "lake -d projects/GoServer/spec build -q Board && lake -d projects/GoServer/spec env lean projects/GoServer/spec/BoardChecks.lean"], \
         "a project's own package builds the modules a file imports from it, then checks the file there"
+    names = [n for n, _ in by_kind(["projects/GoServer/spec/BoardChecks.lean"])[0]]
+    assert "the book's listings" in names and "the book's listings checker" in names, \
+        "a change to a file a book listing quotes checks the listings and the checker's own self-test"
     assert command("LeanFM/LogicTests.lean")[:2] == ["lake", "env"], \
         "a file of the root package is checked in the root package"
     bracketed = 'decision "d"\n  ["clause:x"]\n  ["a.lean"]\n  "an inbox Api[8] and [a list]"\n  ["t.py: checks"]'
@@ -411,7 +427,7 @@ def self_test():
     assert "projects/GoServer/README.md" not in pcov, "a file outside source/, spec/ and impl/ is not the project's code"
     assert not any(l.endswith("make check") for l, _ in by_kind(["projects/NoSuch/source/x.go"])[0]), "no Makefile, no check"
     print("ok: changed_tests selects by file and by test, reports the uncovered, ignores planned entries, "
-          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files and a project's spec/ files in their own package (building the package's modules they import first), runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output, runs .js with node, runs a project's make test (else its make check) for its own code and runs the tests most likely to fail first")
+          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks the book's listings when a file they quote changes, checks book/lean files and a project's spec/ files in their own package (building the package's modules they import first), runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output, runs .js with node, runs a project's make test (else its make check) for its own code and runs the tests most likely to fail first")
 
 
 SAY = threading.Lock()

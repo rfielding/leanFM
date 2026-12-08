@@ -158,11 +158,11 @@ def selfTest : IO UInt32 := do
   expect "a teaching protocol with a race passes (issues are allowed)" ((← checkListing race).isNone)
   let fromOrders := "-- from examples/orders/Requirements.leanfm\nstructure Quote where\n  price : Nat"
   expect "a verbatim excerpt of a passing file passes" ((← checkListing fromOrders).isNone)
-  let fromBoard := "-- from projects/GoServer/spec/Board.lean\nabbrev Scratch := Array (Array Bool)"
+  let fromBoard := "-- from projects/GoServer/spec/BoardChecks.lean\nabbrev Scratch := Array (Array Bool)"
   expect "a Lean excerpt is a listing to check" (isLeanExcerpt fromBoard)
   expect "a verbatim Lean excerpt passes" ((← checkListing fromBoard).isNone)
   expect "a Lean excerpt that differs from its file is refused"
-    ((← checkListing "-- from projects/GoServer/spec/Board.lean\nabbrev Scratch := Array (Array Nat)").isSome)
+    ((← checkListing "-- from projects/GoServer/spec/BoardChecks.lean\nabbrev Scratch := Array (Array Nat)").isSome)
   let fromTla := "\\* from projects/GoServer/spec/Board.tla\nRows      == 0..(N + 1)"
   expect "a TLA+ excerpt is a listing to check" (isLeanExcerpt fromTla)
   expect "a verbatim TLA+ excerpt passes" ((← checkListing fromTla).isNone)
