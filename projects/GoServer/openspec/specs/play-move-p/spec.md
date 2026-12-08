@@ -4,6 +4,8 @@
 
 A person's move. Restated from spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
 
+A played move is also told to the game's watchers: people with the game open who may read its state. A notice only says that the game changed and its state should be fetched again; it may be lost on the way, and the state always comes from the game state itself.
+
 The board rules are written as scenarios on 3 by 3 and 5 by 5 boards with three players, numbered 0, 1 and 2 as in spec/Board.lean. A position is the player to move, the rows from the top (as many rows as points in a row, which sets the board's size), where a dot is an empty point and a digit is that player's stone, and each player's losses (the stones they have had captured), in player order. In a move, x is the column and y the row, both counted from 0 at the top left.
 
 ## Requirements
@@ -16,9 +18,25 @@ The system SHALL play or refuse every move.
 - **WHEN** the person sends `PlayMove`
 - **THEN** the server SHALL send `MovePlayed` or `RequestRejected`
 
+### Requirement: Watchers are told of every played move
+
+The system SHALL tell the game's watchers of every played move, as a hint to fetch the game's state.
+
+#### Scenario: A played move is told to the watchers
+- **WHEN** the server sends `MovePlayed`
+- **THEN** the server SHALL send `MoveNotice` to the watchers
+
+### Requirement: A refused move is told to no one
+
+The system SHALL NOT tell anyone of a refused move.
+
+#### Scenario: A refused move is not told
+- **WHEN** the server sends `RequestRejected`
+- **THEN** the server SHALL NOT send `MoveNotice` to the watchers
+
 ### Requirement: A group with no liberty is captured
 
-A stone that takes another player's group's last liberty SHALL capture that group: its stones are removed and counted as their player's losses.
+A stone that takes another player's group's last liberty SHALL capture that group: its stones are removed and counted as their player's losses, and the watchers SHALL be told of the move.
 
 #### Scenario: The stone in the corner is captured
 - **GIVEN** the position:
@@ -28,6 +46,7 @@ A stone that takes another player's group's last liberty SHALL capture that grou
       ...
 - **WHEN** the person sends `PlayMove` with kind place, x 1, y 0
 - **THEN** the server SHALL send `MovePlayed`
+- **AND** the server SHALL send `MoveNotice` to the watchers
 - **AND** the position is:
       player 1 to move
       .0.
@@ -75,7 +94,7 @@ A stone that takes another player's group's last liberty SHALL capture that grou
 
 ### Requirement: Suicide is legal and costs the mover
 
-A stone placed where its group has no liberty, capturing nothing, SHALL be removed and counted as the mover's loss.
+A stone placed where its group has no liberty, capturing nothing, SHALL be removed and counted as the mover's loss; it is still a played move, and the watchers SHALL be told of it.
 
 #### Scenario: A stone played into a held corner is removed
 - **GIVEN** the position:
@@ -85,6 +104,7 @@ A stone placed where its group has no liberty, capturing nothing, SHALL be remov
       ...
 - **WHEN** the person sends `PlayMove` with kind place, x 0, y 0
 - **THEN** the server SHALL send `MovePlayed`
+- **AND** the server SHALL send `MoveNotice` to the watchers
 - **AND** the position is:
       player 1 to move
       .1.
@@ -270,7 +290,7 @@ A group that touches the placed stone on several sides SHALL be captured once, i
 
 ### Requirement: A move on an occupied point is refused
 
-A stone placed on a point that holds a stone SHALL be refused, and the position SHALL stay as it was.
+A stone placed on a point that holds a stone SHALL be refused, the position SHALL stay as it was, and the watchers SHALL NOT be told.
 
 #### Scenario: The occupied centre is refused
 - **GIVEN** the position:
@@ -280,6 +300,7 @@ A stone placed on a point that holds a stone SHALL be refused, and the position 
       ...
 - **WHEN** the person sends `PlayMove` with kind place, x 1, y 1
 - **THEN** the server SHALL send `RequestRejected`
+- **AND** the server SHALL NOT send `MoveNotice` to the watchers
 - **AND** the position is:
       player 0 to move
       ...
@@ -289,7 +310,7 @@ A stone placed on a point that holds a stone SHALL be refused, and the position 
 
 ### Requirement: The turn goes round
 
-After a move the turn SHALL pass to the next player, and from the last player back to player 0.
+After a move the turn SHALL pass to the next player, and from the last player back to player 0; a pass is a played move, and the watchers SHALL be told of it.
 
 #### Scenario: A pass by player 2 gives the turn to player 0
 - **GIVEN** the position:
@@ -299,6 +320,7 @@ After a move the turn SHALL pass to the next player, and from the last player ba
       ...
 - **WHEN** the person sends `PlayMove` with kind pass, x 0, y 0
 - **THEN** the server SHALL send `MovePlayed`
+- **AND** the server SHALL send `MoveNotice` to the watchers
 - **AND** the position is:
       player 0 to move
       ...

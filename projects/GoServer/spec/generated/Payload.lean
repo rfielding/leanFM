@@ -389,6 +389,29 @@ structure GameState where
   reviewCount : Nat
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
+/-- Opens a game's move notices: the answer is a stream that stays open, a hint to fetch GameState, never the state itself. -/
+structure WatchGame where
+  sessionId : String -- link
+  gameId : String -- link
+  requestId : Nat
+  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
+
+structure WatchStarted where
+  gameId : String -- link
+  moveNo : Nat
+  requestId : Nat -- echo
+  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
+
+/-- A played move, told to the game's watchers as a hint to fetch GameState; one may be lost. -/
+structure MoveNotice where
+  gameId : String -- link
+  moveNo : Nat
+  seat : Nat
+  kind : String
+  x : Nat
+  y : Nat
+  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
+
 structure BotTurn where
   gameId : String -- link
   turnSeq : Nat
@@ -772,6 +795,28 @@ def GameJoined.within (j : JoinGame) (raw : GameJoined) : Except String (GameJoi
   if h : (raw.requestId = j.requestId) then .ok ⟨raw, h⟩
   else .error "GameJoined refused: it needs self.requestId = j.requestId"
 
+/-- A WatchStarted whose bounds from earlier messages hold (a.requestId = w.requestId): only WatchStarted.within builds one. -/
+structure WatchStarted.Within (w : WatchGame) where
+  private mk ::
+  val : WatchStarted
+  bound : (val.requestId = w.requestId)
+
+/-- Check a raw WatchStarted: the typed value, or a refusal naming what it needs. -/
+def WatchStarted.within (w : WatchGame) (raw : WatchStarted) : Except String (WatchStarted.Within w) :=
+  if h : (raw.requestId = w.requestId) then .ok ⟨raw, h⟩
+  else .error "WatchStarted refused: it needs a.requestId = w.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = w.requestId): only RequestRejected.within_x_WatchGame builds one. -/
+structure RequestRejected.Within_x_WatchGame (w : WatchGame) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = w.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x_WatchGame (w : WatchGame) (raw : RequestRejected) : Except String (RequestRejected.Within_x_WatchGame w) :=
+  if h : (raw.requestId = w.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = w.requestId"
+
 /-- A MovePlayed whose bounds from earlier messages hold (p.requestId = m.requestId and p.moveNo = m.moveNo): only MovePlayed.within builds one. -/
 structure MovePlayed.Within (m : PlayMove) where
   private mk ::
@@ -782,6 +827,17 @@ structure MovePlayed.Within (m : PlayMove) where
 def MovePlayed.within (m : PlayMove) (raw : MovePlayed) : Except String (MovePlayed.Within m) :=
   if h : (raw.requestId = m.requestId) /\ (raw.moveNo = m.moveNo) then .ok ⟨raw, h⟩
   else .error "MovePlayed refused: it needs p.requestId = m.requestId and p.moveNo = m.moveNo"
+
+/-- A MoveNotice whose bounds from earlier messages hold (n.moveNo = m.moveNo and n.gameId = m.gameId): only MoveNotice.within builds one. -/
+structure MoveNotice.Within (m : PlayMove) where
+  private mk ::
+  val : MoveNotice
+  bound : (val.moveNo = m.moveNo) /\ (val.gameId = m.gameId)
+
+/-- Check a raw MoveNotice: the typed value, or a refusal naming what it needs. -/
+def MoveNotice.within (m : PlayMove) (raw : MoveNotice) : Except String (MoveNotice.Within m) :=
+  if h : (raw.moveNo = m.moveNo) /\ (raw.gameId = m.gameId) then .ok ⟨raw, h⟩
+  else .error "MoveNotice refused: it needs n.moveNo = m.moveNo and n.gameId = m.gameId"
 
 /-- A RequestRejected whose bounds from earlier messages hold (x.requestId = m.requestId): only RequestRejected.within_x_PlayMove builds one. -/
 structure RequestRejected.Within_x_PlayMove (m : PlayMove) where
@@ -909,6 +965,7 @@ inductive Role where
   | person
   | server
   | bot
+  | watcher
   deriving Repr, BEq, DecidableEq
 
 /-- What an event carries: one message of the protocol, or an event a role performs alone. -/
@@ -939,8 +996,11 @@ inductive Payload where
   | botMoveChosen (m : BotMoveChosen)
   | joinGame (m : JoinGame)
   | gameJoined (m : GameJoined)
+  | watchGame (m : WatchGame)
+  | watchStarted (m : WatchStarted)
   | playMove (m : PlayMove)
   | movePlayed (m : MovePlayed)
+  | moveNotice (m : MoveNotice)
   | setAutopilot (m : SetAutopilot)
   | autopilotSet (m : AutopilotSet)
   | proposeMerge (m : ProposeMerge)
@@ -992,6 +1052,7 @@ def admits (e : Event) : Bool := e.protocol == protocolName && acceptedVersions.
 /-! Roles without states here, each with the reason:
 * Person: its projection runs branches in parallel (par or join), whose states are not one machine; Lean states are generated for sequential roles
 * Server: its projection runs branches in parallel (par or join), whose states are not one machine; Lean states are generated for sequential roles
+* Watcher: its projection serves sessions, whose states are not one machine; Lean states are generated for sequential roles
 -/
 
 /-! Bot: its states, the typestate states of its projection. -/

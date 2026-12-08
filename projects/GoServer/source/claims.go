@@ -116,6 +116,7 @@ func (s *ServerCore) issueLocked(identity string, claimed bool) (string, error) 
 			if who == identity {
 				delete(s.sessions, t)
 				delete(s.cache, t)
+				s.dropSessionWatchersLocked(t)
 			}
 		}
 	}
@@ -209,6 +210,7 @@ func (s *ServerCore) releaseName(r ReleaseName) any {
 		if who == display {
 			delete(s.sessions, t)
 			delete(s.cache, t)
+			s.dropSessionWatchersLocked(t)
 		}
 	}
 	return NameReleased{Identity: display, RequestID: r.RequestID}
@@ -222,6 +224,7 @@ func (s *ServerCore) signOut(r SignOut) any {
 	}
 	delete(s.sessions, r.SessionID)
 	delete(s.cache, r.SessionID)
+	s.dropSessionWatchersLocked(r.SessionID)
 	return SignedOut{RequestID: r.RequestID}
 }
 

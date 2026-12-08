@@ -239,12 +239,13 @@ def doPlay : LeanFM.Session.Action (State n k) PlayMoveIn Reply := fun s m => do
 \end{lstlisting}
 
 \noindent When \texttt{doPlay} is not enabled, \texttt{refusal} names the reason, and the
-handler joins the two:
+handler joins the two; a played move is also told to the game's watchers, \texttt{MoveNotice}:
 
 \begin{lstlisting}[language=Lean]
 -- from projects/GoServer/spec/Board.lean
-def onPlayMove : State n k → PlayMoveIn → State n k × Reply :=
-  LeanFM.Session.handler doPlay refusal
+def onPlayMove : State n k → PlayMoveIn → State n k × Reply × List Notice :=
+  LeanFM.Session.handler (doPlay.sending fun _ _ _ => [.moveNotice])
+    (LeanFM.Session.quietly refusal)
 \end{lstlisting}
 
 \noindent The library proves once, as \texttt{handler\_cases}, that a handler either took its
@@ -260,7 +261,8 @@ the reply and the list of outgoing messages, and \texttt{handled by} checks ever
 constructor against the messages the protocol allows the role to send. \texttt{Action.sending}
 adds the list to an action, and \texttt{quietly} makes a refusal send nothing, which the library
 proves. An OpenSpec scenario states both directions in plain words: \emph{the server SHALL send
-\texttt{Changed} to the watcher}, or \emph{SHALL NOT} after a refusal.
+\texttt{Changed} to the watcher}, or \emph{SHALL NOT} after a refusal. GoServer's \texttt{onPlayMove} above is such a handler, and \texttt{refused\_sends\_nothing}
+is the library's law applied to it.
 
 \section{Side by side}
 

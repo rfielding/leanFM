@@ -1,9 +1,9 @@
 \begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true]
 -- from projects/GoServer/source/cmd/demo/static/session/goserver.leanfm
-protocol SeatP (Person, Server) given sessionId gameId {
+protocol SeatP (Person, Server, Watcher) given sessionId gameId {
   include TakeSeatP Person Server with sessionId, gameId;
   parallel {
-    sessions { include PlayMoveP Person Server with sessionId, gameId; }
+    sessions { include PlayMoveP Person Server Watcher with sessionId, gameId; }
   } and {
     sessions { include SetAutopilotP Person Server with sessionId, gameId; }
   } and {

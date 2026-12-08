@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -13,7 +14,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -241,6 +244,8 @@ func newHandler(s *goserver.ServerCore, port string) http.Handler {
 	mux.HandleFunc("/api/start_game", action[goserver.StartGame](s))
 	mux.HandleFunc("/api/play_move", action[goserver.PlayMove](s))
 	mux.HandleFunc("/api/game_state", action[goserver.GetGameState](s))
+	// Requirement refs: grammar:watch_game; property:watchers are told of played moves.
+	mux.HandleFunc("/api/watch_game", watchGame(s))
 	// Requirement refs: grammar:set_seat_plan, grammar:leave_seat, grammar:set_autopilot, grammar:propose_merge, grammar:respond_merge.
 	mux.HandleFunc("/api/set_seat_plan", action[goserver.SetSeatPlan](s))
 	mux.HandleFunc("/api/leave_seat", action[goserver.LeaveSeat](s))
@@ -275,6 +280,12 @@ func newHandler(s *goserver.ServerCore, port string) http.Handler {
 			writeError(w, 405, "POST required")
 			return
 		}
+		// a watch stream stays open, so it is bounded by the watcher limits, not by the 32 slots
+		// that short requests share (proof:watch streams are never unbounded)
+		if r.URL.Path == "/api/watch_game" {
+			mux.ServeHTTP(w, r)
+			return
+		}
 		select {
 		case admitted <- struct{}{}:
 			defer func() { <-admitted }()
@@ -285,6 +296,77 @@ func newHandler(s *goserver.ServerCore, port string) http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 }
+
+// watchKeepalive is how often an idle watch stream sends a comment line, so proxies and the
+// browser see it alive and a signed-out session is noticed; tests shorten it.
+var watchKeepalive = 15 * time.Second
+
+// watchWriteTimeout bounds each write to a watch stream: a client that stops reading is cut.
+const watchWriteTimeout = 10 * time.Second
+
+// sseFrame is one server-sent event: its name and its JSON as data.
+func sseFrame(name string, v any) string {
+	b, _ := json.Marshal(v)
+	return "event: " + name + "\ndata: " + string(b) + "\n\n"
+}
+
+// watchGame serves POST /api/watch_game (protocol WatchGameP; the stream is the Watcher role). A
+// rejection is ordinary JSON with status 200, as every route answers. Otherwise the response is a
+// server-sent event stream that never ends by itself: WatchStarted first, then each MoveNotice, and
+// a comment line every watchKeepalive. It ends when the client goes away, when the watcher is
+// dropped (a full queue, its session ended, the server shutting down), or when a write fails; the
+// watcher is always unregistered. Proxies may cut or buffer it; the browser then polls and
+// reconnects, so a notice is never needed for a correct board.
+func watchGame(s *goserver.ServerCore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var request goserver.WatchGame
+		if !decode(w, r, &request) {
+			return
+		}
+		watch, answer := s.Watch(request)
+		if watch == nil {
+			writeJSON(w, answer)
+			return
+		}
+		defer watch.Close()
+		rc := http.NewResponseController(w)
+		// the server's ReadTimeout and WriteTimeout are for short requests: a stream clears the read
+		// deadline (an expired one would cancel the request) and sets a write deadline per write
+		_ = rc.SetReadDeadline(time.Time{})
+		h := w.Header()
+		h.Set("Content-Type", "text/event-stream")
+		h.Set("Cache-Control", "no-cache")
+		h.Set("X-Accel-Buffering", "no")
+		w.WriteHeader(http.StatusOK)
+		send := func(frame string) bool {
+			_ = rc.SetWriteDeadline(time.Now().Add(watchWriteTimeout))
+			if _, err := io.WriteString(w, frame); err != nil {
+				return false
+			}
+			return rc.Flush() == nil
+		}
+		if !send(sseFrame("WatchStarted", answer)) {
+			return
+		}
+		tick := time.NewTicker(watchKeepalive)
+		defer tick.Stop()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case n, open := <-watch.Notices():
+				if !open || !send(sseFrame("MoveNotice", n)) {
+					return
+				}
+			case <-tick.C:
+				if !s.SessionLive(request.SessionID) || !send(": keepalive\n\n") {
+					return
+				}
+			}
+		}
+	}
+}
+
 func writeError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -361,8 +443,21 @@ func main() {
 		}
 	}
 	server := &http.Server{Handler: newHandler(s, port), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	// at shutdown every watch stream ends (ServerCore.Close closes their channels), so Shutdown
+	// finds the connections idle (proof:a watch stream never outlives its client or the server)
+	server.RegisterOnShutdown(s.Close)
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-stop
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = server.Shutdown(ctx)
+	}()
 	log.Printf("GoServer ready at http://%s/", listener.Addr())
-	log.Fatal(server.Serve(listener))
+	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
 }
 
 // Requirement refs: property:Browser navigation reflects server state.

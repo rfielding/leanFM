@@ -258,6 +258,26 @@ message GameState {
   repeated ReviewNode review = 25;
   uint32 review_count = 26;
 }
+// Opens a game's move notices: the answer is a stream that stays open, a hint to fetch GameState, never the state itself.
+message WatchGame {
+  string session_id = 1; // link
+  string game_id = 2; // link
+  uint64 request_id = 3;
+}
+message WatchStarted {
+  string game_id = 1; // link
+  uint32 move_no = 2;
+  uint64 request_id = 3; // echo
+}
+// A played move, told to the game's watchers as a hint to fetch GameState; one may be lost.
+message MoveNotice {
+  string game_id = 1; // link
+  uint32 move_no = 2;
+  uint32 seat = 3;
+  string kind = 4;
+  uint32 x = 5;
+  uint32 y = 6;
+}
 message BotTurn {
   string game_id = 1; // link
   uint64 turn_seq = 2;

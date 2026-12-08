@@ -1,5 +1,5 @@
 {"unit": "messages and local events on the Person, Server and Bot lifelines",
- "roles": ["Person", "Server", "Bot"],
+ "roles": ["Person", "Server", "Bot", "Watcher"],
  "reducer":
  "LeanFM SessionTools.parseProtocol of those regions without doc comments, then annotatedModel drawn as SVG in the dark theme",
  "question":

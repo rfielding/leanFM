@@ -371,14 +371,16 @@ def cellAt (s : State 3 3) (x y : Nat) : Cell 3 := get s.board (x + 1) (y + 1)
 /-! ## The handler of `PlayMove`: the protocol's message bound to the board's action
 
 `spec/Session.lean`'s protocol `PlayMoveP` orders the messages: `PlayMove` from Person to Server,
-answered by `MovePlayed` or `RequestRejected`. What the Server does with it is this handler, and
-the protocol names it (SelfHosting clause `selfhost.session.handler-binding`):
+answered by `MovePlayed` or `RequestRejected`; a played move is also told to the watchers,
+`MoveNotice` from Server to Watcher. What the Server does with it is this handler, and the protocol
+names it (SelfHosting clause `selfhost.session.handler-binding`):
 
     m: PlayMove from Person to Server route "POST /api/play_move"
        handled by GoServer.Board.onPlayMove;
 
 `make spec-check` elaborates this file before the protocol and checks the binding: `PlayMoveIn`'s
-fields are fields of `PlayMove`, and `played` and `rejected` end `MovePlayed` and `RequestRejected`.
+fields are fields of `PlayMove`, `played` and `rejected` end `MovePlayed` and `RequestRejected`, and
+the outgoing constructor `moveNotice` ends `MoveNotice`.
 The protocol keeps the order and is checked by CTL with no board in its states; the handler keeps
 the board and is checked one message at a time. A resignation is the game's, not the board's, so
 this handler covers `place` and `pass`. -/
@@ -394,6 +396,11 @@ structure PlayMoveIn where
 inductive Reply where
   | played
   | rejected (reason : String)
+  deriving DecidableEq, Repr
+
+/-- What the watchers are told: `MoveNotice`, a hint to fetch the game's state. -/
+inductive Notice where
+  | moveNotice
   deriving DecidableEq, Repr
 
 /-- The board move a `PlayMove` names, if it names one on this board. -/
@@ -416,47 +423,62 @@ def refusal (_ : State n k) (m : PlayMoveIn) : Reply :=
   if (decode (n := n) m).isNone then .rejected "not a move on this board"
   else .rejected "point is occupied"
 
-/-- The handler: `doPlay` when it is enabled, otherwise the position kept and the refusal sent. -/
-def onPlayMove : State n k → PlayMoveIn → State n k × Reply :=
-  LeanFM.Session.handler doPlay refusal
+/-- The handler: `doPlay` when it is enabled, the watchers told; otherwise the position kept and
+the refusal sent, to no one else. -/
+def onPlayMove : State n k → PlayMoveIn → State n k × Reply × List Notice :=
+  LeanFM.Session.handler (doPlay.sending fun _ _ _ => [.moveNotice])
+    (LeanFM.Session.quietly refusal)
 
-/-- The handler as a TLA-style action over (s, message, s', reply). -/
+/-- The handler as a TLA-style action over (s, message, s', reply), whatever it tells the watchers. -/
 def HandlePlayMove (s : State n k) (m : PlayMoveIn) (s' : State n k) (r : Reply) : Prop :=
-  onPlayMove s m = (s', r)
+  ∃ out, onPlayMove s m = (s', r, out)
 
 /-- A law of the handler: every `MovePlayed` is a step of the specification. -/
 theorem played_is_plays (s s' : State n k) (m : PlayMoveIn) (h : HandlePlayMove s m s' .played) :
     ∃ mv, Plays s mv s' := by
-  rcases LeanFM.Session.handler_cases doPlay refusal s s' m .played h with h | ⟨_, _, h⟩
-  · unfold doPlay at h
+  obtain ⟨out, h⟩ := h
+  rcases LeanFM.Session.handler_cases _ _ s s' m _ h with h | ⟨_, _, h⟩
+  · unfold LeanFM.Session.Action.sending doPlay at h
     cases e : decode (n := n) m with
     | none => simp [e] at h
     | some mv =>
       by_cases hl : legal s mv
       · simp [e, hl, guard, failure] at h
-        exact ⟨mv, hl, h.symm⟩
+        exact ⟨mv, hl, h.1.symm⟩
       · simp [e, hl, guard, failure] at h
-  · unfold refusal at h
+  · unfold LeanFM.Session.quietly refusal at h
     split at h <;> simp at h
 
 /-- A law of the handler: a `RequestRejected` leaves the state as it was. -/
 theorem rejected_keeps_state (s s' : State n k) (m : PlayMoveIn) (why : String)
     (h : HandlePlayMove s m s' (.rejected why)) : s' = s := by
-  rcases LeanFM.Session.handler_cases doPlay refusal s s' m _ h with h | ⟨_, h, _⟩
-  · unfold doPlay at h
+  obtain ⟨out, h⟩ := h
+  rcases LeanFM.Session.handler_cases _ _ s s' m _ h with h | ⟨_, h, _⟩
+  · unfold LeanFM.Session.Action.sending doPlay at h
     cases e : decode (n := n) m with
     | none => simp [e] at h
     | some mv => by_cases hl : legal s mv <;> simp [e, hl, guard, failure] at h
   · exact h
 
+/-- A law of the handler: a move `doPlay` does not take tells the watchers nothing. -/
+theorem refused_sends_nothing (s : State n k) (m : PlayMoveIn) (h : doPlay s m = none) :
+    (onPlayMove s m).2.2 = [] :=
+  LeanFM.Session.handler_refused_sends_nothing _ _ _ s m h
+
 -- A place on an empty point is played; on an occupied point, or off the board, it is rejected
 -- (scenario "The occupied centre is refused").
-#guard (onPlayMove (at3 (ofRows ["...", "...", "..."])) { kind := "place", x := 1, y := 1 }).2
+#guard (onPlayMove (at3 (ofRows ["...", "...", "..."])) { kind := "place", x := 1, y := 1 }).2.1
   == .played
-#guard (onPlayMove (at3 (ofRows ["...", ".1.", "..."])) { kind := "place", x := 1, y := 1 }).2
+#guard (onPlayMove (at3 (ofRows ["...", ".1.", "..."])) { kind := "place", x := 1, y := 1 }).2.1
   == .rejected "point is occupied"
-#guard (onPlayMove (at3 (ofRows ["...", "...", "..."])) { kind := "place", x := 3, y := 0 }).2
+#guard (onPlayMove (at3 (ofRows ["...", "...", "..."])) { kind := "place", x := 3, y := 0 }).2.1
   == .rejected "not a move on this board"
+-- A played move tells the watchers; a refused one tells no one (scenario "The occupied centre is
+-- refused")
+#guard (onPlayMove (at3 (ofRows ["...", "...", "..."])) { kind := "place", x := 1, y := 1 }).2.2
+  == [.moveNotice]
+#guard (onPlayMove (at3 (ofRows ["...", ".1.", "..."])) { kind := "place", x := 1, y := 1 }).2.2
+  == []
 
 /-! ## The rules as OpenSpec scenarios
 
@@ -544,18 +566,20 @@ def offered (n : Nat) : List PlayMoveIn :=
 
 /-- TLC's configuration of `onPlayMove` on the empty 2 by 2 board for 2 players: every message
 offered, a state with a loss over 2 checked but not expanded, every reached position valid. -/
-def model2 : LeanFM.Session.Model (State 2 2) PlayMoveIn Reply :=
+def model2 : LeanFM.Session.Model (State 2 2) PlayMoveIn (Reply × List Notice) :=
   { next := onPlayMove, init := start 2 1, offered := fun _ => offered 2,
     constraint := fun s => s.losses.all (· ≤ 2), invariant := fun s => valid 2 s.board }
 
 /-- Explore `model2`, counting the replies `fires` accepts. -/
 def explore2 (fires : Reply → Bool) : LeanFM.Session.HandlerExplored (State 2 2) :=
-  model2.explore fires 100000
+  model2.explore (fun r => fires r.1) 100000
 
 -- 680 positions reached, 6 messages offered in each of the 612 expanded, none invalid, the whole
 -- constrained space expanded; MovePlayed is reached in 1524 steps and RequestRejected in 2148
 #guard let r := explore2 (· == .played)
   r.states == 680 && r.steps == 3672 && r.failures == 0 && r.complete && r.fired == 1524
 #guard (explore2 (· != .played)).fired == 2148
+-- the watchers are told in exactly the steps that play a move
+#guard (model2.explore (fun r => r.2 == [.moveNotice]) 100000).fired == 1524
 
 end GoServer.Board

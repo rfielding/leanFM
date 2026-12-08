@@ -13,11 +13,11 @@ person's session; listing the room's games is polled beside the lobby; a game ru
 session of its own; a seat belongs to both a person and a game and runs four kinds of
 request side by side.
 
-\paragraph{Threads, not products.} Played as one machine, GoServer has 39{,}497 checker nodes and
-1{,}604 typestates, with lookahead $2$. Almost all of it is interleaving: the polling branch beside
+\paragraph{Threads, not products.} Played as one machine, GoServer has 58{,}152 checker nodes and
+2{,}134 typestates, with lookahead $2$. Almost all of it is interleaving: the polling branch beside
 the lobby, and the seat's child sessions. Each of those is a thread with its own place in its own
-protocol, so LeanFM checks it as 14 machines: 434 nodes and 77 typestates in all, every one
-deterministic with lookahead $0$ (Table~\ref{tab:corpus}).
+protocol, so LeanFM checks it as 14 machines: 498 nodes and 81 typestates in all, every one
+deterministic, with lookahead $1$ in the game's own thread and $0$ in the rest (Table~\ref{tab:corpus}).
 
 \paragraph{A real log.} Two people signing in, one creating a game, both taking seats
 and moving (Chapter~\ref{ch:where}): 24 events, no session ids, seven sessions derived,

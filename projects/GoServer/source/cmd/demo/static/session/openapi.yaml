@@ -314,6 +314,24 @@ paths:
                   - "$ref": "#/components/schemas/RequestRejected"
           description: "SeatTaken or RequestRejected"
       summary: "TakeSeat from Person"
+  "/api/watch_game":
+    post:
+      operationId: "WatchGame"
+      requestBody:
+        content:
+          "application/json":
+            schema:
+              "$ref": "#/components/schemas/WatchGame"
+      responses:
+        "200":
+          content:
+            "application/json":
+              schema:
+                oneOf:
+                  - "$ref": "#/components/schemas/WatchStarted"
+                  - "$ref": "#/components/schemas/RequestRejected"
+          description: "WatchStarted or RequestRejected"
+      summary: "WatchGame from Person"
 components:
   schemas:
     AutopilotSet:
@@ -1490,4 +1508,37 @@ components:
         - "losses"
         - "score"
       title: "TeamView"
+      type: "object"
+    WatchGame:
+      additionalProperties: false
+      properties:
+        gameId:
+          type: "string"
+        requestId:
+          minimum: 0
+          type: "integer"
+        sessionId:
+          type: "string"
+      required:
+        - "sessionId"
+        - "gameId"
+        - "requestId"
+      title: "WatchGame"
+      type: "object"
+    WatchStarted:
+      additionalProperties: false
+      properties:
+        gameId:
+          type: "string"
+        moveNo:
+          minimum: 0
+          type: "integer"
+        requestId:
+          minimum: 0
+          type: "integer"
+      required:
+        - "gameId"
+        - "moveNo"
+        - "requestId"
+      title: "WatchStarted"
       type: "object"

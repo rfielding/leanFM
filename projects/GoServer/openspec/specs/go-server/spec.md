@@ -90,6 +90,10 @@ The system SHALL answer or refuse every request made in a room.
 - **WHEN** the person sends `CreateGame`
 - **THEN** the server SHALL send `GameCreated` or `RequestRejected` before the conversation ends
 
+#### Scenario: WatchGame answered
+- **WHEN** the person sends `WatchGame`
+- **THEN** the server SHALL send `WatchStarted` or `RequestRejected` before the conversation ends
+
 ### Requirement: A person moves only in a game they joined
 
 The system SHALL NOT take a move from a person before they joined the game.

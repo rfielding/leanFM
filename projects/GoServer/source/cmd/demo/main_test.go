@@ -499,12 +499,13 @@ func TestSessionTypeRunsGamesAsSessions(t *testing.T) {
 			t.Fatalf("%s must not carry a person's sessionId", m)
 		}
 	}
-	for _, p := range []string{"TakeSeatP", "PlayMoveP", "SetAutopilotP", "ProposeMergeP", "RespondMergeP", "GameStateP", "SeatP"} {
-		if !strings.Contains(text, "protocol "+p+" (Person, Server) given sessionId gameId {") {
+	// PlayMoveP and SeatP also have the Watcher role: a played move is told to the game's watchers
+	for _, p := range []string{"TakeSeatP", "PlayMoveP", "SetAutopilotP", "ProposeMergeP", "RespondMergeP", "GameStateP", "WatchGameP", "SeatP"} {
+		if !regexp.MustCompile(`protocol ` + p + ` \(Person, Server(?:, Watcher)?\) given sessionId gameId \{`).MatchString(text) {
 			t.Fatalf("%s must be given sessionId and gameId", p)
 		}
 		// given both ids, by name or by a label's field (with sessionId = s.sessionId, gameId = j.gameId)
-		if !regexp.MustCompile(`include ` + p + ` Person Server with sessionId(?: = [\w.]+)?, gameId(?: = [\w.]+)?;`).MatchString(text) {
+		if !regexp.MustCompile(`include ` + p + ` Person Server(?: Watcher)? with sessionId(?: = [\w.]+)?, gameId(?: = [\w.]+)?;`).MatchString(text) {
 			t.Fatalf("%s must be included with sessionId, gameId", p)
 		}
 	}

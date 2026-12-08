@@ -51,6 +51,7 @@ go-server: the requirements of OpenSpec area go-server restated in EARS by opens
 4. WHEN `ListGames` is sent THE SYSTEM SHALL send `GamesListed` or `RequestRejected` before the conversation ends
 5. WHEN `JoinGame` is sent THE SYSTEM SHALL send `GameJoined` or `RequestRejected` before the conversation ends
 6. WHEN `CreateGame` is sent THE SYSTEM SHALL send `GameCreated` or `RequestRejected` before the conversation ends
+7. WHEN `WatchGame` is sent THE SYSTEM SHALL send `WatchStarted` or `RequestRejected` before the conversation ends
 
 ### Requirement 7: A person moves only in a game they joined
 

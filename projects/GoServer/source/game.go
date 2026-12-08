@@ -611,6 +611,8 @@ func (s *ServerCore) playMove(r PlayMove) any {
 			return reject(r.RequestID, code, "play_move")
 		}
 		rec := s.applyLocked(g, m, "person", nil)
+		// only here, on the success path: a refusal or a replay (the cached answer) tells no one
+		s.noticeLocked(g.id, rec)
 		return MovePlayed{GameID: g.id, MoveNo: rec.MoveNo, Seat: rec.Seat, Kind: rec.Kind, X: rec.X, Y: rec.Y, Captured: rec.Captured, Victims: rec.Victims, Suicide: rec.Suicide, RequestID: r.RequestID}
 	})
 }
@@ -1164,6 +1166,7 @@ func (s *ServerCore) Close() {
 	s.mu.Lock()
 	if !s.closed {
 		s.closed = true
+		s.dropAllWatchersLocked()
 		s.bots.close()
 		for _, rm := range s.rooms {
 			for _, g := range rm.games {

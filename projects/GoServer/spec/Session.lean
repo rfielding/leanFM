@@ -7,17 +7,18 @@ The whole of GoServer as one global type, built from the task groups of `Require
 rooms, challenges, play, teams, and watching. Every `#guard` runs when the file is elaborated:
 `lake env lean projects/GoServer/spec/Session.lean` from the LeanFM root.
 
-Three roles. `Person` is one browser session; `Server` is `ServerCore`; `Bot` is one slot of the
-`BotPool`, a goroutine in the same process.
+Four roles. `Person` is one browser session; `Server` is `ServerCore`; `Bot` is one slot of the
+`BotPool`, a goroutine in the same process; `Watcher` is one open watch stream of a browser, the
+body of a `POST /api/watch_game` response that never ends, which a proxy may cut or buffer.
 -/
 
 namespace Project.Session
 open LeanFM.Session
 
-inductive Role | person | server | bot
+inductive Role | person | server | bot | watcher
   deriving DecidableEq, Repr, Inhabited
 
-instance : ToString Role := ⟨fun | .person => "Person" | .server => "Server" | .bot => "Bot"⟩
+instance : ToString Role := ⟨fun | .person => "Person" | .server => "Server" | .bot => "Bot" | .watcher => "Watcher"⟩
 
 /-! ## Vocabulary: only the fields guards read are typed here; the rest are in Requirements.proto -/
 
@@ -379,6 +380,29 @@ structure GameState where
   reviewCount : Nat
   deriving TypeName
 
+/-- Opens a game's move notices: the answer is a stream that stays open, a hint to fetch GameState, never the state itself. -/
+structure WatchGame where
+  sessionId : Link String
+  gameId : Link String
+  requestId : Nat
+  deriving TypeName
+
+structure WatchStarted where
+  gameId : Link String
+  moveNo : Nat
+  requestId : Echo Nat
+  deriving TypeName
+
+/-- A played move, told to the game's watchers as a hint to fetch GameState; one may be lost. -/
+structure MoveNotice where
+  gameId : Link String
+  moveNo : Nat
+  seat : Nat
+  kind : String
+  x : Nat
+  y : Nat
+  deriving TypeName
+
 structure BotTurn where
   gameId : Link String
   turnSeq : Nat
@@ -575,13 +599,15 @@ protocol Challenge (Person, Server) given sessionId gameId {
 
 --@begin Play
 /-- A person's move is a request in its own session. The server answers it, or refuses it:
-not this person's turn, a stale move number, the seat's byo-yomi clock already run out. -/
-protocol PlayMoveP (Person, Server) given sessionId gameId {
+not this person's turn, a stale move number, the seat's byo-yomi clock already run out. A played
+move is also told to the game's watchers, a hint to fetch GameState; a refused one to no one. -/
+protocol PlayMoveP (Person, Server, Watcher) given sessionId gameId {
   m: PlayMove from Person to Server route "POST /api/play_move"
      handled by GoServer.Board.onPlayMove;
   choice {
     p: MovePlayed from Server to Person cause m status 200
        where p.requestId = m.requestId ∧ p.moveNo = m.moveNo;
+    n: MoveNotice from Server to Watcher cause m where n.moveNo = m.moveNo ∧ n.gameId = m.gameId;
   } or {
     x: RequestRejected from Server to Person cause m status 200;
   }
@@ -699,6 +725,17 @@ protocol GameStateP (Person, Server) given sessionId gameId {
     x: RequestRejected from Server to Person cause q status 200;
   }
 }
+
+/-- Opening a game's move notices, under GetGameState's authorization. WatchStarted is the first
+event of a response that stays open; the notices themselves come on the Watcher's stream. -/
+protocol WatchGameP (Person, Server) given sessionId gameId {
+  w: WatchGame from Person to Server route "POST /api/watch_game";
+  choice {
+    a: WatchStarted from Server to Person cause w status 200;
+  } or {
+    x: RequestRejected from Server to Person cause w status 200;
+  }
+}
 --@end Watch
 
 /-! ## The whole project -/
@@ -727,10 +764,10 @@ protocol GameP (Person, Server, Bot) given sessionId {
 
 /-- A person's place in a game they picked: taking a seat, then any number of independent requests,
 each its own session given both the person's session and the game, so each belongs to both. -/
-protocol SeatP (Person, Server) given sessionId gameId {
+protocol SeatP (Person, Server, Watcher) given sessionId gameId {
   include TakeSeatP Person Server with sessionId, gameId;
   parallel {
-    sessions { include PlayMoveP Person Server with sessionId, gameId; }
+    sessions { include PlayMoveP Person Server Watcher with sessionId, gameId; }
   } and {
     sessions { include SetAutopilotP Person Server with sessionId, gameId; }
   } and {
@@ -751,8 +788,9 @@ carries (a refused sign-in, a wrong password, a claimed name or a throttled name
 enters a room (a rejected entry is retried). Listing the room's games runs beside everything else, as the
 browser polls it. In the room they create rooms and chat;
 start a game, which runs as a session of its own beside the lobby; or pick a game (its id only a
-reference) and take part in it, also beside the lobby; or sign out, which ends their session. -/
-protocol GoServer (Person, Server, Bot) {
+reference), open its move notices, and take part in it, also beside the lobby; or sign out, which ends
+their session. -/
+protocol GoServer (Person, Server, Bot, Watcher) {
   loop SignIn {
     i: IssueSession from Person to Server route "POST /api/issue_session";
     choice {
@@ -788,7 +826,8 @@ protocol GoServer (Person, Server, Bot) {
       j: JoinGame from Person to Server route "POST /api/join_game";
       choice {
         GameJoined from Server to Person cause j status 200;
-        sessions { include SeatP Person Server with sessionId = s.sessionId, gameId = j.gameId; }
+        include WatchGameP Person Server with sessionId = s.sessionId, gameId = j.gameId;
+        sessions { include SeatP Person Server Watcher with sessionId = s.sessionId, gameId = j.gameId; }
         continue Lobby;
       } or {
         RequestRejected from Server to Person cause j status 200;
@@ -803,23 +842,24 @@ protocol GoServer (Person, Server, Bot) {
 }
 --@end GoServer
 
-def roles : List Role := [.person, .server, .bot]
-def goServer : Global Role := GoServer .person .server .bot
+def roles : List Role := [.person, .server, .bot, .watcher]
+def goServer : Global Role := GoServer .person .server .bot .watcher
 
 /-! ## Checks -/
 
 def ps : List Role := [.person, .server]
 def sb : List Role := [.server, .bot]
+def psw : List Role := [.person, .server, .watcher]
 
 /-- The task groups, each with the roles that take part in it. -/
 def groups : List (String × Global Role × List Role) :=
   [ ("enterRoom", EnterRoomP .person .server, ps), ("createRoom", CreateRoomP .person .server, ps)
   , ("listGames", ListGamesP .person .server, ps), ("roomChat", RoomChatP .person .server, ps)
   , ("challenge", Challenge .person .server, ps)
-  , ("playMove", PlayMoveP .person .server, ps), ("botTurn", BotTurnP .server .bot, sb)
+  , ("playMove", PlayMoveP .person .server .watcher, psw), ("botTurn", BotTurnP .server .bot, sb)
   , ("turn", Turn .server .bot, sb)
   , ("proposeMerge", ProposeMergeP .person .server, ps), ("respondMerge", RespondMergeP .person .server, ps)
-  , ("gameState", GameStateP .person .server, ps) ]
+  , ("gameState", GameStateP .person .server, ps), ("watchGame", WatchGameP .person .server, ps) ]
 
 -- Every group is well formed: one decider per choice, causes a role has seen, and a projection
 -- for every role that takes part.
@@ -839,9 +879,11 @@ def groups : List (String × Global Role × List Role) :=
 
 /-! ## HTTP: who may call whom -/
 
-/-- People and the server talk HTTP; the bot pool is an in-process channel. -/
+/-- People and the server talk HTTP; the bot pool is an in-process channel; a watcher's notices
+are events on a stream already open, answering no request of their own. -/
 def isHttp : Role → Role → Bool
   | .bot, _ | _, .bot => false
+  | .watcher, _ | _, .watcher => false
   | _, _ => true
 
 /-- A person calls the server. The server calls nobody over HTTP. -/
@@ -864,15 +906,23 @@ def mayCall : Role → Role → Bool
 
 /-! ## Physics, handled conditions and the deployment -/
 
+/-- A watcher's stream is a TCP stream that a proxy may cut or buffer, and its queue of 32 drops
+the watcher when full: notices can be lost and the stream can close. Neither changes what the
+watcher shows, since a notice only says to fetch GameState. -/
+def watchStream : Channel :=
+  { stream with capacity := 32, whenFull := .dropNewest, masked := [.reorder] }
+
 def physics : Physics Role :=
   { channels := [ (.person, .server, http), (.server, .person, http)
-                , (.server, .bot, reliable 8), (.bot, .server, reliable 8) ] }
+                , (.server, .bot, reliable 8), (.bot, .server, reliable 8)
+                , (.server, .watcher, watchStream) ] }
 
 /-- `request_id` makes a retried request harmless (the replay cache answers it again); a busy
 server rejects without mutation; a closed connection is retried; a timeout is the client's. -/
 def handles : List (Role × Role × List Condition) :=
   let httpAll : List Condition := [.timeout, .duplicate, .reorder, .reject, .close]
-  [ (.person, .server, httpAll), (.server, .person, httpAll) ]
+  -- a lost notice or a closed stream: the browser still polls GameState, and reconnects
+  [ (.person, .server, httpAll), (.server, .person, httpAll), (.server, .watcher, [.loss, .close]) ]
 
 def specs : List (Spec Role) :=
   groups.map (fun (_, g, rs) => { global := g, roles := rs, physics, handles })
@@ -882,7 +932,7 @@ def specs : List (Spec Role) :=
 open Node in
 def deployment : Topology Role :=
   { world := [
-      outside [ .actor .person [] ],
+      outside [ .actor .person [], .actor .watcher [] ],
       island "local" [ datacenter "host" [ machine "loopback" [
         .actor .server [ ingress "http" .ingressHttp ],
         .actor .bot [ «local» "slots" .queue ] ] ] ] ] }
@@ -918,8 +968,9 @@ def report : Json :=
     , ("respondMergeNaive", strs ((RespondMergeNaive Role.person Role.server).issues ps))
     , ("turnPushedCuts", strs ((TurnPushed Role.person Role.server Role.bot).httpCuts isHttp mayCall))
     , ("locals", Json.mkObj
-        [ ("playMovePerson", localText (PlayMoveP .person .server) .person)
-        , ("playMoveServer", localText (PlayMoveP .person .server) .server)
+        [ ("playMovePerson", localText (PlayMoveP .person .server .watcher) .person)
+        , ("playMoveServer", localText (PlayMoveP .person .server .watcher) .server)
+        , ("playMoveWatcher", localText (PlayMoveP .person .server .watcher) .watcher)
         , ("turnServer", localText (Turn .server .bot) .server)
         , ("turnBot", localText (Turn .server .bot) .bot)
         , ("challengeServer", localText (Challenge .person .server) .server)

@@ -1,7 +1,8 @@
 // Requirement refs: property:Lab-style viewer; property:Analysis is local; property:game_state reflects
 // the authoritative game; grammar:set_seat_plan, take_seat, leave_seat, start_game, set_autopilot,
 // play_move, propose_merge, respond_merge, game_state; proof:analysis never leaks into the game;
-// proof:pointer preview never misleads.
+// proof:pointer preview never misleads; property:watchers are told of played moves; property:a cut
+// stream only slows the viewer; proof:a watcher's view never depends on a notice arriving.
 //
 // One open game: the N-Player Go Lab game tree driven by server state. The main line mirrors
 // GameState.moves (server nodes). Variations and local searches are client-only nodes
@@ -11,6 +12,8 @@ import {beep, moveSound} from './sound';
 import {COLS, PLAYERS} from './draw';
 
 const LOCAL_SEARCH_MS = 2000;
+// a cut watch stream is reopened after 1 s, doubling to 30 s; WatchStarted resets it
+const WATCH_RETRY_MS = 1000, WATCH_RETRY_MAX_MS = 30000;
 
 export class GameCtl {
   readonly gameId: string;
@@ -23,7 +26,9 @@ export class GameCtl {
   mismatch = false; flashMsg = ''; private flashT = 0;
   think: any = null; autoplay = false; private worker: Worker | null = null; private searchId = 0;
   territory = true; heat = true; hoverPt = -1;
-  private busy = false; private timer = 0; private alive = true; active = false;
+  private busy = false; private again = false; private timer = 0; private alive = true; active = false;
+  // the game's watch stream: a hint to fetch GameState sooner; polling goes on whatever it does
+  private watchAbort: AbortController | null = null; private watchTimer = 0; private watchRetry = WATCH_RETRY_MS;
   private listeners = new Set<() => void>(); version = 0;
 
   constructor(gameId: string) { this.gameId = gameId; }
@@ -33,8 +38,46 @@ export class GameCtl {
   getVersion = () => this.version;
   emit() { this.version++; this.listeners.forEach(l => l()); }
 
-  start() { this.alive = true; void this.refresh().then(() => this.schedule()); }
-  stop() { this.alive = false; clearTimeout(this.timer); this.stopThinking(); }
+  start() { this.alive = true; void this.refresh().then(() => this.schedule()); this.watch(); }
+  stop() { this.alive = false; clearTimeout(this.timer); this.unwatch(); this.stopThinking(); }
+
+  // ---------- the watch stream (POST /api/watch_game, read as server-sent events) ----------
+  // A notice only says "fetch now": the board always comes from GameState, which is fetched on
+  // every WatchStarted (each connect and reconnect) and every MoveNotice, and polled meanwhile. A
+  // proxy that cuts or buffers the stream makes the view slower, never wrong.
+  private watch() {
+    if (!this.alive || this.watchAbort) return;
+    const ctl = new AbortController(); this.watchAbort = ctl;
+    void (async () => {
+      try {
+        const res = await fetch('./api/watch_game', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId: auth.session, gameId: this.gameId, requestId: nextID()}), signal: ctl.signal});
+        // a rejection is JSON, not a stream: polling carries on, and the stream is tried again later
+        if (!res.ok || !res.body || !(res.headers.get('Content-Type') || '').startsWith('text/event-stream')) return;
+        const reader = res.body.getReader(), dec = new TextDecoder();
+        let buf = '';
+        for (;;) {
+          const {value, done} = await reader.read(); if (done) break;
+          buf += dec.decode(value, {stream: true});
+          for (let i = buf.indexOf('\n\n'); i >= 0; i = buf.indexOf('\n\n')) { this.onWatchEvent(buf.slice(0, i)); buf = buf.slice(i + 2); }
+          if (buf.length > 65536) break; // no event is this long: treat the stream as broken
+        }
+      } catch { /* cut, refused or closed by stop() */ }
+      finally { if (this.watchAbort === ctl) { this.watchAbort = null; this.rewatch(); } }
+    })();
+  }
+  private onWatchEvent(frame: string) {
+    let name = '';
+    for (const line of frame.split('\n')) if (line.startsWith('event: ')) name = line.slice(7);
+    if (name === 'WatchStarted') { this.watchRetry = WATCH_RETRY_MS; void this.refresh(); }
+    else if (name === 'MoveNotice') void this.refresh();
+  }
+  private rewatch() {
+    if (!this.alive) return;
+    clearTimeout(this.watchTimer);
+    const ms = this.watchRetry; this.watchRetry = Math.min(this.watchRetry * 2, WATCH_RETRY_MAX_MS);
+    this.watchTimer = window.setTimeout(() => this.watch(), ms);
+  }
+  private unwatch() { clearTimeout(this.watchTimer); const c = this.watchAbort; this.watchAbort = null; c?.abort(); }
   setActive(on: boolean) { if (this.active === on) return; this.active = on; if (on) { void this.refresh(); this.schedule(); } }
 
   // ---------- facts about me and this game ----------
@@ -118,7 +161,8 @@ export class GameCtl {
   }
 
   async refresh() {
-    if (this.busy || !this.alive) return; this.busy = true;
+    // a fetch asked for while one runs (a notice during a poll) runs right after it
+    if (!this.alive) return; if (this.busy) { this.again = true; return; } this.busy = true;
     try {
       const st = await api('game_state', {gameId: this.gameId, sinceMove: this.records.length, sinceReview: this.reviewSeen, requestId: nextID()});
       if (!this.alive || st.gameId !== this.gameId) return; // a response for another game never lands here
@@ -127,7 +171,7 @@ export class GameCtl {
       if (prev !== st.status && st.status === 'finished') beep(523, 300);
       this.emit();
     } catch (e: any) { if (this.alive) feedback(e.message, true); }
-    finally { this.busy = false; }
+    finally { this.busy = false; if (this.again) { this.again = false; void this.refresh(); } }
   }
   private schedule() {
     clearTimeout(this.timer); if (!this.alive) return;

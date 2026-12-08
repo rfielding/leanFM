@@ -215,6 +215,9 @@ type ServerCore struct {
 	// the LeanFM event log (events.go); nil when off. turnCause maps a turn's session to its BotTurn's id.
 	events    *EventLog
 	turnCause map[string]string
+	// the open watch streams (watch.go): per game, and how many each session holds
+	watchers    map[string]map[*watcher]bool
+	watchCounts map[string]int
 }
 
 func NewServer() *ServerCore {

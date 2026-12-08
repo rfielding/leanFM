@@ -508,7 +508,7 @@ def projectViewTests : IO Unit := do
   -- the projects go through OpenSpec too: each area over the protocol it is named for, every translated scenario proved
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 8 proved; 0 findings"),
                                ("IslandUploads", "spec/IslandUploads.leanfm", "23 scenarios, 22 proved; 0 findings"),
-                               ("GoServer", "spec/GoServer.leanfm", "57 scenarios, 56 proved; 0 findings"),
+                               ("GoServer", "spec/GoServer.leanfm", "60 scenarios, 55 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 23 proved; 0 findings")] do
     let r ← osCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"openspec_check over {proj}'s openspec: {counts}, nothing disproved" (r.contains counts && !r.contains "disproved")
@@ -570,7 +570,7 @@ def projectViewTests : IO Unit := do
   -- the kept EARS (selfhost.requirements.openspec.ears): kiro_check over each project's finds what openspec_check found
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 criteria, 8 proved; 0 findings"),
                                ("IslandUploads", "spec/IslandUploads.leanfm", "23 criteria, 22 proved; 0 findings"),
-                               ("GoServer", "spec/GoServer.leanfm", "57 criteria, 56 proved; 0 findings"),
+                               ("GoServer", "spec/GoServer.leanfm", "60 criteria, 55 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 criteria, 23 proved; 0 findings")] do
     let r ← kiroCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"kiro_check over {proj}'s kept EARS: {counts}, as openspec_check over its OpenSpec" (r.contains counts && !r.contains "disproved")
@@ -1334,20 +1334,20 @@ def main : IO Unit := do
     | .ok j => (((j.getObjValD "result").getObjValD "structuredContent").getObjValAs? String "state").toOption.getD ""
     | .error _ => ""
   expect "MCP session_next names the state: a loop's pass returns to it, an end does not" (stateOf n0 != "" && stateOf n0 == stateOf n1 && stateOf n0 != stateOf n2)
-  -- GoServer is an HTTP site: its session type routes 17 requests (sign-in, joining a game and sign-out among them) (route "POST /api/..."), so the
-  -- Server's projection is an OpenAPI document of 17 operations, and the review checks HTTP
+  -- GoServer is an HTTP site: its session type routes 18 requests (sign-in, joining and watching a game and sign-out among them) (route "POST /api/..."), so the
+  -- Server's projection is an OpenAPI document of 18 operations, and the review checks HTTP
   let oa ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":54,\"method\":\"tools/call\",\"params\":{\"name\":\"session_openapi\",\"arguments\":{\"example\":\"goserver\",\"role\":\"Server\"}}}"
-  expect "MCP session_openapi gives GoServer's Server 17 operations within the result limit" (oa.body.contains "OpenAPI 3.1 for Server, 17 operations" && oa.body.contains "/api/play_move" && compactReply oa.body == oa.body)
+  expect "MCP session_openapi gives GoServer's Server 18 operations within the result limit" (oa.body.contains "OpenAPI 3.1 for Server, 18 operations" && oa.body.contains "/api/play_move" && compactReply oa.body == oa.body)
   let srv ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":55,\"method\":\"tools/call\",\"params\":{\"name\":\"session_actor\",\"arguments\":{\"example\":\"goserver\",\"role\":\"Server\"}}}"
-  expect "MCP session_actor of GoServer's Server serves 17 routes within the result limit, naming what it left out" (srv.body.contains "serves 17 routes" && srv.body.contains "the same document is in openapiYaml" && compactReply srv.body == srv.body)
+  expect "MCP session_actor of GoServer's Server serves 18 routes within the result limit, naming what it left out" (srv.body.contains "serves 18 routes" && srv.body.contains "the same document is in openapiYaml" && compactReply srv.body == srv.body)
   let rv ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":56,\"method\":\"tools/call\",\"params\":{\"name\":\"session_review\",\"arguments\":{\"example\":\"goserver\"}}}"
-  expect "MCP session_review of GoServer checks HTTP and liveness over its whole state graph: clean" (rv.body.contains "\"verdict\":\"clean\"" && rv.body.contains "HTTP from 17 routed requests, liveness" && !rv.body.contains "not checked")
-  -- GoServer's properties are decided, not skipped: its state graph is 10969 states (each game, seat and polled list played once in place) once a state is
+  expect "MCP session_review of GoServer checks HTTP and liveness over its whole state graph: clean" (rv.body.contains "\"verdict\":\"clean\"" && rv.body.contains "HTTP from 18 routed requests, liveness" && !rv.body.contains "not checked")
+  -- GoServer's properties are decided, not skipped: its state graph is 15295 states (each game, seat and polled list played once in place) once a state is
   -- keyed by the set of names it bound (keyed by their order it looked unbounded)
   let gEf ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":57,\"method\":\"tools/call\",\"params\":{\"name\":\"session_ctl\",\"arguments\":{\"example\":\"goserver\",\"formula\":{\"EF\":{\"on\":\"PlayMove\"}}}}}"
   -- PlayMove is a message of one thread, the session of a seat's moves, so it is decided over that
-  -- thread's own machine (selfhost.session.threads), not the 10969 states of every thread interleaved
-  expect "MCP session_ctl proves PlayMove can happen in GoServer over its own thread's 4 states, with a witness" (gEf.body.contains "\"verdict\":\"proved\"" && gEf.body.contains "\"states\":4" && gEf.body.contains "\"thread\":\"GoServer / branch 2 / block 2 sessions / branch 1 / sessions\"" && gEf.body.contains "witness: PlayMove")
+  -- thread's own machine (selfhost.session.threads), not the 15295 states of every thread interleaved
+  expect "MCP session_ctl proves PlayMove can happen in GoServer over its own thread's 5 states, with a witness" (gEf.body.contains "\"verdict\":\"proved\"" && gEf.body.contains "\"states\":5" && gEf.body.contains "\"thread\":\"GoServer / branch 2 / block 2 sessions / branch 1 / sessions\"" && gEf.body.contains "witness: PlayMove")
   expect "MCP session_ctl answers the formula in CTL notation" (gEf.body.contains "\"notation\":\"possibly PlayMove\"")
   let afStart ← IO.monoMsNow
   let gAf ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":58,\"method\":\"tools/call\",\"params\":{\"name\":\"session_ctl\",\"arguments\":{\"example\":\"goserver\",\"formula\":{\"AF\":{\"on\":\"PlayMove\"}}}}}"

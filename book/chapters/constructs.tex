@@ -119,9 +119,9 @@ is the product of the threads' positions, $t \times t \times \cdots \times t = t
 of $t$ typestates, and no thread needs it.
 
 The same holds of a \texttt{sessions} block: each instance is a thread of its own. GoServer, played
-as one machine, has 1{,}604 typestates and lookahead $2$, almost all of it from polling the game
+as one machine, has 2{,}134 typestates and lookahead $2$, almost all of it from polling the game
 list beside the lobby and from a seat's child sessions running side by side. As threads it is 14
-machines with 77 typestates in all, every one with lookahead $0$ (Table~\ref{tab:corpus}).
+machines with 81 typestates in all, every one with lookahead at most $1$ (Table~\ref{tab:corpus}).
 
 A question about one thread's messages is decided over that thread's machine. A question that names
 messages of two threads is decided over their interleavings, and the answer says so: an order
