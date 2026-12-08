@@ -250,16 +250,17 @@ def legal2 : HandlerGraph (State 2 2) := (model2.assuming [legalOnly]).graph eve
 
 /-! Each property is written once, as a formula that carries its own text. -/
 
-open Said in
+section Properties
+open Said
+
 def turn (t : Nat) : Said (State 2 2) := atom s!"(turn {t})" (inState (·.toMove.val == t))
-open Said in
 def over : Said (State 2 2) := atom "over" (inState (·.passed.all id))
-open Said in
 def captured : Said (State 2 2) := atom "captured" (inState (·.losses.any (· > 0)))
-open Said in
 def invalid : Said (State 2 2) := atom "invalid" (inState (!valid 2 ·.board))
 
-open Said in
+/-- After player 0's turn comes player 1's. -/
+def alternates : Said (State 2 2) := always (implies (turn 0) (allNext (turn 1)))
+
 /-- What `onPlayMove` is checked against: features strongly, guarantees weakly. -/
 def checks : List (Checked (State 2 2)) :=
   [ { said := stronglyImplies (and (turn 0) withinConstraint) (someNext (on "MovePlayed")),
@@ -276,17 +277,19 @@ def checks : List (Checked (State 2 2)) :=
       meaning := "no reached position has a group without a liberty", graph := graph2, expect := some true },
     { said := inevitably over,
       meaning := "the game inevitably ends (it need not: a client may send refused moves for ever)", graph := graph2, expect := some false },
-    { said := always (implies (turn 0) (allNext (turn 1))),
+    { said := alternates,
       meaning := "the turns alternate at every step (a refusal keeps the turn)", graph := graph2, expect := some false },
-    { said := always (implies (turn 0) (allNext (turn 1))),
+    { said := alternates,
       meaning := "the turns alternate at every step", graph := legal2, expect := some true,
       assuming := [legalOnly.name] } ]
 
 -- every verdict is the one expected
 #guard checks.all Checked.ok
 -- the assumption leaves out the 2148 refusals, none of which changed the position
-#guard model2.check event 100000 [legalOnly] (Said.always (Said.implies (turn 0) (Said.allNext (turn 1)))).formula ==
+#guard model2.check event 100000 [legalOnly] alternates.formula ==
   { verdict := some true, assuming := [legalOnly.name], droppedSteps := 2148, droppedChanging := 0 }
+
+end Properties
 
 /-- Whose turn it is: what the machine observes. -/
 def player (s : State 2 2) : String := s!"player {s.toMove.val}"
