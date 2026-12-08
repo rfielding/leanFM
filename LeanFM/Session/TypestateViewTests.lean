@@ -71,4 +71,11 @@ def fanText := "protocol F (A, B) { M from A to B; choice { N from B to A; } or 
 #guard (str (tsOf fanText "A") "svg").contains ">N ← B<" && (str (tsOf fanText "A") "svg").contains ">O ← B<"
 #guard count (str (tsOf fanText "A") "svg") "rx=\"11\"" == 2 && count (str (tsOf fanText "A") "svg") ">end<" == 0
 
+-- two named steps leaving one state on the same side are named at different heights
+def sameSide : String := (str goPerson "svg")
+def yOf (label : String) : List String :=
+  (sameSide.splitOn ("\">" ++ label ++ "</text>")).dropLast.map fun pre =>
+    (((pre.splitOn " y=\"").getLastD "").splitOn "\"").headD ""
+#guard ((yOf "each session") ++ (yOf "then")).eraseDups.length ≥ 6
+
 end LeanFM.Session.TypestateViewTests

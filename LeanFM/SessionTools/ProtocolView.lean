@@ -335,9 +335,21 @@ def machineSvg (names : Array String) (edges : Array Session.Layout.Edge) (doubl
   let f (x : Float) : String := toString ((x * 10).round / 10)
   let pad := 40.0
   let mut parts : Array String := #[]
+  -- which way each step's line heads, and whether it shares its box with another step: for staggering
+  let heads := (List.range edges.size).toArray.map fun k =>
+    let pts := r.routes[k]!
+    if pts.size ≥ 2 then decide (pts[pts.size - 1]!.1 < pts[0]!.1 - 1) else false
+  let alone := (List.range edges.size).toArray.map fun k =>
+    (List.range edges.size).all fun j => j == k || edges[j]!.src != edges[k]!.src || edges[j]!.dst != edges[k]!.dst
   for k in [0:edges.size] do
     let e := edges[k]!
     let pts := r.routes[k]!.map fun (x, y) => (x, y + pad)
+    -- named steps leaving this box on the same side, unbowed: their names are staggered along the lines
+    let side := (List.range edges.size).filter fun j =>
+      edges[j]!.src == e.src && edges[j]!.src != edges[j]!.dst && alone[j]! && heads[j]! == heads[k]! &&
+        stepLabels.getD j "" != ""
+    let along := if side.length ≤ 1 || !(side.contains k) then 0.5
+      else 0.3 + 0.4 * (side.idxOf k).toFloat / (side.length.toFloat - 1)
     -- the how-manyth step between these two boxes, and how many there are: bowed apart around the line
     let same := (List.range edges.size).filter fun j => edges[j]!.src == e.src && edges[j]!.dst == e.dst
     let nth := (same.idxOf k).toFloat
@@ -345,7 +357,7 @@ def machineSvg (names : Array String) (edges : Array Session.Layout.Edge) (doubl
     let (mx, my, leftward) := if pts.size ≥ 2 then
         let (sx, sy) := pts[0]!
         let (tx, ty) := pts[pts.size - 1]!
-        ((sx + tx) / 2 + bend / 2, (sy + ty) / 2, tx < sx - 1)
+        (sx + (tx - sx) * along + bend / 2, sy + (ty - sy) * along, tx < sx - 1)
       else ((0 : Float), (0 : Float), false)
     let d := if e.src == e.dst then
         let b := r.boxes[e.src]!
