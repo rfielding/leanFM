@@ -342,11 +342,11 @@ def machineSvg (names : Array String) (edges : Array Session.Layout.Edge) (doubl
     let same := (List.range edges.size).filter fun j => edges[j]!.src == e.src && edges[j]!.dst == e.dst
     let nth := (same.idxOf k).toFloat
     let bend := (nth - (same.length.toFloat - 1) / 2) * 80
-    let (mx, my) := if pts.size ≥ 2 then
+    let (mx, my, leftward) := if pts.size ≥ 2 then
         let (sx, sy) := pts[0]!
         let (tx, ty) := pts[pts.size - 1]!
-        ((sx + tx) / 2 + bend / 2, (sy + ty) / 2)
-      else ((0 : Float), (0 : Float))
+        ((sx + tx) / 2 + bend / 2, (sy + ty) / 2, tx < sx - 1)
+      else ((0 : Float), (0 : Float), false)
     let d := if e.src == e.dst then
         let b := r.boxes[e.src]!
         let right := b.x + b.w / 2
@@ -365,8 +365,9 @@ def machineSvg (names : Array String) (edges : Array Session.Layout.Edge) (doubl
         "M " ++ " L ".intercalate (pts.toList.map fun (x, y) => s!"{f x} {f y}")
     let label := stepLabels.getD k ""
     if label != "" && e.src != e.dst then
-      -- beside its own line: a step bowed left is named to the left of it, any other to the right
-      let (lx, anchor) := if bend < 0 then (mx - 6, "end") else (mx + 6, "start")
+      -- beside its own line: a step bowed or heading left is named to the left of it, any other to the
+      -- right, so two steps fanning out of one box keep their names apart
+      let (lx, anchor) := if bend < 0 || (bend == 0 && leftward) then (mx - 6, "end") else (mx + 6, "start")
       parts := parts.push s!"<text x=\"{f lx}\" y=\"{f (my + 4)}\" text-anchor=\"{anchor}\" font-size=\"11\" fill=\"{t.fg}\" opacity=\"0.8\">{esc label}</text>"
     let dash := if stepDashed.getD k false then " stroke-dasharray=\"5 4\"" else ""
     parts := parts.push s!"<path d=\"{d}\" fill=\"none\" stroke=\"{t.arrow}\" stroke-width=\"1.6\"{dash} marker-end=\"url(#mhead)\"/>"
@@ -462,15 +463,29 @@ def typestateDrawing (part : Global String) (roles : List String) (role : String
     let base := base.setObjVal! "reading" (Json.str reading) |>.setObjVal! "typestate" (Json.str l.typestate)
     if states.length > maxStates then
       return base.setObjVal! "note" (Json.str s!"{states.length} states, more than the layout draws ({maxStates}, the layoutStates limit); the typestate lists them")
-    -- a step is named on its line when its target's name does not say it: into end, or a structural step
+    -- a structural step is named on its line; a message's target says it
     let labels := edges.filterMap fun e => match at_ (g e "from"), at_ (g e "to") with
-      | some _, some _ =>
-        let k := g e "kind"
-        some (if ["send", "receive", "event"].contains k then
-            (if g e "to" == "End" then Session.Layout.stateLabel "x" "y" [(k, g e "label")] else "")
-          else g e "label")
+      | some _, some _ => some (if ["send", "receive", "event"].contains (g e "kind") then "" else g e "label")
       | _, _ => none
-    let svg := machineSvg names es (idx.map finals.contains) #[] (kinds.map fun k => !["send", "receive", "event"].contains k)
+    -- each step into end ends at its own end state (the first at End itself), one rank below its source,
+    -- so none crosses the drawing; it is named by the message that ended the run (end says nothing of
+    -- what happened), and a structural step into it is named end
+    let endAt := at_ "End"
+    let endName := fun (k : Nat) =>
+      if labels.getD k "" == "" then
+        match edges.toList.filter (fun e => (at_ (g e "from")).isSome && (at_ (g e "to")).isSome) |> (·[k]?) with
+        | some e => Session.Layout.stateLabel "x" "y" [(g e "kind", g e "label")]
+        | none => "end"
+      else "end"
+    let (es, names, doubled, _) := (List.range es.size).foldl
+      (fun (acc : Array Session.Layout.Edge × Array String × Array Bool × Bool) k =>
+        let (out, ns, ds, used) := acc
+        let e := es[k]!
+        if some e.dst == endAt then
+          if used then (out.push { e with dst := ns.size }, ns.push (endName k), ds.push true, true)
+          else (out.push e, ns.set! e.dst (endName k), ds, true)
+        else (out.push e, ns, ds, used)) (#[], names, idx.map finals.contains, false)
+    let svg := machineSvg names es doubled #[] (kinds.map fun k => !["send", "receive", "event"].contains k)
       (at_ start) t labels
     return base.setObjVal! "svg" (Json.str svg)
 

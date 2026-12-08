@@ -42,12 +42,33 @@ def loopView (node : Nat) : Json :=
 #guard (str (loopView 0) "svg").startsWith "<svg" && (str (loopView 1) "reading").startsWith "loop L as A: 1 state and 1 transition"
 #guard str (loopView 3) "note" == "continue L has no messages or events, so no role has a typestate in it" && str (loopView 3) "svg" == ""
 
--- a watcher told in one branch only: two steps from start to end, bowed apart, the message named on its line
-def watchText := "protocol W (A, B, C) { M from A to B; choice { N from B to C; } or { R from B to A; } }"
-def watch : Json :=
-  match protocolViewWith (Json.mkObj [("lean", Json.str watchText), ("node", toJson (0 : Nat)), ("outline", Json.bool false), ("role", "C")]) none with
+def tsOf (t : String) (role : String) : Json :=
+  match protocolViewWith (Json.mkObj [("lean", Json.str t), ("node", toJson (0 : Nat)), ("outline", Json.bool false), ("role", Json.str role)]) none with
   | .ok (j, _) => (j.getObjValD "drawing").getObjValD "typestate"
   | .error _ => Json.null
-#guard (str watch "svg").contains ">N ← B<" && ((str watch "svg").splitOn " Q ").length == 3
+def count (s pat : String) : Nat := (s.splitOn pat).length - 1
+
+-- a watcher told in one branch only: its end named by the message that ended it
+def watchText := "protocol W (A, B, C) { M from A to B; choice { N from B to C; } or { R from B to A; } }"
+def watch : Json := tsOf watchText "C"
+#guard (str watch "svg").contains ">N ← B<"
+#guard (str watch "reading").startsWith "W as C: 2 states and 2 transitions"
+
+-- GoServer as Person: one end box per step into end; the counts stay the protocol's
+def goText : String := include_str "../../projects/GoServer/spec/GoServer.leanfm"
+def goPerson : Json := tsOf goText "Person"
+#guard (str goPerson "reading").startsWith "GoServer as Person: 40 states and 78 transitions"
+#guard count (str goPerson "svg") "rx=\"11\"" > 10
+-- a structural step heading left is named to the left of its line
+#guard (str goPerson "svg").contains "text-anchor=\"end\""
+
+-- steps between the same two states are bowed apart, each seen
+def twoText := "protocol T (A, B) { M from A to B; choice { N from A to B; } or { O from A to B; } P from A to B; }"
+#guard count (str (tsOf twoText "A") "svg") " Q " == 2
+
+-- two steps into end end in two states, each named by its message and doubled; none is a bare end
+def fanText := "protocol F (A, B) { M from A to B; choice { N from B to A; } or { O from B to A; } }"
+#guard (str (tsOf fanText "A") "svg").contains ">N ← B<" && (str (tsOf fanText "A") "svg").contains ">O ← B<"
+#guard count (str (tsOf fanText "A") "svg") "rx=\"11\"" == 2 && count (str (tsOf fanText "A") "svg") ">end<" == 0
 
 end LeanFM.Session.TypestateViewTests
