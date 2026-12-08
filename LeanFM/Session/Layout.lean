@@ -282,7 +282,7 @@ def layout (labels : Array String) (es : Array Edge) (start : Nat) (down : Bool 
 
 /-- A state's name in the drawing (selfhost.session.layout): what just happened. The start is
 "start" and End is "end"; a state reached by one labelled message or event is named by it, by two
-by both, by none or more by its own name. A message edge's label is "send L to R" or "receive L
+by both, by more by the first and how many more, by none by its own name. A message edge's label is "send L to R" or "receive L
 from R", named "L → R" and "L ← R". -/
 def stateLabel (state start : String) (incoming : List (String × String)) : String :=
   if state == start then "start" else if state == "End" then "end" else
@@ -297,7 +297,9 @@ def stateLabel (state start : String) (incoming : List (String × String)) : Str
   match named with
   | [a] => a
   | [a, b] => s!"{a} | {b}"
-  | _ => state
+  -- more steps lead in: the first, and how many more, still says what happened rather than a number
+  | a :: more@(_ :: _) => s!"{a} +{more.length}"
+  | [] => state
 
 def r1 (f : Float) : Json := toJson ((f * 10).round / 10)
 

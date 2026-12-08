@@ -56,7 +56,7 @@ def ra := layout chainLabels chainEdges 0 (down := false)
 -- names: what just happened
 #guard stateLabel "S1" "S0" [("receive", "receive Initialize from Host")] == "Initialize ← Host"
 #guard stateLabel "S2" "S0" [("send", "send Tools to Host"), ("send", "send TooLarge to Host")] == "Tools → Host | TooLarge → Host"
-#guard stateLabel "S3" "S0" [("send", "send A to H"), ("send", "send B to H"), ("send", "send C to H")] == "S3"
+#guard stateLabel "S3" "S0" [("send", "send A to H"), ("send", "send B to H"), ("send", "send C to H")] == "A → H +2"
 #guard stateLabel "S6" "S0" [("serve", "each session")] == "S6"
 #guard stateLabel "S0" "S0" [] == "start"
 #guard stateLabel "End" "S0" [("send", "send Bye to H")] == "end"
