@@ -100,6 +100,7 @@ video/kiro/build/
 video/kiro/data/*.svg
 video/__pycache__/
 book/lean/.lake/
+projects/GoServer/spec/.lake/
 *.youtube.json
 # every episode: its build directory and the SVGs its PNGs were made from
 video/*/build/

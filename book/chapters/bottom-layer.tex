@@ -165,7 +165,7 @@ ordinary structure of three facts. The middle one matters: without it, an engine
 move would refine anything, and the file proves that such an engine fails.
 
 \begin{lstlisting}[language=Lean]
--- from projects/GoServer/spec/Board.lean
+-- from projects/GoServer/spec/BoardChecks.lean
 structure Refines {E : Type} (abs : E → State n (k + 1)) (init : E) (step : E → Move n → E)
     (accepts : E → Move n → Prop) : Prop where
   starts : abs init = start n k
@@ -213,7 +213,7 @@ explorer runs it from the empty 2 by 2 board for two players. Losses grow withou
 position with a loss over 2 is checked but not expanded, as TLC's \texttt{CONSTRAINT} does.
 
 \begin{lstlisting}[language=Lean]
--- from projects/GoServer/spec/Board.lean
+-- from projects/GoServer/spec/BoardChecks.lean
 #guard let r := explore2 (· == .played)
   r.states == 680 && r.steps == 3672 && r.failures == 0 && r.complete && r.fired == 1524
 #guard (explore2 (· != .played)).fired == 2148

@@ -1,0 +1,15 @@
+name = "GoServerSpec"
+version = "0.1.0"
+defaultTargets = ["GoServerSpec"]
+
+# GoServer's own Lean, so an editor elaborates each file as it is: BoardChecks.lean imports Board.
+# It depends on LeanFM by path; what it builds stays below the project root, in spec/.lake.
+#   lake -d projects/GoServer/spec env lean projects/GoServer/spec/BoardChecks.lean
+
+[[require]]
+name = "LeanFM"
+path = "../../.."
+
+[[lean_lib]]
+name = "GoServerSpec"
+roots = ["Board"]

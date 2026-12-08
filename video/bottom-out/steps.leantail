@@ -1,8 +1,8 @@
 
-/-! # The episode's tail (video/bottom-out/capture.py appends this to spec/Board.lean as it is)
+/-! # The episode's tail (video/bottom-out/capture.py appends this to spec/Board.lean and spec/BoardChecks.lean, joined)
 
 Every step of one move kept for drawing, in the order `place` takes them, and the handler's
-exploration as `explore2` runs it. The steps call Board.lean's own `markDead`, `clear`, `put`,
+exploration as `explore2` runs it. The steps call BoardChecks.lean's own `markDead`, `clear`, `put`,
 `search` and `place`; the last board drawn is `place`'s own result, and it is checked equal to the
 steps' board. Printed as one JSON object. -/
 

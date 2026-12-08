@@ -2,7 +2,9 @@
 """scripts/scenario_check.py on the counter fixture, examples/handler-scenarios
 (clause selfhost.requirements.openspec.handler-scenarios): the stated scenarios pass; a wrong state
 after, a wrong reply, an outgoing message the handler does not send and a GIVEN with no state and a field the message lacks each fail naming the scenario; a scenario with a GIVEN
-over an unbound message is left to CTL; a path outside the project is refused before anything runs."""
+over an unbound message is left to CTL; a path outside the project is refused before anything runs.
+A file's import of another file in the join (`import Board` beside spec/Board.lean) is dropped, since
+that file's text is in the join; every other import is kept."""
 import os
 from pathlib import Path
 import shutil
@@ -97,6 +99,16 @@ class ScenarioCheck(unittest.TestCase):
         self.assertIn("FAIL counter-p / Wrong cases / A refusal tells the watcher: what it sends or the state after differs", out)
         self.assertIn("([true, false], [count 1])", out)
         self.assertIn("6 failing", out)
+
+    def test_import_of_a_joined_file_dropped(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from handler_check import split_imports
+        text = "import LeanFM.Session.HandlerCtl\nimport Board\nimport Boards\n\ndef x := 1\n"
+        imports, body = split_imports(text, ["/p/spec/Board.lean", "/p/spec/BoardChecks.lean"])
+        self.assertEqual(imports, ["import LeanFM.Session.HandlerCtl", "import Boards"])
+        self.assertIn("def x := 1", body)
+        # negative: with nothing joined, no import is dropped
+        self.assertEqual(split_imports(text)[0], ["import LeanFM.Session.HandlerCtl", "import Board", "import Boards"])
 
     def test_outside_root_refused(self):
         outside = Path(self.tmp.name) / "Outside.lean"

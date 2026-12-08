@@ -302,14 +302,37 @@ def failed_modules(output, modules):
     return bad
 
 
+def package_of(path):
+    """The nearest folder above a file, below the root, that holds a lakefile: its own Lean package."""
+    d = os.path.dirname(path)
+    while d:
+        if os.path.isfile(os.path.join(ROOT, d, "lakefile.toml")) or os.path.isfile(os.path.join(ROOT, d, "lakefile.lean")):
+            return d
+        d = os.path.dirname(d)
+    return None
+
+
+def own_imports(path, pkg):
+    """The modules a file imports that are files of its own package (import Board beside Board.lean)."""
+    mods = re.findall(r"^import\s+(\S+)", open(os.path.join(ROOT, path)).read(), re.M)
+    return [m for m in mods if os.path.isfile(os.path.join(ROOT, pkg, *m.split(".")) + ".lean")]
+
+
 def command(path):
     if path.endswith(".js"):
         return ["node", path]
     if path.endswith(".lean"):
         has_main = re.search(r"^def main\b[^\n]*:\s*IO\b", open(os.path.join(ROOT, path)).read(), re.M)
-        # a file of the book's own Lean package is checked in that package (lake -d book/lean)
-        lake = ["lake", "-d", "book/lean"] if path.startswith("book/lean/") else ["lake"]
-        return lake + (["env", "lean", "--run", path] if has_main else ["env", "lean", path])
+        # a file of a Lean package of its own (book/lean, a project's spec/) is checked in that package,
+        # the nearest folder above it with a lakefile, as an editor elaborates it; the package's own
+        # modules the file imports are built first
+        pkg = package_of(path)
+        lake = ["lake", "-d", pkg] if pkg else ["lake"]
+        run = lake + (["env", "lean", "--run", path] if has_main else ["env", "lean", path])
+        own = own_imports(path, pkg) if pkg else []
+        if own:
+            return ["sh", "-c", " ".join(lake + ["build", "-q", *own]) + " && " + " ".join(run)]
+        return run
     if path.endswith(".py"):
         args = ARGS.get(path, [])
         # the runner never runs itself as a whole run, which would recurse
@@ -350,8 +373,13 @@ def self_test():
         ROOT = old
     assert not has_main("LeanFM/OpenSpecTests.lean"), "a value named main is not a program's main"
     assert has_main("LeanFM/MCPTests.lean"), "MCPTests' main IO Unit is"
-    assert command("book/lean/SessionExample.lean")[:5] == ["lake", "-d", "book/lean", "env", "lean"], \
+    assert "lake -d book/lean env lean --run book/lean/SessionExample.lean" in " ".join(command("book/lean/SessionExample.lean")), \
         "a file of the book's own Lean package is checked in that package"
+    assert command("projects/GoServer/spec/BoardChecks.lean") == ["sh", "-c",
+        "lake -d projects/GoServer/spec build -q Board && lake -d projects/GoServer/spec env lean projects/GoServer/spec/BoardChecks.lean"], \
+        "a project's own package builds the modules a file imports from it, then checks the file there"
+    assert command("LeanFM/LogicTests.lean")[:2] == ["lake", "env"], \
+        "a file of the root package is checked in the root package"
     bracketed = 'decision "d"\n  ["clause:x"]\n  ["a.lean"]\n  "an inbox Api[8] and [a list]"\n  ["t.py: checks"]'
     assert decisions_in_text(bracketed) == [("d", ["a.lean"], ["t.py: checks"])], "a description holding brackets hides no tests"
     runs, _ = by_kind(["LeanFM/LLMGenerated/SelfHosting.lean", "x/Y.leanfm"])
@@ -383,7 +411,7 @@ def self_test():
     assert "projects/GoServer/README.md" not in pcov, "a file outside source/, spec/ and impl/ is not the project's code"
     assert not any(l.endswith("make check") for l, _ in by_kind(["projects/NoSuch/source/x.go"])[0]), "no Makefile, no check"
     print("ok: changed_tests selects by file and by test, reports the uncovered, ignores planned entries, "
-          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files in their own package, runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output, runs .js with node, runs a project's make test (else its make check) for its own code and runs the tests most likely to fail first")
+          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks book/lean files and a project's spec/ files in their own package (building the package's modules they import first), runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output, runs .js with node, runs a project's make test (else its make check) for its own code and runs the tests most likely to fail first")
 
 
 SAY = threading.Lock()

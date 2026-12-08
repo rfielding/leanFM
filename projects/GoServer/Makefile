@@ -26,10 +26,12 @@ DEP_tla2tools_run := mkdir -p $(LEANFM)/.toolchains && curl -fL -o $(LEANFM)/.to
 # spec/Implementation.lean in the sandbox, validates both and the proto,
 # and derives spec/tasks.json.
 spec-check:
-	@# the board, specified in Lean: laws proved, bounded checks run (clause selfhost.book.bottom-layer)
-	cd $(LEANFM) && lake env lean $(CURDIR)/spec/Board.lean
+	@# the board, specified in Lean: what a move does (spec/Board.lean), then each file as an editor
+	@# elaborates it, through spec/lakefile.toml: the laws proved, the bounded checks run, the CTL
+	@# properties decided (clause selfhost.book.bottom-layer)
+	cd spec && lake build Board && lake env lean BoardChecks.lean
 	@# each handled-by binding resolves and fits its message and replies (selfhost.session.handler-binding)
-	cd $(LEANFM) && python3 scripts/handler_check.py $(CURDIR) spec/Session.lean spec/Board.lean
+	cd $(LEANFM) && python3 scripts/handler_check.py $(CURDIR) spec/Session.lean spec/Board.lean spec/BoardChecks.lean
 	@# the board rules in openspec/ are decided by running onPlayMove (selfhost.requirements.openspec.handler-scenarios)
 	@# spec/BoardChecks.lean, joined after spec/Board.lean: the engine held to the rules, the laws, the examples
 	cd $(LEANFM) && python3 scripts/scenario_check.py $(CURDIR) spec/Session.lean spec/Board.lean spec/BoardChecks.lean

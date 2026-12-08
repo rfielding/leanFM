@@ -201,7 +201,7 @@ def main() -> int:
     imports = ["import LeanFM.Session", "import LeanFM.Session.Scenario", "import LeanFM.OpenSpec"]
     parts = []
     for f in handlers + [protocol]:
-        imps, body = split_imports(open(f, encoding="utf-8").read())
+        imps, body = split_imports(open(f, encoding="utf-8").read(), handlers + [protocol])
         imports += [i for i in imps if i not in imports]
         parts.append(f"-- from {os.path.relpath(f, root)}\n{body}")
     lines = ("\n".join(imports) + "\n\n" + "\n\n".join(parts) + "\n\n#check_handlers\n").split("\n")

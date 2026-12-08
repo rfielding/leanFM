@@ -3,7 +3,8 @@
 From GoServer's specification: LeanFM's sequence diagram of PlayMoveP and the Server's state machine
 (session_explore's layout), session_ctl deciding that every PlayMove is answered, openspec_check over
 PlayMoveP, and the ratio test measured now. The protocol as spec/Session.lean writes it (handled by)
-and `place` as spec/Board.lean writes it. Then spec/Board.lean as it is, with steps.leantail appended,
+and `place` as spec/BoardChecks.lean writes it. Then spec/Board.lean and spec/BoardChecks.lean as they
+are, joined with their imports dropped after the first, and steps.leantail appended,
 elaborated by `lake env lean`: every step of eight moves on a 5 by 5 board for players 0, 1 and 2,
 the handler's exploration (explore2) and the laws checked on small boards. TLC on copies of
 spec/Board.tla and spec/Board.cfg; one 11 by 11 game of four of GoServer's own bots (games/main.go);
@@ -74,14 +75,20 @@ def definition(text, start):
     return lines[i:j]
 
 
+def board_text():
+    """spec/Board.lean then spec/BoardChecks.lean without its imports, as the scenario check joins them."""
+    checks = "\n".join(l for l in read(os.path.join(SPEC, "BoardChecks.lean")).splitlines() if not l.startswith("import "))
+    return read(os.path.join(SPEC, "Board.lean")) + "\n" + checks + "\n"
+
+
 def board_steps():
-    """spec/Board.lean as it is, the tail appended, elaborated: the steps, the exploration, the laws."""
+    """The board's two files as they are, joined, the tail appended, elaborated: the steps, the exploration, the laws."""
     src = os.path.join(BUILD, "Steps.lean")
-    open(src, "w").write(read(os.path.join(SPEC, "Board.lean")) + read(os.path.join(D, "steps.leantail")))
+    open(src, "w").write(board_text() + read(os.path.join(D, "steps.leantail")))
     r = capped(["lake", "env", "lean", src], cwd=ROOT, timeout=900)
     line = next((l for l in r.stdout.splitlines() if l.startswith("{")), None)
     if r.returncode != 0 or line is None:
-        fail(f"spec/Board.lean with the steps did not elaborate:\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
+        fail(f"spec/Board.lean and spec/BoardChecks.lean with the steps did not elaborate:\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
     out = json.loads(line)
     for s in out["scenarios"]:
         if not s["result"]["sameAsPlace"]:
@@ -130,14 +137,14 @@ def game():
 
 def scenarios():
     """scripts/scenario_check.py over GoServer's OpenSpec scenarios, as make spec-check runs it."""
-    r = capped(["python3", "scripts/scenario_check.py", GS, "spec/Session.lean", "spec/Board.lean"], cwd=ROOT, timeout=900)
+    r = capped(["python3", "scripts/scenario_check.py", GS, "spec/Session.lean", "spec/Board.lean", "spec/BoardChecks.lean"], cwd=ROOT, timeout=900)
     if r.returncode != 0:
         fail(f"the scenario check failed:\n{r.stdout}{r.stderr}")
     return [l for l in r.stdout.splitlines() if l.startswith(("ok ", "scenarios:"))]
 
 
 def theorems(text):
-    """Each theorem of Board.lean, with the first line of the comment above it."""
+    """Each theorem of the board's files, with the first line of the comment above it."""
     out = []
     for m in re.finditer(r"/--\s*((?:(?!-/).)*?)\s*-/\s*\ntheorem (\w+)", text, re.S):
         out.append({"name": m.group(2), "says": " ".join(m.group(1).split())})
@@ -150,7 +157,7 @@ def main():
     out = mcp(CALLS, "video-bottom-out")
     drawings(DATA, out, ("diagram",))
     out["ratio"] = ratio(DATA)
-    board = read(os.path.join(SPEC, "Board.lean"))
+    board = board_text()
     session = read(os.path.join(SPEC, "Session.lean"))
     tla = read(os.path.join(SPEC, "Board.tla"))
     out["protocol"] = block(session, "protocol PlayMoveP", "}")
