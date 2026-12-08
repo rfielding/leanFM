@@ -42,6 +42,12 @@ inductive Own where
   | recv (fromRole label : String)
   | act (label : String)
 
+/-- An own step as text, for remembering what it does from a resting place. -/
+def Own.key : Own â†’ String
+  | .send t l => s!"!{t}:{l}"
+  | .recv f l => s!"?{f}:{l}"
+  | .act l => s!"@{l}"
+
 /-- The role's own step for a global step, if it takes part in it. -/
 def ownOf (role : String) (n : Conform.NextStep) : Option Own :=
   if n.isAct then (if n.dst == role || n.src == role then some (.act n.label) else none)
@@ -131,6 +137,9 @@ def walk (graph : StateGraph) (role : String) (start : String) (ms : List (Nat Ã
   let mut seen : Std.HashSet String := {}
   let mut resting : Std.HashMap String (List String) := {}
   let mut followed : Std.HashSet String := {}
+  -- what an own step does from a resting place depends on neither the global state nor the path:
+  -- worked out once per (place, step), since the role has few places and the graph many states
+  let mut memo : Std.HashMap String (List Cfg) := {}
   let mut queue : Array (String Ã— Cfg) := #[("s0", .at start)]
   let mut head := 0
   while head < queue.size do
@@ -147,7 +156,14 @@ def walk (graph : StateGraph) (role : String) (start : String) (ms : List (Nat Ã
       match ownOf role n with
       | none => queue := queue.push (t, c)
       | some own =>
-        for c' in advance methods own c do
+        let mk := c.key ++ "|" ++ own.key
+        let next â† match memo.get? mk with
+          | some r => pure r
+          | none =>
+            let r := advance methods own c
+            memo := memo.insert mk r
+            pure r
+        for c' in next do
           queue := queue.push (t, c')
   let unfollowed := (graph.states.filter fun s => !followed.contains s).length
   return .ok { resting, unfollowed, pairs := seen.size }
