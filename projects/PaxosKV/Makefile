@@ -13,9 +13,6 @@ DEP_dot_test := command -v dot
 DEP_dot_for := the derived views
 DEP_dot_apt := graphviz
 DEP_dot_brew := graphviz
-LEAN_OUT := .cache/lean
-# Run Lean with the LeanFM library plus this project's compiled spec modules.
-LEAN := lake -d $(LEANFM) env sh -c 'LEAN_PATH="$$LEAN_PATH:$(CURDIR)/$(LEAN_OUT)" exec lean "$$@"' lean
 
 .PHONY: all check spec-check views book app-check run stop browser-check clean
 
@@ -28,9 +25,8 @@ spec-check:
 
 # Diagrams and SVGs derived from the requirements, written to renders/.
 views: need-views
-	@mkdir -p $(LEAN_OUT)/spec renders
-	$(LEAN) -R . spec/Requirements.lean -o $(LEAN_OUT)/spec/Requirements.olean
-	$(LEAN) --run spec/Views.lean
+	@mkdir -p renders
+	lake build -q spec.Requirements && lake env lean --run spec/Views.lean
 	for f in renders/*.dot; do dot -Tpdf "$$f" -o "$${f%.dot}.pdf"; dot -Tpng "$$f" -o "$${f%.dot}.png"; done
 
 book: need-book views
