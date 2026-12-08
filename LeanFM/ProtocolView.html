@@ -308,6 +308,17 @@ function showRoles(roles) {
     return b;
   }));
 }
+// a drawing wider than its box opens with the start box in the middle: its rect is the last one
+// before the text start (selfhost.mcp.protocol-view.typestate)
+function startInView(scroll, img, svg) {
+  const pre = svg.split(">start")[0];
+  const rect = pre.slice(pre.lastIndexOf("<rect "));
+  const num = (k, s) => { const m = s.match(new RegExp(" " + k + '="([0-9.]+)"')); return m ? parseFloat(m[1]) : NaN; };
+  const x = num("x", rect), w = num("width", rect), full = num("width", svg.slice(0, svg.indexOf(">")));
+  if (!(x >= 0 && w > 0 && full > 0) || img.clientWidth <= scroll.clientWidth) return;
+  const k = img.clientWidth / full;
+  scroll.scrollLeft = Math.max(0, (x + w / 2) * k - scroll.clientWidth / 2);
+}
 function typestatePanel(t) {
   const box = el("section", "machine");
   box.setAttribute("aria-label", "Typestate of " + String(t.role || ""));
@@ -319,6 +330,7 @@ function typestatePanel(t) {
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(t.svg);
     const scroll = el("div", "mscroll"); scroll.tabIndex = 0; scroll.setAttribute("aria-label", "Typestate drawing, scrolls sideways");
     scroll.appendChild(img); box.appendChild(scroll);
+    img.addEventListener("load", () => startInView(scroll, img, t.svg), { once: true });
     // the file's requirements over this protocol, read where the role rests
     // (selfhost.mcp.protocol-view.typestate-properties)
     if (t.walk && typeof t.walk === "object") box.appendChild(el("div", "", String(t.walk.reading || t.walk.note || "")));

@@ -535,30 +535,30 @@ def machineFor (args : Json) (machines : Json) (drawing : Json) : Except String 
 checker's truth at each of its nodes, and where the role rests at each global state
 (RoleStates.walk). An entry of a protocol the list holds an allows for is left out, as is one checked
 with allowing. Answers the walk's summary and, per entry, its JSON with how to mark a state. -/
-def typestateProperties (args : Json) (p : Protocol) (role : String) : Json × List (Json × (String → Nat × Nat)) := Id.run do
+def typestateProperties (args : Json) (p : Protocol) (name : String) (global : Global String) (role : String) : Json × List (Json × (String → Nat × Nat)) := Id.run do
   let .ok (_, acc) := Session.Text.readMaps p.lean | return (Json.null, [])
   let entries := (acc.reqMap.getD #[]).toList
-  if entries.any (fun (_, e) => match e with | .allows n _ _ => n == p.name | _ => false) then return (Json.null, [])
+  if entries.any (fun (_, e) => match e with | .allows n _ _ => n == name | _ => false) then return (Json.null, [])
   let mine := entries.filterMap fun (id, e) => match e with
-    | .formula n φ => if n == p.name then some (id, φ) else none
+    | .formula n φ => if n == name then some (id, φ) else none
     | _ => none
   if mine.isEmpty then return (Json.null, [])
   let b := SessionCtl.sessionBoundsOf args
   let cap := LeanFM.CallLimits.get args "typestateStates"
-  let .ok graph := p.global.stateGraph (min cap b.maxDraftStates)
-    | return (Json.mkObj [("note", Json.str s!"{p.name} has more than {min cap b.maxDraftStates} global states, so its requirements are not read on the typestate; {LeanFM.CallLimits.raise "typestateStates" cap}")], [])
-  let .ok l := p.global.project role | return (Json.null, [])
+  let .ok graph := global.stateGraph (min cap b.maxDraftStates)
+    | return (Json.mkObj [("note", Json.str s!"{name} has more than {min cap b.maxDraftStates} global states, so its requirements are not read on the typestate; {LeanFM.CallLimits.raise "typestateStates" cap}")], [])
+  let .ok l := global.project role | return (Json.null, [])
   let (start, methods) := l.machine
   match Session.RoleStates.walk graph role start methods with
   | .error e => return (Json.mkObj [("note", Json.str e)], [])
   | .ok w =>
-    let draft := graph.draft p.name (fun lab => Session.Types.secretPaths p.types lab) (conjunctsAt (conjunctTable p))
+    let draft := graph.draft name (fun lab => Session.Types.secretPaths p.types lab) (conjunctsAt (conjunctTable p))
     let total := graph.states.length
     let note := Json.mkObj [("states", toJson total), ("followed", toJson (total - w.unfollowed)),
-      ("reading", Json.str s!"{p.name}'s {total} global states walked with {role}'s typestate: {total - w.unfollowed} followed{if w.unfollowed == 0 then "" else s!", {w.unfollowed} not followed and counted at no state"}. A verdict is the requirement's truth at the first state; a mark says whether it holds from the global states where {role} rests in that state, as if the session began there, so a rule about what must come first can hold at the first state yet not from later ones")]
+      ("reading", Json.str s!"{name}'s {total} global states walked with {role}'s typestate: {total - w.unfollowed} followed{if w.unfollowed == 0 then "" else s!", {w.unfollowed} not followed and counted at no state"}. A verdict is the requirement's truth at the first state; a mark says whether it holds from the global states where {role} rests in that state, as if the session began there, so a rule about what must come first can hold at the first state yet not from later ones")]
     -- one checker model for every entry
     let .ok (states, truths) := LeanFM.Logic.truthByNodeMany draft (mine.map fun (_, φ) => Json.str φ) b
-      | return (note.setObjVal! "note" (Json.str s!"{p.name}'s checker model is larger than its bounds"), [])
+      | return (note.setObjVal! "note" (Json.str s!"{name}'s checker model is larger than its bounds"), [])
     -- each typestate state, with the checker's nodes at which the role rests in it
     let mut restsAt : Std.HashMap String (Array Nat) := {}
     for i in [0:states.size] do
@@ -585,8 +585,15 @@ def typestateFor (args : Json) (drawing : Json) : Except String Json := do
   let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, "")) (LeanFM.CallLimits.get args "outlineNodes")
   let some n := nodes[k]? | return drawing
   let roles := p.roles.filter (Outline.partRoles n.part).contains
-  -- the whole protocol: its satisfies entries read on the role's states
-  let (walkNote, props) := if k == 0 && roles.contains role then typestateProperties args p role else (Json.null, [])
+  -- a whole protocol, the main one or an included or defined one: its satisfies entries read on the
+  -- role's states
+  let whole : Option (String × Global String) :=
+    if k == 0 then some (p.name, p.global)
+    else if (n.kind == "include" || n.kind == "definition") && n.protocol != "" then some (n.protocol, n.part)
+    else none
+  let (walkNote, props) := match whole with
+    | some (name, g) => if roles.contains role then typestateProperties args p name g role else (Json.null, [])
+    | none => (Json.null, [])
   let ts := typestateDrawing n.part roles role n.label (themeOf args) (LeanFM.CallLimits.get args "layoutStates") props
   let ts := if walkNote == Json.null then ts else ts.setObjVal! "walk" walkNote
   return drawing.setObjVal! "typestate" ts

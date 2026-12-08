@@ -37,6 +37,24 @@ def startAt (svg : String) : String :=
 #guard props (tsOf leanfm 1 "Host") == #[] && (tsOf leanfm 1 "Host").getObjValD "walk" == Json.null
 #guard (props view).all fun p => !(str p "id").startsWith "A launched server"
 
+-- an included protocol's part: its own entries, read on the part as the file includes it; the
+-- includer's are not listed there, nor a choice's inside it
+def incText := "protocol Q (A, B) { M from A to B; choice { N from B to A; } or { R from B to A; } }\n" ++
+  "protocol P (A, B) { include Q A B; Done from A to B; }\n" ++
+  "requirements {\n  \"Every M is answered\" => Q satisfies (stronglyImplies (on M) (allUnless (not stop) (or (on N) (on R))));\n" ++
+  "  \"P can end\" => P satisfies (always (possibly stop));\n}"
+def nodeOf (text kind : String) : Nat :=
+  match parseProtocol (Json.mkObj [("lean", Json.str text)]) with
+  | .ok p => let (ns, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, "")) 200
+    ((ns.find? (·.kind == kind)).map (·.id)).getD 0
+  | .error _ => 0
+def incA : Json := tsOf incText (nodeOf incText "include") "A"
+#guard (props incA).map (str · "id") == #["Every M is answered"]
+#guard str (incA.getObjValD "walk") "reading" |>.startsWith "Q's "
+#guard (find incA "Every M is answered").getObjValD "verdict" == Json.bool true
+#guard (props (tsOf incText 0 "A")).map (str · "id") == #["P can end"]
+#guard props (tsOf incText (nodeOf incText "choice") "A") == #[]
+
 -- the walk: a sessions block remembers what follows it, and a parallel holds one state per branch
 def walkWith (text role : String) : Option (Walk × Nat) :=
   match parseProtocol (Json.mkObj [("lean", Json.str text)]) with
