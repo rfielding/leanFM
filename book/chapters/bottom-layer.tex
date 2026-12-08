@@ -72,7 +72,10 @@ four checks all read the same board \texttt{b1}.
 
 \noindent The file \path{projects/GoServer/spec/Board.tla} has the rest: the suicide test, the
 conjuncts on the primed variables, \texttt{Pass}, \texttt{Init}, \texttt{Next} and the invariant
-\texttt{Inv}. No tool in this repository checks it; TLC would.
+\texttt{Inv}. LeanFM does not read it. \texttt{make tlc} in the GoServer project runs TLC on it
+and compares TLC's counts with the Lean exploration's at the end of this chapter: 612 distinct states
+against 612 positions expanded, and 1525 states generated against 1524 moves played plus the one
+initial state. Agreeing counts are evidence that the two files compute the same moves, not a proof.
 
 \section{The same move in Lean}
 

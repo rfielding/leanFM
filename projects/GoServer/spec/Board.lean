@@ -6,7 +6,8 @@ This is the bottom layer under GoServer's protocol. The protocol (spec/GoServer.
 `PlayMove` may arrive; this file says what one move does to the board. It is the handler of one
 message, so nothing interleaves inside it: share memory by communicating leaves a plain function
 to specify, not a TLA+-style relation over every thread's steps. spec/Board.tla says the same in
-TLA+, for comparison only; LeanFM reads and checks only this file.
+TLA+, for comparison only; LeanFM reads only this file, and `make tlc` checks that TLC's counts on
+the TLA+ agree with `explore2`'s.
 
 The move, in words. The board is stored with a border: rows 0 and `n + 1` and columns 0 and
 `n + 1` are coloured `border`, and the playable points are 1 to `n` both ways, so every playable

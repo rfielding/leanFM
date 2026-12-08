@@ -1,6 +1,7 @@
 ---------------------------- MODULE Board ----------------------------
 (* One move of n-player Go, the same algorithm as spec/Board.lean, in TLA+ for comparison only.  *)
-(* LeanFM reads and checks only the Lean; no tool in this repository checks this file.           *)
+(* LeanFM reads only the Lean. make tlc runs TLC on this file and compares its counts with       *)
+(* Lean's explore2: evidence that the two compute the same moves, not a proof.                   *)
 (* Suicide is legal. Ko, where a game has it, only makes some points illegal to play; it would *)
 (* add a condition to Place's guard and change nothing else.                                    *)
 EXTENDS Naturals, FiniteSets

@@ -8,8 +8,19 @@ DEPS_check += go
 DEP_go_test := command -v go || test -x $(LEANFM)/.toolchains/go/bin/go
 DEP_go_for := the Go app checks
 DEP_go_run := make -C $(LEANFM) go-toolchain
+# make tlc: TLC on spec/Board.tla against Lean's explore2 (requirement "TLC agrees with the board's exploration")
+ARTIFACTS += tlc
+TLA2TOOLS ?= $(firstword $(wildcard $(LEANFM)/.toolchains/tla2tools.jar) $(lastword $(sort $(wildcard $(HOME)/.vscode/extensions/tlaplus.vscode-ide-*/tools/tla2tools.jar))) $(LEANFM)/.toolchains/tla2tools.jar)
+DEPS_tlc += leanfm python3 java tla2tools
+DEP_java_test := command -v java
+DEP_java_for := TLC, the TLA+ model checker
+DEP_java_apt := default-jre-headless
+DEP_java_brew := openjdk
+DEP_tla2tools_test := test -f "$(TLA2TOOLS)"
+DEP_tla2tools_for := TLC (set TLA2TOOLS to the jar)
+DEP_tla2tools_run := mkdir -p $(LEANFM)/.toolchains && curl -fL -o $(LEANFM)/.toolchains/tla2tools.jar https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar
 
-.PHONY: all check spec-check views book app-check run stop browser-check tour clean
+.PHONY: all check spec-check tlc views book app-check run stop browser-check tour clean
 
 # Canonical LeanFM project check: compiles spec/Requirements.lean and
 # spec/Implementation.lean in the sandbox, validates both and the proto,
@@ -25,6 +36,10 @@ spec-check:
 	  Project.Requirements.requirements Project.Implementation.implementation
 	@# the generated session module compiles: each indexed form declared once (selfhost.session.dependent)
 	cd $(LEANFM) && lake env lean $(CURDIR)/spec/generated/Payload.lean
+
+tlc: need-tlc
+	python3 -I scripts/tlc_check.py --self-test
+	python3 -I scripts/tlc_check.py $(CURDIR) $(LEANFM) "$(TLA2TOOLS)"
 
 # State-machine figures for every task, derived from spec/tasks.json into renders/.
 views: need-views
