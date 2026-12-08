@@ -175,7 +175,8 @@ def readScenario (steps : List String) : List String × List (Bool × List Strin
   let ss := Ears.stepsOf steps
   let whenW := wordsOf (" ".intercalate ((ss.filter (·.1 == "WHEN")).map (·.2)))
   let thens := (ss.filter (·.1 == "THEN")).flatMap fun (_, t) => (Ears.clauses t).map fun c =>
-    (Ears.forbids c, (wordsOf c).filter (!modalWords.contains ·))
+    -- a possibility to leave a message out (be able to not send) forbids nothing
+    (Ears.forbids c && !Ears.saysMay c, (wordsOf c).filter (!modalWords.contains ·))
   (whenW, thens)
 
 /-- The pairs of scenarios in `xs` (each a label and its steps), with `ys` beside them (compared with

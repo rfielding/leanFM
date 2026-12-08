@@ -237,6 +237,8 @@ structure Translation where
   deadline : String := ""
   /-- the role an ability names (canEnsure, canPrevent: selfhost.logic.atl) -/
   role : String := ""
+  /-- a response of several parts (shapes all, allIf, allMay): each part's messages and shape -/
+  parts : List (List String × String) := []
   deriving Repr, Inhabited
 
 /-! ### Response shapes (clause selfhost.requirements.ears.shapes) -/
@@ -328,6 +330,54 @@ def canPhrase (trig resp : String) : Option (String × Option String) :=
     let before := (resp.take (verbAt.foldl min resp.length)).toString
     (k, (subjectIn before).orElse fun _ => subjectIn trig)
 
+/-- Whether a response part states a possibility: MAY (and neither SHALL nor MUST), or be able to. -/
+def saysMay (p : String) : Bool :=
+  (saysWord p "MAY" && !saysWord p "SHALL" && !saysWord p "MUST") || ((upper p).splitOn "BE ABLE TO").length > 1
+
+/-- A response of several parts, each naming messages of the protocol, for one trigger `t`: their
+conjunction (selfhost.requirements.ears.shapes). With no possibility among them, each part is read alone
+and the formulas are joined by and. When every part is a possibility, the parts it sends are one run in
+the order written, and the parts it forbids hold after the last of them. A mix, or only forbidden parts
+under a possibility, stays sorry. -/
+def conjoined (messages : List String) (pat : Pattern) (unknown : List String) (t : String)
+    (parts : List String) (ifPattern : Bool) (respWord : String) : Translation :=
+  let read := parts.map fun p => (p, responsesIn messages p)
+  match read.findSome? (fun (p, r) => match r with | .error e => some (p, e) | .ok _ => none) with
+  | some (p, e) => { pattern := pat, formula := none, why := s!"its {respWord} part \"{p}\" {e}", unknown }
+  | none =>
+  let ok := read.filterMap fun (p, r) => match r with | .ok ms => some (p, ms) | .error _ => none
+  let forbidden (p : String) (ms : List String) := ms.any (forbidsMessage p ·)
+  let all := (ok.flatMap (·.2)).eraseDups
+  if ok.all (saysMay ·.1) then
+    let pos := ok.filter fun (p, ms) => !forbidden p ms
+    let neg := ok.filter fun (p, ms) => forbidden p ms
+    if pos.isEmpty then
+      { pattern := pat, formula := none, why := s!"its {respWord} only forbids messages under a possibility, which LeanFM does not translate yet", unknown }
+    else
+      let nevers := neg.map fun (_, ms) => s!"(never {anyOn ms})"
+      let tail : Option String := match nevers with
+        | [] => none
+        | [n] => some n
+        | ns => some ("(and " ++ " ".intercalate ns ++ ")")
+      let rec nest : List (List String) → String
+        | [] => ""
+        | [ms] => match tail with
+          | none => s!"(possibly {anyOn ms})"
+          | some n => s!"(possibly (and {anyOn ms} {n}))"
+        | ms :: rest => s!"(possibly (and {anyOn ms} {nest rest}))"
+      { pattern := pat, formula := some s!"(possibly (and (on {t}) {nest (pos.map (·.2))}))", why := "", unknown,
+        trigger := t, response := all.headD "", responses := all, shape := "allMay",
+        parts := (pos.map fun (_, ms) => (ms, "may")) ++ (neg.map fun (_, ms) => (ms, "mayNot")) }
+  else if ok.any (saysMay ·.1) then
+    { pattern := pat, formula := none, why := s!"its {respWord} mixes a possibility with an obligation, which LeanFM does not translate yet", unknown }
+  else
+    let fs := ok.map fun (p, ms) => (ms, shapeFormula t ms (forbidden p ms) p ifPattern)
+    let guarantee := fs.all fun (_, (_, sh)) => sh == "never" || sh == "before"
+    { pattern := if guarantee then .unwanted else pat,
+      formula := some ("(and " ++ " ".intercalate (fs.map (·.2.1)) ++ ")"), why := "", unknown,
+      trigger := t, response := all.headD "", responses := all, shape := if ifPattern then "allIf" else "all",
+      parts := fs.map fun (ms, (_, sh)) => (ms, sh) }
+
 /-- The shared core of both translators (selfhost.requirements.ears.shapes, .conversation): a trigger and
 a response read by shape, in order: the conversation itself, NOT `Y` until `Z`, then the response's
 shapes. `forbids` says whether the response forbids one of the given messages; `trigWord` and
@@ -372,7 +422,12 @@ def shaped (messages : List String) (pat : Pattern) (unknown : List String) (tri
     { pattern := if forbid || shape == "before" then .unwanted else pat, formula := some f, why := "", unknown,
       trigger := t, response := ms.headD "", responses := ms, shape }
   | .error e, _ => { pattern := pat, formula := none, why := s!"its {trigWord} {e}", unknown }
-  | _, .error e => { pattern := pat, formula := none, why := s!"its {respWord} {e}", unknown }
+  | .ok t, .error e =>
+    -- several parts, each naming messages: their conjunction
+    let parts := (clauses resp).filter fun c => !((quoted c).filter messages.contains).isEmpty
+    if e == "names two messages" && parts.length ≥ 2 && !forbidsMessage trig t then
+      conjoined messages pat unknown t parts ifPattern respWord
+    else { pattern := pat, formula := none, why := s!"its {respWord} {e}", unknown }
 
 /-- A translation with its deadline kept: on a liveness shape, the formula stays and carries the
 deadline; on any other, it stays sorry, saying so. -/
@@ -454,7 +509,11 @@ where scenarioBody (messages : List String) (steps : List String) : Translation 
     { pattern := pat, formula := none, why := "its THEN says SHOULD, a recommendation rather than an obligation or a possibility, which LeanFM does not translate yet", unknown }
   else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
     { pattern := pat, formula := none, why := "a GIVEN naming a message is not translated yet", unknown }
-  else shaped messages pat unknown (part "WHEN") (stateThen (part "GIVEN") thenText) forbids false "WHEN" "THEN"
+  else
+    -- THEN steps that each name messages are the parts of one response (selfhost.requirements.ears.shapes)
+    let named := (ss.filter (·.1 == "THEN")).filter fun (_, st) => !((quoted st).filter messages.contains).isEmpty
+    let resp := if named.length ≥ 2 then ", and ".intercalate (named.map (·.2)) else thenText
+    shaped messages pat unknown (part "WHEN") (stateThen (part "GIVEN") resp) forbids false "WHEN" "THEN"
 
 /-! ## Terms (clause selfhost.requirements.openspec.terms)
 
@@ -516,6 +575,20 @@ def earsOf (name : String) (tr : Translation) : String :=
     | "canPrevent" => s!"WHEN `{tr.trigger}` is sent THE `{tr.role}` SHALL be able to prevent {rs}"
     | "beforeEnd" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs} before the conversation ends"
     | "inevitably" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL send {rs}"
+    | "all" | "allIf" | "allMay" =>
+      let phrase := fun ((ms, sh) : List String × String) =>
+        let r := " or ".intercalate (ms.map fun m => s!"`{m}`")
+        match sh with
+        | "never" => s!"SHALL NOT send {r}"
+        | "before" => s!"SHALL have already sent {r}"
+        | "next" => s!"SHALL send {r} next"
+        | "beforeEnd" => s!"SHALL send {r} before the conversation ends"
+        | "may" => s!"SHALL be able to send {r}"
+        | "mayNot" => s!"SHALL be able to not send {r}"
+        | _ => s!"SHALL send {r}"
+      let body := ", and ".intercalate (tr.parts.map phrase)
+      if tr.shape == "allIf" then s!"IF `{tr.trigger}` is sent THEN THE SYSTEM {body}"
+      else s!"WHEN `{tr.trigger}` is sent THE SYSTEM {body}"
     | _ => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs}"
   | none =>
     -- no backquote and no SHALL, so the sentence reads back as no EARS pattern: sorry

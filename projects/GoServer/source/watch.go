@@ -5,8 +5,8 @@ package goserver
 // proof:a slow watcher never delays play; proof:watch streams are never unbounded;
 // proof:a watch stream never outlives its client or the server.
 //
-// A watcher is one open watch stream: protocol WatchGameP opens it, and PlayMoveP's MoveNotice goes
-// to it. A notice only says "fetch GameState now"; it may be lost, so nothing depends on it. ServerCore
+// A watcher is one open watch stream: protocol WatchGameP opens it, and PlayMoveP's MoveNotice and
+// BotTurnP's BotMoveNotice go to it. A notice only says "fetch GameState now"; it may be lost, so nothing depends on it. ServerCore
 // offers each notice without blocking: a watcher whose queue is full is dropped, its channel closed,
 // and its browser reconnects and fetches the state again.
 
@@ -36,6 +36,16 @@ type MoveNotice struct {
 	Kind   string `json:"kind"`
 	X      uint32 `json:"x"`
 	Y      uint32 `json:"y"`
+	// Bot marks a bot's or an autopilot's move, written as BotMoveNotice with the same fields.
+	Bot bool `json:"-"`
+}
+
+// Event is the server-sent event name the notice is written with.
+func (n MoveNotice) Event() string {
+	if n.Bot {
+		return "BotMoveNotice"
+	}
+	return "MoveNotice"
 }
 
 type watcher struct {
@@ -114,9 +124,9 @@ func (s *ServerCore) WatcherCount(gameID string) int {
 }
 
 // noticeLocked offers the move to every watcher of the game without blocking. Called under s.mu
-// on PlayMove's success path only.
-func (s *ServerCore) noticeLocked(gameID string, rec MoveRecord) {
-	n := MoveNotice{GameID: gameID, MoveNo: rec.MoveNo, Seat: rec.Seat, Kind: rec.Kind, X: rec.X, Y: rec.Y}
+// on PlayMove's success path (bot false) and when a bot's result is applied (bot true) only.
+func (s *ServerCore) noticeLocked(gameID string, rec MoveRecord, bot bool) {
+	n := MoveNotice{GameID: gameID, MoveNo: rec.MoveNo, Seat: rec.Seat, Kind: rec.Kind, X: rec.X, Y: rec.Y, Bot: bot}
 	for w := range s.watchers[gameID] {
 		select {
 		case w.ch <- n:

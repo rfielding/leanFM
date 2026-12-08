@@ -459,7 +459,7 @@ def main : IO Unit := do
   let selfc ← tool "session_ctl" (ctl (withLean leanfm [("faithful", Json.mkObj [("lean", Json.str leanfm)])]))
   write "ctl-leanfm-self.tex" (listing (str selfc "reading"))
   let gsm := goserver.replace "SignInRefused from Server to Person cause i status 401;\n      continue SignIn;" "SignInRefused from Server to Person cause i status 401;"
-  let gsc ← tool "session_ctl" (ctl (withLean goserver [("faithful", Json.mkObj [("lean", Json.str gsm)])]))
+  let gsc ← tool "session_ctl" (ctl (withLean goserver [("faithful", Json.mkObj [("lean", Json.str gsm)]), ("limits", Json.mkObj [("states", toJson (100000 : Nat))])]))
   write "ctl-goserver-mutant.tex" (listing (str gsc "reading"))
   let draftOf := fun (s : String) => (Json.parse s).toOption.getD Json.null
   let two := draftOf "{\"id\": \"x\", \"states\": [\"s0\", \"s1\", \"s2\", \"s3\"], \"initial\": \"s0\", \"terminals\": [\"s3\"], \"transitions\": [{\"src\": \"s0\", \"dst\": \"s1\", \"message\": \"a\"}, {\"src\": \"s0\", \"dst\": \"s2\", \"message\": \"a\"}, {\"src\": \"s1\", \"dst\": \"s3\", \"message\": \"b\"}, {\"src\": \"s2\", \"dst\": \"s3\", \"message\": \"c\"}]}"

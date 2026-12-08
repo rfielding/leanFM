@@ -412,6 +412,16 @@ structure MoveNotice where
   y : Nat
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
+/-- A bot's or an autopilot's applied move, told to the game's watchers as MoveNotice tells a person's; its own name, so a watcher tells a game's turns from a person's move session by the first message. -/
+structure BotMoveNotice where
+  gameId : String -- link
+  moveNo : Nat
+  seat : Nat
+  kind : String
+  x : Nat
+  y : Nat
+  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
+
 structure BotTurn where
   gameId : String -- link
   turnSeq : Nat
@@ -773,6 +783,17 @@ def BotMoveChosen.within (t : BotTurn) (raw : BotMoveChosen) : Except String (Bo
   if h : (raw.turnSeq = t.turnSeq) then .ok ⟨raw, h⟩
   else .error "BotMoveChosen refused: it needs c.turnSeq = t.turnSeq"
 
+/-- A BotMoveNotice whose bounds from earlier messages hold (n.gameId = c.gameId): only BotMoveNotice.within builds one. -/
+structure BotMoveNotice.Within (c : BotMoveChosen) where
+  private mk ::
+  val : BotMoveNotice
+  bound : (val.gameId = c.gameId)
+
+/-- Check a raw BotMoveNotice: the typed value, or a refusal naming what it needs. -/
+def BotMoveNotice.within (c : BotMoveChosen) (raw : BotMoveNotice) : Except String (BotMoveNotice.Within c) :=
+  if h : (raw.gameId = c.gameId) then .ok ⟨raw, h⟩
+  else .error "BotMoveNotice refused: it needs n.gameId = c.gameId"
+
 /-- A RequestRejected whose bounds from earlier messages hold (x.requestId = g.requestId): only RequestRejected.within_x_CreateGame builds one. -/
 structure RequestRejected.Within_x_CreateGame (g : CreateGame) where
   private mk ::
@@ -994,6 +1015,7 @@ inductive Payload where
   | gameStarted (m : GameStarted)
   | botTurn (m : BotTurn)
   | botMoveChosen (m : BotMoveChosen)
+  | botMoveNotice (m : BotMoveNotice)
   | joinGame (m : JoinGame)
   | gameJoined (m : GameJoined)
   | watchGame (m : WatchGame)

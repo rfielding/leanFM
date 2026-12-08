@@ -24,3 +24,15 @@ bot-turn-p: the requirements of OpenSpec area bot-turn-p restated in EARS by ope
 #### Acceptance Criteria
 
 1. WHEN `BotMoveChosen` is sent THE SYSTEM SHALL be able to send `Stale`
+
+### Requirement 4: Watchers are told of every applied bot move
+
+#### Acceptance Criteria
+
+1. WHEN `Applied` is sent THE SYSTEM SHALL send `BotMoveNotice`
+
+### Requirement 5: A stale bot result is told to no one
+
+#### Acceptance Criteria
+
+1. IF `Stale` is sent THEN THE SYSTEM SHALL NOT send `BotMoveNotice`

@@ -355,7 +355,7 @@ func watchGame(s *goserver.ServerCore) http.HandlerFunc {
 			case <-r.Context().Done():
 				return
 			case n, open := <-watch.Notices():
-				if !open || !send(sseFrame("MoveNotice", n)) {
+				if !open || !send(sseFrame(n.Event(), n)) {
 					return
 				}
 			case <-tick.C:

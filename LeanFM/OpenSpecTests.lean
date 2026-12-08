@@ -72,6 +72,9 @@ def noReconnect : Change := { name := "no-reconnect", deltas := [deltaOf "sync" 
 #guard let fs := contradictions syncMain [noReconnect]
   fs.length == 1 && has fs "change no-reconnect: scenarios Reconnection / Dropped and No Reconnection / Dropped contradict" &&
   has fs "when the connection drops unexpectedly" && has fs "forbids \"the system attempt to reconnect\"" && has fs "decided from the words alone"
+-- being able to send a message and being able to not send it hold together: no contradiction
+def mayBoth : Change := { name := "may-both", deltas := [deltaOf "sync" "## ADDED Requirements\n\n### Requirement: Maybe\nThe system MAY reconnect.\n\n#### Scenario: Either\n- **WHEN** the connection drops unexpectedly\n- **THEN** the system SHALL be able to attempt to reconnect\n\n#### Scenario: Or not\n- **WHEN** the connection drops unexpectedly\n- **THEN** the system SHALL be able to not attempt to reconnect\n"] }
+#guard contradictions [] [mayBoth] == []
 -- and it is among openspec_check's findings
 #guard has (findings syncMain [noReconnect] none_) "contradict: when the connection drops unexpectedly"
 -- a change that modifies Reconnection away replaces it, so nothing is left to contradict

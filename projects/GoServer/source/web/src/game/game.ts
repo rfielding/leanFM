@@ -43,7 +43,7 @@ export class GameCtl {
 
   // ---------- the watch stream (POST /api/watch_game, read as server-sent events) ----------
   // A notice only says "fetch now": the board always comes from GameState, which is fetched on
-  // every WatchStarted (each connect and reconnect) and every MoveNotice, and polled meanwhile. A
+  // every WatchStarted (each connect and reconnect), every MoveNotice and BotMoveNotice, and polled meanwhile. A
   // proxy that cuts or buffers the stream makes the view slower, never wrong.
   private watch() {
     if (!this.alive || this.watchAbort) return;
@@ -69,7 +69,7 @@ export class GameCtl {
     let name = '';
     for (const line of frame.split('\n')) if (line.startsWith('event: ')) name = line.slice(7);
     if (name === 'WatchStarted') { this.watchRetry = WATCH_RETRY_MS; void this.refresh(); }
-    else if (name === 'MoveNotice') void this.refresh();
+    else if (name === 'MoveNotice' || name === 'BotMoveNotice') void this.refresh();
   }
   private rewatch() {
     if (!this.alive) return;

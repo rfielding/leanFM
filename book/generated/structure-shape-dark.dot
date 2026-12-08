@@ -3,7 +3,7 @@ node [shape=box, style="rounded,filled", color="#e5e7eb", penwidth=1.4, fontname
 edge [color="#9ca3af", arrowsize=0.8, penwidth=1.4];
 subgraph level_0 { rank=same; "level 0" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.Ears" [label="Ears
-≈500 lines", fillcolor="#172554"];
+≈600 lines", fillcolor="#172554"];
 }
 subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.Artifacts" [label="Artifacts

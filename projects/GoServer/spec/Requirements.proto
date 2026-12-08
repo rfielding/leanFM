@@ -278,6 +278,16 @@ message MoveNotice {
   uint32 x = 5;
   uint32 y = 6;
 }
+// A bot's or an autopilot's applied move, told to the game's watchers as MoveNotice tells a person's;
+// its own name, so a watcher tells a game's turns from a person's move session by the first message.
+message BotMoveNotice {
+  string game_id = 1; // link
+  uint32 move_no = 2;
+  uint32 seat = 3;
+  string kind = 4;
+  uint32 x = 5;
+  uint32 y = 6;
+}
 message BotTurn {
   string game_id = 1; // link
   uint64 turn_seq = 2;

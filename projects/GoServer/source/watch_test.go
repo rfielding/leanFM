@@ -1,6 +1,6 @@
 package goserver
 
-// Requirement refs: property:watchers are told of played moves; proof:a refused move never notifies;
+// Requirement refs: property:watchers are told of played moves; property:watchers are told of bot moves; proof:a refused move never notifies;
 // proof:watching never crosses authority or scope; proof:a slow watcher never delays play;
 // proof:watch streams are never unbounded; proof:a watch stream never outlives its client or the server.
 
@@ -186,5 +186,40 @@ func TestSignOutEndsWatchers(t *testing.T) {
 	}
 	if tb.s.SessionLive(tb.bob) || tb.s.WatcherCount(tb.game) != 1 || pending(keep) != 0 {
 		t.Fatal("sign-out ended the wrong watchers")
+	}
+}
+
+func TestWatcherIsToldOfABotMove(t *testing.T) {
+	tb := newTable(t, CreateGame{BoardSize: 5, Seats: 2})
+	tb.s.botBudgetOverride = 5 * time.Millisecond
+	tb.s.Handle(TakeSeat{SessionID: tb.alice, GameID: tb.game, Seat: 2, RequestID: tb.id()})
+	w := tb.watch(t, tb.alice)
+	tb.s.Handle(StartGame{SessionID: tb.alice, GameID: tb.game, RequestID: tb.id()})
+	// seat 1 is a bot's: its first move is applied and told, marked Bot
+	select {
+	case n := <-w.Notices():
+		if !n.Bot || n.Event() != "BotMoveNotice" || n.GameID != tb.game || n.MoveNo != 0 || n.Seat != 1 {
+			t.Fatalf("notice: %+v", n)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no notice after the bot's move")
+	}
+}
+
+func TestStaleBotResultNotifiesNoOne(t *testing.T) {
+	tb := playingTable(t)
+	w := tb.watch(t, tb.alice)
+	tb.s.mu.RLock()
+	g, _ := tb.s.findGame(tb.game)
+	seq := g.play.turnSeq
+	tb.s.mu.RUnlock()
+	// a result for an old turn revision, and one for a seat no bot controls, are applied to nothing
+	tb.s.applyBotResult(botJob{gameID: tb.game, seq: seq + 1}, SearchResult{})
+	tb.s.applyBotResult(botJob{gameID: tb.game, seq: seq}, SearchResult{})
+	if n := pending(w); n != 0 {
+		t.Fatalf("%d notices after stale bot results", n)
+	}
+	if tb.state(t, tb.alice).MoveNo != 0 {
+		t.Fatal("a stale bot result changed the game")
 	}
 }

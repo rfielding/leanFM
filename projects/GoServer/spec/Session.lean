@@ -403,6 +403,16 @@ structure MoveNotice where
   y : Nat
   deriving TypeName
 
+/-- A bot's or an autopilot's applied move, told to the game's watchers as MoveNotice tells a person's; its own name, so a watcher tells a game's turns from a person's move session by the first message. -/
+structure BotMoveNotice where
+  gameId : Link String
+  moveNo : Nat
+  seat : Nat
+  kind : String
+  x : Nat
+  y : Nat
+  deriving TypeName
+
 structure BotTurn where
   gameId : Link String
   turnSeq : Nat
@@ -615,11 +625,12 @@ protocol PlayMoveP (Person, Server, Watcher) given sessionId gameId {
 
 /-- One bot search, bound to its turn revision. The result is applied only if the turn it was
 dispatched for is still the current one; otherwise it is dropped. -/
-protocol BotTurnP (Server, Bot) {
+protocol BotTurnP (Server, Bot, Watcher) {
   t: BotTurn from Server to Bot;
   c: BotMoveChosen from Bot to Server cause t where c.turnSeq = t.turnSeq;
   choice {
     Applied at Server;
+    n: BotMoveNotice from Server to Watcher cause c where n.gameId = c.gameId;
   } or {
     Stale at Server;
   }
@@ -628,9 +639,9 @@ protocol BotTurnP (Server, Bot) {
 /-- The server's side of one turn: a bot (or autopilot) plays it, the seat's byo-yomi clock ends it, or a
 resigned seat passes. A person's own move ends it through PlayMoveP, in another session.
 Everything here is recorded at the server; people see it through GameState. -/
-protocol Turn (Server, Bot) {
+protocol Turn (Server, Bot, Watcher) {
   choice {
-    include BotTurnP Server Bot;
+    include BotTurnP Server Bot Watcher;
   } or {
     ClockRanOut at Server;
   } or {
@@ -639,9 +650,9 @@ protocol Turn (Server, Bot) {
 }
 
 /-- A first attempt: the person's move as one more branch of the turn. -/
-protocol TurnNaive (Person, Server, Bot) {
+protocol TurnNaive (Person, Server, Bot, Watcher) {
   choice {
-    include BotTurnP Server Bot;
+    include BotTurnP Server Bot Watcher;
   } or {
     ClockRanOut at Server;
   } or {
@@ -744,14 +755,14 @@ protocol WatchGameP (Person, Server) given sessionId gameId {
 /-- One game, a session of its own: its creator's CreateGame, answered by GameCreated, which mints the
 game's id; then the challenge, run by the creator, and the server's turns until the game finishes.
 A rejected CreateGame ends it. -/
-protocol GameP (Person, Server, Bot) given sessionId {
+protocol GameP (Person, Server, Bot, Watcher) given sessionId {
   g: CreateGame from Person to Server route "POST /api/create_game";
   choice {
     c: GameCreated from Server to Person cause g status 200;
     include Challenge Person Server with sessionId, gameId = c.gameId;
     loop Turns {
       choice {
-        include Turn Server Bot;
+        include Turn Server Bot Watcher;
         continue Turns;
       } or {
         Finished at Server;
@@ -820,7 +831,7 @@ protocol GoServer (Person, Server, Bot, Watcher) {
       include RoomChatP Person Server with sessionId = s.sessionId;
       continue Lobby;
     } or {
-      sessions { include GameP Person Server Bot with sessionId = s.sessionId; }
+      sessions { include GameP Person Server Bot Watcher with sessionId = s.sessionId; }
       continue Lobby;
     } or {
       j: JoinGame from Person to Server route "POST /api/join_game";
@@ -850,14 +861,15 @@ def goServer : Global Role := GoServer .person .server .bot .watcher
 def ps : List Role := [.person, .server]
 def sb : List Role := [.server, .bot]
 def psw : List Role := [.person, .server, .watcher]
+def sbw : List Role := [.server, .bot, .watcher]
 
 /-- The task groups, each with the roles that take part in it. -/
 def groups : List (String × Global Role × List Role) :=
   [ ("enterRoom", EnterRoomP .person .server, ps), ("createRoom", CreateRoomP .person .server, ps)
   , ("listGames", ListGamesP .person .server, ps), ("roomChat", RoomChatP .person .server, ps)
   , ("challenge", Challenge .person .server, ps)
-  , ("playMove", PlayMoveP .person .server .watcher, psw), ("botTurn", BotTurnP .server .bot, sb)
-  , ("turn", Turn .server .bot, sb)
+  , ("playMove", PlayMoveP .person .server .watcher, psw), ("botTurn", BotTurnP .server .bot .watcher, sbw)
+  , ("turn", Turn .server .bot .watcher, sbw)
   , ("proposeMerge", ProposeMergeP .person .server, ps), ("respondMerge", RespondMergeP .person .server, ps)
   , ("gameState", GameStateP .person .server, ps), ("watchGame", WatchGameP .person .server, ps) ]
 
@@ -869,7 +881,7 @@ def groups : List (String × Global Role × List Role) :=
 #guard goServer.issues roles == []
 
 -- The first attempt at a turn is not: the person's move races the server's clock and the bot.
-#guard (TurnNaive Role.person Role.server Role.bot).issues roles ==
+#guard (TurnNaive Role.person Role.server Role.bot Role.watcher).issues roles ==
   [ "no single role decides a choice, so it is a race: Server starts BotTurn or ClockRanOut; Person starts PlayMove" ]
 
 -- Nor is the first attempt at answering a merge: after MergeResponded the person cannot tell
@@ -964,15 +976,15 @@ def report : Json :=
         [("name", n), ("roles", strs (rs.map toString)), ("issues", strs (g.issues rs))])).toArray)
     , ("whole", strs (goServer.issues roles))
     , ("wholeCuts", strs (goServer.httpCuts isHttp mayCall))
-    , ("turnNaive", strs ((TurnNaive Role.person Role.server Role.bot).issues roles))
+    , ("turnNaive", strs ((TurnNaive Role.person Role.server Role.bot Role.watcher).issues roles))
     , ("respondMergeNaive", strs ((RespondMergeNaive Role.person Role.server).issues ps))
     , ("turnPushedCuts", strs ((TurnPushed Role.person Role.server Role.bot).httpCuts isHttp mayCall))
     , ("locals", Json.mkObj
         [ ("playMovePerson", localText (PlayMoveP .person .server .watcher) .person)
         , ("playMoveServer", localText (PlayMoveP .person .server .watcher) .server)
         , ("playMoveWatcher", localText (PlayMoveP .person .server .watcher) .watcher)
-        , ("turnServer", localText (Turn .server .bot) .server)
-        , ("turnBot", localText (Turn .server .bot) .bot)
+        , ("turnServer", localText (Turn .server .bot .watcher) .server)
+        , ("turnBot", localText (Turn .server .bot .watcher) .bot)
         , ("challengeServer", localText (Challenge .person .server) .server)
         , ("wholeBot", localText goServer .bot)
         , ("wholePerson", localText goServer .person)
@@ -989,7 +1001,7 @@ def main : IO Unit := do
     IO.println s!"{n}: {if is.isEmpty then "well formed" else toString is}"
   IO.println s!"GoServer (whole): {if (goServer.issues roles).isEmpty then "well formed" else toString (goServer.issues roles)}"
   IO.println s!"GoServer over HTTP: {if (goServer.httpCuts isHttp mayCall).isEmpty then "no cuts" else "cuts"}"
-  IO.println s!"TurnNaive: {(TurnNaive Role.person Role.server Role.bot).issues roles}"
+  IO.println s!"TurnNaive: {(TurnNaive Role.person Role.server Role.bot Role.watcher).issues roles}"
   IO.println s!"RespondMergeNaive: {(RespondMergeNaive Role.person Role.server).issues ps}"
   IO.println s!"TurnPushed over HTTP: {(TurnPushed Role.person Role.server Role.bot).httpCuts isHttp mayCall}"
   IO.FS.createDirAll "projects/GoServer/reports/session"

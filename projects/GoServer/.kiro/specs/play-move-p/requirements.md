@@ -29,7 +29,7 @@ play-move-p: the requirements of OpenSpec area play-move-p restated in EARS by o
 
 #### Acceptance Criteria
 
-1. The scenario "The stone in the corner is captured" does not go into EARS yet: its THEN names two messages
+1. WHEN `PlayMove` is sent THE SYSTEM SHALL be able to send `MovePlayed`, and SHALL be able to send `MoveNotice`
 2. WHEN `PlayMove` is sent THE SYSTEM SHALL be able to send `MovePlayed`
 3. WHEN `PlayMove` is sent THE SYSTEM SHALL be able to send `MovePlayed`
 
@@ -37,7 +37,7 @@ play-move-p: the requirements of OpenSpec area play-move-p restated in EARS by o
 
 #### Acceptance Criteria
 
-1. The scenario "A stone played into a held corner is removed" does not go into EARS yet: its THEN names two messages
+1. WHEN `PlayMove` is sent THE SYSTEM SHALL be able to send `MovePlayed`, and SHALL be able to send `MoveNotice`
 2. WHEN `PlayMove` is sent THE SYSTEM SHALL be able to send `MovePlayed`
 3. WHEN `PlayMove` is sent THE SYSTEM SHALL be able to send `MovePlayed`
 4. WHEN `PlayMove` is sent THE SYSTEM SHALL be able to send `MovePlayed`
@@ -72,10 +72,10 @@ play-move-p: the requirements of OpenSpec area play-move-p restated in EARS by o
 
 #### Acceptance Criteria
 
-1. The scenario "The occupied centre is refused" does not go into EARS yet: its THEN names two messages
+1. WHEN `PlayMove` is sent THE SYSTEM SHALL be able to send `RequestRejected`, and SHALL be able to not send `MoveNotice`
 
 ### Requirement 11: The turn goes round
 
 #### Acceptance Criteria
 
-1. The scenario "A pass by player 2 gives the turn to player 0" does not go into EARS yet: its THEN names two messages
+1. WHEN `PlayMove` is sent THE SYSTEM SHALL be able to send `MovePlayed`, and SHALL be able to send `MoveNotice`

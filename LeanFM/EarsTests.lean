@@ -25,7 +25,16 @@ def msgs := ["Pay", "Receipt", "Forged", "Reject"]
 #guard (translate msgs { id := "2.1", text := "WHILE the shop is open THE SYSTEM SHALL answer" }).why == "LeanFM does not translate the state-driven pattern yet"
 #guard (translate msgs { id := "x", text := "Payments are logged" }).why == "it follows no EARS pattern"
 #guard (translate msgs { id := "x", text := "WHEN the shop opens THE SYSTEM SHALL send a `Receipt`" }).why == "its trigger names no message of the protocol"
-#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` and a `Reject`" }).why == "its response names two messages"
+-- a response of several parts is their conjunction, each part read alone (selfhost.requirements.ears.shapes)
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` and a `Reject`" }).formula ==
+  some "(and (leadsTo (on Pay) (on Receipt)) (leadsTo (on Pay) (on Reject)))"
+#guard (translate msgs { id := "x", text := "WHEN `Pay` is sent THE SYSTEM SHALL send `Receipt`, and SHALL NOT send `Reject`" }).formula ==
+  some "(and (leadsTo (on Pay) (on Receipt)) (weaklyImplies (on Pay) (never (on Reject))))"
+#guard (translate msgs { id := "x", text := "IF `Pay` is sent THEN THE SYSTEM SHALL send `Receipt`, and SHALL send `Reject`" }).formula ==
+  some "(and (weaklyImplies (on Pay) (inevitably (on Receipt))) (weaklyImplies (on Pay) (inevitably (on Reject))))"
+-- a possibility and an obligation together stay sorry
+#guard (translate msgs { id := "x", text := "WHEN `Pay` is sent THE SYSTEM SHALL send `Receipt`, and MAY send `Reject`" }).why ==
+  "its response mixes a possibility with an obligation, which LeanFM does not translate yet"
 -- a backquoted name that is no message is reported, never silently sorry
 #guard (translate msgs { id := "x", text := "WHEN a `Refund` arrives THE SYSTEM SHALL send a `Receipt`" }).unknown == ["Refund"]
 -- tasks and the criteria their _Requirements_ lines name
@@ -41,6 +50,24 @@ def msgs := ["Pay", "Receipt", "Forged", "Reject"]
 #guard (translateScenario msgs ["GIVEN the position: player 0 to move ... .1. ...", "WHEN a `Forged` arrives", "THEN the server SHALL send `Reject`", "AND the position is: player 0 to move"]).formula == some "(possibly (and (on Forged) (possibly (on Reject))))"
 -- a GIVEN without a colon, or with none at all, leaves SHALL as written
 #guard (translateScenario msgs ["GIVEN the shop is open", "WHEN a `Forged` arrives", "THEN the server SHALL send `Reject`"]).formula == some "(leadsTo (on Forged) (on Reject))"
+-- a scenario's THEN steps, each naming a message, are the parts of one response
+def ms4 := ["Pay", "Receipt", "Notice", "Alarm"]
+#guard (translateScenario ms4 ["WHEN a `Pay` arrives", "THEN the shop SHALL send `Receipt`", "AND the shop SHALL send `Notice` to the watchers"]).formula ==
+  some "(and (leadsTo (on Pay) (on Receipt)) (leadsTo (on Pay) (on Notice)))"
+-- under a state, one run the protocol allows: the messages sent in the order written, the forbidden one never after them
+def stated := ["GIVEN the account: balance 3", "WHEN a `Pay` arrives", "THEN the shop SHALL send `Receipt`",
+  "AND the shop SHALL send `Notice` to the watchers", "AND the shop SHALL NOT send `Alarm`", "AND the account is: balance 1"]
+#guard (translateScenario ms4 stated).formula ==
+  some "(possibly (and (on Pay) (possibly (and (on Receipt) (possibly (and (on Notice) (never (on Alarm))))))))"
+-- the EARS written for it reads back as the same formula
+#guard let tr := translateScenario ms4 stated
+  earsOf "s" tr == "WHEN `Pay` is sent THE SYSTEM SHALL be able to send `Receipt`, and SHALL be able to send `Notice`, and SHALL be able to not send `Alarm`" &&
+  (translate ms4 { id := "s", text := earsOf "s" tr }).formula == tr.formula
+#guard let tr := translateScenario ms4 ["WHEN a `Pay` arrives", "THEN the shop SHALL send `Receipt`", "AND the shop SHALL NOT send `Alarm`"]
+  (translate ms4 { id := "s", text := earsOf "s" tr }).formula == tr.formula
+-- only forbidding under a state stays sorry
+#guard (translateScenario ms4 ["GIVEN the account: balance 3", "WHEN a `Pay` arrives", "THEN the shop SHALL NOT send `Alarm`",
+  "AND the shop SHALL NOT send `Notice`"]).why == "its THEN only forbids messages under a possibility, which LeanFM does not translate yet"
 #guard (translateScenario msgs ["GIVEN a `Pay` was made", "WHEN a `Forged` arrives", "THEN a `Reject` is sent"]).why == "a GIVEN naming a message is not translated yet"
 #guard (translateScenario msgs ["THEN a `Receipt` is sent"]).why == "it has no WHEN step"
 #guard (translateScenario msgs ["WHEN the customer orders", "THEN a `Receipt` is sent"]).why == "its WHEN names no message of the protocol"
@@ -148,8 +175,9 @@ def terms := [("the connection drops", "Pay"), ("reconnect", "Receipt")]
 #guard (translateScenario msgs ["WHEN a `Receipt` is sent", "THEN a `Pay` has been received before it"]).formula == some "(precedes (on Pay) (on Receipt))"
 #guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN the next message is a `Receipt` or a `Reject`"]).formula ==
   some "(stronglyImplies (on Pay) (allNext (or (on Receipt) (on Reject))))"
--- and still means both, so two messages joined by and stay sorry; a timing before is still a time bound
-#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` and a `Reject` are sent"]).why == "its THEN names two messages"
+-- and still means both: two messages joined by and are both required, never one of them; a timing before is still a time bound
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` and a `Reject` are sent"]).formula ==
+  some "(and (leadsTo (on Pay) (on Receipt)) (leadsTo (on Pay) (on Reject)))"
 #guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent before noon"]).formula == none
 -- written as EARS and read back, each shape gives its scenario's formula; an order is written with IF
 def shaped : List (String × List (String × List String)) :=

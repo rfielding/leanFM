@@ -612,7 +612,7 @@ func (s *ServerCore) playMove(r PlayMove) any {
 		}
 		rec := s.applyLocked(g, m, "person", nil)
 		// only here, on the success path: a refusal or a replay (the cached answer) tells no one
-		s.noticeLocked(g.id, rec)
+		s.noticeLocked(g.id, rec, false)
 		return MovePlayed{GameID: g.id, MoveNo: rec.MoveNo, Seat: rec.Seat, Kind: rec.Kind, X: rec.X, Y: rec.Y, Captured: rec.Captured, Victims: rec.Victims, Suicide: rec.Suicide, RequestID: r.RequestID}
 	})
 }
@@ -811,7 +811,8 @@ func (s *ServerCore) applyBotResult(job botJob, res SearchResult) {
 	if st.autopilot {
 		source = "autopilot"
 	}
-	s.applyLocked(g, m, source, summarize(g.play.geom, job.state, res))
+	rec := s.applyLocked(g, m, source, summarize(g.play.geom, job.state, res))
+	s.noticeLocked(g.id, rec, true)
 }
 
 func summarize(geom *Geom, root *State, res SearchResult) *SearchSummary {

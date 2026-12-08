@@ -9,10 +9,7 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 
 ## Not translated yet
 
-- play-move-p 4.1 (A group with no liberty is captured): its THEN names two messages
-- play-move-p 5.1 (Suicide is legal and costs the mover): its THEN names two messages
-- play-move-p 10.1 (A move on an occupied point is refused): its THEN names two messages
-- play-move-p 11.1 (The turn goes round): its THEN names two messages
+- none
 
 ## Possible, and named by no scenario: what must follow each?
 
