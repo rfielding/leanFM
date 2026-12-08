@@ -6,7 +6,7 @@ uses. The roots, generously (a name a script mentions keeps every declaration it
   product  the programs (every lean_exe root: Server, McpServer, Validate, Diagrams, Main,
            LeanFM.CtlRatioMain), the tests, the library
            files run as scripts (RequirementsCheck), the check scripts at the root,
-           every name a test file mentions (its #guard lines and examples declare nothing to walk), the theorems the proofs cite, the names LeanFM's specification cites and the Lean names a script
+           every name a test file or a project's spec file mentions (#guard lines and examples declare nothing to walk; project specs are run as scripts), the theorems the proofs cite, the names LeanFM's specification cites and the Lean names a script
            writes into a driver it compiles (scripts/spec_check.py);
   book     the scripts and modules of the book package (book/lean).
 Writes reports/reach.md: by module, what only the book reaches (to move into book/lean) and what nothing
@@ -79,7 +79,10 @@ def main():
     # a test module ends in Tests or Test, or sits in a directory that does (SessionToolsTests/Part1.lean)
     tests = [os.path.relpath(f, ROOT) for f in glob.glob(os.path.join(ROOT, "LeanFM/**/*.lean"), recursive=True)
              if is_test(os.path.relpath(f, ROOT)[:-len(".lean")].replace(os.sep, "."))]
-    keep_toks = tokens(CHECKS + tests, keep)
+    # a project's spec files are run as scripts (make views, spec-check), not built here: every name
+    # they mention is a root
+    projects = [os.path.relpath(f, ROOT) for f in glob.glob(os.path.join(ROOT, "projects/*/spec/**/*.lean"), recursive=True)]
+    keep_toks = tokens(CHECKS + tests + projects, keep)
     book_files = [os.path.relpath(f, ROOT) for f in glob.glob(os.path.join(ROOT, "book/lean/**/*.lean"), recursive=True)]
     for r in PRODUCT:
         run(os.path.join(WORK, f"product-{r}.json"), r, keep_toks)
