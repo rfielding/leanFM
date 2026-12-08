@@ -50,6 +50,7 @@ def registry : List Limit :=
   , ⟨"instanceStates", 2000, "states", "states of session_instances' instances interleaved"⟩
   , ⟨"outlineNodes", 1500, "nodes", "nodes of session_explore's and protocol_view's tree"⟩
   , ⟨"layoutStates", 400, "states", "states of a state machine given a layout"⟩
+  , ⟨"typestateStates", 2000, "states", "global states a whole protocol's requirements are read on a role's typestate over"⟩
   -- a Markov chain's states (selfhost.mcp.limits.everywhere)
   , ⟨"chainStates", 96, "states", "states of the Markov chain session_mdp and the other chain tools build"⟩
   , ⟨"generativePaths", 4096, "paths", "paths the generative layer expands a protocol's choices, timings and amounts into"⟩

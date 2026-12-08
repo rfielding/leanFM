@@ -319,6 +319,11 @@ function typestatePanel(t) {
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(t.svg);
     const scroll = el("div", "mscroll"); scroll.tabIndex = 0; scroll.setAttribute("aria-label", "Typestate drawing, scrolls sideways");
     scroll.appendChild(img); box.appendChild(scroll);
+    // the file's requirements over this protocol, read where the role rests
+    // (selfhost.mcp.protocol-view.typestate-properties)
+    if (t.walk && typeof t.walk === "object") box.appendChild(el("div", "", String(t.walk.reading || t.walk.note || "")));
+    const list = propList(t.properties, img, img.alt, "Requirements read on " + String(t.role || ""), "pick one to mark where " + String(t.role || "the role") + " rests");
+    if (list) box.appendChild(list);
   } else if (typeof t.note === "string") box.appendChild(el("div", "", t.note));
   if (typeof t.typestate === "string" && t.typestate) {
     const det = el("details"); det.appendChild(el("summary", "", "Typestate text"));
@@ -446,6 +451,34 @@ function runPanel(run) {
   if (run.inPart > runEvents.length) box.appendChild(el("div", "runhead", (run.inPart - runEvents.length) + " more not listed"));
   return box;
 }
+// A drawing's properties as toggle buttons (verdict, meaning, text, assumptions): pressing one shows
+// the drawing LeanFM marked for it, pressing it again the plain drawing
+// (selfhost.mcp.protocol-view.handler-properties, selfhost.mcp.protocol-view.typestate-properties)
+function propList(properties, img, plainAlt, label, hint) {
+  const props = Array.isArray(properties) ? properties.filter((p) => p && typeof p.svg === "string" && p.svg.startsWith("<svg")) : [];
+  if (!props.length) return null;
+  const list = el("div", "props"); list.setAttribute("role", "group"); list.setAttribute("aria-label", label);
+  list.appendChild(el("div", "machead", "Checked against (" + props.length + "): " + hint));
+  const plain = img.src, buttons = [];
+  const say = (v) => v === true ? "holds" : v === false ? "fails" : "no verdict";
+  props.forEach((p) => {
+    const b = el("button", "prop"); b.setAttribute("aria-pressed", "false");
+    const expected = p.verdict === p.expect;
+    b.appendChild(el("span", "pv " + (p.verdict === true ? "yes" : "no"), say(p.verdict) + (!expected ? " (expected " + say(p.expect) + ")" : p.verdict === false ? ", as expected" : "")));
+    b.appendChild(el("span", "pm", String(p.meaning || "")));
+    b.appendChild(el("code", "pt", String(p.text || "")));
+    if (Array.isArray(p.assuming) && p.assuming.length) b.appendChild(el("span", "pa", "assuming " + p.assuming.join("; ")));
+    b.addEventListener("click", () => {
+      const on = b.getAttribute("aria-pressed") !== "true";
+      for (const o of buttons) o.setAttribute("aria-pressed", "false");
+      b.setAttribute("aria-pressed", String(on));
+      img.src = on ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(p.svg) : plain;
+      img.alt = on ? String(p.reading || p.text) : plainAlt;
+    });
+    buttons.push(b); list.appendChild(b);
+  });
+  return list;
+}
 function machinePanel(m) {
   const box = el("section", "machine");
   box.setAttribute("aria-label", "Handler machine");
@@ -461,30 +494,8 @@ function machinePanel(m) {
     scroll.appendChild(img); box.appendChild(scroll);
     // the properties it is checked against: picking one marks each node holds, fails, some or not
     // reached, as LeanFM drew it (selfhost.mcp.protocol-view.handler-properties)
-    const props = Array.isArray(m.properties) ? m.properties.filter((p) => p && typeof p.svg === "string" && p.svg.startsWith("<svg")) : [];
-    if (props.length) {
-      const list = el("div", "props"); list.setAttribute("role", "group"); list.setAttribute("aria-label", "Properties of " + name);
-      list.appendChild(el("div", "machead", "Checked against (" + props.length + "): pick one to mark the machine"));
-      const plain = img.src, buttons = [];
-      const say = (v) => v === true ? "holds" : v === false ? "fails" : "no verdict";
-      props.forEach((p) => {
-        const b = el("button", "prop"); b.setAttribute("aria-pressed", "false");
-        const expected = p.verdict === p.expect;
-        b.appendChild(el("span", "pv " + (p.verdict === true ? "yes" : "no"), say(p.verdict) + (!expected ? " (expected " + say(p.expect) + ")" : p.verdict === false ? ", as expected" : "")));
-        b.appendChild(el("span", "pm", String(p.meaning || "")));
-        b.appendChild(el("code", "pt", String(p.text || "")));
-        if (Array.isArray(p.assuming) && p.assuming.length) b.appendChild(el("span", "pa", "assuming " + p.assuming.join("; ")));
-        b.addEventListener("click", () => {
-          const on = b.getAttribute("aria-pressed") !== "true";
-          for (const o of buttons) o.setAttribute("aria-pressed", "false");
-          b.setAttribute("aria-pressed", String(on));
-          img.src = on ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(p.svg) : plain;
-          img.alt = on ? String(p.reading || p.text) : "the state machine " + name + " yields";
-        });
-        buttons.push(b); list.appendChild(b);
-      });
-      box.appendChild(list);
-    }
+    const list = propList(m.properties, img, "the state machine " + name + " yields", "Properties of " + name, "pick one to mark the machine");
+    if (list) box.appendChild(list);
   } else if (typeof m.note === "string") box.appendChild(el("div", "", m.note));
   if (Array.isArray(m.rows) && m.rows.length) {
     const det = el("details"); det.appendChild(el("summary", "", "Rows (" + m.rows.length + ")"));

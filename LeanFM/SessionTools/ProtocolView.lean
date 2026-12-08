@@ -4,6 +4,7 @@ import LeanFM.Session.Deadlines
 import LeanFM.Session.Coverage
 import LeanFM.Drawing.Chart
 import LeanFM.SessionTools.Offer
+import LeanFM.Session.RoleStates
 
 /-! protocol_view's runs (clauses selfhost.mcp.protocol-view, selfhost.session.load,
 selfhost.session.deadlines, selfhost.requirements.handled): a run through the roles as queues, its
@@ -453,7 +454,7 @@ projected on `role` (roleMachine), its states named by what just happened, drawn
 with the start outlined thicker, a double border where the role may stop, structural steps dashed.
 A role that takes no part in the part, or a part that cannot be projected alone, answers a note. -/
 def typestateDrawing (part : Global String) (roles : List String) (role : String) (label : String)
-    (t : DiagramTheme) (maxStates : Nat) : Json := Id.run do
+    (t : DiagramTheme) (maxStates : Nat) (props : List (Json × (String → Nat × Nat)) := []) : Json := Id.run do
   let base := Json.mkObj [("role", Json.str role), ("roles", Json.arr (roles.map Json.str).toArray)]
   if roles.isEmpty then
     return base.setObjVal! "note" (Json.str s!"{label} has no messages or events, so no role has a typestate in it")
@@ -497,8 +498,21 @@ def typestateDrawing (part : Global String) (roles : List String) (role : String
           if used then (out.push { e with dst := ns.size }, ns.push (endName k), ds.push true, true)
           else (out.push e, ns.set! e.dst (endName k), ds, true)
         else (out.push e, ns, ds, used)) (#[], names, idx.map finals.contains, false)
-    let svg := machineSvg names es doubled #[] (kinds.map fun k => !["send", "receive", "event"].contains k)
-      (at_ start) t labels
+    -- each box's typestate state: its own, or End for an end state of its own
+    let stateOf := fun (i : Nat) => idx.getD i "End"
+    let stepDashed := kinds.map fun k => !["send", "receive", "event"].contains k
+    -- with properties, every drawing is laid out with room for the longest mark, so states stay put
+    let roomy := if props.isEmpty then #[] else names.map (· ++ " · not reached")
+    let svg := machineSvg names es doubled #[] stepDashed (at_ start) t labels (layoutNames := roomy)
+    let props := props.map fun (j, markOf) =>
+      let marks := (Array.range names.size).map fun i => markOf (stateOf i)
+      -- counted over the typestate's states, an end state of its own not counted again
+      let own := idx.map markOf
+      let holdsAt := (own.filter fun (y, a) => a > 0 && y == a).size
+      let reached := (own.filter fun (_, a) => a > 0).size
+      j.setObjVal! "reading" (Json.str s!"{(j.getObjValAs? String "meaning").toOption.getD ""}: holds from {holdsAt} of the {reached} states {role} rests in")
+        |>.setObjVal! "svg" (Json.str (machineSvg names es doubled #[] stepDashed (at_ start) t labels (marks := marks) (layoutNames := roomy)))
+    let base := if props.isEmpty then base else base.setObjVal! "properties" (Json.arr props.toArray)
     return base.setObjVal! "svg" (Json.str svg)
 
 /-- The machine shown beside the drawn node: when it is a message whose handled by names a handler
@@ -516,6 +530,52 @@ def machineFor (args : Json) (machines : Json) (drawing : Json) : Except String 
   let some m := ms.find? fun m => (m.getObjValAs? String "handler").toOption == some h | return drawing
   return drawing.setObjVal! "machine" (machineDrawing m (machines.getObjValD "provenance") (themeOf args) (LeanFM.CallLimits.get args "layoutStates"))
 
+/-- The satisfies entries of the file's requirement list over the protocol `p` names, each read on
+`role`'s typestate (selfhost.mcp.protocol-view.typestate-properties): the protocol's state graph, the
+checker's truth at each of its nodes, and where the role rests at each global state
+(RoleStates.walk). An entry of a protocol the list holds an allows for is left out, as is one checked
+with allowing. Answers the walk's summary and, per entry, its JSON with how to mark a state. -/
+def typestateProperties (args : Json) (p : Protocol) (role : String) : Json × List (Json × (String → Nat × Nat)) := Id.run do
+  let .ok (_, acc) := Session.Text.readMaps p.lean | return (Json.null, [])
+  let entries := (acc.reqMap.getD #[]).toList
+  if entries.any (fun (_, e) => match e with | .allows n _ _ => n == p.name | _ => false) then return (Json.null, [])
+  let mine := entries.filterMap fun (id, e) => match e with
+    | .formula n φ => if n == p.name then some (id, φ) else none
+    | _ => none
+  if mine.isEmpty then return (Json.null, [])
+  let b := SessionCtl.sessionBoundsOf args
+  let cap := LeanFM.CallLimits.get args "typestateStates"
+  let .ok graph := p.global.stateGraph (min cap b.maxDraftStates)
+    | return (Json.mkObj [("note", Json.str s!"{p.name} has more than {min cap b.maxDraftStates} global states, so its requirements are not read on the typestate; {LeanFM.CallLimits.raise "typestateStates" cap}")], [])
+  let .ok l := p.global.project role | return (Json.null, [])
+  let (start, methods) := l.machine
+  match Session.RoleStates.walk graph role start methods with
+  | .error e => return (Json.mkObj [("note", Json.str e)], [])
+  | .ok w =>
+    let draft := graph.draft p.name (fun lab => Session.Types.secretPaths p.types lab) (conjunctsAt (conjunctTable p))
+    let total := graph.states.length
+    let note := Json.mkObj [("states", toJson total), ("followed", toJson (total - w.unfollowed)),
+      ("reading", Json.str s!"{p.name}'s {total} global states walked with {role}'s typestate: {total - w.unfollowed} followed{if w.unfollowed == 0 then "" else s!", {w.unfollowed} not followed and counted at no state"}. A verdict is the requirement's truth at the first state; a mark says whether it holds from the global states where {role} rests in that state")]
+    -- one checker model for every entry
+    let .ok (states, truths) := LeanFM.Logic.truthByNodeMany draft (mine.map fun (_, φ) => Json.str φ) b
+      | return (note.setObjVal! "note" (Json.str s!"{p.name}'s checker model is larger than its bounds"), [])
+    -- each typestate state, with the checker's nodes at which the role rests in it
+    let mut restsAt : Std.HashMap String (Array Nat) := {}
+    for i in [0:states.size] do
+      for st in w.resting.getD states[i]! [] do
+        restsAt := restsAt.insert st ((restsAt.getD st #[]).push i)
+    let restsOf := restsAt
+    let props := (mine.zip truths).filterMap fun ((id, φ), t) =>
+      match t with
+      | .error _ => none
+      | .ok sat =>
+        let markOf := fun (st : String) =>
+          let ns := restsOf.getD st #[]
+          ((ns.filter fun i => sat[i]?.getD false).size, ns.size)
+        some (Json.mkObj [("id", Json.str id), ("meaning", Json.str id), ("text", Json.str φ),
+          ("verdict", Json.bool (sat[0]?.getD false)), ("expect", Json.bool true)], markOf)
+    return (note, props)
+
 /-- The selected part's typestate for `role`, when the call names one
 (selfhost.mcp.protocol-view.typestate). -/
 def typestateFor (args : Json) (drawing : Json) : Except String Json := do
@@ -525,7 +585,11 @@ def typestateFor (args : Json) (drawing : Json) : Except String Json := do
   let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, "")) (LeanFM.CallLimits.get args "outlineNodes")
   let some n := nodes[k]? | return drawing
   let roles := p.roles.filter (Outline.partRoles n.part).contains
-  return drawing.setObjVal! "typestate" (typestateDrawing n.part roles role n.label (themeOf args) (LeanFM.CallLimits.get args "layoutStates"))
+  -- the whole protocol: its satisfies entries read on the role's states
+  let (walkNote, props) := if k == 0 && roles.contains role then typestateProperties args p role else (Json.null, [])
+  let ts := typestateDrawing n.part roles role n.label (themeOf args) (LeanFM.CallLimits.get args "layoutStates") props
+  let ts := if walkNote == Json.null then ts else ts.setObjVal! "walk" walkNote
+  return drawing.setObjVal! "typestate" ts
 
 /-- protocol_view (selfhost.mcp.protocol-view): session_explore's outline with the drawing of one
 node (default the main protocol), so the view opens on the text beside a drawing in one answer. -/

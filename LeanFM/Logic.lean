@@ -2889,6 +2889,24 @@ def checkCtlOnIn (t : TaskModel) (built : Thunk (Option Model)) (f : Formula) (b
 def checkCtlOn (t : TaskModel) (f : Formula) (b : Bounds := bounds) : Except String (CtlOutcome × Json) :=
   checkCtlOnIn t (Thunk.mk fun _ => buildModel t b) f b
 
+/-- Where a formula holds over a draft (selfhost.mcp.protocol-view.typestate-properties): each node
+of the checker's model, by the draft state it is a node of, with whether the formula holds there.
+Node 0 is the first state, so its truth is the verdict. -/
+def truthByNode (task formula : Json) (b : Bounds := bounds) : Except String (Array (String × Bool)) := do
+  let t ← resolveTask {} task b
+  let f ← parseShared formula b
+  let some m := buildModel t b | throw "the model is larger than its bounds"
+  let s ← Model.satE m f b
+  return m.nodes.mapIdx fun i n => (n.state, s[i]?.getD false)
+
+/-- The same for several formulas over one draft, its model built once: each node's draft state, and
+per formula its truth at each node or why it was not decided. -/
+def truthByNodeMany (task : Json) (formulas : List Json) (b : Bounds := bounds) :
+    Except String (Array String × List (Except String (Array Bool))) := do
+  let t ← resolveTask {} task b
+  let some m := buildModel t b | throw "the model is larger than its bounds"
+  return (m.nodes.map (·.state), formulas.map fun fj => do Model.satE m (← parseShared fj b) b)
+
 /-- check_ctl's answer for several formulas over one task, its model built once (when first needed). -/
 def checkCtlMany (cat : Catalog) (task : Json) (formulas : List Json) (b : Bounds := bounds) : Except String (List (Except String Json)) := do
   let t ← resolveTask cat task b

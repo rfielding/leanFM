@@ -86,9 +86,8 @@ def checkDraftWith (name : String) (checked : Except String Json) : Except Strin
 /-- One session of a protocol as the logic tools' inline task (their draft form): one transition per
 step of Global.stateGraph, with its message, roles and the secret field paths `secretsOf` gives its
 label (none unless asked: the secret atom is a question a project's tests ask, not a rule). -/
-def _root_.LeanFM.Session.Global.draft (g : Global String) (name : String) (secretsOf : String → List String := fun _ => [])
-    (maxStates : Nat := Conform.graphMaxStates) (wheresOf : Conform.NextStep → List String := fun _ => []) : Except String (Json × Nat) := do
-  let graph ← g.stateGraph maxStates
+def _root_.LeanFM.Session.StateGraph.draft (graph : StateGraph) (name : String) (secretsOf : String → List String := fun _ => [])
+    (wheresOf : Conform.NextStep → List String := fun _ => []) : Json :=
   let transition (e : String × String × Conform.NextStep) : Json :=
     let (a, b, n) := e
     let secrets := if n.isAct then [] else secretsOf n.label
@@ -100,10 +99,15 @@ def _root_.LeanFM.Session.Global.draft (g : Global String) (name : String) (secr
       (if wheres.isEmpty then [] else [("wheres", Json.arr (wheres.map Json.str).toArray)]) ++
       -- a breach message (selfhost.logic.deontic): the atom violated holds after it
       (if n.breach then [("breach", Json.bool true)] else []))
-  let draft := Json.mkObj [("id", Json.str name), ("states", Json.arr (graph.states.map Json.str).toArray),
+  Json.mkObj [("id", Json.str name), ("states", Json.arr (graph.states.map Json.str).toArray),
     ("initial", "s0"), ("terminals", Json.arr (graph.terminals.map Json.str).toArray),
     ("transitions", Json.arr (graph.edges.map transition).toArray)]
-  return (draft, graph.states.length)
+
+/-- The same, from the protocol: its state graph, then the draft of it, with the graph's size. -/
+def _root_.LeanFM.Session.Global.draft (g : Global String) (name : String) (secretsOf : String → List String := fun _ => [])
+    (maxStates : Nat := Conform.graphMaxStates) (wheresOf : Conform.NextStep → List String := fun _ => []) : Except String (Json × Nat) := do
+  let graph ← g.stateGraph maxStates
+  return (graph.draft name secretsOf wheresOf, graph.states.length)
 
 /-- The draft with one role down from wherever it may crash (selfhost.mcp.logic.assumptions-dropped):
 a step `crashed R` from every state some path of which still has a step R sends or receives, into a
