@@ -120,7 +120,9 @@ func TestSearchCapturesAtari(t *testing.T) {
 	place(t, g, w, s, 1, 3, 2)
 	place(t, g, w, s, 1, 2, 1)
 	s.ToMove = 1
-	res := Search(g, s, SearchParams{Budget: 300 * time.Millisecond, Seed: 1})
+	// a time budget, not a count: under the race detector on a loaded CI machine 300 ms gave only
+	// about 600 iterations, too few to find the capture
+	res := Search(g, s, SearchParams{Budget: 2 * time.Second, Seed: 1})
 	want, _ := g.Point(2, 3)
 	if res.Move != want || res.Iterations == 0 {
 		x, y := g.XY(res.Move)
