@@ -418,6 +418,16 @@ def stepsOf (steps : List String) : List (String × String) := Id.run do
       last := kind
   return out.toList
 
+/-- A GIVEN that gives a state (written after a colon, naming no message) makes the THEN's SHALL or
+MUST a MAY over the protocol: the protocol allows the reply, and which reply follows is the state's,
+decided by running the message's handler (selfhost.requirements.openspec.handler-scenarios), so the
+protocol's other branch never disproves it. Any other THEN is as written. -/
+def stateThen (givenText thenText : String) : String :=
+  if givenText.isEmpty || !givenText.contains ':' || !(quoted givenText).isEmpty then thenText else
+  " ".intercalate ((thenText.splitOn " ").map fun w =>
+    let u := upper (String.ofList (w.toList.filter Char.isAlpha))
+    if u == "SHALL" || u == "MUST" then "MAY" else w)
+
 /-- A scenario translated: WHEN `T` THEN `R` is (leadsTo (on T) (on R)), a feature; a THEN that says NOT
 or never makes it (weaklyImplies (on T) (never (on R))), a guarantee. Anything else stays sorry. -/
 def translateScenario (messages : List String) (steps : List String) : Translation :=
@@ -444,7 +454,7 @@ where scenarioBody (messages : List String) (steps : List String) : Translation 
     { pattern := pat, formula := none, why := "its THEN says SHOULD, a recommendation rather than an obligation or a possibility, which LeanFM does not translate yet", unknown }
   else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
     { pattern := pat, formula := none, why := "a GIVEN naming a message is not translated yet", unknown }
-  else shaped messages pat unknown (part "WHEN") thenText forbids false "WHEN" "THEN"
+  else shaped messages pat unknown (part "WHEN") (stateThen (part "GIVEN") thenText) forbids false "WHEN" "THEN"
 
 /-! ## Terms (clause selfhost.requirements.openspec.terms)
 

@@ -75,6 +75,10 @@ Init == /\ board  = [p \in Points |-> IF Playable(p) THEN Empty ELSE Border]
 
 Next == Pass \/ \E p \in Points : Place(p)
 
+\* TLC's state constraint in spec/Board.cfg: losses grow without end, so a state with a loss
+\* over 2 is checked but not expanded.
+LossesBounded == \A c \in Players : losses[c] <= 2
+
 \* Every stone's group touches an empty point.
 Inv == \A p \in Points : board[p] \in Players => Search(board, p).liberty
 =======================================================================

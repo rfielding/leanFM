@@ -1,0 +1,87 @@
+
+/-! # The episode's tail (video/bottom-out/capture.py appends this to spec/Board.lean as it is)
+
+Every step of one move kept for drawing, in the order `place` takes them, and the handler's
+exploration as `explore2` runs it. The steps call Board.lean's own `markDead`, `clear`, `put`,
+`search` and `place`; the last board drawn is `place`'s own result, and it is checked equal to the
+steps' board. Printed as one JSON object. -/
+
+namespace GoServer.Board
+
+/-- The rows of a board, from the top: `.` empty, a digit a player's stone, `*` the temporary stone. -/
+def rowsOf (n : Nat) (b : Board k) : List String :=
+  (List.range n).map fun y => String.ofList ((List.range n).map fun x =>
+    match get b (x + 1) (y + 1) with
+    | .stone p => Char.ofNat (48 + p.val) | .next => '*' | .empty => '.' | .border => '#')
+
+/-- A board of side `n` from rows of characters: a digit below `k` is that player's stone. -/
+def boardOfRows (n k : Nat) (rows : List String) : Board k :=
+  (List.range n).foldl (fun b y => (List.range n).foldl (fun b x =>
+    let ch := (rows.getD y "").toList.getD x '.'
+    let c : Cell k := if h : ch.toNat ≥ 48 ∧ ch.toNat - 48 < k then .stone ⟨ch.toNat - 48, h.2⟩ else .empty
+    put b (x + 1) (y + 1) c) b) (emptyBoard n k)
+
+def jstr (s : String) : String := "\"" ++ s ++ "\""
+def jrows (r : List String) : String := "[" ++ ",".intercalate (r.map jstr) ++ "]"
+def jpts (p : List (Nat × Nat)) : String := "[" ++ ",".intercalate (p.map fun (x, y) => s!"[{x-1},{y-1}]") ++ "]"
+def jnums (a : Array Nat) : String := "[" ++ ",".intercalate (a.toList.map toString) ++ "]"
+
+/-- The steps of `place` at column `x`, row `y` (stored), each kept as (step, board, marked points,
+losses), and `place`'s own result. -/
+def stepsJson (n : Nat) (s : State n 3) (x y : Nat) : String × State n 3 :=
+  let me := s.toMove
+  let b1 := put s.board x y .next
+  let j : Marks 3 := { scratch := fresh n, dead := [], losses := s.losses }
+  let j := markDead n b1 me j (x - 1) y
+  let j := markDead n b1 me j (x + 1) y
+  let j := markDead n b1 me j x (y - 1)
+  let j := markDead n b1 me j x (y + 1)
+  let b3 := clear b1 j.dead
+  let b4 := put b3 x y (.stone me)
+  let own := search n b4 (fresh n) x y
+  let suicide := j.dead.isEmpty && !own.liberty
+  let s' := place s x y
+  let last := if suicide then clear b4 own.group else b4
+  let st (kind : String) (b : Board 3) (m : List (Nat × Nat)) (ls : Array Nat) :=
+    "{\"step\":" ++ jstr kind ++ ",\"rows\":" ++ jrows (rowsOf n b) ++ ",\"marked\":" ++ jpts m ++
+      ",\"losses\":" ++ jnums ls ++ "}"
+  let steps := [st "before" s.board [] s.losses, st "temporary" b1 [] s.losses,
+    st "marked" b1 j.dead s.losses, st "wiped" b3 [] j.losses, st "written" b4 [] j.losses] ++
+    (if suicide then [st "suicide" b4 own.group j.losses, st "removed" s'.board [] s'.losses]
+     else [st (if j.dead.isEmpty then "stays" else "captured") s'.board [] s'.losses])
+  ("{\"player\":" ++ toString me.val ++ s!",\"move\":[{x-1},{y-1}],\"dead\":{j.dead.length},\"suicide\":{suicide}" ++
+    s!",\"sameAsPlace\":{decide (rowsOf n last = rowsOf n s'.board)},\"steps\":[" ++ ",".intercalate steps ++ "]}", s')
+
+/-- A 5 by 5 position for players 0, 1 and 2, with `me` to move. -/
+def pos5 (rows : List String) (me : Fin 3) : State 5 3 :=
+  { start 5 2 with board := boardOfRows 5 3 rows, toMove := me }
+
+/-- One scenario: its key, the position, and the move at column `x`, row `y` (from 0). -/
+def scenario (key : String) (s : State 5 3) (x y : Nat) : String × State 5 3 :=
+  let (j, s') := stepsJson 5 s (x + 1) (y + 1)
+  ("{\"key\":" ++ jstr key ++ ",\"result\":" ++ j ++ "}", s')
+
+def scenarios : List String :=
+  let free := scenario "liberties" (pos5 [".....", ".1...", ".10..", "..0..", "....."] 0) 2 1
+  let one := scenario "last-liberty" (pos5 [".....", "..0..", ".01..", "..0..", "....."] 0) 3 2
+  let two := scenario "two-groups" (pos5 [".0.0.", "01.20", ".0.0.", ".....", "....."] 0) 2 1
+  let touch := scenario "touching" (pos5 [".00..", "0120.", "01...", ".0...", "....."] 0) 2 2
+  let three := scenario "three-sides" (pos5 [".000.", "01110", "01.10", ".0.0.", "....."] 0) 2 2
+  let sui := scenario "suicide" (pos5 [".....", "..1..", ".1.1.", "..1..", "....."] 0) 2 2
+  let frees := scenario "suicide-frees" (pos5 ["00.1.", "1111.", ".....", ".....", "....."] 0) 2 0
+  -- the position the suicide left, with the next player to move: player 1 plays the middle
+  let eyes := scenario "two-eyes" frees.2 1 0
+  [free.1, one.1, two.1, touch.1, three.1, sui.1, frees.1, eyes.1]
+
+#eval do
+  let played := explore2 (fun r => r == Reply.played)
+  let rejected := explore2 (fun r => r != Reply.played)
+  let laws := [(2, 2), (2, 3), (2, 4), (3, 2)].map fun (n, k) =>
+    let (c, b) := checkLaws n k
+    s!"\{\"n\":{n},\"k\":{k},\"cases\":{c},\"broken\":{b}}"
+  IO.println ("{\"scenarios\":[" ++ ",".intercalate scenarios ++ "]" ++
+    s!",\"explore\":\{\"states\":{played.states},\"steps\":{played.steps},\"failures\":{played.failures}" ++
+    s!",\"complete\":{played.complete},\"movePlayed\":{played.fired},\"requestRejected\":{rejected.fired}" ++
+    s!",\"offered\":{(offered 2).length}}" ++ ",\"laws\":[" ++ ",".intercalate laws ++ "]}")
+
+end GoServer.Board

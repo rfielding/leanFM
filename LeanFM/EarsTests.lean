@@ -37,6 +37,10 @@ def msgs := ["Pay", "Receipt", "Forged", "Reject"]
 #guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN the shop sends a `Receipt`"]).formula == some "(leadsTo (on Pay) (on Receipt))"
 #guard (translateScenario msgs ["**WHEN** a `Forged` call arrives", "**THEN** the shop does NOT send a `Receipt`"]).formula == some "(weaklyImplies (on Forged) (never (on Receipt)))"
 #guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is never sent"]).pattern == .unwanted
+-- a GIVEN giving a state after a colon: the reply is a possibility over the protocol, the handler decides which
+#guard (translateScenario msgs ["GIVEN the position: player 0 to move ... .1. ...", "WHEN a `Forged` arrives", "THEN the server SHALL send `Reject`", "AND the position is: player 0 to move"]).formula == some "(possibly (and (on Forged) (possibly (on Reject))))"
+-- a GIVEN without a colon, or with none at all, leaves SHALL as written
+#guard (translateScenario msgs ["GIVEN the shop is open", "WHEN a `Forged` arrives", "THEN the server SHALL send `Reject`"]).formula == some "(leadsTo (on Forged) (on Reject))"
 #guard (translateScenario msgs ["GIVEN a `Pay` was made", "WHEN a `Forged` arrives", "THEN a `Reject` is sent"]).why == "a GIVEN naming a message is not translated yet"
 #guard (translateScenario msgs ["THEN a `Receipt` is sent"]).why == "it has no WHEN step"
 #guard (translateScenario msgs ["WHEN the customer orders", "THEN a `Receipt` is sent"]).why == "its WHEN names no message of the protocol"

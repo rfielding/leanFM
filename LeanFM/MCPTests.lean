@@ -508,7 +508,7 @@ def projectViewTests : IO Unit := do
   -- the projects go through OpenSpec too: each area over the protocol it is named for, every translated scenario proved
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 8 proved; 0 findings"),
                                ("IslandUploads", "spec/IslandUploads.leanfm", "23 scenarios, 22 proved; 0 findings"),
-                               ("GoServer", "spec/GoServer.leanfm", "42 scenarios, 41 proved; 0 findings"),
+                               ("GoServer", "spec/GoServer.leanfm", "57 scenarios, 56 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 23 proved; 0 findings")] do
     let r ← osCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"openspec_check over {proj}'s openspec: {counts}, nothing disproved" (r.contains counts && !r.contains "disproved")
@@ -570,7 +570,7 @@ def projectViewTests : IO Unit := do
   -- the kept EARS (selfhost.requirements.openspec.ears): kiro_check over each project's finds what openspec_check found
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 criteria, 8 proved; 0 findings"),
                                ("IslandUploads", "spec/IslandUploads.leanfm", "23 criteria, 22 proved; 0 findings"),
-                               ("GoServer", "spec/GoServer.leanfm", "42 criteria, 41 proved; 0 findings"),
+                               ("GoServer", "spec/GoServer.leanfm", "57 criteria, 56 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 criteria, 23 proved; 0 findings")] do
     let r ← kiroCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"kiro_check over {proj}'s kept EARS: {counts}, as openspec_check over its OpenSpec" (r.contains counts && !r.contains "disproved")

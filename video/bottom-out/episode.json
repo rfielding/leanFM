@@ -1,0 +1,9 @@
+{
+  "video": "bottom-out.mp4",
+  "title": "Bottoming out: from interaction diagrams to one move on the board, TLA+ and induction",
+  "summary": "Interaction diagrams reduce to CTL, and checking CTL is measured to be linear. GoServer's protocol for one move is drawn as its interaction diagram and its state machine, and a requirement over it is decided. Then it bottoms out: inside the server one message is handled at a time, so what is left is a function, and every step of a move is shown on a 5 by 5 board for players 0, 1 and 2, as spec/Board.lean computes it: captures, two groups at once, touching groups marked before either is removed, suicide and two eyes. From there it does what TLA+ does: TLC and Lean's handler exploration cover the same positions, without TLC's blow-up, because share memory by communicating keeps interleaving in the protocol. A real 11 by 11 game of four bots shows why exhaustion stops, and what remains is base cases and induction. Every number shown comes from a real run.",
+  "book": ["ch:bottom"],
+  "code": ["projects/GoServer/spec/Session.lean", "projects/GoServer/spec/Board.lean", "projects/GoServer/spec/Board.tla", "projects/GoServer/openspec/specs/play-move-p/spec.md", "scripts/scenario_check.py", "LeanFM/Session/HandlerExplore.lean"],
+  "bibliography": ["clarke1986automatic", "lamport2002specifying", "honda2008multiparty", "kroger2008temporal", "leanfmrepo"],
+  "tags": ["LeanFM", "Go", "baduk", "TLA+", "TLC", "CTL", "Lean 4", "session types", "formal methods", "model checking", "induction"]
+}

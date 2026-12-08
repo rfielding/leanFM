@@ -17,12 +17,12 @@ import subprocess
 import sys
 
 
-def inside(root: str, rel: str) -> str:
+def inside(root: str, rel: str, who: str = "handler check") -> str:
     path = os.path.realpath(os.path.join(root, rel))
     if os.path.commonpath([root, path]) != root:
-        sys.exit(f"handler check: {rel} is outside the project {root}")
+        sys.exit(f"{who}: {rel} is outside the project {root}")
     if not os.path.isfile(path):
-        sys.exit(f"handler check: {rel} does not exist in {root}")
+        sys.exit(f"{who}: {rel} does not exist in {root}")
     return path
 
 

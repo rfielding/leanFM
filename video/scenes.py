@@ -81,9 +81,13 @@ def scene(id, narration, chapter=None):
 
 def tts(s, path):
     """The channel's narrator: one voice and pace, a pause after every sentence, a longer one between
-    paragraphs (selfhost.video.channel)."""
+    paragraphs (selfhost.video.channel). Answers the length in seconds."""
+    return tts_parts(s, path)[0]
+
+def tts_parts(s, path):
+    """tts, answering the length and each paragraph's share of it (its speech and the pause after it)."""
     paras = channel.paragraphs(s)
-    frames, params = b"", None
+    frames, params, shares = b"", None, []
     for k, para in enumerate(paras):
         part = f"{path}.{k}.wav"
         run([PIPER, "--model", VOICE, "--length_scale", channel.LENGTH_SCALE, "--sentence_silence", str(channel.SENTENCE_PAUSE),
@@ -91,12 +95,40 @@ def tts(s, path):
         with wave.open(part) as w:
             params = params or w.getparams()
             frames += w.readframes(w.getnframes())
+            share = w.getnframes() / w.getframerate()
         os.remove(part)
         if k + 1 < len(paras):
             frames += b"\x00" * int(params.framerate * channel.PARAGRAPH_PAUSE) * params.sampwidth * params.nchannels
+            share += int(params.framerate * channel.PARAGRAPH_PAUSE) / params.framerate
+        shares.append(share)
     with wave.open(path, "wb") as w:
         w.setparams(params); w.writeframes(frames)
-    with wave.open(path) as w: return w.getnframes() / w.getframerate()
+    with wave.open(path) as w: return w.getnframes() / w.getframerate(), shares
+
+def frame_clip(frames, shares, secs, fade, mp4):
+    """A moving scene: frames are (png, paragraph) or (png, paragraph, weight); each paragraph's time
+    (the lead before the first, the tail after the last) is shared among its frames by weight, so a
+    picture is on screen while its paragraph is spoken."""
+    starts, t = [], LEAD
+    for k, sh in enumerate(shares):
+        starts.append(0.0 if k == 0 else t); t += sh
+    ends = starts[1:] + [secs]
+    groups = {}
+    for f in frames:
+        groups.setdefault(f[1], []).append(f)
+    if sorted(groups) != list(range(len(shares))):
+        sys.exit(f"{mp4}: frames name paragraphs {sorted(groups)}, the narration has {len(shares)}")
+    listing = os.path.splitext(mp4)[0] + ".frames.txt"
+    with open(listing, "w") as out:
+        last = None
+        for k in range(len(shares)):
+            fs = groups[k]; total = sum((f[2] if len(f) > 2 else 1) for f in fs)
+            for f in fs:
+                d = (ends[k] - starts[k]) * (f[2] if len(f) > 2 else 1) / total
+                out.write(f"file '{f[0]}'\nduration {d:.4f}\n"); last = f[0]
+        out.write(f"file '{last}'\n")
+    run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", listing,
+         "-vf", f"fps={FPS},{fade}", "-t", f"{secs:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "20", mp4])
 
 # a scene ends with the section pause, so sections are heard apart
 LEAD, TAIL = 0.6, channel.SECTION_PAUSE
@@ -133,13 +165,17 @@ def assemble(OUT, WORK):
         if only:
             if id == only: fn(png)
             continue
-        fn(png)
+        frames = fn(png)  # None for a still card, or the frames of a moving scene (frame_clip)
         wav = os.path.join(WORK, f"{id}.wav"); mp4 = os.path.join(WORK, f"{id}.mp4")
-        secs = LEAD + tts(narration.replace("_", " "), wav) + TAIL
+        spoken, shares = tts_parts(narration.replace("_", " "), wav)
+        secs = LEAD + spoken + TAIL
         fade_in = "" if not parts else "fade=t=in:st=0:d=0.4,"
         fade = f"{fade_in}fade=t=out:st={secs - 0.4:.3f}:d=0.4,format=yuv420p"
-        run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS), "-t", f"{secs:.3f}",
-             "-i", png, "-vf", fade, "-c:v", "libx264", "-preset", "medium", "-crf", "20", mp4])
+        if frames:
+            frame_clip(frames, shares, secs, fade, mp4)
+        else:
+            run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS), "-t", f"{secs:.3f}",
+                 "-i", png, "-vf", fade, "-c:v", "libx264", "-preset", "medium", "-crf", "20", mp4])
         chapters.append((t, "Introduction" if not chapters else chapter_names.get(id, id)))
         voice_at.append((wav, t + LEAD)); parts.append(mp4); t += secs
         print(f"{id}: {secs:.1f}s")

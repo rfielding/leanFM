@@ -317,6 +317,15 @@ video-kiro-vs-leanfm: needs-videos build
 	python3 video/kiro-vs-leanfm/capture.py
 	$(VIDEO_PYTHON) video/kiro-vs-leanfm/produce.py
 
+# Bottoming out (video/bottom-out): interaction diagrams to CTL, the handler under them stepped on the
+# board, TLC beside Lean's exploration, and a real game; captured from real runs and narrated
+# (selfhost.video.bottom-out).
+.PHONY: video-bottom-out
+video-bottom-out: needs-videos needs-tla build go-toolchain
+	lake build leanfm-ctl-ratio
+	python3 video/bottom-out/capture.py
+	$(VIDEO_PYTHON) video/bottom-out/produce.py
+
 # The book tour (video/book-tour): real terminal steps, real LeanFM answers, local narration.
 .PHONY: video-tour
 video-tour: needs-videos

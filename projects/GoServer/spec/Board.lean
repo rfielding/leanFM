@@ -322,12 +322,15 @@ def checkLaws (n k : Nat) : Nat × Nat :=
 Three players on a 3 by 3 board, players 0, 1 and 2; player 0 moves. A board is written as rows
 of characters: `.` empty, `0` to `2` a player's stone. -/
 
-/-- A 3 by 3 board, with its border, from three rows of characters. -/
-def ofRows (rows : List String) : Board 3 :=
-  (List.range 3).foldl (fun b y => (List.range 3).foldl (fun b x =>
+/-- A board of side `n`, with its border, from `n` rows of characters. -/
+def boardOf (n : Nat) (rows : List String) : Board 3 :=
+  (List.range n).foldl (fun b y => (List.range n).foldl (fun b x =>
     let c : Cell 3 := match (rows.getD y "").toList.getD x '.' with
       | '0' => .stone 0 | '1' => .stone 1 | '2' => .stone 2 | _ => .empty
-    put b (x + 1) (y + 1) c) b) (emptyBoard 3 3)
+    put b (x + 1) (y + 1) c) b) (emptyBoard n 3)
+
+/-- A 3 by 3 board, with its border, from three rows of characters. -/
+def ofRows (rows : List String) : Board 3 := boardOf 3 rows
 
 /-- The position with player 0 to move. -/
 def at3 (b : Board 3) : State 3 3 :=
@@ -339,25 +342,29 @@ def go (rows : List String) (x y : Fin 3) : State 3 3 := play (at3 (ofRows rows)
 /-- What the result holds at column `x`, row `y` of the playable board. -/
 def cellAt (s : State 3 3) (x y : Nat) : Cell 3 := get s.board (x + 1) (y + 1)
 
--- Player 0 fills player 1's last liberty at column 1, row 0: the stone in the corner is captured.
+-- Player 0 fills player 1's last liberty at column 1, row 0: the stone in the corner is captured
+-- (OpenSpec play-move-p, scenario "The stone in the corner is captured").
 #guard cellAt (go ["1..", "0..", "..."] 1 0) 0 0 == .empty
 #guard (go ["1..", "0..", "..."] 1 0).losses == #[0, 1, 0]
--- Suicide is legal and costs the mover: player 0 plays into a corner held by players 1 and 2.
+-- Suicide is legal and costs the mover: player 0 plays into a corner held by players 1 and 2
+-- (scenario "A stone played into a held corner is removed").
 #guard cellAt (go [".1.", "2..", "..."] 0 0) 0 0 == .empty
 #guard (go [".1.", "2..", "..."] 0 0).losses == #[1, 0, 0]
 -- A capture comes first: the stone placed in the corner has no empty neighbour, but it captures
--- both of player 1's stones, so it stays.
+-- both of player 1's stones, so it stays (scenario "The placed stone captures and stays").
 #guard cellAt (go [".10", "10.", "0.."] 0 0) 0 0 == .stone 0
 #guard (go [".10", "10.", "0.."] 0 0).losses == #[0, 2, 0]
--- With three players, one move can capture two players' stones.
+-- With three players, one move can capture two players' stones (scenario "Two groups are captured
+-- at once").
 #guard (go ["1.2", "0.0", "..."] 1 0).losses == #[0, 1, 1]
 -- Mark dead first, remove after. Player 1's group (west of the centre) and player 2's (east) touch
 -- each other, and the centre is the last liberty of both. Both are checked on the same board, so
 -- both are marked dead. Removing west before checking east would have given player 2's group
--- liberties and let it live.
+-- liberties and let it live (scenario "Two touching groups both die").
 #guard (go ["112", "1.2", "000"] 1 1).losses == #[0, 3, 2]
 #guard cellAt (go ["112", "1.2", "000"] 1 1) 2 0 == .empty
--- The turn passes to the next player, and back to the first after the last.
+-- The turn passes to the next player, and back to the first after the last (scenario "A pass by
+-- player 2 gives the turn to player 0").
 #guard (play (at3 (ofRows ["...", "...", "..."])) .pass).toMove == 1
 #guard (play (n := 3) { at3 (ofRows ["...", "...", "..."]) with toMove := 2 } .pass).toMove == 0
 
@@ -428,13 +435,81 @@ theorem rejected_keeps_state (s s' : State n k) (m : PlayMoveIn) (why : String)
     · simp at h
     · simp only [Prod.mk.injEq] at h; exact h.1.symm
 
--- A place on an empty point is played; on an occupied point, or off the board, it is rejected.
+-- A place on an empty point is played; on an occupied point, or off the board, it is rejected
+-- (scenario "The occupied centre is refused").
 #guard (onPlayMove (at3 (ofRows ["...", "...", "..."])) { kind := "place", x := 1, y := 1 }).2
   == .played
 #guard (onPlayMove (at3 (ofRows ["...", ".1.", "..."])) { kind := "place", x := 1, y := 1 }).2
   == .rejected "point is occupied"
 #guard (onPlayMove (at3 (ofRows ["...", "...", "..."])) { kind := "place", x := 3, y := 0 }).2
   == .rejected "not a move on this board"
+
+/-! ## The rules as OpenSpec scenarios
+
+openspec/specs/play-move-p/spec.md states each rule above as a scenario in plain words: a GIVEN
+position, a `PlayMove` with its fields, the reply, and the position after. scripts/scenario_check.py
+decides each one by running `onPlayMove` (clause `selfhost.requirements.openspec.handler-scenarios`,
+GoServer requirement "the board rules are OpenSpec scenarios decided by the handler"). It finds the two
+functions below by name in the handler's namespace: `scenarioState` reads the GIVEN step's text, and
+`scenarioShow` renders a position as the lines a THEN step's position is compared with, word by word.
+
+A position is written after a colon: `player N to move`, then the rows from the top, as many rows
+as each row has points (the board's side, so one spec holds 3 by 3 and 5 by 5 scenarios), each of
+`.` and digits, and optionally `losses a b c` (all 0 when left out). Anything else reads as no
+position, which the check reports as a scenario it cannot decide. The side is a constant of the
+scenario, as N is of a TLC model: `scenarioState` answers it with the position, as a dependent pair,
+and `onPlayMove` and `scenarioShow` work for every side. -/
+
+/-- One row of a written position of side `n`: `n` points, `.` empty or a player's digit. -/
+def rowOk (n : Nat) (r : String) : Bool :=
+  r.length == n && r.all fun c => c == '.' || c == '0' || c == '1' || c == '2'
+
+/-- The words of a text, split at spaces, tabs and line breaks. -/
+def wordsOf (t : String) : List String :=
+  (((t.replace "\n" " ").replace "\t" " ").splitOn " ").filter (!·.isEmpty)
+
+/-- The side and the position a scenario's GIVEN step writes after its colon, if it writes one. -/
+def scenarioState (text : String) : Option ((n : Nat) × State n 3) :=
+  match wordsOf (":".intercalate ((text.splitOn ":").drop 1)) with
+  | "player" :: p :: "to" :: "move" :: rest =>
+    let rows := rest.takeWhile (· != "losses")
+    let n := rows.length
+    let losses : Option (Array Nat) := match rest.drop n with
+      | [] => some (Array.replicate 3 0)
+      | ["losses", a, b, c] => [a, b, c].mapM String.toNat? |>.map List.toArray
+      | _ => none
+    match p.toNat?, losses with
+    | some t, some ls =>
+      if h : t < 3 then
+        if n ≥ 1 && rows.all (rowOk n) then
+          some ⟨n, { board := boardOf n rows, losses := ls, toMove := ⟨t, h⟩,
+                     passed := Array.replicate 3 false }⟩
+        else none
+      else none
+    | _, _ => none
+  | _ => none
+
+/-- A position as a scenario writes it: whose move, the rows, and the losses. -/
+def scenarioShow (s : State n 3) : List String :=
+  let pt (x y : Nat) : Char := match get s.board (x + 1) (y + 1) with
+    | .stone p => Char.ofNat (48 + p.val)
+    | _ => '.'
+  [s!"player {s.toMove.val} to move"] ++
+    (List.range n).map (fun y => String.ofList ((List.range n).map (pt · y))) ++
+    ["losses " ++ " ".intercalate (s.losses.toList.map toString)]
+
+-- What scenarioShow writes, scenarioState reads back, with its side; a malformed position reads
+-- as none.
+#guard let s := go ["112", "1.2", "000"] 1 1
+  scenarioState (":\n" ++ "\n".intercalate (scenarioShow s)) == some ⟨3, s⟩
+#guard scenarioShow (go ["1..", "0..", "..."] 1 0) == ["player 1 to move", ".0.", "0..", "...", "losses 0 1 0"]
+#guard (scenarioState "the position: player 0 to move 1.. 0.. ...").map (·.2.board) == some (ofRows ["1..", "0..", "..."])
+#guard (scenarioState "the position: player 0 to move ..... .1... ..... ..... .....").map (·.1) == some 5
+#guard (scenarioState "the position: player 3 to move ... ... ...").isNone
+#guard (scenarioState "the position: player 0 to move ... .x. ...").isNone
+#guard (scenarioState "the position: player 0 to move ... .... ...").isNone
+#guard (scenarioState "the position: player 0 to move ... ...").isNone
+#guard (scenarioState "player 0 to move ... ... ...").isNone
 
 /-! ## Exploring the handler, as TLC would
 
