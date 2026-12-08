@@ -109,7 +109,9 @@ func (s *ServerCore) SetEventLog(l *EventLog) {
 	s.turnCause = make(map[string]string)
 }
 
-func turnSession(gameID string, seq uint64) string { return gameID + ":t" + strconv.FormatUint(seq, 10) }
+func turnSession(gameID string, seq uint64) string {
+	return gameID + ":t" + strconv.FormatUint(seq, 10)
+}
 
 func num(n int) string { return strconv.Itoa(n) }
 

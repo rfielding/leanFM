@@ -31,6 +31,7 @@ func call(t *testing.T, h http.Handler, path string, body any) map[string]any {
 	}
 	return result
 }
+
 // SessionIssued echoes its IssueSession's requestId (requestId : Echo Nat in spec/Session.lean).
 func TestSessionIssuedEchoesItsRequestId(t *testing.T) {
 	h := newHandler(goserver.NewServer(), "8081")
