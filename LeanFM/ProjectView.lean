@@ -1264,16 +1264,26 @@ def answer (args : Json) : IO (Except Refusal (String × Json)) := do
        | _ => s!": projects {", ".intercalate names}")
     return bounded s!"{p.name} {st}" text merged (LeanFM.CallLimits.get args "answerChars")
 
+/-- The project's handler machines (reports/handler-machines.json), written by its own handler check,
+or null when it has none or the report is not JSON (selfhost.mcp.protocol-view.handler-machine). -/
+def handlerMachines (p : Project) : IO Json := do
+  let some path ← inside p "reports/handler-machines.json" | return Json.null
+  if !(← path.pathExists) then return Json.null
+  let (bytes, over) ← headBytes path maxReadBytes
+  if over then return Json.null
+  return (Json.parse (decodeLossy bytes)).toOption.getD Json.null
+
 /-- A session tool's `{project, file}` (clause selfhost.mcp.session.project-files): the arguments
 with those two replaced by `lean`, the text of that one protocol file, so a client loads a project a
 file at a time instead of carrying its text. The file must be one project_view lists among the
 project's protocol files, its real path inside the project root, and at most `textPageChars`
 characters; the project must be one listed. Read only where project_view is served. Arguments
 without `file` (and without `project`) are returned as they are. -/
-def protocolArgs (args : Json) (wantsRequirements : Bool := false) : IO (Except Refusal Json) := do
+def protocolArgs (args : Json) (wantsRequirements : Bool := false) (wantsMachines : Bool := false) : IO (Except Refusal Json) := do
   let .obj kvs := args | return .ok args
-  -- a standing is never taken from a caller (selfhost.requirements.tree)
-  let kvs := (kvs.erase "_requirements").erase "_file"
+  -- a standing, or a project's machines, is never taken from a caller (selfhost.requirements.tree,
+  -- selfhost.mcp.protocol-view.handler-machine)
+  let kvs := ((kvs.erase "_requirements").erase "_file").erase "_handlerMachines"
   let args := Json.obj kvs
   if !kvs.contains "file" && !kvs.contains "project" then return .ok args
   unless ← enabled.get do return .error ("project and file " ++ disabledMessage)
@@ -1295,6 +1305,8 @@ def protocolArgs (args : Json) (wantsRequirements : Bool := false) : IO (Except 
   if over || lean.length > most then
     return .error (.overBound s!"{f} is larger than {most} characters, too large to load whole (the fileChars limit); raise it for this call with limits \{\"fileChars\": {lean.length}} or the header LeanFM-Limits: fileChars={lean.length}")
   let base := Json.obj ((kvs.erase "project").erase "file") |>.setObjVal! "lean" (Json.str lean) |>.setObjVal! "_file" (Json.str f)
+  let machines ← if wantsMachines then handlerMachines p else pure Json.null
+  let base := if wantsMachines then base.setObjVal! "_handlerMachines" machines else base
   -- session_explore's tree shows the file's requirements, checked here (selfhost.requirements.tree)
   if wantsRequirements then
     return .ok (base.setObjVal! "_requirements" (Json.arr (← fileRequirements p protocols f)))

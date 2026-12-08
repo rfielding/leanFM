@@ -39,6 +39,20 @@ def rc := layout #["s", "p", "q", "x", "y", "u", "v"] crossed 0
 #guard placeRows #[0, 0, 0] #[10, 10] == #[-10, 0, 10]
 #guard placeRows #[0, 50] #[10] == #[0, 50]
 
+-- down: the same chain turned, top to bottom at one x, each route from a box's bottom to the next one's top
+def chainLabels : Array String := #["start", "a long name", "another long name"]
+def chainEdges : Array Edge := #[{ src := 0, dst := 1 }, { src := 1, dst := 2 }]
+def rd := layout chainLabels chainEdges 0 (down := true)
+def ra := layout chainLabels chainEdges 0
+#guard rd.boxes.all (fun b => b.x == rd.boxes[0]!.x) && rd.boxes[0]!.y < rd.boxes[1]!.y && rd.boxes[1]!.y < rd.boxes[2]!.y
+#guard (List.range 2).all fun i =>
+  let pts := rd.routes[i]!
+  let (s, t) := (rd.boxes[i]!, rd.boxes[i+1]!)
+  pts.size == 2 && pts[0]!.2 == s.y + s.h / 2 && pts[1]!.2 == t.y - t.h / 2 && pts[0]!.2 < pts[1]!.2
+#guard rd.height > rd.width && ra.width > ra.height
+-- negative: laid out across, the chain is not stacked
+#guard ra.boxes[0]!.x < ra.boxes[1]!.x && ra.boxes.all (fun b => b.y == ra.boxes[0]!.y)
+
 -- names: what just happened
 #guard stateLabel "S1" "S0" [("receive", "receive Initialize from Host")] == "Initialize ← Host"
 #guard stateLabel "S2" "S0" [("send", "send Tools to Host"), ("send", "send TooLarge to Host")] == "Tools → Host | TooLarge → Host"

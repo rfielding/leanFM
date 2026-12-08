@@ -45,6 +45,12 @@ def outcomes {S : Type} (ps : List (CTL S)) : CTL S :=
 def follows {S : Type} (p : CTL S) (qs : List (CTL S)) : CTL S :=
   CTL.ag (implies p (qs.foldr (fun q acc => CTL.and (CTL.ex q) acc) (CTL.ax (qs.foldr CTL.or (CTL.atom fun _ => false)))))
 
+/-- Whenever `p` holds, `q` holds: a security guarantee, which `p` never happening keeps. -/
+def weaklyImplies {S : Type} (p q : CTL S) : CTL S := CTL.ag (implies p q)
+
+/-- `p` holds in no reachable state. -/
+def never {S : Type} (p : CTL S) : CTL S := CTL.ag (CTL.neg p)
+
 /-- `p` can happen, and every `p` is eventually followed by `q`: never vacuous. -/
 def leadsTo {S : Type} (p q : CTL S) : CTL S := stronglyImplies p (CTL.af q)
 

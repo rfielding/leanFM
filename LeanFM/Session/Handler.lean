@@ -9,7 +9,11 @@ file gives the handful of TLA+ words that make such a function read like a TLA+ 
 
 * an `Action` is enabled on some messages in some states, and then gives the next state and reply;
 * `enabled` is TLA+'s ENABLED, `Action.first` its disjunction of actions (taken in order),
-  `unchanged` its UNCHANGED, `except` its EXCEPT, and Lean's `guard` its enabling condition;
+  `unchanged` its UNCHANGED, `except` its EXCEPT (on arrays and on functions), and Lean's `guard`
+  its enabling condition;
+* state can be written as TLA+ writes it: a function over a finite domain changed with `except`,
+  a recursively defined set computed by `closure`, and `beqBy` and `hashBy` to explore such a state
+  through a key;
 * `handler` closes an action into the step a protocol binds with `handled by`: a message no
   action enables keeps the state and gets the refusal reply, proved once here as `handler_cases`;
 * `Action.sending` adds the messages sent to other roles, and `quietly` makes a refusal send
@@ -36,9 +40,39 @@ def unchanged (r : ρ) : Action σ ι ρ := fun s _ => some (s, r)
 def Action.first (as : List (Action σ ι ρ)) : Action σ ι ρ :=
   fun s m => as.foldl (fun acc a => acc.or (a s m)) none
 
-/-- TLA+'s `[a EXCEPT ![i] = v]` on an array: `a` with element `i` replaced by `v`; an index out
-of range changes nothing. -/
-def except {α : Type} (a : Array α) (i : Nat) (v : α) : Array α := a.setIfInBounds i v
+/-- What TLA+'s EXCEPT can change: a container `c` whose element at `i` is a `v`. -/
+class Excepting (c : Type) (i v : outParam Type) where
+  exceptAt : c → i → v → c
+
+/-- On an array, an index out of range changes nothing. -/
+instance {α : Type} : Excepting (Array α) Nat α := ⟨fun a i v => a.setIfInBounds i v⟩
+
+/-- On a function, TLA+'s own case: `[f EXCEPT ![x] = v]` is `f` everywhere but at `x`. -/
+instance {α β : Type} [DecidableEq α] : Excepting (α → β) α β := ⟨fun f x v => fun y => if y = x then v else f y⟩
+
+/-- TLA+'s `[a EXCEPT ![i] = v]`: `a` with the element at `i` replaced by `v`, for an array or a
+function. -/
+def except {c i v : Type} [Excepting c i v] (a : c) (k : i) (x : v) : c := Excepting.exceptAt a k x
+
+/-- A recursively defined set, as TLA+ writes one: the least list holding `start` and every point
+`next` gives from a member that `keep` accepts, without repeats. It grows a round at a time and
+stops when a round adds nothing, after at most `bound` rounds. -/
+def closure {α : Type} [BEq α] (next : α → List α) (keep : α → Bool) (start : List α) (bound : Nat) :
+    List α :=
+  go bound start.eraseDups
+where
+  go : Nat → List α → List α
+    | 0, s => s
+    | b + 1, s =>
+      let s' := (s ++ (s.flatMap next).filter keep).eraseDups
+      if s'.length == s.length then s else go b s'
+
+/-- Equality of states through a key, such as a function-valued state listed over its finite
+domain, so it can be explored. -/
+@[reducible] def beqBy {σ κ : Type} [BEq κ] (key : σ → κ) : BEq σ := ⟨fun a b => key a == key b⟩
+
+/-- Hashing of states through the same key. -/
+@[reducible] def hashBy {σ κ : Type} [Hashable κ] (key : σ → κ) : Hashable σ := ⟨fun a => hash (key a)⟩
 
 /-- The handler step a protocol binds with `handled by`: `a`'s step when it is enabled, otherwise
 the state kept and `otherwise`'s reply (the refusal). -/

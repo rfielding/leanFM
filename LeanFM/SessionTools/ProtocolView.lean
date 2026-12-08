@@ -322,18 +322,105 @@ def requirementMarks (text : String) (reqs : Array Json) : Json := Id.run do
   return Json.mkObj [("marks", Json.arr marks),
     ("reading", Json.str s!"{n} requirement entr{if n == 1 then "y" else "ies"} marked in the text{if assumed == 0 then "" else s!", {assumed} checked under an assumption of the list"}")]
 
+/-- A handler's machine from the project's report, drawn for the view
+(selfhost.mcp.protocol-view.handler-machine): LeanFM's layered layout of its nodes and steps as an
+SVG in the theme, the start with a double border, a node outside the constraint dashed, a step back
+to an earlier column curving below, a step to itself a loop above. More nodes than `maxStates`
+answer the rows without a drawing. -/
+def machineDrawing (m : Json) (prov : Json) (t : DiagramTheme) (maxStates : Nat) : Json := Id.run do
+  let nodes := ((m.getObjValD "nodes").getArr?).toOption.getD #[]
+  let names := nodes.map fun n => (n.getObjValAs? String "name").toOption.getD ""
+  let expanded := nodes.map fun n => (n.getObjValAs? Bool "expanded").toOption.getD true
+  let edges := (((m.getObjValD "edges").getArr?).toOption.getD #[]).filterMap fun e =>
+    match e.getArr? with
+    | .ok #[a, b] => match a.getNat?, b.getNat? with
+      | .ok i, .ok j => if i < names.size && j < names.size then some ({ src := i, dst := j } : Session.Layout.Edge) else none
+      | _, _ => none
+    | _ => none
+  let handler := (m.getObjValAs? String "handler").toOption.getD ""
+  let short := (handler.splitOn ".").getLastD handler
+  let explored := (m.getObjValAs? Nat "explored").toOption.getD 0
+  let reading := s!"{short} yields this machine: {names.size} nodes merged from {explored} explored, observing {(m.getObjValAs? String "observation").toOption.getD ""}; {(m.getObjValAs? String "model").toOption.getD ""}"
+  let base := Json.mkObj [("handler", Json.str handler), ("reading", Json.str reading),
+    ("rows", m.getObjValD "rows"), ("model", m.getObjValD "model"), ("observation", m.getObjValD "observation"),
+    ("provenance", prov)]
+  if names.size == 0 then return base
+  if names.size > maxStates then
+    return base.setObjVal! "note" (Json.str s!"{names.size} nodes, more than the layout draws ({maxStates}, the layoutStates limit); the rows list them")
+  -- top to bottom: the names are wide, so a left-to-right drawing would be wider than any pane
+  let r := Session.Layout.layout names edges 0 (down := true)
+  let esc := diagramEscape
+  let f (x : Float) : String := toString ((x * 10).round / 10)
+  let pad := 40.0
+  let mut parts : Array String := #[]
+  for i in [0:names.size] do
+    let b := r.boxes[i]!
+    let x0 := b.x - b.w / 2
+    let y0 := b.y - b.h / 2 + pad
+    let dash := if expanded[i]! then "" else " stroke-dasharray=\"5 4\""
+    parts := parts.push s!"<rect x=\"{f x0}\" y=\"{f y0}\" width=\"{f b.w}\" height=\"{f b.h}\" rx=\"8\" fill=\"{t.actFill}\" stroke=\"{t.fg}\"{dash}/>"
+    if i == 0 then
+      parts := parts.push s!"<rect x=\"{f (x0 - 4)}\" y=\"{f (y0 - 4)}\" width=\"{f (b.w + 8)}\" height=\"{f (b.h + 8)}\" rx=\"11\" fill=\"none\" stroke=\"{t.fg}\"/>"
+    parts := parts.push s!"<text x=\"{f b.x}\" y=\"{f (b.y + pad + 4)}\" text-anchor=\"middle\" font-size=\"12\" fill=\"{t.fg}\">{esc names[i]!}</text>"
+  for k in [0:edges.size] do
+    let e := edges[k]!
+    let pts := r.routes[k]!.map fun (x, y) => (x, y + pad)
+    let d := if e.src == e.dst then
+        let b := r.boxes[e.src]!
+        let right := b.x + b.w / 2
+        let cy := b.y + pad
+        s!"M {f right} {f (cy - 8)} C {f (right + 34)} {f (cy - 22)} {f (right + 34)} {f (cy + 22)} {f right} {f (cy + 8)}"
+      else if r.back[k]! && pts.size ≥ 2 then
+        -- a step back up runs out to the right of both boxes
+        let (sx, sy) := pts[0]!
+        let (tx, ty) := pts[pts.size - 1]!
+        let side := max sx tx + 60
+        s!"M {f sx} {f sy} C {f side} {f (sy - 20)} {f side} {f (ty + 20)} {f tx} {f ty}"
+      else
+        "M " ++ " L ".intercalate (pts.toList.map fun (x, y) => s!"{f x} {f y}")
+    parts := parts.push s!"<path d=\"{d}\" fill=\"none\" stroke=\"{t.arrow}\" stroke-width=\"1.6\" marker-end=\"url(#mhead)\"/>"
+  let w := r.width + 2 * pad
+  let h := r.height + 2 * pad
+  let svg := s!"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{f w}\" height=\"{f h}\" viewBox=\"0 0 {f w} {f h}\" font-family=\"ui-sans-serif, system-ui, sans-serif\">" ++
+    s!"<defs><marker id=\"mhead\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerUnits=\"userSpaceOnUse\" markerWidth=\"10\" markerHeight=\"10\" orient=\"auto-start-reverse\"><path d=\"M0 0 L10 5 L0 10 z\" fill=\"{t.arrow}\"/></marker></defs>" ++
+    s!"<rect width=\"100%\" height=\"100%\" fill=\"{t.bg}\"/>" ++ String.join parts.toList ++ "</svg>"
+  return base.setObjVal! "svg" (Json.str svg)
+
+/-- The machine shown beside the drawn node: when it is a message whose handled by names a handler
+the project's report has (selfhost.mcp.protocol-view.handler-machine). -/
+def machineFor (args : Json) (machines : Json) (drawing : Json) : Except String Json := do
+  let ms := ((machines.getObjValD "machines").getArr?).toOption.getD #[]
+  if ms.isEmpty then return drawing
+  let k := (drawing.getObjValAs? Nat "node").toOption.getD 0
+  let p ← parseProtocol args
+  let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, "")) (LeanFM.CallLimits.get args "outlineNodes")
+  let some n := nodes[k]? | return drawing
+  if n.kind != "message" then return drawing
+  let some h := ((Diagram.messagesOf p.global).find? fun i => i.label == n.message && i.handler.isSome).bind (·.handler)
+    | return drawing
+  let some m := ms.find? fun m => (m.getObjValAs? String "handler").toOption == some h | return drawing
+  return drawing.setObjVal! "machine" (machineDrawing m (machines.getObjValD "provenance") (themeOf args) (LeanFM.CallLimits.get args "layoutStates"))
+
 /-- protocol_view (selfhost.mcp.protocol-view): session_explore's outline with the drawing of one
 node (default the main protocol), so the view opens on the text beside a drawing in one answer. -/
 def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json × Option RunCtx) := do
   -- the file's checked requirements mark the text; the tree and drawings are the protocol's alone
   let reqs := ((args.getObjValD "_requirements").getArr?).toOption
-  let args := match args with | .obj kvs => Json.obj (kvs.erase "_requirements") | j => j
+  -- the project's handler machines, read below its root by ProjectView (selfhost.mcp.protocol-view.handler-machine)
+  let machines := args.getObjValD "_handlerMachines"
+  let args := match args with | .obj kvs => Json.obj ((kvs.erase "_requirements").erase "_handlerMachines") | j => j
+  -- the text alone, for a view whose answer was too large to carry it (selfhost.mcp.protocol-view)
+  if args.getObjValD "outline" == Json.str "text" then
+    let p ← parseProtocol args
+    return (Json.mkObj [("tool", "protocol_view"), ("name", Json.str p.name), ("lean", Json.str p.lean),
+      ("reading", Json.str s!"{p.name}: the protocol's text, {p.lean.length} characters")], none)
   let mut made : Option RunCtx := none
   let node := (args.getObjVal? "node").toOption.getD (toJson (0 : Nat))
   let source := (args.getObjValAs? String "source").toOption.getD "possible"
   if !["possible", "simulated", "actual"].contains source then
     throw s!"source must be possible, simulated or actual, not {source}"
   let drawing ← explore (args.setObjVal! "node" node)
+  let drawing ← machineFor args machines drawing
   -- a run, simulated or recorded, and the events of it that fall in the selected part
   let drawing ← if source == "possible" then pure drawing else do
     let k := (drawing.getObjValAs? Nat "node").toOption.getD 0

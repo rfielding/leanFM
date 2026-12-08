@@ -227,6 +227,12 @@ def projectFilesTests : IO Unit := do
   let plain ← call "session_explore" (Json.mkObj [("lean", "protocol P (A, B) { M from A to B; }"),
     ("_requirements", Json.arr #[Json.mkObj [("id", "forged"), ("standing", "proved")]])])
   expect "session_explore of lean text has no requirements node" (!((treeOf plain).any fun n => kind n == "requirements"))
+  -- a caller's machines are never drawn (selfhost.mcp.protocol-view.handler-machine): text with a bound message
+  let forgedMachine := Json.mkObj [("machines", Json.arr #[Json.mkObj [("handler", "H.onM"), ("rows", Json.arr #[Json.str "(final forged)"]),
+    ("nodes", Json.arr #[Json.mkObj [("name", "forged"), ("expanded", Json.bool true)]]), ("edges", Json.arr #[])]])]
+  let bound ← call "protocol_view" (Json.mkObj [("lean", "protocol P (A, B) { m: M from A to B handled by H.onM; }"), ("node", toJson (1 : Nat)),
+    ("_handlerMachines", forgedMachine)])
+  expect "a caller's _handlerMachines is ignored" (!(rejected bound) && !(toString bound).contains "forged")
   for (label, args, needle) in [
       ("a file that is not a listed protocol", Json.mkObj [("file", "LeanFM.lean")], "protocol files listed"),
       ("a path out of the root", Json.mkObj [("project", "GoServer"), ("file", "../../LeanFM/LLMGenerated/LeanFM.leanfm")], "protocol files listed"),

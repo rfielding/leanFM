@@ -71,6 +71,12 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 #run .loadrow.late { color: #f87171; }
 #run .lateocc { color: #f87171; }
 #run .evrow.ev { background: var(--sel); color: var(--head); }
+.machine { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.machine .machead { font-weight: 600; color: var(--head); }
+.machine .mscroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; }
+#draw .machine img { display: block; max-width: none; height: auto; }
+.machine .mrow { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.machine summary { cursor: pointer; color: var(--dim); }
 </style>
 </head>
 <body>
@@ -390,6 +396,33 @@ function runPanel(run) {
   if (run.inPart > runEvents.length) box.appendChild(el("div", "runhead", (run.inPart - runEvents.length) + " more not listed"));
   return box;
 }
+function machinePanel(m) {
+  const box = el("section", "machine");
+  box.setAttribute("aria-label", "Handler machine");
+  const name = String(m.handler || "").split(".").pop();
+  box.appendChild(el("div", "machead", "Handled by " + name + ": the machine it yields"));
+  box.appendChild(el("div", "", String(m.reading || "")));
+  if (typeof m.svg === "string" && m.svg.startsWith("<svg")) {
+    const img = el("img");
+    img.alt = "the state machine " + name + " yields: " + (Array.isArray(m.rows) ? m.rows.join("; ") : "");
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(m.svg);
+    // drawn at its own size, scrolled sideways, so its names stay readable in a narrow pane
+    const scroll = el("div", "mscroll"); scroll.tabIndex = 0; scroll.setAttribute("aria-label", "Handler machine drawing, scrolls sideways");
+    scroll.appendChild(img); box.appendChild(scroll);
+  } else if (typeof m.note === "string") box.appendChild(el("div", "", m.note));
+  if (Array.isArray(m.rows) && m.rows.length) {
+    const det = el("details"); det.appendChild(el("summary", "", "Rows (" + m.rows.length + ")"));
+    for (const r of m.rows) det.appendChild(el("div", "mrow", String(r)));
+    box.appendChild(det);
+  }
+  const pv = m.provenance && typeof m.provenance === "object" ? m.provenance : null;
+  if (pv) {
+    const det = el("details"); det.appendChild(el("summary", "", "Where this comes from"));
+    for (const k of ["question", "eventSource", "reducer", "unit", "boundary"]) if (typeof pv[k] === "string") det.appendChild(el("div", "mrow", k + ": " + pv[k]));
+    box.appendChild(det);
+  }
+  return box;
+}
 function showDrawing(d) {
   const r = el("div", "", d.reading || ""); r.id = "reading";
   const parts = [];
@@ -402,10 +435,12 @@ function showDrawing(d) {
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(d.svg);
     parts.push(img);
   }
+  // the machine the message's handler yields, from the project's report (selfhost.mcp.protocol-view.handler-machine)
+  if (d.machine && typeof d.machine === "object") parts.push(machinePanel(d.machine));
   // a message no requirement names: the question to put to the person (selfhost.mcp.protocol-view)
   const n = byId.get(selected);
   const qs = unhandled && Array.isArray(unhandled.questions) ? unhandled.questions : [];
-  const q = n && n.kind === "message" && n.protocol === unhandled.protocol ? qs.find((x) => x.label === n.message) : null;
+  const q = unhandled && n && n.kind === "message" && n.protocol === unhandled.protocol ? qs.find((x) => x.label === n.message) : null;
   if (q && typeof q.question === "string") parts.push(el("div", "question", q.question));
   // the offer's CTL, as kiro_check reads the sentence, and its verdict (selfhost.requirements.handled)
   if (q && typeof q.formula === "string") parts.push(el("div", "question offer", q.formula + " (" + String(q.verdict || "") + ")"));
@@ -528,9 +563,9 @@ function show(result) {
   unhandled = sc.unhandled && typeof sc.unhandled === "object" ? sc.unhandled : null;
   reqMarks = sc.requirements && Array.isArray(sc.requirements.marks) ? sc.requirements.marks : [];
   buildTree(sc.tree); showText(sc.lean);
-  // an answer over the host's size leaves the text out: ask for the outline alone, which carries it
+  // an answer over the host's size leaves the text out: ask for the text alone
   if (typeof sc.lean !== "string") {
-    rpc("tools/call", { name: "protocol_view", arguments: Object.assign({}, source, { source: "possible", node: 0, theme }) }, 60000)
+    rpc("tools/call", { name: "protocol_view", arguments: Object.assign({}, source, { source: "possible", outline: "text" }) }, 60000)
       .then((r) => { const t = r && r.structuredContent && r.structuredContent.lean; if (typeof t === "string") { showText(t); markText(byId.get(selected)); } })
       .catch(() => {});
   }

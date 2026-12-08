@@ -1175,8 +1175,10 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
                 let wants := name == "session_explore" && !names "focus" && !names "states" && !names "node"
                 -- protocol_view's text marks them too, in the answer that carries the text (selfhost.mcp.protocol-view.requirement-marks)
                 let wants := wants || (name == "protocol_view" && args.getObjValD "outline" != Json.bool false)
-                match ← (if names "file" then Trace.disk trace "ReadFile" "FileText" (LeanFM.ProjectView.protocolArgs args wants)
-                    else LeanFM.ProjectView.protocolArgs args wants) with
+                -- protocol_view draws a bound message's handler machine from the project's report
+                let machines := name == "protocol_view"
+                match ← (if names "file" then Trace.disk trace "ReadFile" "FileText" (LeanFM.ProjectView.protocolArgs args wants machines)
+                    else LeanFM.ProjectView.protocolArgs args wants machines) with
                 | .ok args =>
                   -- session_conform may name a server log instead of carrying it (selfhost.session.event-log)
                   match ← (if name == "session_conform" || (name == "protocol_view" && names "serverLog") then

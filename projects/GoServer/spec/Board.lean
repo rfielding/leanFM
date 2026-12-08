@@ -1,4 +1,4 @@
-import LeanFM.Session.Handler
+import LeanFM.Session.HandlerCtl
 
 /-! # The board of n-player Go: what one move does
 
@@ -582,5 +582,134 @@ def explore2 (fires : Reply → Bool) : LeanFM.Session.HandlerExplored (State 2 
 #guard (explore2 (· != .played)).fired == 2148
 -- the watchers are told in exactly the steps that play a move
 #guard (model2.explore (fun r => r.2 == [.moveNotice]) 100000).fired == 1524
+
+/-! ## The move as TLA+ says it: what, not how
+
+The search above is how an engine finds a group fast: a scratch board, a visiting order, a depth
+bound. What a group is needs none of that. Here the board is a function from points to cells,
+changed with TLA+'s EXCEPT, and a group is a recursively defined set (`closure`): the points of its
+colour reached through neighbours. `rules` is the five steps over those, and `checkRules` holds
+`place` to it for every valid position, player to move and legal stone of the sizes the laws are
+checked at, counting the cases. -/
+
+/-- A point (column, row) of the stored board, and its four neighbours. -/
+abbrev Pt := Nat × Nat
+def nbrs : Pt → List Pt | (x, y) => [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+
+/-- The group at `p`: the points of its colour reached through neighbours. -/
+def group (n : Nat) (b : Pt → Cell k) (p : Pt) : List Pt :=
+  LeanFM.Session.closure nbrs (b · == b p) [p] (n * n)
+
+/-- Whether a group touches an empty point. -/
+def free (b : Pt → Cell k) (g : List Pt) : Bool := g.any fun q => (nbrs q).any (b · == .empty)
+
+/-- The board with the points of `g` empty. -/
+def without (b : Pt → Cell k) (g : List Pt) : Pt → Cell k := fun q => if g.contains q then .empty else b q
+
+/-- What placing at `p` does: the board after, and the stones each player lost. -/
+def rules (n : Nat) (b : Pt → Cell k) (me : Fin k) (p : Pt) : (Pt → Cell k) × (Fin k → Nat) :=
+  let b1 := LeanFM.Session.except b p .next                                  -- 1. the temporary stone
+  let other (q : Pt) := match b1 q with | .stone c => c != me | _ => false
+  let dead := ((nbrs p).filter other |>.flatMap fun q =>                    -- 2. the dead, all on b1
+    let g := group n b1 q; if free b1 g then [] else g).eraseDups
+  let b3 := LeanFM.Session.except (without b1 dead) p (.stone me)           -- 3. removed, 4. our stone
+  let own := group n b3 p
+  let dies := dead.isEmpty && !free b3 own                                   -- 5. suicide
+  (if dies then without b3 own else b3,
+   fun c => (dead.filter (b1 · == .stone c)).length + if dies && c == me then own.length else 0)
+
+/-- Whether `place` computes what `rules` says, at column `x`, row `y` of the stored board. -/
+def agrees (s : State n k) (x y : Nat) : Bool :=
+  let s' := place s x y
+  let (b, lost) := rules n (fun (p : Pt) => get s.board p.1 p.2) s.toMove (x, y)
+  (allPoints n).all (fun (p : Pt) => get s'.board p.1 p.2 == b p) &&
+  (List.finRange k).all fun c => s'.losses.getD c.val 0 == s.losses.getD c.val 0 + lost c
+
+/-- The (position, mover, point) cases of side `n` and `k` players, and how many `place` and
+`rules` disagree on. -/
+def checkRules (n k : Nat) : Nat × Nat :=
+  (boards n k).foldl (fun acc b =>
+    if !valid n b then acc else
+    (List.finRange k).foldl (fun acc t =>
+      let s : State n k := { board := b, losses := Array.replicate k 0, toMove := t,
+                             passed := Array.replicate k false }
+      (points n).foldl (fun (cases, breaks) (x, y) =>
+        if get b x y != .empty then (cases, breaks)
+        else (cases + 1, if agrees s x y then breaks else breaks + 1)) acc) acc) (0, 0)
+
+-- The search and the rules give the same board and losses in every case: tested, not proved.
+#guard checkRules 2 2 == (200, 0)
+#guard checkRules 2 3 == (624, 0)
+#guard checkRules 2 4 == (1424, 0)
+#guard checkRules 3 2 == (89926, 0)
+
+/-! ## CTL over the handler, and the machine it yields
+
+`model2`'s reachable positions, kept as a graph whose nodes are a position and the reply that
+reached it, are checked with CTL in the words a protocol is checked with (clause
+`selfhost.session.handler-ctl`): `on "MovePlayed"` holds just after a played move. A position with
+a loss over 2 has no steps in the graph, so a formula that must not depend on that boundary says
+`withinConstraint`. Every verdict below is tested over the 2 by 2 board for 2 players, not proved. -/
+
+section HandlerCtl
+open LeanFM.Session LeanFM.CTL
+
+/-- The event of a step: the reply's message name. -/
+def event (_ : PlayMoveIn) : Reply × List Notice → String
+  | (.played, _) => "MovePlayed"
+  | (.rejected _, _) => "RequestRejected"
+
+/-- `model2` as a graph of (position, reply) nodes. -/
+def graph2 : HandlerGraph (State 2 2) := model2.graph event 100000
+
+/-- It is player `t`'s turn. -/
+def turn (t : Nat) : LeanFM.CTL (HandlerNode (State 2 2)) := inState (·.toMove.val == t)
+
+-- 1292 nodes, the whole constrained space
+#guard graph2.nodes.size == 1292 && graph2.complete
+-- a feature: player 0's turn within the constraint happens, and a move can always be played in it
+#guard graph2.holds (stronglyImplies (.and (turn 0) withinConstraint) (someNext (on "MovePlayed"))) == some true
+-- a played move hands the turn on; a refused one keeps it (security guarantees, weakly)
+#guard graph2.holds (weaklyImplies (turn 0) (allNext (implies (on "MovePlayed") (turn 1)))) == some true
+#guard graph2.holds (weaklyImplies (turn 0) (allNext (implies (on "RequestRejected") (turn 0)))) == some true
+-- every position within the constraint can reach the end of the game, both players having passed
+#guard graph2.holds (stronglyImplies withinConstraint (possibly (inState (·.passed.all id)))) == some true
+-- but the end is not inevitable: a client may send refused moves for ever
+#guard graph2.holds (inevitably (inState (·.passed.all id))) == some false
+-- a capture can happen, and no reached position is invalid
+#guard graph2.holds (possibly (.and (on "MovePlayed") (inState (·.losses.any (· > 0))))) == some true
+#guard graph2.holds (never (inState (fun s => !valid 2 s.board))) == some true
+
+/-- The assumption that a client sends only moves that are legal in the position. -/
+def legalOnly : Assume (State 2 2) PlayMoveIn :=
+  { name := "a client sends only moves that are legal in the position",
+    allows := fun s m => enabled (doPlay (n := 2) (k := 2)) s m }
+
+-- Under it the turns alternate at every step. The steps it leaves out are exactly the 2148
+-- refusals the exploration counted, and none of them would have changed the position.
+#guard model2.check event 100000 [legalOnly] (always (implies (turn 0) (allNext (turn 1)))) ==
+  { verdict := some true, assuming := ["a client sends only moves that are legal in the position"],
+    droppedSteps := 2148, droppedChanging := 0 }
+-- without it they do not: a refusal keeps the turn
+#guard graph2.holds (always (implies (turn 0) (allNext (turn 1)))) == some false
+
+/-- The machine within the constraint, observing whose turn it is. -/
+def machine2 : HandlerGraph String := graph2.within.quotient fun s => s!"player {s.toMove.val}"
+
+-- the machine the handler yields: a played move hands the turn on, a refused one keeps it
+#guard machine2.rows ==
+  ["(transition start[player 0] MovePlayed[player 1] RequestRejected[player 0])",
+   "(transition MovePlayed[player 1] MovePlayed[player 0] RequestRejected[player 1])",
+   "(transition RequestRejected[player 0] MovePlayed[player 1] RequestRejected[player 0])",
+   "(transition MovePlayed[player 0] MovePlayed[player 1] RequestRejected[player 0])",
+   "(transition RequestRejected[player 1] MovePlayed[player 0] RequestRejected[player 1])"]
+
+/-- The machines the protocol view shows beside a message bound to these handlers. -/
+def machines : List MachineView :=
+  [{ handler := "GoServer.Board.onPlayMove",
+     model := "onPlayMove on the 2 by 2 board for 2 players from the empty board (model2), every pass, every place and one place off the board offered; positions with a loss over 2 not expanded",
+     observation := "whose turn it is", explored := graph2.nodes.size, graph := machine2 }]
+
+end HandlerCtl
 
 end GoServer.Board

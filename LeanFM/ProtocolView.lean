@@ -4,7 +4,8 @@ import Lean
 text beside LeanFM's drawing of the part selected, moved through with the arrow keys, laid out for
 the frame a host gives a view inline in the conversation. One static HTML document, compiled in; it
 draws nothing itself (each drawing is session_explore's SVG for the selected node) and declares no
-network domains. Lake does not track include_str, so a change to the HTML needs a change here too. -/
+network domains. Beside a message bound with handled by it draws the machine the handler yields, from the
+project's report (selfhost.mcp.protocol-view.handler-machine), and asks for the text alone when an answer was too large to carry it. Lake does not track include_str, so a change to the HTML needs a change here too. -/
 
 namespace LeanFM.MCP
 open Lean

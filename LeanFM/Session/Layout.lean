@@ -16,7 +16,8 @@ graphs, so every MCP host draws the same picture with no layout engine of its ow
 5. rows: each column is placed as close as possible to its neighbours' rows while keeping its boxes
    apart: the least-squares placement under minimum gaps, found by pooling adjacent violators;
 6. routes: an edge runs from its source's right side through its points to its target's left side; a
-   back edge runs the other way.
+   back edge runs the other way. Laid out `down`, columns become rows, top to bottom, and an edge
+   runs from its source's bottom to its target's top.
 
 Everything is deterministic and bounded: at most `maxStates` states, a fixed number of sweeps.
 -/
@@ -143,8 +144,9 @@ def placeRows (want : Array Float) (gap : Array Float) : Array Float := Id.run d
       out := out.push (m + off[out.size]!)
   return out
 
-/-- Lay out `n` states with labels `labels` and the given edges, from `start`. -/
-def layout (labels : Array String) (es : Array Edge) (start : Nat) : Result := Id.run do
+/-- Lay out `n` states with labels `labels` and the given edges, from `start`: columns left to right,
+or with `down` rows top to bottom, for machines whose names are wide. -/
+def layout (labels : Array String) (es : Array Edge) (start : Nat) (down : Bool := false) : Result := Id.run do
   let n := labels.size
   let back := backEdges n es start
   let rank := columns n es back
@@ -224,14 +226,17 @@ def layout (labels : Array String) (es : Array Edge) (start : Nat) : Result := I
   -- columns: each as wide as its widest box
   let width := fun (v : Nat) => if v < n then labels[v]!.length.toFloat * charW + 2 * padX else 0.0
   let height := fun (v : Nat) => if v < n then boxH else 0.0
+  -- along the ranks and across them: left to right, or with `down` top to bottom
+  let along := fun (v : Nat) => if down then height v else width v
+  let across := fun (v : Nat) => if down then width v else height v
   let mut colX : Array Float := #[]
   let mut x := margin
   for r in [0:ncols] do
-    let w := layers[r]!.foldl (fun m v => max m (width v)) 0.0
+    let w := layers[r]!.foldl (fun m v => max m (along v)) 0.0
     colX := colX.push (x + w / 2)
     x := x + w + gapCol
   -- rows: start stacked, then pulled towards their neighbours in alternating sweeps
-  let gapOf := fun (a b : Nat) => (height a + height b) / 2 + (if a < n && b < n then gapRow else gapDummy)
+  let gapOf := fun (a b : Nat) => (across a + across b) / 2 + (if a < n && b < n then gapRow else gapDummy)
   let mut y : Array Float := Array.replicate total 0.0
   for l in layers do
     for i in [1:l.size] do
@@ -249,10 +254,15 @@ def layout (labels : Array String) (es : Array Edge) (start : Nat) : Result := I
       let placed := placeRows want gaps
       for i in [0:l.size] do y := y.set! l[i]! placed[i]!
   -- normalise: the topmost box edge at the margin
-  let top := (Array.range total).foldl (fun m v => min m (y[v]! - height v / 2)) 1.0e18
+  let top := (Array.range total).foldl (fun m v => min m (y[v]! - across v / 2)) 1.0e18
   let shift := if total == 0 then 0.0 else margin - top
-  let boxes := (Array.range n).map fun v => { x := colX[col[v]!]!, y := y[v]! + shift, w := width v, h := boxH : Box }
-  let pt := fun (v : Nat) => (colX[col[v]!]!, y[v]! + shift)
+  let place := fun (a c : Float) => if down then (c, a) else (a, c)
+  let boxes := (Array.range n).map fun v =>
+    let (bx, by_) := place colX[col[v]!]! (y[v]! + shift)
+    { x := bx, y := by_, w := width v, h := boxH : Box }
+  let pt := fun (v : Nat) => place colX[col[v]!]! (y[v]! + shift)
+  -- a point moved along the ranks
+  let ahead := fun (p : Float × Float) (d : Float) => if down then (p.1, p.2 + d) else (p.1 + d, p.2)
   let routes := (Array.range es.size).map fun i => Id.run do
     let e := es[i]!
     if e.src == e.dst || e.src ≥ n || e.dst ≥ n then return #[]
@@ -260,11 +270,12 @@ def layout (labels : Array String) (es : Array Edge) (start : Nat) : Result := I
     let (tx, ty) := pt e.dst
     let mids := chains[i]!.map pt
     if back[i]! then
-      return #[(sx - width e.src / 2, sy)] ++ mids ++ #[(tx + width e.dst / 2, ty)]
+      return #[ahead (sx, sy) (-(along e.src) / 2)] ++ mids ++ #[ahead (tx, ty) (along e.dst / 2)]
     else
-      return #[(sx + width e.src / 2, sy)] ++ mids ++ #[(tx - width e.dst / 2, ty)]
-  let bottom := (Array.range total).foldl (fun m v => max m (y[v]! + shift + height v / 2)) 0.0
-  return { boxes, routes, back, self := es.map (fun e => e.src == e.dst), width := x - gapCol + margin, height := bottom + margin }
+      return #[ahead (sx, sy) (along e.src / 2)] ++ mids ++ #[ahead (tx, ty) (-(along e.dst) / 2)]
+  let bottom := (Array.range total).foldl (fun m v => max m (y[v]! + shift + across v / 2)) 0.0
+  let (w, h) := place (x - gapCol + margin) (bottom + margin)
+  return { boxes, routes, back, self := es.map (fun e => e.src == e.dst), width := w, height := h }
 
 /-- A state's name in the drawing (selfhost.session.layout): what just happened. The start is
 "start" and End is "end"; a state reached by one labelled message or event is named by it, by two

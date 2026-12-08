@@ -6,12 +6,16 @@ A protocol message may name the Lean function its receiving role handles it with
 protocol file records a binding whose function it cannot see. This check elaborates the files
 that define the handlers first and the protocol file after them, as one Lean file under the
 project's own .cache/handler-check/, so every binding resolves and is type-checked against its
-message and replies; it ends with `#check_handlers`, which refuses any binding still unresolved.
+message and replies; it ends with `#check_handlers`, which refuses any binding still unresolved,
+and `#write_handler_machines`, which writes the machines the handlers' files define (each a
+`List LeanFM.Session.MachineView`) to the project's reports/handler-machines.json for the protocol
+view (clause selfhost.mcp.protocol-view.handler-machine); a project defining none has no report.
 
 Usage, from the LeanFM root:
   python3 scripts/handler_check.py <project-dir> <protocol.lean> <handler.lean>...
 Paths after the project directory are relative to it and must stay inside it.
 """
+import json
 import os
 import subprocess
 import sys
@@ -39,7 +43,7 @@ def main() -> int:
     root = os.path.realpath(sys.argv[1])
     protocol = inside(root, sys.argv[2])
     handlers = [inside(root, h) for h in sys.argv[3:]]
-    imports, parts = ["import LeanFM.Session"], []
+    imports, parts = ["import LeanFM.Session", "import LeanFM.Session.HandlerMachines"], []
     for f in handlers + [protocol]:
         imps, body = split_imports(open(f, encoding="utf-8").read())
         imports += [i for i in imps if i not in imports]
@@ -47,10 +51,17 @@ def main() -> int:
     out_dir = os.path.join(root, ".cache", "handler-check")
     os.makedirs(out_dir, exist_ok=True)
     check = os.path.join(out_dir, "Check.lean")
+    report = os.path.join(root, "reports", "handler-machines.json")
+    os.makedirs(os.path.dirname(report), exist_ok=True)
     with open(check, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(imports) + "\n\n" + "\n\n".join(parts) + "\n\n#check_handlers\n")
+        fh.write("\n".join(imports) + "\n\n" + "\n\n".join(parts) + "\n\n#check_handlers\n"
+                 + f"#write_handler_machines {json.dumps(report)}\n")
     run = subprocess.run(["lake", "env", "lean", check], capture_output=True, text=True)
-    lines = [l for l in (run.stdout + run.stderr).splitlines() if "error" in l or "handlers:" in l]
+    out = run.stdout + run.stderr
+    # a project whose handlers define no machine keeps no report from an earlier check
+    if run.returncode == 0 and "handler machines: none defined" in out and os.path.isfile(report):
+        os.remove(report)
+    lines = [l for l in out.splitlines() if "error" in l or "handlers:" in l or "handler machines:" in l]
     print("\n".join(lines) if lines else "(no output)")
     if run.returncode != 0:
         print(f"handler check failed: {os.path.relpath(check, root)}", file=sys.stderr)
