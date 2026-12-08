@@ -115,6 +115,9 @@ func TestAutopilotPlaysMySeatAndGivesItBack(t *testing.T) {
 	// Bob and alice play points it did not take (a fixed (0,0) failed when the bot had played there).
 	free := func(x, y uint32) (uint32, uint32) {
 		if st.Moves[0].X == x && st.Moves[0].Y == y {
+			if x > 0 { // stay on the board: (4,4) may be its last column
+				return x - 1, y
+			}
 			return x + 1, y
 		}
 		return x, y
