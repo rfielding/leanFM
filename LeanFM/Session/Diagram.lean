@@ -38,6 +38,8 @@ structure DiagramTheme where
   actFill : String
   /-- crash marks, down lifelines and lost messages (selfhost.mcp.protocol-view.crash) -/
   crash : String := "#f87171"
+  /-- a property holding at a machine node (selfhost.mcp.protocol-view.handler-properties) -/
+  good : String := "#4ade80"
 
 def DiagramTheme.dark : DiagramTheme :=
   { bg := "#111111", fg := "#e5e7eb", line := "#4b5563", arrow := "#93c5fd", frame := "#fbbf24"
@@ -45,7 +47,7 @@ def DiagramTheme.dark : DiagramTheme :=
 
 def DiagramTheme.light : DiagramTheme :=
   { bg := "#ffffff", fg := "#111827", line := "#9ca3af", arrow := "#1d4ed8", frame := "#b45309"
-    muted := "#4b5563", actFill := "#f3f4f6", crash := "#dc2626" }
+    muted := "#4b5563", actFill := "#f3f4f6", crash := "#dc2626", good := "#15803d" }
 
 def diagramEscape (s : String) : String :=
   String.join <| s.toList.map fun c =>

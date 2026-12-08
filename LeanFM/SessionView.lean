@@ -20,8 +20,9 @@ def sessionViewUri : String :=
 
 /-- The session view in a whole browser window (clause selfhost.mcp.session.standalone): a host page
 served by make serve at /view that frames the view (served at /view/app) with scripts only, answers
-its MCP Apps handshake as a full-screen host, forwards its tools/call to /mcp for the view's tools only,
-and opens on project_view for the project, stage and impl in the address. -/
+its MCP Apps handshake as a full-screen host, forwards its tools/call to /mcp for the view's tools only
+(refusing, unlogged, one that arrives once the conversation is ending), and opens on project_view for
+the project, stage and impl in the address. -/
 def sessionHostHtml : String := include_str "SessionHost.html"
 
 def sessionHostPolicy : String :=

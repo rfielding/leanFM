@@ -14,12 +14,12 @@ def noOverlap (r : Result) : Bool :=
     i == j || !overlap r.boxes[i]! r.boxes[j]!
 def inside (r : Result) : Bool :=
   r.boxes.all fun b => b.x - b.w / 2 ≥ 0 && b.y - b.h / 2 ≥ 0 && b.x + b.w / 2 ≤ r.width && b.y + b.h / 2 ≤ r.height
--- a forward edge runs left to right, a back edge right to left
+-- a forward edge runs downward, a back edge upward
 def directions (es : Array Edge) (r : Result) : Bool :=
   (List.range es.size).all fun i =>
     let p := r.routes[i]!
     if r.self[i]! || p.size < 2 then true
-    else if r.back[i]! then p[0]!.1 > p[p.size - 1]!.1 else p[0]!.1 < p[p.size - 1]!.1
+    else if r.back[i]! then p[0]!.2 > p[p.size - 1]!.2 else p[0]!.2 < p[p.size - 1]!.2
 
 -- a chain with a loop back, a choice, and a long edge
 def labels := #["start", "a", "b", "c", "d", "end"]
@@ -27,23 +27,23 @@ def es := edges [(0, 1), (1, 2), (2, 3), (3, 1), (1, 4), (4, 5), (3, 5), (0, 5)]
 def r := layout labels es 0
 #guard noOverlap r && inside r && directions es r
 #guard r.back == #[false, false, false, true, false, false, false, false]
--- the long edge start → end passes through a point in each column between
+-- the long edge start → end passes through a point in each rank between
 #guard r.routes[7]!.size == 2 + 3
 -- the same machine, the same layout
 #guard toString (repr (layout labels es 0)) == toString (repr r)
 -- crossings: two chains given crossed are uncrossed by the sweeps
 def crossed := edges [(0, 1), (0, 2), (1, 4), (2, 3), (3, 5), (4, 6)]
 def rc := layout #["s", "p", "q", "x", "y", "u", "v"] crossed 0
-#guard (rc.boxes[3]!.y < rc.boxes[4]!.y) == (rc.boxes[2]!.y < rc.boxes[1]!.y)
+#guard (rc.boxes[3]!.x < rc.boxes[4]!.x) == (rc.boxes[2]!.x < rc.boxes[1]!.x)
 -- rows: least squares under the gaps
 #guard placeRows #[0, 0, 0] #[10, 10] == #[-10, 0, 10]
 #guard placeRows #[0, 50] #[10] == #[0, 50]
 
--- down: the same chain turned, top to bottom at one x, each route from a box's bottom to the next one's top
+-- a chain top to bottom at one x, each route from a box's bottom to the next one's top; across, left to right
 def chainLabels : Array String := #["start", "a long name", "another long name"]
 def chainEdges : Array Edge := #[{ src := 0, dst := 1 }, { src := 1, dst := 2 }]
-def rd := layout chainLabels chainEdges 0 (down := true)
-def ra := layout chainLabels chainEdges 0
+def rd := layout chainLabels chainEdges 0
+def ra := layout chainLabels chainEdges 0 (down := false)
 #guard rd.boxes.all (fun b => b.x == rd.boxes[0]!.x) && rd.boxes[0]!.y < rd.boxes[1]!.y && rd.boxes[1]!.y < rd.boxes[2]!.y
 #guard (List.range 2).all fun i =>
   let pts := rd.routes[i]!
@@ -66,7 +66,7 @@ def ra := layout chainLabels chainEdges 0
 #guard (machineJson ["S0"] "S9" [] []).isNone
 #guard (machineJson ["S0", "S1"] "S0" [] [("S0", "S7", "send A to B", "send")]).isNone
 
--- LeanFM's own Server: every state boxed, none overlapping, every forward edge left to right
+-- LeanFM's own Server: every state boxed, none overlapping, every forward edge downward
 def server : Json := match LeanFM.SessionTools.explore (Json.mkObj [("lean", Json.str (include_str "../LLMGenerated/LeanFM.leanfm")), ("states", Json.str "Server")]) with
   | .ok j => j | .error _ => Json.null
 def lay := server.getObjValD "layout"

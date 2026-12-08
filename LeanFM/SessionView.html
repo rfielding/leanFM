@@ -2553,7 +2553,10 @@ function graphView(opts) {
     if (!a || !b) return null;
     if (boxes && e.route) {
       if (e.route.self || e.from === e.to) return { a, b, self: true, box: boxes.get(e.from) };
-      const pts = (e.route.points || []).map((p) => ({ x: num(p[0]), y: num(p[1]) }));
+      let pts = (e.route.points || []).map((p) => ({ x: num(p[0]), y: num(p[1]) }));
+      // a step back up between adjacent rows bows out to the right, clear of the step down
+      const bow = e.route.back === true && pts.length === 2;
+      if (bow) { const side = Math.max(pts[0].x, pts[1].x) + 40; pts = [pts[0], { x: side, y: pts[0].y - 12 }, { x: side, y: pts[1].y + 12 }, pts[1]]; }
       if (pts.length >= 2) { const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)); return { a, b, pts, len }; }
     }
     if (e.from === e.to) return { a, b, self: true };
@@ -2564,7 +2567,7 @@ function graphView(opts) {
     if (g.pts) { const L = g.len[g.len.length - 1] * t; let i = 1; while (i < g.len.length - 1 && g.len[i] < L) i++;
       const seg = g.len[i] - g.len[i - 1] || 1, k = Math.max(0, Math.min(1, (L - g.len[i - 1]) / seg));
       return { x: g.pts[i - 1].x + (g.pts[i].x - g.pts[i - 1].x) * k, y: g.pts[i - 1].y + (g.pts[i].y - g.pts[i - 1].y) * k }; }
-    if (g.self && g.box) { const ang = t * 2 * Math.PI; return { x: g.a.x + Math.sin(ang) * 16, y: g.a.y - g.box.h / 2 - 14 - Math.cos(ang) * 10 }; }
+    if (g.self && g.box) { const ang = t * 2 * Math.PI; return { x: g.a.x + g.box.w / 2 + 14 + Math.cos(ang) * 10, y: g.a.y + Math.sin(ang) * 12 }; }
     if (g.self) { const ang = t * 2 * Math.PI; return { x: g.a.x + Math.sin(ang) * 18, y: g.a.y - R - 18 + Math.cos(ang) * -18 + 18 }; }
     const u = 1 - t;
     return { x: u * u * g.a.x + 2 * u * t * g.c.x + t * t * g.b.x, y: u * u * g.a.y + 2 * u * t * g.c.y + t * t * g.b.y };
@@ -2625,10 +2628,12 @@ function graphView(opts) {
       ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = hot ? 2.2 : 1.2; ctx.setLineDash(msg ? [] : [5, 4]);
       let tip, dir;
       ctx.beginPath();
-      if (g.self) { const b = g.box, cx = g.a.x, top = g.a.y - b.h / 2; ctx.moveTo(cx - 10, top); ctx.bezierCurveTo(cx - 24, top - 30, cx + 24, top - 30, cx + 10, top); tip = { x: cx + 10, y: top }; dir = Math.PI / 2 + 0.5; }
+      // a step to itself loops out of the box's right side, leaving the top and bottom to the rows
+      if (g.self) { const b = g.box, right = g.a.x + b.w / 2, cy = g.a.y; ctx.moveTo(right, cy - 8); ctx.bezierCurveTo(right + 30, cy - 22, right + 30, cy + 22, right, cy + 8); tip = { x: right, y: cy + 8 }; dir = Math.PI + 0.5; }
       else {
         const p = g.pts; ctx.moveTo(p[0].x, p[0].y);
-        if (p.length === 2) { const dx = (p[1].x - p[0].x) / 2; ctx.bezierCurveTo(p[0].x + dx, p[0].y, p[1].x - dx, p[1].y, p[1].x, p[1].y); dir = dx >= 0 ? 0 : Math.PI; }
+        // between adjacent rows: leave and arrive vertically
+        if (p.length === 2) { const dy = (p[1].y - p[0].y) / 2; ctx.bezierCurveTo(p[0].x, p[0].y + dy, p[1].x, p[1].y - dy, p[1].x, p[1].y); dir = dy >= 0 ? Math.PI / 2 : -Math.PI / 2; }
         else { for (let i = 1; i < p.length - 1; i++) { const mx = (p[i].x + p[i + 1].x) / 2, my = (p[i].y + p[i + 1].y) / 2; ctx.quadraticCurveTo(p[i].x, p[i].y, mx, my); }
           const q = p[p.length - 1], r = p[p.length - 2]; ctx.lineTo(q.x, q.y); dir = Math.atan2(q.y - r.y, q.x - r.x); }
         tip = p[p.length - 1];

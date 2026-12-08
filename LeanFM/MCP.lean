@@ -408,6 +408,7 @@ def toolDefinitions : Array Json := #[
       ("serverLog", stringSchema "with source actual: the log to read, serve for LeanFM's own protocol or Project/events for a project's"),
       ("seed", Json.mkObj [("type", "integer"), ("description", Json.str "with source simulated: the run's seed (default 1)")]),
       ("outline", Json.mkObj [("type", "boolean"), ("description", Json.str "optional: false answers the drawing alone, without the tree (default true)")]),
+      ("role", stringSchema "optional: a role of the part drawn; the drawing then carries typestate, the part projected on that role as a state machine laid out top to bottom (the typestate view)"),
       ("service", anyJson "with source simulated, a run's parameter: the expected service time of each message, label to duration, such as {\"Request\": \"20 ms\"}; a label given none takes none"),
       ("capacity", anyJson "with source simulated, a run's parameter: the waiting messages each role's queue holds, role to whole number (default the inbox size the protocol writes, else 0)"),
       ("rate", Json.mkObj [("type", "number"), ("description", Json.str "with source simulated: sessions started per second (default 4/5 of the derived capacity)")]),

@@ -309,6 +309,8 @@ window.addEventListener("message", async (event) => {
       viewInflight++; viewStarted++;
       await rendered;
       await oneAtATime(async () => {
+      // the conversation is ending: its view session is closed, so a late request is refused, logged nowhere
+      if (ended) { refuse(-32000, "the conversation has ended"); return; }
       const asked = await hostEvent(name === "project_view" ? "Page" : "Load", null, viewSession);
       try {
         const answer = await mcp("tools/call", { name, arguments: (msg.params && msg.params.arguments) || {} }, asked, viewSession);

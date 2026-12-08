@@ -43,6 +43,10 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 .dnum { font-weight: 700; font-size: 15px; color: var(--head); }
 #draw img { display: block; max-width: 100%; height: auto; }
 .err { color: #f87171; }
+.seg { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { background: none; border: 0; padding: 2px 10px; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--sel); color: var(--fg); font-weight: 600; }
+.seg[hidden] { display: none; }
 #sources { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 #sources button { background: none; border: 0; padding: 2px 10px; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
 #sources button[aria-pressed="true"] { background: var(--sel); color: var(--fg); font-weight: 600; }
@@ -74,6 +78,12 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 .machine { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 .machine .machead { font-weight: 600; color: var(--head); }
 .machine .mscroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; }
+.props { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.prop { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; text-align: left; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }
+.prop[aria-pressed="true"] { background: var(--sel); border-color: var(--fg); }
+.prop .pv { font-weight: 700; min-width: 4em; }
+.prop .pt { font-size: 12px; color: var(--dim); }
+.prop .pa { font-size: 12px; font-style: italic; }
 #draw .machine img { display: block; max-width: none; height: auto; }
 .machine .mrow { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
 .machine summary { cursor: pointer; color: var(--dim); }
@@ -82,7 +92,9 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 <body>
 <div id="app">
   <div id="bar"><span id="name">LeanFM protocol</span><nav id="crumbs" aria-label="Selection"></nav>
-    <span id="keys">↑ ↓ sibling · → into · ← out · 1 2 3 source · n p event · u unhandled · c crash · + − size · h contrast</span>
+    <span id="keys">↑ ↓ sibling · → into · ← out · t typestate · 1 2 3 source · n p event · u unhandled · c crash · + − size · h contrast</span>
+    <div id="views" class="seg" role="group" aria-label="Reading"><button data-view="interaction" aria-pressed="true">Interaction</button><button data-view="typestate" aria-pressed="false">Typestate</button></div>
+    <div id="roles" class="seg" role="group" aria-label="Typestate of role" hidden></div>
     <div id="sources" role="group" aria-label="What to show"><button data-source="possible" aria-pressed="true">Possible</button><button data-source="simulated" aria-pressed="false">Simulated</button><button data-source="actual" aria-pressed="false">Actual</button></div>
     <div id="crash" role="group" aria-label="Roles drawn down" hidden></div></div>
   <div id="panes">
@@ -275,7 +287,45 @@ const drawings = new Map();
 let sourceKind = "possible", seed = 1, asked = 0, runEvents = [], evAt = -1;
 // the roles drawn as crashed (selfhost.mcp.protocol-view.crash): LeanFM answers the sets it allows
 let downSet = [], crashSets = [];
-function keyOf(id) { return sourceKind + ":" + seed + ":" + theme + ":" + downSet.join(",") + ":" + id; }
+function keyOf(id) { return sourceKind + ":" + seed + ":" + theme + ":" + downSet.join(",") + ":" + (viewKind === "typestate" ? "t:" + (viewRole || "") : "i") + ":" + id; }
+// ---- two readings of a part: the interaction (sequence diagram) or one role's typestate
+// (selfhost.mcp.protocol-view.typestate); the choice and the role stay as the selection moves ----
+let viewKind = "interaction", viewRole = null;
+const viewsEl = document.getElementById("views"), rolesEl = document.getElementById("roles");
+function setView(kind) {
+  if (kind === viewKind) return;
+  viewKind = kind;
+  for (const b of viewsEl.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.view === kind));
+  rolesEl.hidden = kind !== "typestate";
+  if (selected !== null) select(selected);
+}
+function setRole(r) { if (r === viewRole) return; viewRole = r; if (selected !== null) select(selected); }
+for (const b of viewsEl.querySelectorAll("button")) b.addEventListener("click", () => { setView(b.dataset.view); textPane.focus({ preventScroll: true }); });
+function showRoles(roles) {
+  rolesEl.replaceChildren(...roles.map((r) => {
+    const b = el("button", "", r); b.setAttribute("aria-pressed", String(r === viewRole));
+    b.addEventListener("click", () => { setRole(r); textPane.focus({ preventScroll: true }); });
+    return b;
+  }));
+}
+function typestatePanel(t) {
+  const box = el("section", "machine");
+  box.setAttribute("aria-label", "Typestate of " + String(t.role || ""));
+  box.appendChild(el("div", "machead", "Typestate of " + String(t.role || "")));
+  if (typeof t.reading === "string") box.appendChild(el("div", "", t.reading));
+  if (typeof t.svg === "string" && t.svg.startsWith("<svg")) {
+    const img = el("img");
+    img.alt = String(t.reading || "typestate") + ": " + String(t.typestate || "");
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(t.svg);
+    const scroll = el("div", "mscroll"); scroll.tabIndex = 0; scroll.setAttribute("aria-label", "Typestate drawing, scrolls sideways");
+    scroll.appendChild(img); box.appendChild(scroll);
+  } else if (typeof t.note === "string") box.appendChild(el("div", "", t.note));
+  if (typeof t.typestate === "string" && t.typestate) {
+    const det = el("details"); det.appendChild(el("summary", "", "Typestate text"));
+    det.appendChild(el("pre", "mrow", t.typestate)); box.appendChild(det);
+  }
+  return box;
+}
 function setDown(ds) {
   const k = ds.join(",");
   if (k === downSet.join(",")) return;
@@ -409,6 +459,32 @@ function machinePanel(m) {
     // drawn at its own size, scrolled sideways, so its names stay readable in a narrow pane
     const scroll = el("div", "mscroll"); scroll.tabIndex = 0; scroll.setAttribute("aria-label", "Handler machine drawing, scrolls sideways");
     scroll.appendChild(img); box.appendChild(scroll);
+    // the properties it is checked against: picking one marks each node holds, fails, some or not
+    // reached, as LeanFM drew it (selfhost.mcp.protocol-view.handler-properties)
+    const props = Array.isArray(m.properties) ? m.properties.filter((p) => p && typeof p.svg === "string" && p.svg.startsWith("<svg")) : [];
+    if (props.length) {
+      const list = el("div", "props"); list.setAttribute("role", "group"); list.setAttribute("aria-label", "Properties of " + name);
+      list.appendChild(el("div", "machead", "Checked against (" + props.length + "): pick one to mark the machine"));
+      const plain = img.src, buttons = [];
+      const say = (v) => v === true ? "holds" : v === false ? "fails" : "no verdict";
+      props.forEach((p) => {
+        const b = el("button", "prop"); b.setAttribute("aria-pressed", "false");
+        const expected = p.verdict === p.expect;
+        b.appendChild(el("span", "pv " + (p.verdict === true ? "yes" : "no"), say(p.verdict) + (!expected ? " (expected " + say(p.expect) + ")" : p.verdict === false ? ", as expected" : "")));
+        b.appendChild(el("span", "pm", String(p.meaning || "")));
+        b.appendChild(el("code", "pt", String(p.text || "")));
+        if (Array.isArray(p.assuming) && p.assuming.length) b.appendChild(el("span", "pa", "assuming " + p.assuming.join("; ")));
+        b.addEventListener("click", () => {
+          const on = b.getAttribute("aria-pressed") !== "true";
+          for (const o of buttons) o.setAttribute("aria-pressed", "false");
+          b.setAttribute("aria-pressed", String(on));
+          img.src = on ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(p.svg) : plain;
+          img.alt = on ? String(p.reading || p.text) : "the state machine " + name + " yields";
+        });
+        buttons.push(b); list.appendChild(b);
+      });
+      box.appendChild(list);
+    }
   } else if (typeof m.note === "string") box.appendChild(el("div", "", m.note));
   if (Array.isArray(m.rows) && m.rows.length) {
     const det = el("details"); det.appendChild(el("summary", "", "Rows (" + m.rows.length + ")"));
@@ -429,7 +505,10 @@ function showDrawing(d) {
   // the drawing's number, to say back while arguing about it (selfhost.mcp.diagrams)
   if (Number.isInteger(d.diagram)) parts.push(el("div", "dnum", "Diagram " + d.diagram));
   parts.push(r);
-  if (typeof d.svg === "string" && d.svg.startsWith("<svg")) {
+  const roles = Array.isArray(d.roles) ? d.roles.map(String) : [];
+  showRoles(roles);
+  if (viewKind === "typestate" && d.typestate && typeof d.typestate === "object") parts.push(typestatePanel(d.typestate));
+  else if (typeof d.svg === "string" && d.svg.startsWith("<svg")) {
     const img = el("img");
     img.alt = String(d.reading || "sequence diagram");
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(d.svg);
@@ -462,6 +541,7 @@ async function select(id, redraw) {
   if (!redraw && drawings.has(key)) { showDrawing(drawings.get(key)); return; }
   const args = Object.assign({}, source, { node: id, theme, outline: false, source: sourceKind });
   if (downSet.length) args.down = downSet;
+  if (viewKind === "typestate" && viewRole) args.role = viewRole;
   if (sourceKind === "simulated") args.seed = seed;
   // measured service times are read from the project's log, for a simulated run as for the actual one
   if (args.measured === true && sourceKind === "simulated") {
@@ -486,6 +566,9 @@ async function select(id, redraw) {
     return;
   }
   drawings.set(key, d);
+  // the typestate view with no role yet, or one this part lacks: the part's first role
+  const pr = Array.isArray(d.roles) ? d.roles.map(String) : [];
+  if (viewKind === "typestate" && pr.length && !pr.includes(viewRole || "") && selected === id) { viewRole = pr[0]; select(id); return; }
   if (selected === id && d.node === id && keyOf(id) === key) showDrawing(d);
 }
 
@@ -501,6 +584,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "ArrowLeft") to = n && byId.has(n.parent) ? n.parent : null;
   else if (e.key === "Home") to = sib[0];
   else if (e.key === "End") to = sib[sib.length - 1];
+  else if (e.key === "t") { setView(viewKind === "typestate" ? "interaction" : "typestate"); e.preventDefault(); return; }
   else if (e.key === "1" || e.key === "2" || e.key === "3") { setSource(["possible", "simulated", "actual"][Number(e.key) - 1]); e.preventDefault(); return; }
   else if (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "0") {
     // the whole view larger or smaller, text and drawings together (selfhost.mcp.protocol-view)

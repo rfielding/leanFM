@@ -128,6 +128,12 @@ def leanfm_mcp_run():
               return failed;
             }""")
             if not too_large: raise SystemExit("FAIL: a project view over its answerChars limit was not refused")
+            # negative: a view request that arrives once the conversation has ended is refused and logged
+            # nowhere, so no Page follows Close (selfhost.session.real-events; CI caught one)
+            view = next((f for f in pg.frames if f != pg.main_frame), None)
+            if view is None: raise SystemExit("FAIL: the view's frame was not found")
+            view.evaluate("""() => window.parent.postMessage({ jsonrpc: "2.0", id: 991, method: "tools/call",
+              params: { name: "project_view", arguments: {} } }, "*")""")
             pg.wait_for_timeout(1500)
             b.close()
         # hazard files.handles: many requests that read the disk leave no file open behind them

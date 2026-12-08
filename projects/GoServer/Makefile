@@ -31,7 +31,8 @@ spec-check:
 	@# each handled-by binding resolves and fits its message and replies (selfhost.session.handler-binding)
 	cd $(LEANFM) && python3 scripts/handler_check.py $(CURDIR) spec/Session.lean spec/Board.lean
 	@# the board rules in openspec/ are decided by running onPlayMove (selfhost.requirements.openspec.handler-scenarios)
-	cd $(LEANFM) && python3 scripts/scenario_check.py $(CURDIR) spec/Session.lean spec/Board.lean
+	@# spec/BoardChecks.lean, joined after spec/Board.lean: the engine held to the rules, the laws, the examples
+	cd $(LEANFM) && python3 scripts/scenario_check.py $(CURDIR) spec/Session.lean spec/Board.lean spec/BoardChecks.lean
 	cd $(LEANFM) && python3 scripts/spec_check.py $(CURDIR) \
 	  Project.Requirements.requirements Project.Implementation.implementation
 	@# the generated session module compiles: each indexed form declared once (selfhost.session.dependent)

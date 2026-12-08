@@ -322,11 +322,84 @@ def requirementMarks (text : String) (reqs : Array Json) : Json := Id.run do
   return Json.mkObj [("marks", Json.arr marks),
     ("reading", Json.str s!"{n} requirement entr{if n == 1 then "y" else "ies"} marked in the text{if assumed == 0 then "" else s!", {assumed} checked under an assumption of the list"}")]
 
+/-- A machine drawn as an SVG in the theme by LeanFM's layered layout, top to bottom
+(selfhost.session.layout): rounded boxes named `names`, a double border where `doubled`, the box
+`strong` outlined thicker, a box dashed where `dashed`, a step dashed where `stepDashed` and named
+where `stepLabels` is not empty; a step back up curves out to the right of both boxes, a step to
+itself loops out of its box's right side, and steps between the same two boxes bow apart. -/
+def machineSvg (names : Array String) (edges : Array Session.Layout.Edge) (doubled dashed : Array Bool)
+    (stepDashed : Array Bool) (strong : Option Nat) (t : DiagramTheme) (stepLabels : Array String := #[])
+    (marks : Array (Nat × Nat) := #[]) (layoutNames : Array String := #[]) : String := Id.run do
+  let r := Session.Layout.layout (if layoutNames.size == names.size then layoutNames else names) edges 0
+  let esc := diagramEscape
+  let f (x : Float) : String := toString ((x * 10).round / 10)
+  let pad := 40.0
+  let mut parts : Array String := #[]
+  for k in [0:edges.size] do
+    let e := edges[k]!
+    let pts := r.routes[k]!.map fun (x, y) => (x, y + pad)
+    -- the how-manyth step between these two boxes, and how many there are: bowed apart around the line
+    let same := (List.range edges.size).filter fun j => edges[j]!.src == e.src && edges[j]!.dst == e.dst
+    let nth := (same.idxOf k).toFloat
+    let bend := (nth - (same.length.toFloat - 1) / 2) * 80
+    let (mx, my) := if pts.size ≥ 2 then
+        let (sx, sy) := pts[0]!
+        let (tx, ty) := pts[pts.size - 1]!
+        ((sx + tx) / 2 + bend / 2, (sy + ty) / 2)
+      else ((0 : Float), (0 : Float))
+    let d := if e.src == e.dst then
+        let b := r.boxes[e.src]!
+        let right := b.x + b.w / 2
+        let cy := b.y + pad
+        s!"M {f right} {f (cy - 8)} C {f (right + 34)} {f (cy - 22)} {f (right + 34)} {f (cy + 22)} {f right} {f (cy + 8)}"
+      else if r.back[k]! && pts.size ≥ 2 then
+        let (sx, sy) := pts[0]!
+        let (tx, ty) := pts[pts.size - 1]!
+        let side := max sx tx + 60
+        s!"M {f sx} {f sy} C {f side} {f (sy - 20)} {f side} {f (ty + 20)} {f tx} {f ty}"
+      else if pts.size == 2 && same.length > 1 then
+        let (sx, sy) := pts[0]!
+        let (tx, ty) := pts[1]!
+        s!"M {f sx} {f sy} Q {f ((sx + tx) / 2 + bend)} {f ((sy + ty) / 2)} {f tx} {f ty}"
+      else
+        "M " ++ " L ".intercalate (pts.toList.map fun (x, y) => s!"{f x} {f y}")
+    let label := stepLabels.getD k ""
+    if label != "" && e.src != e.dst then
+      -- beside its own line: a step bowed left is named to the left of it, any other to the right
+      let (lx, anchor) := if bend < 0 then (mx - 6, "end") else (mx + 6, "start")
+      parts := parts.push s!"<text x=\"{f lx}\" y=\"{f (my + 4)}\" text-anchor=\"{anchor}\" font-size=\"11\" fill=\"{t.fg}\" opacity=\"0.8\">{esc label}</text>"
+    let dash := if stepDashed.getD k false then " stroke-dasharray=\"5 4\"" else ""
+    parts := parts.push s!"<path d=\"{d}\" fill=\"none\" stroke=\"{t.arrow}\" stroke-width=\"1.6\"{dash} marker-end=\"url(#mhead)\"/>"
+  for i in [0:names.size] do
+    let b := r.boxes[i]!
+    let x0 := b.x - b.w / 2
+    let y0 := b.y - b.h / 2 + pad
+    -- a property's mark, in words and line as well as colour: holds, fails, some, not reached
+    let (stroke, sw, dash, word) := match marks[i]? with
+      | some (y, a) =>
+        if a == 0 then (t.muted, "1", " stroke-dasharray=\"2 3\"", "not reached")
+        else if y == a then (t.good, "3", "", "holds")
+        else if y == 0 then (t.crash, "2", " stroke-dasharray=\"5 4\"", "fails")
+        else (t.frame, "2", " stroke-dasharray=\"8 3\"", s!"{y} of {a}")
+      | none =>
+        (t.fg, (if strong == some i then "2.6" else "1"), (if dashed.getD i false then " stroke-dasharray=\"5 4\"" else ""), "")
+    parts := parts.push s!"<rect x=\"{f x0}\" y=\"{f y0}\" width=\"{f b.w}\" height=\"{f b.h}\" rx=\"8\" fill=\"{t.actFill}\" stroke=\"{stroke}\" stroke-width=\"{sw}\"{dash}/>"
+    if doubled.getD i false then
+      parts := parts.push s!"<rect x=\"{f (x0 - 4)}\" y=\"{f (y0 - 4)}\" width=\"{f (b.w + 8)}\" height=\"{f (b.h + 8)}\" rx=\"11\" fill=\"none\" stroke=\"{t.fg}\"/>"
+    let shown := if word == "" then names[i]! else s!"{names[i]!} · {word}"
+    parts := parts.push s!"<text x=\"{f b.x}\" y=\"{f (b.y + pad + 4)}\" text-anchor=\"middle\" font-size=\"12\" fill=\"{t.fg}\">{esc shown}</text>"
+  -- room on both sides for the step labels, at about 6.5 px a character
+  let longest := stepLabels.foldl (fun m l => max m l.length) 0
+  let ox := if longest == 0 then 0.0 else longest.toFloat * 6.5 + 10
+  let w := r.width + 2 * pad + 2 * ox
+  let h := r.height + 2 * pad
+  return s!"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{f w}\" height=\"{f h}\" viewBox=\"0 0 {f w} {f h}\" font-family=\"ui-sans-serif, system-ui, sans-serif\">" ++
+    s!"<defs><marker id=\"mhead\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerUnits=\"userSpaceOnUse\" markerWidth=\"10\" markerHeight=\"10\" orient=\"auto-start-reverse\"><path d=\"M0 0 L10 5 L0 10 z\" fill=\"{t.arrow}\"/></marker></defs>" ++
+    s!"<rect width=\"100%\" height=\"100%\" fill=\"{t.bg}\"/><g transform=\"translate({f ox} 0)\">" ++ String.join parts.toList ++ "</g></svg>"
+
 /-- A handler's machine from the project's report, drawn for the view
-(selfhost.mcp.protocol-view.handler-machine): LeanFM's layered layout of its nodes and steps as an
-SVG in the theme, the start with a double border, a node outside the constraint dashed, a step back
-to an earlier column curving below, a step to itself a loop above. More nodes than `maxStates`
-answer the rows without a drawing. -/
+(selfhost.mcp.protocol-view.handler-machine) by `machineSvg`: the start with a double border, a node
+outside the constraint dashed. More nodes than `maxStates` answer the rows without a drawing. -/
 def machineDrawing (m : Json) (prov : Json) (t : DiagramTheme) (maxStates : Nat) : Json := Id.run do
   let nodes := ((m.getObjValD "nodes").getArr?).toOption.getD #[]
   let names := nodes.map fun n => (n.getObjValAs? String "name").toOption.getD ""
@@ -347,44 +420,59 @@ def machineDrawing (m : Json) (prov : Json) (t : DiagramTheme) (maxStates : Nat)
   if names.size == 0 then return base
   if names.size > maxStates then
     return base.setObjVal! "note" (Json.str s!"{names.size} nodes, more than the layout draws ({maxStates}, the layoutStates limit); the rows list them")
-  -- top to bottom: the names are wide, so a left-to-right drawing would be wider than any pane
-  let r := Session.Layout.layout names edges 0 (down := true)
-  let esc := diagramEscape
-  let f (x : Float) : String := toString ((x * 10).round / 10)
-  let pad := 40.0
-  let mut parts : Array String := #[]
-  for i in [0:names.size] do
-    let b := r.boxes[i]!
-    let x0 := b.x - b.w / 2
-    let y0 := b.y - b.h / 2 + pad
-    let dash := if expanded[i]! then "" else " stroke-dasharray=\"5 4\""
-    parts := parts.push s!"<rect x=\"{f x0}\" y=\"{f y0}\" width=\"{f b.w}\" height=\"{f b.h}\" rx=\"8\" fill=\"{t.actFill}\" stroke=\"{t.fg}\"{dash}/>"
-    if i == 0 then
-      parts := parts.push s!"<rect x=\"{f (x0 - 4)}\" y=\"{f (y0 - 4)}\" width=\"{f (b.w + 8)}\" height=\"{f (b.h + 8)}\" rx=\"11\" fill=\"none\" stroke=\"{t.fg}\"/>"
-    parts := parts.push s!"<text x=\"{f b.x}\" y=\"{f (b.y + pad + 4)}\" text-anchor=\"middle\" font-size=\"12\" fill=\"{t.fg}\">{esc names[i]!}</text>"
-  for k in [0:edges.size] do
-    let e := edges[k]!
-    let pts := r.routes[k]!.map fun (x, y) => (x, y + pad)
-    let d := if e.src == e.dst then
-        let b := r.boxes[e.src]!
-        let right := b.x + b.w / 2
-        let cy := b.y + pad
-        s!"M {f right} {f (cy - 8)} C {f (right + 34)} {f (cy - 22)} {f (right + 34)} {f (cy + 22)} {f right} {f (cy + 8)}"
-      else if r.back[k]! && pts.size ≥ 2 then
-        -- a step back up runs out to the right of both boxes
-        let (sx, sy) := pts[0]!
-        let (tx, ty) := pts[pts.size - 1]!
-        let side := max sx tx + 60
-        s!"M {f sx} {f sy} C {f side} {f (sy - 20)} {f side} {f (ty + 20)} {f tx} {f ty}"
-      else
-        "M " ++ " L ".intercalate (pts.toList.map fun (x, y) => s!"{f x} {f y}")
-    parts := parts.push s!"<path d=\"{d}\" fill=\"none\" stroke=\"{t.arrow}\" stroke-width=\"1.6\" marker-end=\"url(#mhead)\"/>"
-  let w := r.width + 2 * pad
-  let h := r.height + 2 * pad
-  let svg := s!"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{f w}\" height=\"{f h}\" viewBox=\"0 0 {f w} {f h}\" font-family=\"ui-sans-serif, system-ui, sans-serif\">" ++
-    s!"<defs><marker id=\"mhead\" viewBox=\"0 0 10 10\" refX=\"10\" refY=\"5\" markerUnits=\"userSpaceOnUse\" markerWidth=\"10\" markerHeight=\"10\" orient=\"auto-start-reverse\"><path d=\"M0 0 L10 5 L0 10 z\" fill=\"{t.arrow}\"/></marker></defs>" ++
-    s!"<rect width=\"100%\" height=\"100%\" fill=\"{t.bg}\"/>" ++ String.join parts.toList ++ "</svg>"
-  return base.setObjVal! "svg" (Json.str svg)
+  let props := ((m.getObjValD "properties").getArr?).toOption.getD #[]
+  -- with properties, every drawing is laid out with room for the longest mark, so nodes stay put
+  let roomy := if props.isEmpty then #[] else names.map (· ++ " · not reached")
+  let doubled := (Array.range names.size).map (· == 0)
+  let svg := machineSvg names edges doubled (expanded.map (!·)) #[] none t (layoutNames := roomy)
+  let props := props.map fun p =>
+    let marks := (((p.getObjValD "marks").getArr?).toOption.getD #[]).map fun mk => match mk.getArr? with
+      | .ok #[y, a] => ((y.getNat?).toOption.getD 0, (a.getNat?).toOption.getD 0)
+      | _ => (0, 0)
+    let holdsAt := (marks.filter fun (y, a) => a > 0 && y == a).size
+    let reading := s!"{(p.getObjValAs? String "meaning").toOption.getD ""}: holds at {holdsAt} of {names.size} nodes"
+    p.setObjVal! "reading" (Json.str reading)
+      |>.setObjVal! "svg" (Json.str (machineSvg names edges doubled (expanded.map (!·)) #[] none t (marks := marks) (layoutNames := roomy)))
+  return base.setObjVal! "svg" (Json.str svg) |>.setObjVal! "properties" (Json.arr props)
+
+/-- The typestate of one role in the selected part (selfhost.mcp.protocol-view.typestate): the part
+projected on `role` (roleMachine), its states named by what just happened, drawn by `machineSvg`
+with the start outlined thicker, a double border where the role may stop, structural steps dashed.
+A role that takes no part in the part, or a part that cannot be projected alone, answers a note. -/
+def typestateDrawing (part : Global String) (roles : List String) (role : String) (label : String)
+    (t : DiagramTheme) (maxStates : Nat) : Json := Id.run do
+  let base := Json.mkObj [("role", Json.str role), ("roles", Json.arr (roles.map Json.str).toArray)]
+  if roles.isEmpty then
+    return base.setObjVal! "note" (Json.str s!"{label} has no messages or events, so no role has a typestate in it")
+  if !roles.contains role then
+    return base.setObjVal! "note" (Json.str s!"{role} takes no part in {label}; its roles are {", ".intercalate roles}")
+  match roleMachine part role with
+  | .error e => return base.setObjVal! "note" (Json.str s!"{label} cannot be projected on {role} alone: {e}")
+  | .ok (l, start, states, finals, edges) =>
+    let g := fun (e : Json) (k : String) => (e.getObjValAs? String k).toOption.getD ""
+    let idx := states.toArray
+    let at_ := fun (s : String) => idx.findIdx? (· == s)
+    let es := edges.filterMap fun e => match at_ (g e "from"), at_ (g e "to") with
+      | some i, some j => some ({ src := i, dst := j } : Session.Layout.Edge) | _, _ => none
+    let kinds := edges.filterMap fun e => match at_ (g e "from"), at_ (g e "to") with
+      | some _, some _ => some (g e "kind") | _, _ => none
+    let names := idx.map fun s => Session.Layout.stateLabel s start
+      (edges.toList.filterMap fun e => if g e "to" == s then some (g e "kind", g e "label") else none)
+    let reading := s!"{label} as {role}: {states.length} state{if states.length == 1 then "" else "s"} and {es.size} transition{if es.size == 1 then "" else "s"}, its typestate drawn top to bottom"
+    let base := base.setObjVal! "reading" (Json.str reading) |>.setObjVal! "typestate" (Json.str l.typestate)
+    if states.length > maxStates then
+      return base.setObjVal! "note" (Json.str s!"{states.length} states, more than the layout draws ({maxStates}, the layoutStates limit); the typestate lists them")
+    -- a step is named on its line when its target's name does not say it: into end, or a structural step
+    let labels := edges.filterMap fun e => match at_ (g e "from"), at_ (g e "to") with
+      | some _, some _ =>
+        let k := g e "kind"
+        some (if ["send", "receive", "event"].contains k then
+            (if g e "to" == "End" then Session.Layout.stateLabel "x" "y" [(k, g e "label")] else "")
+          else g e "label")
+      | _, _ => none
+    let svg := machineSvg names es (idx.map finals.contains) #[] (kinds.map fun k => !["send", "receive", "event"].contains k)
+      (at_ start) t labels
+    return base.setObjVal! "svg" (Json.str svg)
 
 /-- The machine shown beside the drawn node: when it is a message whose handled by names a handler
 the project's report has (selfhost.mcp.protocol-view.handler-machine). -/
@@ -400,6 +488,17 @@ def machineFor (args : Json) (machines : Json) (drawing : Json) : Except String 
     | return drawing
   let some m := ms.find? fun m => (m.getObjValAs? String "handler").toOption == some h | return drawing
   return drawing.setObjVal! "machine" (machineDrawing m (machines.getObjValD "provenance") (themeOf args) (LeanFM.CallLimits.get args "layoutStates"))
+
+/-- The selected part's typestate for `role`, when the call names one
+(selfhost.mcp.protocol-view.typestate). -/
+def typestateFor (args : Json) (drawing : Json) : Except String Json := do
+  let .ok role := args.getObjValAs? String "role" | return drawing
+  let k := (drawing.getObjValAs? Nat "node").toOption.getD 0
+  let p ← parseProtocol args
+  let (nodes, _, _) := Outline.tree p.lean p.name p.drawn (p.roles.map fun r => (r, "")) (LeanFM.CallLimits.get args "outlineNodes")
+  let some n := nodes[k]? | return drawing
+  let roles := p.roles.filter (Outline.partRoles n.part).contains
+  return drawing.setObjVal! "typestate" (typestateDrawing n.part roles role n.label (themeOf args) (LeanFM.CallLimits.get args "layoutStates"))
 
 /-- protocol_view (selfhost.mcp.protocol-view): session_explore's outline with the drawing of one
 node (default the main protocol), so the view opens on the text beside a drawing in one answer. -/
@@ -421,6 +520,7 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
     throw s!"source must be possible, simulated or actual, not {source}"
   let drawing ← explore (args.setObjVal! "node" node)
   let drawing ← machineFor args machines drawing
+  let drawing ← typestateFor args drawing
   -- a run, simulated or recorded, and the events of it that fall in the selected part
   let drawing ← if source == "possible" then pure drawing else do
     let k := (drawing.getObjValAs? Nat "node").toOption.getD 0
@@ -552,6 +652,6 @@ def protocolView (args : Json) : Except String Json := (·.1) <$> protocolViewWi
 
 /-- The key a run is kept under: every argument but node, outline and theme. -/
 def runKey (args : Json) : Json :=
-  ((args.setObjVal! "node" Json.null).setObjVal! "outline" Json.null).setObjVal! "theme" Json.null
+  (((args.setObjVal! "node" Json.null).setObjVal! "outline" Json.null).setObjVal! "theme" Json.null).setObjVal! "role" Json.null
 
 end LeanFM.SessionTools

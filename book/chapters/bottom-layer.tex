@@ -101,7 +101,7 @@ passes through distinct marked stones, so it is at most $n \times n$ deep, plus 
 at a last neighbour.
 
 \begin{lstlisting}[language=Lean]
--- from projects/GoServer/spec/Board.lean
+-- from projects/GoServer/spec/BoardChecks.lean
 def visit (b : Board k) (col : Cell k) : Nat → Nat → Nat → Search → Search
   | 0, _, _, s => s
   | fuel + 1, x, y, s =>
@@ -121,7 +121,7 @@ neighbours are checked on the board \texttt{b} with the temporary stone on it; t
 only afterwards:
 
 \begin{lstlisting}[language=Lean]
--- from projects/GoServer/spec/Board.lean
+-- from projects/GoServer/spec/BoardChecks.lean
   -- 1. the temporary stone
   let b := put s.board x y .next
   -- 2. mark dead groups west, east, north and south, all on this board
@@ -186,7 +186,7 @@ except ours, at the play point. Each player's losses grow by exactly the stones 
 left the board.
 
 \begin{lstlisting}[language=Lean]
--- from projects/GoServer/spec/Board.lean
+-- from projects/GoServer/spec/BoardChecks.lean
 #guard checkLaws 2 2 == (200, 0)
 #guard checkLaws 2 3 == (624, 0)
 #guard checkLaws 2 4 == (1424, 0)

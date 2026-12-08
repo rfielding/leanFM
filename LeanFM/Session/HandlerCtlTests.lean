@@ -143,4 +143,38 @@ def viewJson := view.toJson
 #guard (match (machinesJson [view, view]).getObjValD "machines" with | Lean.Json.arr ms => ms.size == 2 | _ => false)
 #guard ((machinesJson [view]).getObjValD "provenance").getObjValD "reducer" != Lean.Json.null
 
+/-! Properties written once, read on the machine (selfhost.mcp.protocol-view.handler-properties). -/
+open Said in
+def threeS : Said Nat := atom "three" (inState (· == 3))
+open Said in
+def propAlways : Checked Nat := { said := always (possibly threeS), meaning := "3 can always come again", graph := g, expect := some true }
+open Said in
+def propInev : Checked Nat := { said := inevitably threeS, meaning := "3 inevitably comes", graph := g, expect := some false }
+def noResetGraph : HandlerGraph Nat := (counter.assuming [noReset]).graph ev 100
+open Said in
+def propNoReset : Checked Nat :=
+  { said := inevitably threeS, meaning := "3 inevitably comes", expect := some true, graph := noResetGraph, assuming := [noReset.name] }
+-- the text is what the combinators built, and it is the formula checked
+#guard propAlways.said.text == "(always (possibly three))"
+#guard (Said.stronglyImplies (Said.on "Inc") (Said.allNext (Said.neg threeS)) : Said Nat).text == "(stronglyImplies (on Inc) (allNext (not three)))"
+#guard propAlways.ok && propInev.ok && propNoReset.ok
+-- negative: a wrong expectation is not ok
+#guard !({ propInev with expect := some true } : Checked Nat).ok
+-- read on the machine with nothing observed (start, Inc, Reset): per node, satisfying of reached
+def pv (c : Checked Nat) : Lean.Json := c.view g (fun _ => "")
+def marksOf (j : Lean.Json) : List (Nat × Nat) :=
+  (((j.getObjValD "marks").getArr?).toOption.getD #[]).toList.filterMap fun m => match m.getArr? with
+    | .ok #[a, b] => match a.getNat?, b.getNat? with | .ok x, .ok y => some (x, y) | _, _ => none
+    | _ => none
+-- 3 can always come again from every one of the 6 nodes: the start, 4 after Inc, 1 after Reset
+#guard marksOf (pv propAlways) == [(1, 1), (4, 4), (1, 1)]
+-- 3 is inevitable only from 3 itself, which is reached after Inc
+#guard marksOf (pv propInev) == [(0, 1), (1, 4), (0, 1)]
+-- under no reset, the Reset node is not reached (0 of 0), and 3 is inevitable everywhere else
+#guard marksOf (pv propNoReset) == [(1, 1), (4, 4), (0, 0)]
+#guard (pv propNoReset).getObjValD "assuming" == Lean.Json.arr #[Lean.Json.str "the counter is never reset"]
+-- a machine view carries them
+#guard ((MachineView.of "C.on" "the counter" "nothing" g (fun _ => "") [propAlways, propInev]).toJson.getObjValD "properties"
+  |>.getArr?.toOption.map (·.size)) == some 2
+
 end LeanFM.Session.HandlerCtlTests

@@ -143,11 +143,11 @@ def within (g : HandlerGraph σ) : HandlerGraph σ := Id.run do
   let succ := keep.toArray.map fun i => (g.succ.getD i #[]).filterMap (newIx[·]?)
   return { nodes, succ, complete := g.complete }
 
-/-- The machine the graph yields: nodes merged while no CTL formula over the events, `obs` of the
-state and the constraint tells them apart. Blocks start as the nodes' (event, observation,
-expanded) and are split by the blocks their successors reach until no block splits; the start's
-block comes first. The result is a graph of the same kind whose state is the observation. -/
-def quotient (g : HandlerGraph σ) (obs : σ → String) : HandlerGraph String := Id.run do
+/-- The blocks of the machine the graph yields, and how many: nodes merged while no CTL formula over
+the events, `obs` of the state and the constraint tells them apart. Blocks start as the nodes'
+(event, observation, expanded) and are split by the blocks their successors reach until no block
+splits; the start's block comes first. -/
+def blocks (g : HandlerGraph σ) (obs : σ → String) : Array Nat × Nat := Id.run do
   let n := g.nodes.size
   -- the first blocks: one per (event, observation, expanded), numbered in order of first node
   let mut ids : Std.HashMap (Option String × String × Bool) Nat := {}
@@ -172,6 +172,13 @@ def quotient (g : HandlerGraph σ) (obs : σ → String) : HandlerGraph String :
     block := next
     count := ids2.size
     if !grew then break
+  return (block, count)
+
+/-- The machine the graph yields (see `blocks`): one node per block, from its first member, and the
+steps between blocks. -/
+def quotient (g : HandlerGraph σ) (obs : σ → String) : HandlerGraph String := Id.run do
+  let n := g.nodes.size
+  let (block, count) := g.blocks obs
   -- one node per block, from its first member; edges between blocks
   let mut first : Array (Option Nat) := Array.replicate count none
   for h : i in [0:n] do
@@ -198,6 +205,33 @@ def withinConstraint : LeanFM.CTL (HandlerNode σ) := .atom (·.expanded)
 
 /-- No step has been taken yet. -/
 def atStart : LeanFM.CTL (HandlerNode σ) := .atom (·.event.isNone)
+
+/-! A formula with the text it is written as (clause selfhost.mcp.protocol-view.handler-properties):
+each combinator builds the text with the formula, so what is shown is what is checked. -/
+
+/-- A formula and its text. -/
+structure Said (σ : Type) where
+  text : String
+  formula : LeanFM.CTL (HandlerNode σ)
+
+namespace Said
+/-- An atom named as it is written. -/
+def atom (text : String) (f : LeanFM.CTL (HandlerNode σ)) : Said σ := ⟨text, f⟩
+def on (e : String) : Said σ := ⟨s!"(on {e})", Session.on e⟩
+def withinConstraint : Said σ := ⟨"withinConstraint", Session.withinConstraint⟩
+def neg (a : Said σ) : Said σ := ⟨s!"(not {a.text})", .neg a.formula⟩
+def and (a b : Said σ) : Said σ := ⟨s!"(and {a.text} {b.text})", .and a.formula b.formula⟩
+def or (a b : Said σ) : Said σ := ⟨s!"(or {a.text} {b.text})", LeanFM.CTL.or a.formula b.formula⟩
+def implies (a b : Said σ) : Said σ := ⟨s!"(implies {a.text} {b.text})", LeanFM.CTL.implies a.formula b.formula⟩
+def someNext (a : Said σ) : Said σ := ⟨s!"(someNext {a.text})", LeanFM.CTL.someNext a.formula⟩
+def allNext (a : Said σ) : Said σ := ⟨s!"(allNext {a.text})", LeanFM.CTL.allNext a.formula⟩
+def possibly (a : Said σ) : Said σ := ⟨s!"(possibly {a.text})", LeanFM.CTL.possibly a.formula⟩
+def inevitably (a : Said σ) : Said σ := ⟨s!"(inevitably {a.text})", LeanFM.CTL.inevitably a.formula⟩
+def always (a : Said σ) : Said σ := ⟨s!"(always {a.text})", LeanFM.CTL.always a.formula⟩
+def never (a : Said σ) : Said σ := ⟨s!"(never {a.text})", LeanFM.CTL.never a.formula⟩
+def stronglyImplies (a b : Said σ) : Said σ := ⟨s!"(stronglyImplies {a.text} {b.text})", LeanFM.CTL.stronglyImplies a.formula b.formula⟩
+def weaklyImplies (a b : Said σ) : Said σ := ⟨s!"(weaklyImplies {a.text} {b.text})", LeanFM.CTL.weaklyImplies a.formula b.formula⟩
+end Said
 
 /-- A machine's node name: its event (or start) with its observation when there is one. -/
 def HandlerNode.name (nd : HandlerNode String) : String :=
@@ -259,6 +293,48 @@ structure MachineView where
   observation : String
   explored : Nat
   graph : HandlerGraph String
+  /-- Each property, read on the machine: its text, meaning, verdicts, assumptions, and per machine
+  node how many merged nodes satisfy it out of how many the property's graph reached. -/
+  properties : List Lean.Json := []
+
+/-- A property a handler is checked against (clause selfhost.mcp.protocol-view.handler-properties):
+the formula with its text, what it means, the graph it is checked over (the model's, or the
+model's under the assumptions named) and the verdict expected. -/
+structure Checked (σ : Type) where
+  said : Said σ
+  meaning : String
+  graph : HandlerGraph σ
+  expect : Option Bool
+  assuming : List String := []
+
+/-- Whether the property's verdict is the one expected. -/
+def Checked.ok (c : Checked σ) : Bool := c.graph.holds c.said.formula == c.expect
+
+/-- The property read on the machine of `g` within its constraint by `obs`: each node of the
+property's graph found in `g`, then in `g.within`, falls in a machine block; per block, how many
+such nodes satisfy the formula and how many there are. -/
+def Checked.view [BEq σ] [Hashable σ] (c : Checked σ) (g : HandlerGraph σ) (obs : σ → String) : Lean.Json := Id.run do
+  let w := g.within
+  let (block, count) := w.blocks obs
+  let mut at_ : Std.HashMap (HandlerNode σ) Nat := {}
+  for h : i in [0:w.nodes.size] do at_ := at_.insert w.nodes[i] (block.getD i 0)
+  let labels := c.graph.label c.said.formula
+  let mut marks : Array (Nat × Nat) := Array.replicate count (0, 0)
+  for h : i in [0:c.graph.nodes.size] do
+    if let some b := at_[c.graph.nodes[i]]? then
+      let (yes, all) := marks.getD b (0, 0)
+      marks := marks.set! b (if labels.getD i false then yes + 1 else yes, all + 1)
+  let verdict := fun (v : Option Bool) => match v with | some b => Lean.Json.bool b | none => Lean.Json.null
+  return Lean.Json.mkObj [("text", Lean.Json.str c.said.text), ("meaning", Lean.Json.str c.meaning),
+    ("expect", verdict c.expect), ("verdict", verdict (c.graph.holds c.said.formula)),
+    ("assuming", Lean.toJson c.assuming),
+    ("marks", Lean.Json.arr (marks.map fun (y, a) => Lean.Json.arr #[Lean.toJson y, Lean.toJson a]))]
+
+/-- The machine of `g` within its constraint by `obs`, with its properties read on it. -/
+def MachineView.of [BEq σ] [Hashable σ] (handler model observation : String) (g : HandlerGraph σ)
+    (obs : σ → String) (props : List (Checked σ)) : MachineView :=
+  { handler, model, observation, explored := g.nodes.size, graph := g.within.quotient obs,
+    properties := props.map (·.view g obs) }
 
 /-- A machine as the report holds it: its nodes (name, event, observation, whether within the
 constraint), its edges as pairs of node numbers, and its rows. -/
@@ -274,7 +350,8 @@ def MachineView.toJson (m : MachineView) : Lean.Json :=
   Lean.Json.mkObj [("handler", Lean.Json.str m.handler), ("model", Lean.Json.str m.model),
     ("observation", Lean.Json.str m.observation), ("explored", Lean.toJson m.explored),
     ("complete", Lean.Json.bool g.complete), ("nodes", Lean.Json.arr nodes.toArray),
-    ("edges", Lean.Json.arr edges.toArray), ("rows", Lean.toJson g.rows)]
+    ("edges", Lean.Json.arr edges.toArray), ("rows", Lean.toJson g.rows),
+    ("properties", Lean.Json.arr m.properties.toArray)]
 
 /-- The report of a project's machines, with the view's provenance. -/
 def machinesJson (ms : List MachineView) : Lean.Json :=

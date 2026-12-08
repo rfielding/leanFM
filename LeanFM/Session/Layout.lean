@@ -8,16 +8,16 @@ A role's state machine laid out on the server, the way Graphviz dot lays out the
 graphs, so every MCP host draws the same picture with no layout engine of its own:
 
 1. cycles: a depth-first search from the start sets aside the edges that close a cycle (back edges);
-2. columns: every other edge goes from a column to a later one, a state's column being its longest
+2. ranks: every other edge goes from a rank to a later one, a state's rank being its longest
    forward path from the start;
 3. long edges: an edge spanning several columns passes through a point in each;
 4. order: barycentre sweeps (down by predecessors, up by successors) reorder each column, and an
    order is kept only when it has fewer crossings;
 5. rows: each column is placed as close as possible to its neighbours' rows while keeping its boxes
    apart: the least-squares placement under minimum gaps, found by pooling adjacent violators;
-6. routes: an edge runs from its source's right side through its points to its target's left side; a
-   back edge runs the other way. Laid out `down`, columns become rows, top to bottom, and an edge
-   runs from its source's bottom to its target's top.
+6. routes: an edge runs from its source's bottom through its points to its target's top; a back edge
+   runs the other way. Laid out with `down := false`, the ranks are columns, left to right, and an
+   edge runs from its source's right side to its target's left side.
 
 Everything is deterministic and bounded: at most `maxStates` states, a fixed number of sweeps.
 -/
@@ -34,6 +34,7 @@ def gapCol : Float := 56.0
 def gapRow : Float := 16.0
 def gapDummy : Float := 8.0
 def margin : Float := 16.0
+def selfRoom : Float := 24.0
 
 structure Edge where
   src : Nat
@@ -144,9 +145,9 @@ def placeRows (want : Array Float) (gap : Array Float) : Array Float := Id.run d
       out := out.push (m + off[out.size]!)
   return out
 
-/-- Lay out `n` states with labels `labels` and the given edges, from `start`: columns left to right,
-or with `down` rows top to bottom, for machines whose names are wide. -/
-def layout (labels : Array String) (es : Array Edge) (start : Nat) (down : Bool := false) : Result := Id.run do
+/-- Lay out `n` states with labels `labels` and the given edges, from `start`: ranks top to bottom,
+because state names are wide, or with `down := false` left to right. -/
+def layout (labels : Array String) (es : Array Edge) (start : Nat) (down : Bool := true) : Result := Id.run do
   let n := labels.size
   let back := backEdges n es start
   let rank := columns n es back
@@ -275,6 +276,8 @@ def layout (labels : Array String) (es : Array Edge) (start : Nat) (down : Bool 
       return #[ahead (sx, sy) (along e.src / 2)] ++ mids ++ #[ahead (tx, ty) (-(along e.dst) / 2)]
   let bottom := (Array.range total).foldl (fun m v => max m (y[v]! + shift + across v / 2)) 0.0
   let (w, h) := place (x - gapCol + margin) (bottom + margin)
+  -- room on the right for a self step's loop
+  let w := if down then w + selfRoom else w
   return { boxes, routes, back, self := es.map (fun e => e.src == e.dst), width := w, height := h }
 
 /-- A state's name in the drawing (selfhost.session.layout): what just happened. The start is

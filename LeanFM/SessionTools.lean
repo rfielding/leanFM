@@ -2985,6 +2985,42 @@ def crashViewOf (args : Json) (p : Protocol) : Except String (Option (Session.Di
     , ("reading", Json.str s!"{sentence}; {drawn}"), ("downSets", Json.arr sets.toArray) ]
   return some ({ crashable := crashed, down, excluded }, json, legend)
 
+/-- A role's state machine from its typestate in `g`: the projection, the start, the states, the
+states where it may stop and the edges (from, to, label, kind), as session_explore with states
+answers them (selfhost.session.layout). -/
+def roleMachine (g : Global String) (role : String) : Except String (Local String × String × List String × List String × Array Json) := do
+  let l ← g.project role
+  let (start, methods) := l.machine
+  let edge (a b label kind : String) : Json :=
+    Json.mkObj [("from", Json.str a), ("to", Json.str b), ("label", Json.str label), ("kind", Json.str kind)]
+  let mut edges : Array Json := #[]
+  let mut finals : List String := []
+  for (i, m) in methods do
+    let src := s!"S{i}"
+    match m with
+    | .send t lab n => edges := edges.push (edge src n s!"send {lab} to {t}" "send")
+    | .recv f lab n => edges := edges.push (edge src n s!"receive {lab} from {f}" "receive")
+    | .act lab n => edges := edges.push (edge src n lab "event")
+    | .offer alts =>
+      for a in alts do
+        match a with
+        | .recv f lab n => edges := edges.push (edge src n s!"receive {lab} from {f}" "receive")
+        | .other n => edges := edges.push (edge src n "another branch" "other")
+        -- the role takes no part in this branch: its session is over
+        | .nothing => edges := edges.push (edge src "End" "nothing for this role" "other")
+    | .fork bs n need =>
+      for b in bs do edges := edges.push (edge src b "branch" "fork")
+      edges := edges.push (edge src n (match need with | some k => s!"after {k} branches" | none => "after every branch") "join")
+    | .serve body n =>
+      edges := edges.push (edge src body "each session" "serve")
+      edges := edges.push (edge src n "then" "then")
+    | .cont n => edges := edges.push (edge src n "" "then")
+    | .stop => finals := finals ++ [src]
+  let named := (edges.toList.flatMap fun e => [(e.getObjValAs? String "from").toOption.getD "", (e.getObjValAs? String "to").toOption.getD ""])
+  let states := ([start] ++ (methods.map fun (x : Prod Nat (Method String)) => s!"S{x.1}") ++ named).eraseDups.filter (· != "")
+  if states.contains "End" then finals := (finals ++ ["End"]).eraseDups
+  return (l, start, states, finals, edges)
+
 /-- The protocol as a tree to browse, or, with `focus`, the sequence diagram of one protocol the text
 defines. The tree: the main protocol's structure (included protocols with their own lines,
 choices and their branches, parallel branches, loops, independent sessions, messages and events
@@ -3040,36 +3076,7 @@ def explore (args : Json) : Except String Json := do
     let p := (focused.map (·.1)).getD p
     let .ok role := v.getStr? | throw s!"states must be a role: one of {", ".intercalate p.roles}"
     if !p.roles.contains role then throw s!"{role} is not a role of {p.name}; its roles are {", ".intercalate p.roles}"
-    let l ← p.global.project role
-    let (start, methods) := l.machine
-    let edge (a b label kind : String) : Json :=
-      Json.mkObj [("from", Json.str a), ("to", Json.str b), ("label", Json.str label), ("kind", Json.str kind)]
-    let mut edges : Array Json := #[]
-    let mut finals : List String := []
-    for (i, m) in methods do
-      let src := s!"S{i}"
-      match m with
-      | .send t lab n => edges := edges.push (edge src n s!"send {lab} to {t}" "send")
-      | .recv f lab n => edges := edges.push (edge src n s!"receive {lab} from {f}" "receive")
-      | .act lab n => edges := edges.push (edge src n lab "event")
-      | .offer alts =>
-        for a in alts do
-          match a with
-          | .recv f lab n => edges := edges.push (edge src n s!"receive {lab} from {f}" "receive")
-          | .other n => edges := edges.push (edge src n "another branch" "other")
-          -- the role takes no part in this branch: its session is over
-          | .nothing => edges := edges.push (edge src "End" "nothing for this role" "other")
-      | .fork bs n need =>
-        for b in bs do edges := edges.push (edge src b "branch" "fork")
-        edges := edges.push (edge src n (match need with | some k => s!"after {k} branches" | none => "after every branch") "join")
-      | .serve body n =>
-        edges := edges.push (edge src body "each session" "serve")
-        edges := edges.push (edge src n "then" "then")
-      | .cont n => edges := edges.push (edge src n "" "then")
-      | .stop => finals := finals ++ [src]
-    let named := (edges.toList.flatMap fun e => [(e.getObjValAs? String "from").toOption.getD "", (e.getObjValAs? String "to").toOption.getD ""])
-    let states := ([start] ++ (methods.map fun (x : Prod Nat (Method String)) => s!"S{x.1}") ++ named).eraseDups.filter (· != "")
-    if states.contains "End" then finals := (finals ++ ["End"]).eraseDups
+    let (l, start, states, finals, edges) ← roleMachine p.global role
     if states.length > 400 then throw s!"{role}'s state machine has {states.length} states; at most 400 are drawn"
     return fitTo args <| Json.mkObj
       [ ("tool", "session_explore"), ("verdict", "states"), ("role", Json.str role), ("name", p.name)
