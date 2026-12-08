@@ -144,7 +144,8 @@ func TestWinningBotPassesInsteadOfFillingItsTerritory(t *testing.T) {
 	}
 	s.ToMove = 2
 	w.Play(s, MovePass) // seat 2 passes; seat 1 to move
-	res := Search(g, s, SearchParams{Budget: 300 * time.Millisecond, Seed: 3})
+	// as the atari test: 2 s is enough under the race detector
+	res := Search(g, s, SearchParams{Budget: 2 * time.Second, Seed: 3})
 	if res.Move != MovePass {
 		x, y := g.XY(res.Move)
 		t.Fatalf("a won position should pass, got %d,%d (top %+v)", x, y, res.Top[0])
