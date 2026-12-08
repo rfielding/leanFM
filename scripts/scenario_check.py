@@ -14,14 +14,15 @@ The project supplies, in the handler's namespace beside the handler, `scenarioSt
 Option σ`, which reads the GIVEN step's whole text (σ may be a dependent pair `(c : C) × τ c` when the
 GIVEN writes constants such as a board's size; scenario_case% opens either), and `scenarioShow : σ → List String`, which
 renders a state as lines. The WHEN step's fields follow `with` as `name value` pairs split at
-commas (a number is a number, anything else a string). The THEN step names one reply message; the
-reply constructor whose capitalized name ends it must be the one given (reply_ends%). A THEN or AND
+commas (a number is a number, anything else a string). Each THEN or AND step names at most one
+message, which the handler must send, as its reply or among its outgoing messages to other roles
+(sent%), or must not send when the step says NOT; at least one step names one. A THEN or AND
 step with a colon gives the state after, compared word by word with scenarioShow's lines.
 
 Like scripts/handler_check.py, it writes one Lean file under the project's .cache/scenario-check/:
 the handlers' files, the protocol file, #check_handlers, a check that LeanFM's own OpenSpec reader
 (OpenSpec.requirementsOf, Ears.stepsOf) reads every spec as this script did, and two #guard per
-scenario (the state reads; the reply and state after are as stated). It elaborates it with
+scenario (the state reads; what it sends and the state after are as stated). It elaborates it with
 `lake env lean` and reports each scenario by area and name. A scenario it cannot decide is a
 finding naming it, and fails the check as a mismatch does.
 
@@ -152,16 +153,22 @@ def decide_plan(area, req, sname, steps, binds):
     fs = fields(wtext.split(f"`{msg}`", 1)[1])
     if fs is None:
         return f"{label}: its WHEN's fields after `{msg}` are not `with name value, ...`"
-    tmsgs = [q for t in then for q in quoted(t)]
-    if len(tmsgs) != 1:
-        return f"{label}: its THEN names {len(tmsgs)} messages; a state scenario names the one reply"
+    sends = []
+    for t in then:
+        qs = quoted(t)
+        if len(qs) > 1:
+            return f"{label}: a THEN step names {len(qs)} messages; each step of a state scenario names at most one"
+        if qs:
+            sends.append((qs[0], bool(re.search(r"\bNOT\b", t))))
+    if not sends:
+        return f"{label}: its THEN names no message; a state scenario names what the server sends"
     after = [t.split(":", 1)[1] for t in then if ":" in t]
     if len(after) > 1:
         return f"{label}: {len(after)} THEN steps give a state after; one may"
     handler = binds[msg]
     ns = handler.rsplit(".", 1)[0] + "." if "." in handler else ""
     return {"label": label, "given": " ".join(given), "handler": handler, "ns": ns, "msg": msg,
-            "fields": fs, "reply": tmsgs[0], "after": after[0].split() if after else None}
+            "fields": fs, "sends": sends, "after": after[0].split() if after else None}
 
 
 def main() -> int:
@@ -216,12 +223,15 @@ def main() -> int:
         lines.append(f"-- scenario {k}: {p['label']}")
         where[len(lines) + 1] = (k, "its GIVEN gives no state scenarioState reads")
         lines.append(f"#guard ({st}).isSome")
-        where[len(lines) + 1] = (k, f"the reply or the state after differs from what it states")
+        where[len(lines) + 1] = (k, f"what it sends or the state after differs from what it states")
+        sent = " && ".join((f"!(sent% out.2 {lean_str(m)})" if neg else f"sent% out.2 {lean_str(m)}")
+                           for m, neg in p["sends"])
+        said = ", ".join((f"(sent% out.2 {lean_str(m)})") for m, _ in p["sends"])
         lines.append(f"#guard scenario_case% false ({st}) s => let out := {run}; "
-                     f"reply_ends% out.2 {lean_str(p['reply'])} && {after}")
-        where[len(lines) + 1] = (k, f"the reply or the state after differs from what it states")
-        lines.append(f"#eval IO.println (\"scenario {k} gives \" ++ toString (scenario_case% (none : Option (Bool × List String)) ({st}) s => "
-                     f"let out := {run}; some (reply_ends% out.2 {lean_str(p['reply'])}, {p['ns']}scenarioShow out.1)))")
+                     f"{sent} && {after}")
+        where[len(lines) + 1] = (k, f"what it sends or the state after differs from what it states")
+        lines.append(f"#eval IO.println (\"scenario {k} gives \" ++ toString (scenario_case% (none : Option (List Bool × List String)) ({st}) s => "
+                     f"let out := {run}; some ([{said}], {p['ns']}scenarioShow out.1)))")
     cache = os.path.join(root, ".cache")
     out_dir = os.path.realpath(os.path.join(cache, "scenario-check"))
     if os.path.commonpath([root, out_dir]) != root:
@@ -255,7 +265,7 @@ def main() -> int:
     for k, p in enumerate(plans):
         if k in failed:
             bad += 1
-            print(f"FAIL {p['label']}: {failed[k]} (the reply as stated, the state after: {gives.get(k, 'none')})")
+            print(f"FAIL {p['label']}: {failed[k]} (whether each message it names is sent, the state after: {gives.get(k, 'none')})")
         else:
             print(f"ok   {p['label']}")
     for f in findings:

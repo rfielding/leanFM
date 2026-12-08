@@ -42,6 +42,18 @@ def account : Nat → Msg → Nat × Reply :=
 example : (account 2 (.withdraw 3)).1 = 2 :=
   handler_refused_keeps (Action.first [deposit, withdraw]) _ 2 (Msg.withdraw 3) rfl
 
+-- outgoing messages: a deposit tells the auditor, a refusal tells no one
+inductive Note | changed (balance : Nat)
+  deriving DecidableEq
+def audited : Nat → Msg → Nat × Reply × List Note :=
+  handler ((Action.first [deposit, withdraw]).sending fun _ _ s' => [.changed s'])
+    (quietly fun _ _ => .refused "not enough money")
+#guard audited 2 (.deposit 3) == (5, .done, [.changed 5])
+#guard audited 2 (.withdraw 3) == (2, .refused "not enough money", [])
+#guard enabled ((Action.first [deposit, withdraw]).sending fun _ _ s' => [Note.changed s']) 0 .audit == false
+example : (audited 2 (.withdraw 3)).2.2 = [] :=
+  handler_refused_sends_nothing (Action.first [deposit, withdraw]) _ _ 2 (Msg.withdraw 3) rfl
+
 /-- TLC's configuration: deposits and withdrawals of 1, the balance capped at 3 by the constraint. -/
 def model : Model Nat Msg Reply :=
   { next := account, init := 0, offered := fun _ => [.deposit 1, .withdraw 1],

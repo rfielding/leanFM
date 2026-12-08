@@ -97,7 +97,7 @@
 <title>LeanFM.Session</title>
 <path fill="#bfdbfe" stroke="#000000" stroke-width="1.4" d="M635.5,-170C635.5,-170 541.5,-170 541.5,-170 535.5,-170 529.5,-164 529.5,-158 529.5,-158 529.5,-140 529.5,-140 529.5,-134 535.5,-128 541.5,-128 541.5,-128 635.5,-128 635.5,-128 641.5,-128 647.5,-134 647.5,-140 647.5,-140 647.5,-158 647.5,-158 647.5,-164 641.5,-170 635.5,-170"/>
 <text text-anchor="middle" x="588.5" y="-154" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">Session</text>
-<text text-anchor="middle" x="588.5" y="-137" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈15900 lines</text>
+<text text-anchor="middle" x="588.5" y="-137" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈16000 lines</text>
 </g>
 <!-- LeanFM.Session&#45;&gt;LeanFM.Artifacts -->
 <g id="edge25" class="edge">

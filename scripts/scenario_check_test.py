@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/scenario_check.py on the counter fixture, examples/handler-scenarios
 (clause selfhost.requirements.openspec.handler-scenarios): the stated scenarios pass; a wrong state
-after, a wrong reply and a GIVEN with no state and a field the message lacks each fail naming the scenario; a scenario with a GIVEN
+after, a wrong reply, an outgoing message the handler does not send and a GIVEN with no state and a field the message lacks each fail naming the scenario; a scenario with a GIVEN
 over an unbound message is left to CTL; a path outside the project is refused before anything runs."""
 import os
 from pathlib import Path
@@ -45,6 +45,13 @@ The system SHALL get these wrong.
 - **WHEN** the person sends `Add` with amount 1, colour red
 - **THEN** the server SHALL send `Added`
 
+#### Scenario: A refusal tells the watcher
+- **GIVEN** the counter:
+      count 1
+- **WHEN** the person sends `Add` with amount 9
+- **THEN** the server SHALL send `AddRefused`
+- **AND** the server SHALL send `Changed` to the watcher
+
 #### Scenario: The THEN names no reply
 - **GIVEN** the counter:
       count 1
@@ -81,13 +88,15 @@ class ScenarioCheck(unittest.TestCase):
         out = r.stdout
         self.assertNotEqual(r.returncode, 0, out)
         self.assertIn("ok   counter-p / A small amount is added / Two is added to three", out)
-        self.assertIn("FAIL counter-p / Wrong cases / The count after is wrong: the reply or the state after differs", out)
+        self.assertIn("FAIL counter-p / Wrong cases / The count after is wrong: what it sends or the state after differs", out)
         self.assertIn("count 2", out)
-        self.assertIn("FAIL counter-p / Wrong cases / The reply is wrong: the reply or the state after differs", out)
+        self.assertIn("FAIL counter-p / Wrong cases / The reply is wrong: what it sends or the state after differs", out)
         self.assertIn("FAIL counter-p / Wrong cases / The GIVEN gives no state: its GIVEN gives no state scenarioState reads", out)
-        self.assertIn("UNDECIDED counter-p / Wrong cases / The THEN names no reply: its THEN names 0 messages", out)
+        self.assertIn("UNDECIDED counter-p / Wrong cases / The THEN names no reply: its THEN names no message", out)
         self.assertIn("FAIL counter-p / Wrong cases / The WHEN names a field the message lacks: Lean refuses it", out)
-        self.assertIn("5 failing", out)
+        self.assertIn("FAIL counter-p / Wrong cases / A refusal tells the watcher: what it sends or the state after differs", out)
+        self.assertIn("([true, false], [count 1])", out)
+        self.assertIn("6 failing", out)
 
     def test_outside_root_refused(self):
         outside = Path(self.tmp.name) / "Outside.lean"

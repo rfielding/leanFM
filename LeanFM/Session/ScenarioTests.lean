@@ -37,4 +37,21 @@ def top {m : Nat} (i : Fin (m + 1)) : Nat := m - i.val
 /-- error: scenario_case%: scenarioState's answer has type Nat, not an Option -/
 #guard_msgs in #check scenario_case% false (3 : Nat) s => s == 3
 
+-- sent%: a reply alone, an outgoing list alone, or both
+inductive Out | shipped | billed
+#guard sent% Reply.played "MovePlayed"
+#guard !(sent% Reply.played "RequestRejected")
+#guard sent% ((Reply.played, [Out.billed, Out.shipped]) : Reply × List Out) "Shipped"
+#guard sent% ((Reply.played, [Out.billed]) : Reply × List Out) "MovePlayed"
+#guard !(sent% ((Reply.played, [Out.billed]) : Reply × List Out) "Shipped")
+#guard !(sent% ((Reply.rejected "no", []) : Reply × List Out) "Billed")
+#guard sent% [Out.shipped] "Shipped"
+#guard !(sent% ([] : List Out) "Shipped")
+inductive One | only
+#guard reply_ends% One.only "TheOnly"
+#guard sent% [One.only] "TheOnly"
+#guard !(sent% ([] : List One) "TheOnly")
+/-- error: sent%: no reply or outgoing constructor of Reply × List Out, capitalized, ends Nope -/
+#guard_msgs in #check sent% ((Reply.played, []) : Reply × List Out) "Nope"
+
 end LeanFM.Session.ScenarioTests

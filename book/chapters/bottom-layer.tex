@@ -253,6 +253,15 @@ action's step or kept the state and sent the refusal. GoServer's two laws, that 
 follow from it. A \texttt{Model} holds what TLC's configuration file holds: the start, the messages
 offered, the constraint and the invariant. The exploration above is \texttt{model2.explore}.
 
+A role often tells others what happened: the server answers the player who moved and tells the
+watchers. In the protocol these are messages caused by the incoming one. Those back to its sender
+are replies; those to any other role are outgoing. The handler's result is then the next state,
+the reply and the list of outgoing messages, and \texttt{handled by} checks every outgoing
+constructor against the messages the protocol allows the role to send. \texttt{Action.sending}
+adds the list to an action, and \texttt{quietly} makes a refusal send nothing, which the library
+proves. An OpenSpec scenario states both directions in plain words: \emph{the server SHALL send
+\texttt{Changed} to the watcher}, or \emph{SHALL NOT} after a refusal.
+
 \section{Side by side}
 
 \begin{center}

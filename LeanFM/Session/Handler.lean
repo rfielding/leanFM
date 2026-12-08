@@ -12,6 +12,9 @@ file gives the handful of TLA+ words that make such a function read like a TLA+ 
   `unchanged` its UNCHANGED, `except` its EXCEPT, and Lean's `guard` its enabling condition;
 * `handler` closes an action into the step a protocol binds with `handled by`: a message no
   action enables keeps the state and gets the refusal reply, proved once here as `handler_cases`;
+* `Action.sending` adds the messages sent to other roles, and `quietly` makes a refusal send
+  none: a handler's result is then the next state, the reply and the outgoing list, the form
+  `handled by` checks against the messages the protocol has the role send;
 * a `Model` is TLC's configuration (start, offered messages, constraint, invariant), and
   `Model.explore` runs `exploreHandler` on it. -/
 
@@ -76,6 +79,21 @@ theorem first_enabled (as : List (Action σ ι ρ)) (s : σ) (m : ι) :
   have := first_foldl as s m none
   simp only [Option.isSome_none, Bool.false_or] at this
   exact this
+
+/-- `a` with its outgoing messages: `f` gives the messages sent to other roles from the state
+before, the message and the state after. Enabled exactly when `a` is. -/
+def Action.sending {ω : Type} (a : Action σ ι ρ) (f : σ → ι → σ → List ω) :
+    Action σ ι (ρ × List ω) :=
+  fun s m => (a s m).map fun (s', r) => (s', (r, f s m s'))
+
+/-- A refusal that sends no outgoing message. -/
+def quietly {ω : Type} (o : σ → ι → ρ) : σ → ι → ρ × List ω := fun s m => (o s m, [])
+
+/-- A message no action enables sends nothing to the other roles. -/
+theorem handler_refused_sends_nothing {ω : Type} (a : Action σ ι ρ) (f : σ → ι → σ → List ω)
+    (o : σ → ι → ρ) (s : σ) (m : ι) (h : a s m = none) :
+    (handler (a.sending f) (quietly o) s m).2.2 = [] := by
+  simp [handler, Action.sending, quietly, h]
 
 /-- TLC's configuration of one handler: the step, where it starts, the messages offered in each
 state, the constraint (a state outside it is checked, not expanded) and the invariant. -/

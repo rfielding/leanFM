@@ -100,6 +100,43 @@ protocol Note (C, S) {
   Ping from C to S handled by onOrder;
 }
 
+-- outgoing messages: a message the handling role sends because of the bound one to a role other
+-- than its sender is outgoing, given as a list after the reply, or alone when nothing answers
+structure Shipped where item : String
+inductive Out | shipped
+inductive Lost | lost
+def onShip (c : Cart) (m : In) : Cart × Reply × List Out :=
+  if m.item == "" then (c, .refused, []) else ({ n := c.n + 1 }, .accepted, [.shipped])
+def onShipOnly (c : Cart) (_ : In) : Cart × List Out := (c, [.shipped])
+def lostOut (c : Cart) (_ : In) : Cart × Reply × List Lost := (c, .refused, [])
+
+protocol Fan (C, S, W) {
+  o: Order from C to S handled by onShip;
+  choice { OrderAccepted from S to C cause o; Shipped from S to W cause o; } or { OrderRefused from S to C cause o; }
+}
+protocol FanOnly (C, S, W) {
+  o: Order from C to S handled by onShipOnly;
+  Shipped from S to W cause o;
+}
+
+/-- error: Bad9: Order handled by onOrder: the protocol has Order cause Shipped to other roles, but the handler sends no outgoing messages -/
+#guard_msgs in protocol Bad9 (C, S, W) {
+  o: Order from C to S handled by onOrder;
+  choice { OrderAccepted from S to C cause o; Shipped from S to W cause o; } or { OrderRefused from S to C cause o; }
+}
+
+/-- error: Bad10: Order handled by onShip: it sends outgoing messages (Out), but the protocol has Order cause none to another role -/
+#guard_msgs in protocol Bad10 (C, S) {
+  o: Order from C to S handled by onShip;
+  choice { OrderAccepted from S to C cause o; } or { OrderRefused from S to C cause o; }
+}
+
+/-- error: Bad11: Order handled by lostOut: its outgoing Lost ends 0 of the names of the outgoing messages the protocol allows (Shipped); each outgoing constructor ends exactly one -/
+#guard_msgs in protocol Bad11 (C, S, W) {
+  o: Order from C to S handled by lostOut;
+  choice { OrderAccepted from S to C cause o; Shipped from S to W cause o; } or { OrderRefused from S to C cause o; }
+}
+
 -- the text form reads the binding and writes it back
 def text : String := "protocol T (C, S) {\n  o: Order from C to S handled by Shop.onOrder;\n  OrderAccepted from S to C cause o;\n}"
 #guard match Text.parse text with

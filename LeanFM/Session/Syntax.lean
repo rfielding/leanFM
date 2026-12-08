@@ -195,13 +195,15 @@ the protocol answers the message) a reply out. A name that does not resolve yet 
 `#check_handlers` refuses it: a project's handler check elaborates the handlers' files before the
 protocol file and ends with `#check_handlers`, so no binding passes unchecked. -/
 
-/-- One binding as the protocol states it: the message, the function, and the labels of the
-messages that answer it (those whose cause is its id). -/
+/-- One binding as the protocol states it: the message, the function, the labels of the messages
+that answer it (those whose cause is its id, back to its sender) and of the messages the handling
+role sends because of it to any other role. -/
 structure HandlerBinding where
   proto : String
   label : String
   handler : String
   replies : List String
+  sends : List String := []
   checked : Bool
   deriving Inhabited, Repr
 
@@ -209,22 +211,22 @@ structure HandlerBinding where
 each a String naming the binding, so `#check_handlers` reads them from the environment. -/
 def bindingPrefix : Name := `_handlerBinding
 
-/-- The messages of a body that name a handler: id, label and handler. -/
-partial def bindingsOf : List Text.Stmt -> List (Prod (Option String) (Prod String String))
+/-- The messages of a body that name a handler: id, label and handler, and the sender. -/
+partial def bindingsOf : List Text.Stmt -> List (Prod (Option String) (Prod String String) × String)
   | [] => []
   | s :: rest => (match s with
-      | .msg id l _ _ _ _ _ _ _ _ (some h) => [(id, (l, h))]
+      | .msg id l src _ _ _ _ _ _ _ (some h) => [((id, (l, h)), src)]
       | .timed _ m | .valued _ m => bindingsOf [m]
       | .weighted _ _ _ bs | .choice bs | .par bs | .join _ bs => bs.flatMap bindingsOf
       | .loop _ b | .sessions b | .group _ b => bindingsOf b
       | .bounded _ _ b o => bindingsOf b ++ bindingsOf o
       | _ => []) ++ bindingsOf rest
 
-/-- The labels of the messages of a body caused by message `id`: the replies the protocol allows. -/
-partial def answersOf (id : String) : List Text.Stmt -> List String
+/-- The messages of a body caused by message `id`, each label with its receiver. -/
+partial def answersOf (id : String) : List Text.Stmt -> List (String × String)
   | [] => []
   | s :: rest => (match s with
-      | .msg _ l _ _ (some c) .. => if c == id then [l] else []
+      | .msg _ l _ dst (some c) .. => if c == id then [(l, dst)] else []
       | .timed _ m | .valued _ m => answersOf id [m]
       | .weighted _ _ _ bs | .choice bs | .par bs | .join _ bs => bs.flatMap (answersOf id)
       | .loop _ b | .sessions b | .group _ b => answersOf id b
@@ -249,28 +251,59 @@ def checkHandler (b : HandlerBinding) (h : Name) : TermElabM Unit := do
       throwError "{at_}: a handler takes the role's state and the message, two explicit arguments; it takes {explicit.size}"
     let st ← Meta.inferType explicit[0]!
     let msg ← Meta.inferType explicit[1]!
-    -- the result: the next state, with a reply when the protocol answers the message
-    if body.isAppOfArity ``Prod 2 then
-      let next := body.appFn!.appArg!
-      let reply := body.appArg!
-      unless ← Meta.isDefEq next st do
-        throwError "{at_}: it returns {next} as the next state, not the state it takes ({st})"
-      if b.replies.isEmpty then
-        throwError "{at_}: it gives a reply ({reply}), but the protocol answers {b.label} with no message"
-      let some rn := (← Meta.whnf reply).getAppFn.constName? |
-        throwError "{at_}: its reply type {reply} is not an inductive type"
+    -- the result: the next state, with a reply when the protocol answers the message, and the
+    -- list of outgoing messages when it has the role send any to another role
+    let sent := ", ".intercalate b.sends
+    let ends (what plural : String) (ty : Expr) (names : List String) (shown : String) : MetaM Unit := do
+      let some rn := (← Meta.whnf ty).getAppFn.constName? |
+        throwError "{at_}: its {what} type {ty} is not an inductive type"
       let .inductInfo ind ← getConstInfo rn |
-        throwError "{at_}: its reply type {reply} is not an inductive type"
+        throwError "{at_}: its {what} type {ty} is not an inductive type"
       for c in ind.ctors do
         let cn := (c.componentsRev.headD c).toString.capitalize
-        let hits := b.replies.filter (·.endsWith cn)
+        let hits := names.filter (·.endsWith cn)
         unless hits.length == 1 do
-          throwError "{at_}: its reply {cn} ends {hits.length} of the names of the replies the protocol allows ({allowed}); each reply constructor ends exactly one"
+          throwError "{at_}: its {what} {cn} ends {hits.length} of the names of the {plural} the protocol allows ({shown}); each {what} constructor ends exactly one"
+    let listOf (e : Expr) : MetaM (Option Expr) := do
+      let e ← Meta.whnf e
+      pure (if e.isAppOfArity ``List 1 then some e.appArg! else none)
+    if body.isAppOfArity ``Prod 2 then
+      let next := body.appFn!.appArg!
+      let rest := body.appArg!
+      unless ← Meta.isDefEq next st do
+        throwError "{at_}: it returns {next} as the next state, not the state it takes ({st})"
+      let restW ← Meta.whnf rest
+      let (reply, out) ← match ← listOf rest with
+        | some w => pure (none, some w)
+        | none =>
+          if restW.isAppOfArity ``Prod 2 then
+            match ← listOf restW.appArg! with
+            | some w => pure (some restW.appFn!.appArg!, some w)
+            | none => pure (some rest, none)
+          else pure (some rest, none)
+      match reply with
+      | some r =>
+        if b.replies.isEmpty then
+          throwError "{at_}: it gives a reply ({r}), but the protocol answers {b.label} with no message"
+        ends "reply" "replies" r b.replies allowed
+      | none =>
+        unless b.replies.isEmpty do
+          throwError "{at_}: the protocol answers {b.label} with {allowed}, but the handler gives no reply"
+      match out with
+      | some w =>
+        if b.sends.isEmpty then
+          throwError "{at_}: it sends outgoing messages ({w}), but the protocol has {b.label} cause none to another role"
+        ends "outgoing" "outgoing messages" w b.sends sent
+      | none =>
+        unless b.sends.isEmpty do
+          throwError "{at_}: the protocol has {b.label} cause {sent} to other roles, but the handler sends no outgoing messages"
     else
       unless ← Meta.isDefEq body st do
         throwError "{at_}: it returns {body}, neither the next state ({st}) nor the next state and a reply"
       unless b.replies.isEmpty do
         throwError "{at_}: the protocol answers {b.label} with {allowed}, but the handler gives no reply"
+      unless b.sends.isEmpty do
+        throwError "{at_}: the protocol has {b.label} cause {sent} to other roles, but the handler sends no outgoing messages"
     -- the message: every field the handler reads is a field of the payload, of the same type
     let some mn := (← Meta.whnf msg).getAppFn.constName? |
       throwError "{at_}: its message argument {msg} is not a structure"
@@ -290,9 +323,11 @@ def checkHandler (b : HandlerBinding) (h : Name) : TermElabM Unit := do
 
 /-- Record the bindings of protocol `name` and check every one whose handler resolves now. -/
 def recordBindings (name : String) (body : List Text.Stmt) : CommandElabM Unit := do
-  for ((id, (label, h)), k) in (bindingsOf body).zipIdx do
-    let replies := (match id with | some i => answersOf i body | none => []).eraseDups
-    let b : HandlerBinding := { proto := name, label, handler := h, replies, checked := false }
+  for (((id, (label, h)), src), k) in (bindingsOf body).zipIdx do
+    let caused := match id with | some i => answersOf i body | none => []
+    let replies := (caused.filter (·.2 == src)).map (·.1) |>.eraseDups
+    let sends := (caused.filter (·.2 != src)).map (·.1) |>.eraseDups
+    let b : HandlerBinding := { proto := name, label, handler := h, replies, sends, checked := false }
     let found := (← resolveGlobalName h.toName).find? (·.2.isEmpty)
     let b ← match found with
       | some (c, _) => do liftTermElabM (checkHandler b c); pure { b with checked := true }

@@ -266,7 +266,7 @@
 <title>LeanFM.Session.Syntax</title>
 <path fill="#bfdbfe" stroke="#000000" stroke-width="1.4" d="M253.5,-426C253.5,-426 179.5,-426 179.5,-426 173.5,-426 167.5,-420 167.5,-414 167.5,-414 167.5,-396 167.5,-396 167.5,-390 173.5,-384 179.5,-384 179.5,-384 253.5,-384 253.5,-384 259.5,-384 265.5,-390 265.5,-396 265.5,-396 265.5,-414 265.5,-414 265.5,-420 259.5,-426 253.5,-426"/>
 <text text-anchor="middle" x="216.5" y="-410" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">Syntax</text>
-<text text-anchor="middle" x="216.5" y="-393" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈500 lines</text>
+<text text-anchor="middle" x="216.5" y="-393" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈600 lines</text>
 </g>
 <!-- LeanFM.Session.Syntax&#45;&gt;LeanFM.Session.Diagram -->
 <g id="edge34" class="edge">
