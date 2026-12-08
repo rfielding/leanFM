@@ -555,7 +555,7 @@ def typestateProperties (args : Json) (p : Protocol) (role : String) : Json × L
     let draft := graph.draft p.name (fun lab => Session.Types.secretPaths p.types lab) (conjunctsAt (conjunctTable p))
     let total := graph.states.length
     let note := Json.mkObj [("states", toJson total), ("followed", toJson (total - w.unfollowed)),
-      ("reading", Json.str s!"{p.name}'s {total} global states walked with {role}'s typestate: {total - w.unfollowed} followed{if w.unfollowed == 0 then "" else s!", {w.unfollowed} not followed and counted at no state"}. A verdict is the requirement's truth at the first state; a mark says whether it holds from the global states where {role} rests in that state")]
+      ("reading", Json.str s!"{p.name}'s {total} global states walked with {role}'s typestate: {total - w.unfollowed} followed{if w.unfollowed == 0 then "" else s!", {w.unfollowed} not followed and counted at no state"}. A verdict is the requirement's truth at the first state; a mark says whether it holds from the global states where {role} rests in that state, as if the session began there, so a rule about what must come first can hold at the first state yet not from later ones")]
     -- one checker model for every entry
     let .ok (states, truths) := LeanFM.Logic.truthByNodeMany draft (mine.map fun (_, φ) => Json.str φ) b
       | return (note.setObjVal! "note" (Json.str s!"{p.name}'s checker model is larger than its bounds"), [])

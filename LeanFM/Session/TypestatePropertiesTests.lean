@@ -20,6 +20,8 @@ def leanfm : String := include_str "../../LeanFM/LLMGenerated/LeanFM.leanfm"
 def view : Json := tsOf leanfm 0 "View"
 #guard str (view.getObjValD "walk") "reading" |>.startsWith "LeanFMMcp's 107 global states walked with View's typestate: 107 followed."
 #guard (props view).size == 9
+-- the reading says why a rule about what comes first may not hold from later states
+#guard str (view.getObjValD "walk") "reading" |>.endsWith "can hold at the first state yet not from later ones"
 -- the session can always end: proved, and it holds from every state View rests in, drawn as holds
 #guard (find view "The session can always end").getObjValD "verdict" == Json.bool true
 #guard str (find view "The session can always end") "reading" == "The session can always end: holds from 6 of the 6 states View rests in"
