@@ -311,14 +311,22 @@ function showRoles(roles) {
 // a drawing wider than its box opens with the start box in the middle: its rect is the last one
 // begun before `mark`: the typestate's text start, or the handler machine's double ring (same centre)
 // (selfhost.mcp.protocol-view.typestate, selfhost.mcp.protocol-view.handler-machine)
-function startInView(scroll, img, svg, mark) {
+function startInView(scroll, img, svg, mark, tries = 0) {
   const at = svg.indexOf(mark);
   if (at < 0) return;
   const pre = svg.slice(0, at);
   const rect = pre.slice(pre.lastIndexOf("<rect "));
-  const num = (k, s) => { const m = s.match(new RegExp(" " + k + '="([0-9.]+)"')); return m ? parseFloat(m[1]) : NaN; };
-  const x = num("x", rect), w = num("width", rect), full = num("width", svg.slice(0, svg.indexOf(">")));
-  if (!(x >= 0 && w > 0 && full > 0) || img.clientWidth <= scroll.clientWidth) return;
+  const num = (k, s) => { const m = s.match(new RegExp(" " + k + '="(-?[0-9.]+)"')); return m ? parseFloat(m[1]) : NaN; };
+  // boxes are drawn inside a group moved right by the room left for step names
+  const shift = svg.match(/<g transform="translate\((-?[0-9.]+) /);
+  const x = num("x", rect) + (shift ? parseFloat(shift[1]) : 0), w = num("width", rect), full = num("width", svg.slice(0, svg.indexOf(">")));
+  if (!(x >= 0 && w > 0 && full > 0)) return;
+  // the image may load before its panel is in the page: wait a few frames until both have a width
+  if (!scroll.clientWidth || !img.clientWidth) {
+    if (tries < 60) requestAnimationFrame(() => startInView(scroll, img, svg, mark, tries + 1));
+    return;
+  }
+  if (img.clientWidth <= scroll.clientWidth) return;
   const k = img.clientWidth / full;
   scroll.scrollLeft = Math.max(0, (x + w / 2) * k - scroll.clientWidth / 2);
 }
