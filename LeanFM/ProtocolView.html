@@ -453,13 +453,17 @@ function runPanel(run) {
   const dl = run.deadlines;
   if (dl && typeof dl === "object" && Array.isArray(dl.pairs) && dl.pairs.length) {
     box.appendChild(el("div", "loadhead", dl.reading || ""));
+    // where every row's deadline comes from the same place, that is said once, not in each row
+    const froms = [...new Set(dl.pairs.map((x) => x.deadlineFrom))];
+    const shared = froms.length === 1 && dl.pairs.length > 1 ? froms[0] : null;
+    if (shared && !dl.untimed) box.appendChild(el("div", "runhead", "every deadline: " + shared));
     // nothing takes time: the reading says each is answered at once (selfhost.session.load)
     for (const x of dl.untimed ? [] : dl.pairs) {
       const lat = x.latency ? " · median " + x.latency.median + " ms, p95 " + x.latency.p95 + " ms" : "";
       const dead = x.deadline ? " · deadline " + x.deadline + " · " + x.lateCount + " late" : x.proposed ? " · " + x.proposed : "";
       const un = x.unmeasured ? " · " + x.unmeasured + " unmeasured" : "";
       const named = x.requirement ? "requirement “" + x.requirement + "”: " : "";
-      const row = el("div", "loadrow" + (x.lateCount ? " late" : ""), named + x.cause + " → " + x.answer + ": " + x.count + lat + dead + un + " (" + x.deadlineFrom + ")");
+      const row = el("div", "loadrow" + (x.lateCount ? " late" : ""), named + x.cause + " → " + x.answer + ": " + x.count + lat + dead + un + (shared ? "" : " (" + x.deadlineFrom + ")"));
       box.appendChild(row);
       for (const o of Array.isArray(x.late) ? x.late : []) {
         const lr = el("div", "evrow lateocc", "  late: #" + o.cause + " → #" + o.answer + " took " + o.ms + " ms");
