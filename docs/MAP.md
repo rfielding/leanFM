@@ -212,8 +212,7 @@ Each project is a self-contained root with `manifest.json`, `AGENTS.md`,
 
 ## `reports/`, `examples/`, `video/`
 
-- **`reports/`**: review records from finished work, not inputs to any build.
-  - `named-projects/` and `runnable-delivery/` are logs and reviews.
+- **`reports/`**: generated reports the book, README and checks point at.
 - **`examples/`**: `bakery-events.jsonl` (the corpus) and `bakery-stats.json`. `make validate` checks that the statistics still match the corpus.
 - **`video/`**:
   - `manim_overview.py`, with narration and timing JSON and the rendered overview MP4s (`make video`, `make video-narrated`);

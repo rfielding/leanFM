@@ -54,8 +54,6 @@
 /logs/
 
 # Operator-only inventories can include private account/project metadata.
-/reports/shared-projects/migration-preflight.json
-/reports/shared-projects/preflight-verification.json
 __pycache__/
 
 # Project-local video toolchains and intermediate renders
