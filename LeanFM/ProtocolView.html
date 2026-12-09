@@ -85,6 +85,8 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 .prop .pt { font-size: 12px; color: var(--dim); }
 .prop .pa { font-size: 12px; font-style: italic; }
 #draw .machine img { display: block; max-width: none; height: auto; }
+#draw .dscroll { overflow-x: auto; }
+#draw .dscroll img { max-width: none; }
 .machine .mrow { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
 .machine summary { cursor: pointer; color: var(--dim); }
 </style>
@@ -547,7 +549,10 @@ function showDrawing(d) {
     const img = el("img");
     img.alt = String(d.reading || "sequence diagram");
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(d.svg);
-    parts.push(img);
+    // at its own size, scrolled sideways rather than shrunk, so a whole protocol's names stay
+    // readable and + and - scale it (selfhost.mcp.protocol-view)
+    const scroll = el("div", "dscroll"); scroll.tabIndex = 0; scroll.setAttribute("aria-label", "Sequence diagram, scrolls sideways");
+    scroll.appendChild(img); parts.push(scroll);
   }
   // the machine the message's handler yields, from the project's report (selfhost.mcp.protocol-view.handler-machine)
   if (d.machine && typeof d.machine === "object") parts.push(machinePanel(d.machine));
