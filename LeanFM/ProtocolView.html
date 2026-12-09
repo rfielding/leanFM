@@ -427,8 +427,9 @@ function runPanel(run) {
   const load = run.load;
   if (load && typeof load === "object") {
     box.appendChild(el("div", "loadhead", load.reading || ""));
-    if (load.capacity) box.appendChild(el("div", "runhead", "capacity: " + load.capacity));
-    for (const x of Array.isArray(load.roles) ? load.roles : [])
+    // nothing takes time: the reading says so, and there is no row of zeros to show (selfhost.session.load)
+    if (load.capacity && load.timed !== false) box.appendChild(el("div", "runhead", "capacity: " + load.capacity));
+    for (const x of load.timed !== false && Array.isArray(load.roles) ? load.roles : [])
       box.appendChild(el("div", "loadrow", x.role + ": demand " + x.demand + " · utilization " + x.utilization + " · mean wait " + x.meanWait + " · longest queue " + x.longestQueue + " · senders blocked " + x.blocked));
     if (load.money && load.money.reading) box.appendChild(el("div", "loadrow", load.money.reading));
     // the load curve, drawn by LeanFM: the 95th percentile against the offered rate
@@ -452,7 +453,8 @@ function runPanel(run) {
   const dl = run.deadlines;
   if (dl && typeof dl === "object" && Array.isArray(dl.pairs) && dl.pairs.length) {
     box.appendChild(el("div", "loadhead", dl.reading || ""));
-    for (const x of dl.pairs) {
+    // nothing takes time: the reading says each is answered at once (selfhost.session.load)
+    for (const x of dl.untimed ? [] : dl.pairs) {
       const lat = x.latency ? " · median " + x.latency.median + " ms, p95 " + x.latency.p95 + " ms" : "";
       const dead = x.deadline ? " · deadline " + x.deadline + " · " + x.lateCount + " late" : x.proposed ? " · " + x.proposed : "";
       const un = x.unmeasured ? " · " + x.unmeasured + " unmeasured" : "";
@@ -468,7 +470,7 @@ function runPanel(run) {
   }
   runEvents = Array.isArray(run.events) ? run.events : [];
   runEvents.forEach((e, i) => {
-    const times = e.at !== undefined ? " · at " + e.at + " ms, waited " + e.wait + ", blocked " + e.blocked : "";
+    const times = e.at !== undefined && !(run.load && run.load.timed === false) ? " · at " + e.at + " ms, waited " + e.wait + ", blocked " + e.blocked : "";
     const r = el("div", "evrow", "#" + e.index + " " + e.label + " " + e.src + (e.dst ? " → " + e.dst : "") + " · session " + e.session + " · line " + e.line + times);
     r.addEventListener("click", () => { markEvent(i); textPane.focus({ preventScroll: true }); });
     box.appendChild(r);

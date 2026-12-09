@@ -167,6 +167,12 @@ def runContext (args : Json) (source : String) (p : Protocol) (parsed : Text.Par
     pure (deadlineEvents sevs (some r), some r)
   return { run, evs, load, runEvs, simEvs, simLoad, measured, measuredRate, sessionsWanted }
 
+/-- Whether a run's deadlines say nothing but that nothing takes time, from each row's deadline
+source: only a simulated run, whose own latencies are then all 0; a recorded log's are measured,
+whatever a simulation expects (selfhost.session.load). -/
+def deadlinesUntimed (source : String) (froms : List String) : Bool :=
+  source == "simulated" && froms.any (·.startsWith "no expected deadline: nothing on its path takes time") && froms.all (·.startsWith "no ")
+
 /-- Each cause pair answered in the part, with its latency, its deadline (declared by an obligation,
 or expected: the 95th percentile of a simulated run with the same parameters) and its late
 occurrences (selfhost.session.deadlines). -/
@@ -220,9 +226,14 @@ def deadlinesOf (p : Protocol) (parsed : Text.Parsed) (lines : List (String × N
     rowOf x dec expected []
   let rows := rows ++ reqRows
   let lateTotal := rows.foldl (fun a r => a + ((r.getObjValAs? Nat "lateCount").toOption.getD 0)) 0
+  -- nothing takes time on any path: one line, not a row per eventually saying so (selfhost.session.load)
+  let froms := rows.map fun r => (r.getObjValAs? String "deadlineFrom").toOption.getD ""
+  let untimed := deadlinesUntimed source froms
   return Json.mkObj
     [ ("pairs", Json.arr rows.toArray)
-    , ("reading", Json.str s!"{rows.length} eventuall{if rows.length == 1 then "y" else "ies"} answered in the part; {lateTotal} occurrence{if lateTotal == 1 then "" else "s"} past {if lateTotal == 1 then "its" else "their"} deadline")
+    , ("untimed", Json.bool untimed)
+    , ("reading", Json.str (if untimed then s!"{rows.length} eventuall{if rows.length == 1 then "y" else "ies"} answered in the part, each at once: nothing takes time in this run, so none has a deadline to meet"
+        else s!"{rows.length} eventuall{if rows.length == 1 then "y" else "ies"} answered in the part; {lateTotal} occurrence{if lateTotal == 1 then "" else "s"} past {if lateTotal == 1 then "its" else "their"} deadline"))
     , ("provenance", Json.mkObj
         [ ("question", "Once a cause is sent, how long until its answer, and how often is that past its deadline?")
         , ("eventSource", Json.str (if source == "simulated" then "the simulated run under its parameters" else "the recorded log's send times, one process's clock at a time"))
@@ -260,6 +271,10 @@ def timelineJson (args : Json) (r : Session.Load.Result) : Json := Id.run do
   let t0 := (ivs.map (·.1)).foldl min ((ivs.head?.map (·.1)).getD 0)
   let t1 := (ivs.map (·.2)).foldl max ((ivs.head?.map (·.2)).getD 0)
   let span := t1 - t0
+  -- no time passes: every bar would be a point at 0, so nothing is drawn (selfhost.session.load)
+  if span <= 0 then
+    return Json.mkObj [("sessions", toJson shown), ("bars", toJson bars.size), ("shortened", toJson (0 : Nat)),
+      ("reading", Json.str s!"no time passes in this run: its {bars.size} messages are each served at once, so there is no timeline to draw")]
   let idle := (Drawing.Chart.idleGaps ivs 0).foldl (fun a (g0, g1) => a + (g1 - g0)) 0
   let compress := span > 0 && span - idle < span / 10
   let over := span / 50
@@ -693,7 +708,9 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
               , ("curve", curveJson args p.roles r service capacity)
               , ("money", moneyJson evs r.sessions)
               , ("timeline", timelineJson args r)
-              , ("reading", Json.str s!"{r.sessions} sessions{if r.sessions < sessionsWanted then s!" (of {sessionsWanted} asked)" else ""} at {Session.Load.sig3 r.rate} per second: throughput {Session.Load.sig3 r.throughput} per second, latency median {m r.latencyMedian} ms, 95th percentile {m r.latency95} ms; capacity {if r.capacity > 0 then s!"{Session.Load.sig3 r.capacity} per second, limited by {r.limiting}" else "unbounded"}")
+              , ("timed", Json.bool (r.capacity > 0))
+              , ("reading", Json.str (if r.capacity == 0 then s!"{r.sessions} session{if r.sessions == 1 then "" else "s"}{if r.sessions < sessionsWanted then s!" (of {sessionsWanted} asked)" else ""}: nothing takes time in this run, so it has no load to show; give service times (service \{Label: \"20 ms\"}, or service=Label:20ms in the view's address) to see each role's demand, waits and the capacity" else
+                  s!"{r.sessions} sessions{if r.sessions < sessionsWanted then s!" (of {sessionsWanted} asked)" else ""} at {Session.Load.sig3 r.rate} per second: throughput {Session.Load.sig3 r.throughput} per second, latency median {m r.latencyMedian} ms, 95th percentile {m r.latency95} ms; capacity {if r.capacity > 0 then s!"{Session.Load.sig3 r.capacity} per second, limited by {r.limiting}" else "unbounded"}"))
               , ("provenance", Json.mkObj
                   [ ("question", "How fast does this protocol run with these queue capacities, choice probabilities and service times?")
                   , ("eventSource", Json.str s!"session_simulate: {r.sessions} sessions generated from the protocol")

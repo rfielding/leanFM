@@ -354,6 +354,26 @@ def runLabels (j : Json) : List (String × Nat) :=
 #guard !(runLabels (rideRun 4)).isEmpty && !((runLabels (rideRun 4)).any (·.1 == "Request"))
 #guard ((runOf (rideRun 4)).getObjValAs? Nat "inPart").toOption.getD 0 < ((runOf (rideRun 4)).getObjValAs? Nat "total").toOption.getD 0
 #guard (runLabels (rideRun 1)) == [("Request", 10)]
+-- nothing takes time: the load says so and how to give service times, not a row of zeros; with a
+-- service time it is timed (selfhost.session.load)
+def loadOf (j : Json) : Json := (runOf j).getObjValD "load"
+#guard (loadOf (rideRun 0)).getObjValD "timed" == Json.bool false &&
+  (((loadOf (rideRun 0)).getObjValAs? String "reading").toOption.getD "").contains "nothing takes time in this run, so it has no load to show; give service times"
+-- LeanFM's own protocol has no declared delays: no time passes, so no timeline, and its eventuallies collapse
+def ownText : String := include_str "../LLMGenerated/LeanFM.leanfm"
+def ownRun : Json := match protocolView (Json.mkObj [("lean", Json.str ownText), ("source", "simulated"), ("outline", Json.bool false)]) with
+  | .ok j => j | .error e => Json.str e
+#guard ((loadOf ownRun).getObjValD "timeline").getObjValD "svg" == Json.null &&
+  ((((loadOf ownRun).getObjValD "timeline").getObjValAs? String "reading").toOption.getD "").startsWith "no time passes in this run"
+#guard ((runOf ownRun).getObjValD "deadlines").getObjValD "untimed" == Json.bool true
+-- negative: a recorded log's latencies are measured, so its deadline rows stay even when no simulation expects one
+#guard !deadlinesUntimed "actual" ["no expected deadline: nothing on its path takes time in the simulated run; give service times"]
+#guard deadlinesUntimed "simulated" ["no expected deadline: nothing on its path takes time in the simulated run; give service times", "no occurrence in a simulated run to expect a deadline from"]
+#guard !deadlinesUntimed "simulated" ["no expected deadline: nothing on its path takes time in the simulated run; give service times", "declared by obligation O"]
+-- negative: the ride's declared delays pass time, so it keeps its timeline
+#guard (((loadOf (rideRun 0)).getObjValD "timeline").getObjValAs? String "svg").toOption.any (·.startsWith "<svg")
+#guard (loadOf (rideRun 0 [("service", Json.mkObj [("Request", Json.str "20 ms")])])).getObjValD "timed" == Json.bool true &&
+  (((loadOf (rideRun 0 [("service", Json.mkObj [("Request", Json.str "20 ms")])])).getObjValAs? String "reading").toOption.getD "").contains "throughput"
 #guard match protocolView (Json.mkObj [("example", "ride"), ("source", "dreamt")]) with
   | .error e => e.contains "possible, simulated or actual" | .ok _ => false
 #guard match protocolView (Json.mkObj [("example", "ride"), ("source", "actual")]) with
