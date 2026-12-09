@@ -177,6 +177,30 @@ def find (ds : List Def) (lines : Array String) (inDef needle : String) : M (Opt
   | some i => setCursor inDef (i + 1); return some i
   | none => return (List.range (d.last + 1 - d.first)).map (· + d.first) |>.find? fun i => holds (lines[i - 1]?.getD "") needle
 
+/-- Whether a line ends a statement: a semicolon outside string literals and before any `--`. -/
+def endsStatement (line : String) : Bool := Id.run do
+  let cs := line.toList.toArray
+  let mut str := false
+  let mut i := 0
+  while i < cs.size do
+    let c := cs[i]!
+    if str then
+      if c == '\\' then i := i + 2
+      else
+        if c == '"' then str := false
+        i := i + 1
+    else if c == '"' then str := true; i := i + 1
+    else if c == '-' && cs[i + 1]?.getD ' ' == '-' then return false
+    else if c == ';' then return true
+    else i := i + 1
+  return false
+
+/-- The last line of the statement on line `line` of definition `inDef`: the first line from there
+holding its semicolon, at most 20 lines on and never past the definition, else `line`. -/
+def statementEnd (ds : List Def) (lines : Array String) (inDef : String) (line : Nat) : Nat :=
+  let stop := match ds.find? (·.name == inDef) with | some d => min d.last (line + 20) | none => line
+  ((List.range (stop + 1 - line)).map (· + line)).find? (fun i => endsStatement (lines[i - 1]?.getD "")) |>.getD line
+
 /-- A block's lines and its branches' lines, from the line its keyword is on. -/
 def blockLines (ds : List Def) (lines : Array String) (inDef : String) (at_ : Option Nat) (n : Nat) :
     Option Nat × List (Option Nat × Option Nat) :=
@@ -200,11 +224,11 @@ partial def walk (ds : List Def) (lines : Array String) (parent : Nat) (inDef : 
     let line ← find ds lines inDef s!"{i.label} from"
     let detail := ([i.route.map (s!"route " ++ ·), i.status.map (s!"status " ++ toString ·), i.cause.map (s!"cause " ++ ·)].filterMap id) |> ", ".intercalate
     let _ ← add { id := 0, parent := some parent, kind := "message", label := s!"{i.label}: {i.src} -> {i.dst}", detail,
-                  protocol := inDef, first := line, last := line, message := i.label, part := .msg i .done }
+                  protocol := inDef, first := line, last := line.map (statementEnd ds lines inDef ·), message := i.label, part := .msg i .done }
     walk ds lines parent inDef k
   | .act r l k => do
     let line ← find ds lines inDef s!"{l} at"
-    let _ ← add { id := 0, parent := some parent, kind := "event", label := s!"{l} at {r}", protocol := inDef, first := line, last := line, part := .act r l .done }
+    let _ ← add { id := 0, parent := some parent, kind := "event", label := s!"{l} at {r}", protocol := inDef, first := line, last := line.map (statementEnd ds lines inDef ·), part := .act r l .done }
     walk ds lines parent inDef k
   | .choice bs k => do
     -- the role that decides, as the diagram's alt frame names it

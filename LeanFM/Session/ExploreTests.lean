@@ -230,6 +230,22 @@ def linesOf (label : String) : List (Option Nat × Option Nat) := (linesNodes.fi
 -- two uses of Done: each its own line
 #guard linesOf "Done: Shop -> Client" == [(some 7, some 7), (some 10, some 10)]
 #guard linesOf "GiveUp: Client -> Shop" == [(some 19, some 19)]
+-- a statement continued over lines holds them up to its semicolon; one in a string or after -- is no end
+def contText : String := "protocol P (S, T) {
+  q: Ask from S to T route \"POST /a;b\" -- not; here
+     handled by X.onAsk;
+  a: Answer from T to S cause q
+     status 200;
+  Done at S;
+}"
+def contOf (label : String) : List (Option Nat × Option Nat) :=
+  match parseProtocol (args contText) with
+  | .ok p => let (ns, _, _) := Outline.tree contText p.name p.global []
+             (ns.toList.filter (·.label == label)).map fun n => (n.first, n.last)
+  | .error _ => []
+#guard contOf "Ask: S -> T" == [(some 2, some 3)]
+#guard contOf "Answer: T -> S" == [(some 4, some 5)]
+#guard contOf "Done at S" == [(some 6, some 6)]
 
 -- possible should mean handled: the view's answer names B, which no requirement names, and its line
 def handledText : String := "protocol P (S, T) {
