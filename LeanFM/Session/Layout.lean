@@ -19,6 +19,10 @@ graphs, so every MCP host draws the same picture with no layout engine of its ow
    runs the other way. Laid out with `down := false`, the ranks are columns, left to right, and an
    edge runs from its source's right side to its target's left side.
 
+With `byDistance` (a handler's machine, whose steps run every way), steps 1 and 2 are replaced: a
+state's rank is its fewest steps from the start, a step to a nearer rank is a back edge, and a step
+within a rank is an arc over the boxes heading on, under them heading back.
+
 Everything is deterministic and bounded: at most `maxStates` states, a fixed number of sweeps.
 -/
 
@@ -33,6 +37,7 @@ def padX : Float := 22.0
 def gapCol : Float := 56.0
 def gapRow : Float := 16.0
 def gapDummy : Float := 8.0
+def gapLevel : Float := 48.0
 def margin : Float := 16.0
 def selfRoom : Float := 24.0
 
@@ -145,12 +150,38 @@ def placeRows (want : Array Float) (gap : Array Float) : Array Float := Id.run d
       out := out.push (m + off[out.size]!)
   return out
 
+/-- Each state's fewest steps from `start`, breadth first; none for a state it does not reach. -/
+def distances (n : Nat) (es : Array Edge) (start : Nat) : Array (Option Nat) := Id.run do
+  let mut outs : Array (Array Nat) := Array.replicate n #[]
+  for e in es do
+    if e.src < n && e.dst < n && e.src != e.dst then outs := outs.modify e.src (·.push e.dst)
+  let mut dist : Array (Option Nat) := Array.replicate n none
+  if start ≥ n then return dist
+  dist := dist.set! start (some 0)
+  let mut queue : Array Nat := #[start]
+  let mut qi := 0
+  while qi < queue.size do
+    let v := queue[qi]!
+    qi := qi + 1
+    for w in outs[v]! do
+      if dist[w]!.isNone then
+        dist := dist.set! w (some ((dist[v]!.getD 0) + 1))
+        queue := queue.push w
+  return dist
+
 /-- Lay out `n` states with labels `labels` and the given edges, from `start`: ranks top to bottom,
-because state names are wide, or with `down := false` left to right. -/
-def layout (labels : Array String) (es : Array Edge) (start : Nat) (down : Bool := true) : Result := Id.run do
+because state names are wide, or with `down := false` left to right. With `byDistance`, and every state reached from `start`, a state's rank is its
+distance from the start, a step to a nearer rank is a back step and a step within a rank runs from
+side to side; otherwise ranks are longest forward paths after a depth-first search sets aside the
+steps that close a cycle. -/
+def layout (labels : Array String) (es : Array Edge) (start : Nat) (down : Bool := true)
+    (byDistance : Bool := false) : Result := Id.run do
   let n := labels.size
-  let back := backEdges n es start
-  let rank := columns n es back
+  let dist := if byDistance then distances n es start else #[]
+  let ranked := byDistance && n > 0 && dist.all (·.isSome)
+  let back := if ranked then es.map (fun e => e.src < n && e.dst < n && (dist[e.dst]!.getD 0) < (dist[e.src]!.getD 0))
+    else backEdges n es start
+  let rank := if ranked then dist.map (·.getD 0) else columns n es back
   -- the graph with points on long edges: real states 0..n-1, points after them
   let mut col : Array Nat := rank
   let mut chains : Array (Array Nat) := Array.replicate es.size #[]
@@ -237,7 +268,11 @@ def layout (labels : Array String) (es : Array Edge) (start : Nat) (down : Bool 
     colX := colX.push (x + w / 2)
     x := x + w + gapCol
   -- rows: start stacked, then pulled towards their neighbours in alternating sweeps
-  let gapOf := fun (a b : Nat) => (across a + across b) / 2 + (if a < n && b < n then gapRow else gapDummy)
+  -- two boxes of one rank joined by a step are kept a little further apart, so its arc reads
+  let level := fun (a b : Nat) => ranked && es.any fun e =>
+    (e.src == a && e.dst == b) || (e.src == b && e.dst == a)
+  let gapOf := fun (a b : Nat) => (across a + across b) / 2 +
+    (if a < n && b < n then (if level a b then gapLevel else gapRow) else gapDummy)
   let mut y : Array Float := Array.replicate total 0.0
   for l in layers do
     for i in [1:l.size] do
@@ -270,6 +305,16 @@ def layout (labels : Array String) (es : Array Edge) (start : Nat) (down : Bool 
     let (sx, sy) := pt e.src
     let (tx, ty) := pt e.dst
     let mids := chains[i]!.map pt
+    if !back[i]! && col[e.src]! == col[e.dst]! then
+      -- within one rank: an arc over the boxes heading on and under them heading back, from a
+      -- quarter of the source's width toward the target to a quarter of the target's back toward
+      -- the source, so it clears both boxes' sides, where a step to itself loops
+      let fwd := if down then sx < tx else sy < ty
+      let sgn := if fwd then 1.0 else -1.0
+      let lift := fun (p : Float × Float) (v : Nat) (toward : Float) =>
+        if down then (p.1 + toward * across v / 4, p.2 + (if fwd then -1 else 1) * along v / 2)
+        else (p.1 + (if fwd then -1 else 1) * along v / 2, p.2 + toward * across v / 4)
+      return #[lift (sx, sy) e.src sgn, lift (tx, ty) e.dst (-sgn)]
     if back[i]! then
       return #[ahead (sx, sy) (-(along e.src) / 2)] ++ mids ++ #[ahead (tx, ty) (along e.dst / 2)]
     else

@@ -330,8 +330,8 @@ where `stepLabels` is not empty; a step back up curves out to the right of both 
 itself loops out of its box's right side, and steps between the same two boxes bow apart. -/
 def machineSvg (names : Array String) (edges : Array Session.Layout.Edge) (doubled dashed : Array Bool)
     (stepDashed : Array Bool) (strong : Option Nat) (t : DiagramTheme) (stepLabels : Array String := #[])
-    (marks : Array (Nat × Nat) := #[]) (layoutNames : Array String := #[]) : String := Id.run do
-  let r := Session.Layout.layout (if layoutNames.size == names.size then layoutNames else names) edges 0
+    (marks : Array (Nat × Nat) := #[]) (layoutNames : Array String := #[]) (byDistance : Bool := false) : String := Id.run do
+  let r := Session.Layout.layout (if layoutNames.size == names.size then layoutNames else names) edges 0 (byDistance := byDistance)
   let esc := diagramEscape
   let f (x : Float) : String := toString ((x * 10).round / 10)
   let pad := 40.0
@@ -370,6 +370,12 @@ def machineSvg (names : Array String) (edges : Array Session.Layout.Edge) (doubl
         let (tx, ty) := pts[pts.size - 1]!
         let side := max sx tx + 60
         s!"M {f sx} {f sy} C {f side} {f (sy - 20)} {f side} {f (ty + 20)} {f tx} {f ty}"
+      else if pts.size == 2 && pts[0]!.2 == pts[1]!.2 then
+        -- a step within a row (laid out by distance): an arc over the boxes heading right, under them heading left
+        let (sx, sy) := pts[0]!
+        let (tx, ty) := pts[1]!
+        let up := if tx > sx then -28.0 else 28.0
+        s!"M {f sx} {f sy} C {f sx} {f (sy + up)} {f tx} {f (ty + up)} {f tx} {f ty}"
       else if pts.size == 2 && same.length > 1 then
         let (sx, sy) := pts[0]!
         let (tx, ty) := pts[1]!
@@ -438,7 +444,7 @@ def machineDrawing (m : Json) (prov : Json) (t : DiagramTheme) (maxStates : Nat)
   -- with properties, every drawing is laid out with room for the longest mark, so nodes stay put
   let roomy := if props.isEmpty then #[] else names.map (· ++ " · not reached")
   let doubled := (Array.range names.size).map (· == 0)
-  let svg := machineSvg names edges doubled (expanded.map (!·)) #[] none t (layoutNames := roomy)
+  let svg := machineSvg names edges doubled (expanded.map (!·)) #[] none t (layoutNames := roomy) (byDistance := true)
   let props := props.map fun p =>
     let marks := (((p.getObjValD "marks").getArr?).toOption.getD #[]).map fun mk => match mk.getArr? with
       | .ok #[y, a] => ((y.getNat?).toOption.getD 0, (a.getNat?).toOption.getD 0)
@@ -446,7 +452,7 @@ def machineDrawing (m : Json) (prov : Json) (t : DiagramTheme) (maxStates : Nat)
     let holdsAt := (marks.filter fun (y, a) => a > 0 && y == a).size
     let reading := s!"{(p.getObjValAs? String "meaning").toOption.getD ""}: holds at {holdsAt} of {names.size} nodes"
     p.setObjVal! "reading" (Json.str reading)
-      |>.setObjVal! "svg" (Json.str (machineSvg names edges doubled (expanded.map (!·)) #[] none t (marks := marks) (layoutNames := roomy)))
+      |>.setObjVal! "svg" (Json.str (machineSvg names edges doubled (expanded.map (!·)) #[] none t (marks := marks) (layoutNames := roomy) (byDistance := true)))
   return base.setObjVal! "svg" (Json.str svg) |>.setObjVal! "properties" (Json.arr props)
 
 /-- The typestate of one role in the selected part (selfhost.mcp.protocol-view.typestate): the part

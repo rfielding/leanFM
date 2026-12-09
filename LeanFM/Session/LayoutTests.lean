@@ -77,4 +77,29 @@ def lay := server.getObjValD "layout"
       ns.any (fun n => (n.getObjValAs? String "label").toOption == some "end" && (n.getObjValAs? Bool "ends").toOption == some true)
   | _ => false)
 
+
+-- by distance (a handler's quotient machine): onPlayMove's five states take three rows, not five
+-- 0 start, 1 played by 1, 2 refused for 0, 3 played by 0, 4 refused for 1
+def turnEdges := edges [(0, 1), (0, 2), (1, 3), (1, 4), (2, 1), (2, 2), (3, 1), (3, 2), (4, 3), (4, 4)]
+def turnLabels := #["start", "MovePlayed[1]", "RequestRejected[0]", "MovePlayed[0]", "RequestRejected[1]"]
+def rt := layout turnLabels turnEdges 0 (byDistance := true)
+def rowsOf (r : Result) : List Float := (r.boxes.toList.map (·.y)).eraseDups
+#guard (rowsOf rt).length == 3 && noOverlap rt && inside rt
+#guard (rowsOf (layout turnLabels turnEdges 0)).length == 5
+-- a step to a nearer row is back; a step within a row is not, and its two ends are at one height
+#guard rt.back == #[false, false, false, false, false, false, true, true, false, false]
+#guard rt.boxes[1]!.y == rt.boxes[2]!.y && rt.boxes[3]!.y == rt.boxes[4]!.y
+#guard (rt.routes[4]!.size == 2 && rt.routes[4]![0]!.2 == rt.routes[4]![1]!.2) &&
+  (rt.routes[8]!.size == 2 && rt.routes[8]![0]!.2 == rt.routes[8]![1]!.2)
+-- a step within a row starts and ends a quarter of each box's width in, along the tops heading right
+-- and the bottoms heading left
+#guard let a := rt.boxes[2]!; let b := rt.boxes[1]!; let p := rt.routes[4]!
+  (p[0]!.1 - a.x).abs == a.w / 4 && (p[1]!.1 - b.x).abs == b.w / 4 &&
+  p[0]!.2 == (if b.x < a.x then a.y + a.h / 2 else a.y - a.h / 2)
+-- two boxes of a row joined by a step have room for its arrow
+#guard let a := rt.boxes[1]!; let b := rt.boxes[2]!; (a.x - b.x).abs - (a.w + b.w) / 2 ≥ 48
+-- negative: a state the start cannot reach falls back to the depth-first layout
+def strayEdges := edges [(0, 1), (1, 0), (2, 1)]
+#guard toString (repr (layout #["s", "a", "b"] strayEdges 0 (byDistance := true))) == toString (repr (layout #["s", "a", "b"] strayEdges 0))
+
 end LeanFM.Session.LayoutTests
