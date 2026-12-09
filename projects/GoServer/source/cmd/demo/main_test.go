@@ -387,6 +387,38 @@ func TestChangePasswordAndReleaseOverHTTP(t *testing.T) {
 	}
 }
 
+// Requirement refs: property:session type panel.
+// spec/GoServer.leanfm copies the panel's structures and protocols verbatim (keeping only those its
+// requirements need): each of its blank-line separated pieces, between its header comment and its
+// requirements, must be in the panel as it is, so a handled by or a comment cannot go missing there.
+func TestSpecCopyIsVerbatim(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "spec", "GoServer.leanfm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	start := strings.Index(text, "-/\n")
+	end := strings.Index(text, "\n-- These requirements")
+	if start < 0 || end < start {
+		t.Fatal("spec/GoServer.leanfm: no header comment or no requirements comment after it")
+	}
+	pieces := 0
+	for _, piece := range strings.Split(text[start+3:end], "\n\n") {
+		piece = strings.TrimSpace(piece)
+		if piece == "" {
+			continue
+		}
+		pieces++
+		if !strings.Contains(sessionText, piece) {
+			first := strings.SplitN(piece, "\n", 2)[0]
+			t.Errorf("spec/GoServer.leanfm differs from the panel at %q: copy it from static/session/goserver.leanfm again", first)
+		}
+	}
+	if pieces < 50 {
+		t.Fatalf("spec/GoServer.leanfm: only %d pieces compared", pieces)
+	}
+}
+
 // Requirement refs: property:session type panel; proof:the session type panel never misleads.
 // The panel's text must be the current session types of spec/Session.lean; rerun
 // `lake env lean --run projects/GoServer/spec/SessionPanel.lean` from the LeanFM root.

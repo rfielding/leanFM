@@ -309,9 +309,12 @@ function showRoles(roles) {
   }));
 }
 // a drawing wider than its box opens with the start box in the middle: its rect is the last one
-// before the text start (selfhost.mcp.protocol-view.typestate)
-function startInView(scroll, img, svg) {
-  const pre = svg.split(">start")[0];
+// begun before `mark`: the typestate's text start, or the handler machine's double ring (same centre)
+// (selfhost.mcp.protocol-view.typestate, selfhost.mcp.protocol-view.handler-machine)
+function startInView(scroll, img, svg, mark) {
+  const at = svg.indexOf(mark);
+  if (at < 0) return;
+  const pre = svg.slice(0, at);
   const rect = pre.slice(pre.lastIndexOf("<rect "));
   const num = (k, s) => { const m = s.match(new RegExp(" " + k + '="([0-9.]+)"')); return m ? parseFloat(m[1]) : NaN; };
   const x = num("x", rect), w = num("width", rect), full = num("width", svg.slice(0, svg.indexOf(">")));
@@ -330,7 +333,7 @@ function typestatePanel(t) {
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(t.svg);
     const scroll = el("div", "mscroll"); scroll.tabIndex = 0; scroll.setAttribute("aria-label", "Typestate drawing, scrolls sideways");
     scroll.appendChild(img); box.appendChild(scroll);
-    img.addEventListener("load", () => startInView(scroll, img, t.svg), { once: true });
+    img.addEventListener("load", () => startInView(scroll, img, t.svg, ">start<"), { once: true });
     // the file's requirements over this protocol, read where the role rests
     // (selfhost.mcp.protocol-view.typestate-properties)
     if (t.walk && typeof t.walk === "object") box.appendChild(el("div", "", String(t.walk.reading || t.walk.note || "")));
@@ -504,6 +507,7 @@ function machinePanel(m) {
     // drawn at its own size, scrolled sideways, so its names stay readable in a narrow pane
     const scroll = el("div", "mscroll"); scroll.tabIndex = 0; scroll.setAttribute("aria-label", "Handler machine drawing, scrolls sideways");
     scroll.appendChild(img); box.appendChild(scroll);
+    img.addEventListener("load", () => startInView(scroll, img, m.svg, 'rx="11"'), { once: true });
     // the properties it is checked against: picking one marks each node holds, fails, some or not
     // reached, as LeanFM drew it (selfhost.mcp.protocol-view.handler-properties)
     const list = propList(m.properties, img, "the state machine " + name + " yields", "Properties of " + name, "pick one to mark the machine");
