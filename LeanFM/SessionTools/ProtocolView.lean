@@ -773,7 +773,8 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
           , ("boundary", "the selected part of the main protocol; at most 200 events listed") ]) ]) |>
       fun d => match unread with
         | some e => d.setObjVal! "run" (Json.mkObj [("source", "actual"),
-            ("unread", Json.str s!"no recorded run to show: {e}; a project writes its log when it runs with DEBUG=1, as make run does")])
+            ("unread", Json.str (s!"no recorded run to show: {e}" ++
+              (if (e.splitOn "does not exist yet").length > 1 then "; a project writes its log when it runs with DEBUG=1, as make run does" else "")))])
         | none => d
   -- the answer says whether its run was kept or made now
   let drawing := if source == "possible" then drawing else

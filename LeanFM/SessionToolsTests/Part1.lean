@@ -203,6 +203,15 @@ def leakyOver (f : String) : Except String Json := ctl (Json.mkObj [("lean", Jso
 #guard field (windowConform 1 (some 2)) "nextLine" == toJson (3 : Nat) && field (windowConform 1 (some 2)) "logEventLines" == toJson (2 : Nat)
 -- from line 3: both Pongs answer Pings before the window, so both sessions began before it and are left out
 #guard field (windowConform 3 none) "sessionsBeganBeforeWindow" == toJson (2 : Nat) && field (windowConform 3 none) "nextLine" == toJson (5 : Nat)
+-- a cause in another protocol of the log, inside the window, does not cut the session; negative: before the window it does
+def crossLog := "{\"type\":\"leanFM\",\"protocol\":\"Other\",\"id\":\"x0\",\"session\":\"x\",\"label\":\"Hello\",\"from\":\"A\",\"to\":\"B\"}\n{\"type\":\"leanFM\",\"protocol\":\"Other\",\"id\":\"o1\",\"session\":\"s\",\"label\":\"Hello\",\"from\":\"A\",\"to\":\"B\"}\n{\"type\":\"leanFM\",\"protocol\":\"PingPong\",\"id\":\"a1\",\"session\":\"s\",\"label\":\"Ping\",\"from\":\"A\",\"to\":\"B\",\"cause\":\"o1\"}\n{\"type\":\"leanFM\",\"protocol\":\"PingPong\",\"id\":\"a2\",\"session\":\"s\",\"label\":\"Pong\",\"from\":\"B\",\"to\":\"A\",\"cause\":\"a1\"}\n"
+def crossConform (fromLine : Nat) : Except String Json :=
+  conform (Json.mkObj [("lean", Json.str pingText), ("log", Json.str crossLog), ("fromLine", toJson fromLine)])
+#guard field (crossConform 2) "sessionsBeganBeforeWindow" == toJson (0 : Nat) && verdict (crossConform 2) == "conforms"
+#guard field (crossConform 3) "sessionsBeganBeforeWindow" == toJson (1 : Nat)
+#guard verdict (crossConform 1) == "conforms" && field (crossConform 1) "crossProtocolLinks" == toJson (1 : Nat)
+-- negative: a cause naming no event of the log at all is still a violation
+#guard verdict (conform (Json.mkObj [("lean", Json.str pingText), ("log", Json.str (crossLog.replace "\"cause\":\"o1\"" "\"cause\":\"nowhere\""))])) == "violates"
 #guard ((reason (conform (Json.mkObj [("lean", Json.str pingText), ("log", Json.str twoSessionLog), ("fromLine", toJson (0 : Nat))]))).splitOn "fromLine").length > 1
 
 end LeanFM.SessionToolsTests

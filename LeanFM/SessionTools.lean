@@ -1785,7 +1785,8 @@ def conformLog (args : Json) (log : String) (conformEvents : Json → Except Str
     else pure (args, p, mine, none)
   -- a window that starts after line 1 cuts sessions: one with an event naming an event before the
   -- window began before it, and is left out; the rest may still be running at the window's end
-  let ids := mine.filterMap fun e => (e.getObjValAs? String "id").toOption
+  -- every event in the window, of any protocol: a cause in another protocol of the log is in the window
+  let ids := events.filterMap fun e => (e.getObjValAs? String "id").toOption
   let links (e : Json) : List String :=
     ((e.getObjValAs? String "cause").toOption.toList) ++ ((e.getObjValAs? (List String) "prev").toOption.getD [])
   let cut : List String := if fromLine == 1 then [] else
@@ -1800,8 +1801,26 @@ def conformLog (args : Json) (log : String) (conformEvents : Json → Except Str
       | none => e
     e
   let args := if fromLine == 1 then args else args.setObjVal! "allowIncomplete" (Json.bool true)
+  -- a link to another protocol's event in the log is across protocols: left out of this check, counted
+  let mineIds : Std.HashSet String := mine.foldl (fun acc e => match (e.getObjValAs? String "id").toOption with | some i => acc.insert i | none => acc) {}
+  let otherIds : Std.HashSet String := events.foldl (fun acc e => match (e.getObjValAs? String "id").toOption with
+    | some i => if mineIds.contains i then acc else acc.insert i | none => acc) {}
+  let mut cross := 0
+  let mut kept' : Array Json := #[]
+  for e in kept do
+    let mut e := e
+    if let some c := (e.getObjValAs? String "cause").toOption then
+      if otherIds.contains c then
+        e := (match e with | .obj kvs => Json.obj (kvs.erase "cause") | j => j); cross := cross + 1
+    if let some ps := (e.getObjValAs? (List String) "prev").toOption then
+      let ps' := ps.filter fun x => !otherIds.contains x
+      if ps'.length != ps.length then
+        e := e.setObjVal! "prev" (toJson ps'); cross := cross + (ps.length - ps'.length)
+    kept' := kept'.push e
+  let kept := kept'
   let answer ← conformEvents (args.setObjVal! "events" (Json.arr kept))
   return answer.setObjVal! "logEventLines" (toJson kept.size) |>.setObjVal! "logOtherLines" (toJson other)
+    |>.setObjVal! "crossProtocolLinks" (toJson cross)
     |>.setObjVal! "logOtherProtocolEvents" (toJson (events.size - mine.size))
     |>.setObjVal! "logProtocolChosen" (match chosen with | some n => Json.str n | none => Json.null)
     |>.setObjVal! "logLines" (toJson logLines) |>.setObjVal! "fromLine" (toJson fromLine)
