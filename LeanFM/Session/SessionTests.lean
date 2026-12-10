@@ -534,6 +534,26 @@ def problemOf (log : List LogEvent) (incomplete := false) : String :=
 -- and an event in the wrong place without a cause is not allowed there
 #guard (problemOf ([run3[0]!, run3[0]!] |>.set 1 { run3[0]! with id := "x1" })).contains "is not allowed here"
 
+-- a child session that fits no block is reported where it went wrong: against the nested block it
+-- fits longest, never at its first event against the top-level body (selfhost.session.conform)
+protocol Nest (Client, Shop) {
+  sessions {
+    o: Open from Client to Shop;
+    sessions {
+      g: Get from Client to Shop;
+         Page from Shop to Client cause g;
+    }
+    Close from Client to Shop cause o;
+  }
+}
+def nestS : Global String := (Nest Role.client Role.shop).mapRoles toString
+def child (second : String) : List LogEvent :=
+  [{ id := "c1", session := "k-v1", src := "Client", dst := "Shop", label := "Get" },
+   { id := "c2", session := "k-v1", src := "Shop", dst := "Client", label := second, cause := some "c1" }]
+#guard (nestS.conforms (child "Page")).all (·.problem.isNone)
+#guard ((nestS.conforms (child "Pag")).findSome? (·.problem)).map (·.1) == some "c2"
+#guard (((nestS.conforms (child "Pag")).findSome? (·.problem)).map (·.2)).any (·.startsWith "Pag from Shop to Client is not allowed here")
+
 /-! ## selfhost.session.diagram.folds: every call is a fold the view can close -/
 
 def checkoutModel := checkout.diagramModel roles3

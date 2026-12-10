@@ -531,9 +531,17 @@ session can be replayed against (selfhost.session.identity.children). -/
 partial def Global.allNestedSessions (g : Global String) : List (Global String) :=
   (Global.nestedSessions g).flatMap fun b => b :: Global.allNestedSessions b
 
+/-- How far into a session's events a check got: the position of its problem's event, the event
+count for a problem with no event (the session stopped early) or for no problem. -/
+def Conform.problemAt (evs : List LogEvent) (r : Conform.SessionResult) : Nat :=
+  match r.problem with
+  | some (id, _) => (evs.findIdx? (·.id == id)).getD evs.length
+  | none => evs.length
+
 /-- Check a log against the protocol, session by session, in the order sessions first appear.
 With `sessions { body }` at the top, each session is checked against the body, or, when it does
-not fit the body, against a `sessions` block nested in it (a service's own session). -/
+not fit the body, against a `sessions` block nested in it (a service's own session); a session
+that fits none is reported against the one it fits longest. -/
 def Global.conforms (g : Global String) (log : List LogEvent) (allowIncomplete := false)
     (maxStates : Nat := Conform.maxStates) : List Conform.SessionResult :=
   let body := match g with | .sessions b _ => b | other => other
@@ -544,10 +552,11 @@ def Global.conforms (g : Global String) (log : List LogEvent) (allowIncomplete :
     let evs := log.filter (·.session == sid)
     let top := Conform.checkSession body sid evs allowIncomplete maxStates
     if top.problem.isNone then top else
-      match nested.findSome? (fun b =>
-          let r := Conform.checkSession b sid evs allowIncomplete maxStates
-          if r.problem.isNone then some r else none) with
+      let tries := nested.map fun b => Conform.checkSession b sid evs allowIncomplete maxStates
+      match tries.find? (·.problem.isNone) with
       | some r => r
-      | none => top
+      -- none fits: the one it fits longest names where the session went wrong, the top on a tie
+      | none => tries.foldl (fun best r =>
+          if Conform.problemAt evs r > Conform.problemAt evs best then r else best) top
 
 end LeanFM.Session
