@@ -20,8 +20,8 @@ current `spec/Session.lean` and LeanFM's own sequence-diagram renderer, never by
   OpenAPI 3.1 document in YAML; GoServer serves it at `/openapi.yaml` and names it in its
   RFC 9727 API catalog at `/.well-known/api-catalog`.
 
-Run from the LeanFM root after changing `spec/Session.lean`:
-`lake env lean --run projects/GoServer/spec/SessionPanel.lean`.
+Run `make panel` in the project after changing `spec/Session.lean` or `spec/Implementation.lean`
+(from the LeanFM root: `lake env lean --run projects/GoServer/spec/SessionPanel.lean`).
 `TestSessionPanelMatchesTheSpec` in `source/cmd/demo` fails until it is rerun.
 -/
 

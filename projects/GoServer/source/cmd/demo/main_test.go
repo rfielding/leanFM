@@ -441,7 +441,7 @@ func TestSessionPanelMatchesTheSpec(t *testing.T) {
 	}
 	// the panel's text is a Lean file of its own: the import header, then the regions verbatim
 	if want := "import LeanFM.Session.Syntax\n\n" + strings.Join(kept, "\n") + "\n"; sessionText != want {
-		t.Fatal("static/session/goserver.leanfm is stale: regenerate it with spec/SessionPanel.lean")
+		t.Fatal("static/session/goserver.leanfm is stale: regenerate it with make panel (spec/SessionPanel.lean)")
 	}
 	h := newHandler(goserver.NewServer(), "8081")
 	impl, err := os.ReadFile("../../../spec/Implementation.lean")
@@ -449,13 +449,13 @@ func TestSessionPanelMatchesTheSpec(t *testing.T) {
 		t.Fatal(err)
 	}
 	if sessionImplementation != string(impl) {
-		t.Fatal("static/session/implementation.lean is stale: regenerate it with spec/SessionPanel.lean")
+		t.Fatal("static/session/implementation.lean is stale: regenerate it with make panel (spec/SessionPanel.lean)")
 	}
 	if !strings.HasPrefix(sessionBook, "%PDF-") {
 		t.Fatal("static/session/goserver-dark.pdf is not a PDF")
 	}
 	if book, err := os.ReadFile("../../../book/main-dark.pdf"); err == nil && string(book) != sessionBook {
-		t.Fatal("static/session/goserver-dark.pdf is stale: regenerate it with spec/SessionPanel.lean")
+		t.Fatal("static/session/goserver-dark.pdf is stale: regenerate it with make panel (spec/SessionPanel.lean)")
 	}
 	for path, kind := range map[string]string{"/session/goserver.svg": "image/svg+xml", "/session/goserver.leanfm": "text/plain", "/session/provenance.json": "application/json",
 		"/session/implementation.lean": "text/plain", "/session/goserver-dark.pdf": "application/pdf"} {

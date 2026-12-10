@@ -20,7 +20,7 @@ DEP_tla2tools_test := test -f "$(TLA2TOOLS)"
 DEP_tla2tools_for := TLC (set TLA2TOOLS to the jar)
 DEP_tla2tools_run := mkdir -p $(LEANFM)/.toolchains && curl -fL -o $(LEANFM)/.toolchains/tla2tools.jar https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar
 
-.PHONY: all check spec-check tlc views book app-check log-check run stop browser-check tour clean
+.PHONY: all check spec-check panel tlc views book app-check log-check run stop browser-check tour clean
 
 # Canonical LeanFM project check: compiles spec/Requirements.lean and
 # spec/Implementation.lean in the sandbox, validates both and the proto,
@@ -39,6 +39,11 @@ spec-check:
 	  Project.Requirements.requirements Project.Implementation.implementation
 	@# the generated session module compiles: each indexed form declared once (selfhost.session.dependent)
 	cd $(LEANFM) && lake env lean $(CURDIR)/spec/generated/Payload.lean
+
+# the game tab's session-type panel, regenerated from spec/Session.lean and spec/Implementation.lean
+# after either changes; source/cmd/demo's TestSessionPanelMatchesTheSpec fails until it is
+panel:
+	cd $(LEANFM) && lake env lean --run $(CURDIR)/spec/SessionPanel.lean
 
 tlc: need-tlc
 	python3 -I scripts/tlc_check.py --self-test
