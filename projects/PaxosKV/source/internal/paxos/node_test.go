@@ -3,8 +3,10 @@ package paxos
 import (
 	"context"
 	"fmt"
+	"io"
 	"leanfm/paxoskv/internal/protocol"
 	"leanfm/paxoskv/internal/trace"
+	"math/rand"
 	"net"
 	"os"
 	"path/filepath"
@@ -378,5 +380,71 @@ func TestEachAnswerListsItsOwnWrite(t *testing.T) {
 	close(errs)
 	for e := range errs {
 		t.Fatal(e)
+	}
+}
+
+// lossyProxy forwards connections to target, but drops one in five: it accepts and closes it
+// unread, so that message and its answer are lost.
+func lossyProxy(t *testing.T, target string, seed int64) string {
+	l, e := net.Listen("tcp", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { l.Close() })
+	var mu sync.Mutex
+	rng := rand.New(rand.NewSource(seed))
+	go func() {
+		for {
+			in, e := l.Accept()
+			if e != nil {
+				return
+			}
+			mu.Lock()
+			drop := rng.Intn(5) == 0
+			mu.Unlock()
+			if drop {
+				in.Close()
+				continue
+			}
+			go func() {
+				defer in.Close()
+				out, e := net.Dial("tcp", target)
+				if e != nil {
+					return
+				}
+				defer out.Close()
+				go io.Copy(out, in)
+				io.Copy(in, out)
+			}()
+		}
+	}()
+	return l.Addr().String()
+}
+
+// Evidence (one run, not a proof) for "a write is answered when replica messages may be lost or
+// reordered": the leader reaches both followers through proxies that lose one connection in five,
+// and every write is still answered and listed.
+func TestWritesAnsweredUnderMessageLoss(t *testing.T) {
+	c := newCluster(t)
+	defer c.stop()
+	leader := c.nodes[0]
+	lossy := map[string]string{"kv-0": leader.Addr}
+	for i, id := range []string{"kv-1", "kv-2"} {
+		lossy[id] = lossyProxy(t, c.peers[id], int64(i+1))
+	}
+	leader.Peers = lossy
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	for i := 0; i < 20; i++ {
+		if _, e := ClientPut(ctx, c.addrs()[:1], nil, "s", fmt.Sprintf("r%d", i), fmt.Sprintf("k%d", i), "v"); e != nil {
+			t.Fatalf("write %d not answered under loss: %v", i, e)
+		}
+	}
+	r, e := ClientList(ctx, c.addrs()[:1], "s", "list")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(r.Entries) != 20 {
+		t.Fatalf("want 20 entries under loss, got %d", len(r.Entries))
 	}
 }

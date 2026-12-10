@@ -155,7 +155,7 @@ source/internal/paxos/node.go         KVReplica: Multi-Paxos and recovery
 source/internal/paxos/storage.go      fsynced accepted log
 source/internal/protocol/             wire Envelope (protobuf)
 source/internal/metrics/metrics.go    /metrics
-source/internal/trace/events.go       events/kv-N.jsonl
+source/internal/trace/events.go       LeanFM event lines, logs/events.log
 source/web/templates/index.html       the page
 source/traceability.json              requirement -> file map
 \end{verbatim}
@@ -183,6 +183,14 @@ source/traceability.json              requirement -> file map
 \item
   Corrupt or truncate the final log record and verify safe recovery
   without inventing a commit.
+\item
+  The leader reaches both followers through proxies that lose one
+  connection in five; every write is still answered and listed. This is
+  one run of the code, evidence for ``a write is answered when replica
+  messages may be lost or reordered'', not a proof of it.
+\item
+  A follower that stops answering does not hold a write up: the answer
+  comes after the second durable acceptance.
 \item
   Reject oversized, empty-key, and 10,001st-key writes without mutation.
 \item
