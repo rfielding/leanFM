@@ -2,6 +2,7 @@ package paxos
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"leanfm/paxoskv/internal/protocol"
@@ -478,6 +479,57 @@ func TestTakeoverCommitsAgreedSlotsWithoutReaccepting(t *testing.T) {
 	for slot, x := range before {
 		if x.HasAccepted && !after[slot].Accepted.Equal(x.Accepted) {
 			t.Fatalf("slot %d was accepted again under %v", slot, after[slot].Accepted)
+		}
+	}
+}
+
+// A takeover follows Takeover while its first OldA is down: that attempt's one Accept goes unanswered,
+// and the next, with OldA and OldB swapped, is acknowledged; no session sends more than one Accept,
+// and every Accept goes to OldA.
+func TestTakeoverGoesOnWithOldADown(t *testing.T) {
+	c := newCluster(t)
+	defer c.stop()
+	path := filepath.Join(t.TempDir(), "events.log")
+	sink, e := trace.Open(path, "kv-0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	c.nodes[0].Trace = sink
+	c.nodes[1].Close() // kv-1, kv-0's first OldA
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if _, e := ClientPut(ctx, c.addrs()[:1], nil, "s", "r1", "k", "v"); e != nil {
+		t.Fatal(e)
+	}
+	sink.Close()
+	data, _ := os.ReadFile(path)
+	accepts, acked := map[string]int{}, map[string]bool{}
+	var order []string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var ev trace.Event
+		if json.Unmarshal([]byte(line), &ev) != nil || ev.Protocol != "Takeover" {
+			continue
+		}
+		if _, seen := accepts[ev.Session]; !seen {
+			order = append(order, ev.Session)
+			accepts[ev.Session] = 0
+		}
+		switch ev.Label {
+		case "Accept":
+			accepts[ev.Session]++
+			if ev.To != "OldA" {
+				t.Fatalf("an Accept to %s", ev.To)
+			}
+		case "DurableAccepted":
+			acked[ev.Session] = true
+		}
+	}
+	if len(order) < 2 || acked[order[0]] || !acked[order[len(order)-1]] {
+		t.Fatalf("want an unanswered attempt, then an acknowledged one: %v %v", order, acked)
+	}
+	for s, n := range accepts {
+		if n > 1 {
+			t.Fatalf("session %s sent %d Accepts", s, n)
 		}
 	}
 }

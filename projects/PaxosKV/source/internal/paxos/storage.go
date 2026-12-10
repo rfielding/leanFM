@@ -189,6 +189,46 @@ func (s *Store) Commit(slot uint64, v Value) error {
 	return s.append(walRecord{Kind: "commit", Slot: slot, Value: v})
 }
 
+// AcceptAll accepts every slot's value under b with one fsync, as one Takeover Accept carries them;
+// with no slots it durably promises b. It refuses, changing nothing, below the promised ballot.
+func (s *Store) AcceptAll(b Ballot, vs map[uint64]Value) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if b.Less(s.promised) {
+		return false, nil
+	}
+	if len(vs) == 0 {
+		if s.promised.Equal(b) {
+			return true, nil
+		}
+		return true, s.append(walRecord{Kind: "promise", Ballot: b})
+	}
+	var buf []byte
+	recs := make([]walRecord, 0, len(vs))
+	for slot, v := range vs {
+		if x := s.slots[slot]; x.HasAccepted && x.Accepted.Equal(b) && x.Value != v {
+			return false, fmt.Errorf("slot %d: conflicting value for ballot and slot", slot)
+		}
+		rec := walRecord{Kind: "accept", Slot: slot, Ballot: b, Value: v}
+		j, err := json.Marshal(rec)
+		if err != nil {
+			return false, err
+		}
+		buf = append(append(buf, j...), '\n')
+		recs = append(recs, rec)
+	}
+	if _, err := s.file.Write(buf); err != nil {
+		return false, err
+	}
+	if err := s.file.Sync(); err != nil {
+		return false, err
+	}
+	for _, rec := range recs {
+		s.apply(rec)
+	}
+	return true, nil
+}
+
 // CommitAll records every slot's chosen value with one fsync.
 func (s *Store) CommitAll(vs map[uint64]Value) error {
 	if len(vs) == 0 {

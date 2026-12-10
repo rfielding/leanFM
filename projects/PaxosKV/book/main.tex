@@ -140,13 +140,13 @@ they should be fixed:
 \item The protocol view draws a recorded run from \texttt{logs/events.log}
   (\texttt{protocol\_view} with source \texttt{actual}); the book's message
   graph is still drawn from the hand-written example scenario.
-\item A takeover is not logged. \texttt{Takeover} in
-  \texttt{spec/PaxosKV.leanfm} accepts one value at one old replica; the
-  code re-accepts every recovered slot at both, so its run does not fit the
-  protocol as written. The protocol or the code has to change before the
-  run can be checked against it.
-\item Go tests cover envelope round trips and truncated frames, not message
-  loss, duplication, delay or reordering. The two-island chapter checks these
+\item \texttt{Takeover} has no path for a refused or lost prepare or
+  accept, so an attempt that a down replica cuts short leaves its session
+  incomplete in the log; the next attempt is a new session. \texttt{make
+  log-check} holds a run in which every replica is up.
+\item Go tests cover envelope round trips, truncated frames and lost
+  connections (proxies drop one follower connection in five), not
+  duplication, delay or reordering. The two-island chapter checks these
   for one slot in a model; the Go replicas still talk over one TCP-style
   transport and are not exercised under UDP loss.
 \item The model in \texttt{spec/PaxosUdp.lean} encodes the replicas' rules by

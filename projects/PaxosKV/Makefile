@@ -39,7 +39,7 @@ app-check:
 log-check:
 	$(MAKE) -C source events
 	cd $(LEANFM) && python3 scripts/log_conform.py --spec $(CURDIR)/spec/PaxosKV.leanfm \
-	  --log $(CURDIR)/.cache/events.log --protocol QuorumWrite --protocol Recovery
+	  --log $(CURDIR)/.cache/events.log --protocol QuorumWrite --protocol Recovery --protocol Takeover
 
 # Needs a running app (`make run` in another terminal).
 browser-check:

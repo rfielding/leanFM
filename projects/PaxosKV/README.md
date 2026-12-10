@@ -37,5 +37,4 @@ make stop
 ## Open gaps
 
 See the "Known gaps" chapter of the book. A run's log is held to the
-`QuorumWrite` and `Recovery` protocols by `make log-check`; a takeover is not
-logged yet, since the code does not fit `Takeover` as written.
+`QuorumWrite`, `Takeover` and `Recovery` protocols by `make log-check`.

@@ -34,14 +34,20 @@ log, truncates only an incomplete final record, and reconstructs the
 promised ballot and the accepted slots. No process shares a replica data
 directory.
 
-A replica that does not lead takes over on the first request it receives:
-it prepares a higher ballot for the whole log, needs a promise from one of
-the two others (its own promise is the second), and then settles every
-slot. A slot it and the promising peer accepted under one ballot, or one
-the peer committed, is chosen already: it is committed, with one
-\texttt{fsync} for all of them. Every other slot not committed locally is
-re-accepted on two of three with the value of the highest ballot either
-reports, and a gap is filled with a no-op.
+A replica that does not lead takes over on the first request it receives,
+as \texttt{Takeover} has it: it promises a higher ballot for the whole log
+itself, sends \texttt{Prepare} to one old replica (OldA) and then the other
+(OldB), and goes on with the first \texttt{Promise}; the other is logged
+when it comes. Self and the promising peer settle the log. A slot they
+accepted under one ballot, or one the peer committed, is chosen already:
+it is committed, with one \texttt{fsync} for all of them. Every other slot
+not committed locally takes the value of the highest ballot either
+reports, a gap a no-op. The new leader accepts those slots itself with one
+\texttt{fsync}, then sends exactly one \texttt{Accept}, carrying all of
+them (or none), to OldA alone, and leads once OldA's
+\texttt{DurableAccepted} arrives: self and OldA are the quorum. An attempt
+OldA does not acknowledge is retried with a higher ballot and the two old
+replicas swapped, so a takeover goes on while either is down.
 
 A replica that reopens a log it wrote before runs \texttt{Recovery}: it
 records the outage and the restart, takes one peer's accepted slots, and
@@ -135,12 +141,12 @@ since each answers recovery requests from its own log.
 \section{Observability}\label{observability}}
 
 With \texttt{DEBUG=1} (the default of \texttt{make run}) the web tier and
-the replicas write one LeanFM event line per \texttt{QuorumWrite}
-and \texttt{Recovery} message to \texttt{logs/events.log}: each write is
+the replicas write one LeanFM event line per \texttt{QuorumWrite},
+\texttt{Takeover} and \texttt{Recovery} message to \texttt{logs/events.log}: each write is
 a session named by its request ID, each event names its cause, and the
 message carries the fields the protocol declares. \texttt{make log-check}
 writes a run of four writes and one replica restart this way and holds
-the log to \texttt{QuorumWrite} and \texttt{Recovery} with
+the log to \texttt{QuorumWrite}, \texttt{Takeover} and \texttt{Recovery} with
 \texttt{session\_conform}. \texttt{/metrics} exports commit latency, quorum size,
 available replica count, recovery lag, request outcomes, queue depth,
 and memory headroom under the accepted output IDs. Logs include ballot

@@ -121,6 +121,21 @@ func (n *Node) handle(req protocol.Envelope) protocol.Envelope {
 			r.Error = e.Error()
 		}
 		return r
+	case "accept_log": // Takeover's one Accept, every slot it settles, answered DurableAccepted after one fsync
+		vs := map[uint64]Value{}
+		for _, x := range req.Slots {
+			vs[x.Slot] = Value{Key: x.Key, Value: x.Value, RequestID: x.RequestID}
+		}
+		ok, e := n.Store.AcceptAll(ballot(req), vs)
+		if ok {
+			n.stepDown(ballot(req))
+		}
+		promised := n.Store.Promised()
+		r := protocol.Envelope{Type: "log_accepted", Success: ok, BallotCounter: promised.Counter, BallotNode: promised.Node}
+		if e != nil {
+			r.Error, r.Success = e.Error(), false
+		}
+		return r
 	case "recover": // RecoverAcceptedLog: this replica's accepted slots, for a restarted peer
 		return protocol.Envelope{Type: "accepted_log", Success: true, Slots: acceptedSlots(n.Store.Snapshot())}
 	case "read_barrier": // ReadBarrierAck: the leader's ballot is still the highest promised here
@@ -344,34 +359,9 @@ func (w *writeTrace) cause() string {
 	return w.propose
 }
 
-// prepare sends Prepare to both peers and returns the first promise; it fails, with the highest
-// ballot counter it saw, when neither peer promises.
-func (n *Node) prepare(b Ballot) (protocol.Envelope, uint64, bool) {
-	type answer struct {
-		r  protocol.Envelope
-		ok bool
-	}
-	ch := make(chan answer, 2)
-	for _, id := range n.others() {
-		go func(addr string) {
-			r, e := call(context.Background(), addr, protocol.Envelope{Type: "prepare", BallotCounter: b.Counter, BallotNode: b.Node}, nil)
-			ch <- answer{r, e == nil && r.Success}
-		}(n.Peers[id])
-	}
-	var high uint64
-	for range 2 {
-		a := <-ch
-		if a.ok {
-			return a.r, 0, true
-		}
-		if a.r.BallotCounter > high {
-			high = a.r.BallotCounter
-		}
-	}
-	return protocol.Envelope{}, high, false
-}
-
-// lead answers this replica's ballot, taking over first when it does not lead (Takeover).
+// lead answers this replica's ballot, taking over first when it does not lead. Each attempt is one
+// session of Takeover; an attempt that fails is retried with a higher ballot and OldA and OldB
+// swapped, so a takeover goes on while either peer is down.
 func (n *Node) lead() (Ballot, error) {
 	n.mu.Lock()
 	if n.leading {
@@ -390,7 +380,7 @@ func (n *Node) lead() (Ballot, error) {
 	}
 	n.mu.Unlock()
 	last := errors.New("no takeover attempted")
-	for attempt := 0; attempt < 5; attempt++ {
+	for attempt := 0; attempt < 6; attempt++ {
 		if attempt > 0 {
 			time.Sleep(time.Duration(rand.Intn(20*attempt)) * time.Millisecond)
 		}
@@ -401,60 +391,13 @@ func (n *Node) lead() (Ballot, error) {
 		} else if !ok {
 			continue
 		}
-		promise, high, ok := n.prepare(b)
-		if !ok {
-			n.raise(high)
-			last = errors.New("no peer promised")
-			continue
+		peers := n.others()
+		if attempt%2 == 1 {
+			peers[0], peers[1] = peers[1], peers[0]
 		}
-		local := n.Store.Snapshot()
-		chosen := map[uint64]protocol.SlotState{}
-		var max uint64
-		for id, x := range local {
-			if x.HasAccepted {
-				chosen[id] = protocol.SlotState{Slot: id, AcceptedCounter: x.Accepted.Counter, AcceptedNode: x.Accepted.Node, Key: x.Value.Key, Value: x.Value.Value, RequestID: x.Value.RequestID}
-			}
-			if (x.HasAccepted || x.Committed) && id > max {
-				max = id
-			}
-		}
-		// a slot this replica and the promising peer accepted under one ballot was accepted by two of
-		// three, so its value is chosen (one proposer proposes one value per ballot and slot), as is
-		// one the peer committed: commit those here without accepting them again
-		agreed := map[uint64]Value{}
-		for _, x := range promise.Slots {
-			mine := local[x.Slot]
-			if x.Committed || (mine.HasAccepted && mine.Accepted.Equal(Ballot{x.AcceptedCounter, x.AcceptedNode})) {
-				agreed[x.Slot] = Value{Key: x.Key, Value: x.Value, RequestID: x.RequestID}
-			}
-			old, seen := chosen[x.Slot]
-			if !seen || (Ballot{old.AcceptedCounter, old.AcceptedNode}).Less(Ballot{x.AcceptedCounter, x.AcceptedNode}) {
-				chosen[x.Slot] = x
-			}
-			if x.Slot > max {
-				max = x.Slot
-			}
-		}
-		for slot := range agreed {
-			if local[slot].Committed {
-				delete(agreed, slot)
-			}
-		}
-		if e := n.Store.CommitAll(agreed); e != nil {
-			return Ballot{}, e
-		}
-		failed := false
-		for slot := uint64(1); slot <= max; slot++ {
-			if _, done := agreed[slot]; done || local[slot].Committed {
-				continue
-			}
-			x := chosen[slot] // the zero value is the no-op that fills a gap
-			if e := n.replicate(b, slot, Value{Key: x.Key, Value: x.Value, RequestID: x.RequestID}, nil); e != nil {
-				last, failed = e, true
-				break
-			}
-		}
-		if failed {
+		max, e := n.takeoverOnce(b, peers[0], peers[1])
+		if e != nil {
+			last = e
 			continue
 		}
 		n.mu.Lock()
@@ -463,6 +406,117 @@ func (n *Node) lead() (Ballot, error) {
 		return b, nil
 	}
 	return Ballot{}, fmt.Errorf("no leadership: %w", last)
+}
+
+// takeoverOnce runs one session of Takeover under ballot b, already promised here: Prepare to oldA
+// and then to oldB, going on with the first Promise (the other is logged when it comes), then one
+// Accept to oldA alone carrying every slot to settle, and its DurableAccepted. Self and the
+// promising peer are a quorum for the log; self and oldA for the acceptance. It answers the highest
+// slot known.
+func (n *Node) takeoverOnce(b Ballot, oldA, oldB string) (uint64, error) {
+	session := fmt.Sprintf("takeover-%s-%d", n.ID, b.Counter)
+	ev := func(e trace.Event) string { e.Session, e.Protocol = session, "Takeover"; return n.Trace.Emit(e) }
+	bal := strconv.FormatUint(b.Counter, 10)
+	type answer struct {
+		r  protocol.Envelope
+		ok bool
+	}
+	ch := make(chan answer, 2)
+	// both prepares are logged in the protocol's order as they are sent; a peer that is down loses its own
+	for _, x := range []struct{ role, id string }{{"OldA", oldA}, {"OldB", oldB}} {
+		pid := ev(trace.Event{Label: "Prepare", From: "New", To: x.role, Fields: map[string]any{"ballot": bal}})
+		go func(role, addr, pid string) {
+			r, e := call(context.Background(), addr, protocol.Envelope{Type: "prepare", BallotCounter: b.Counter, BallotNode: b.Node}, nil)
+			ok := e == nil && r.Success
+			if ok {
+				ev(trace.Event{Label: "Promise", From: role, To: "New", Cause: pid, Fields: map[string]any{"ballot": bal, "acceptedBallot": strconv.FormatUint(highestAccepted(r.Slots), 10)}})
+			}
+			ch <- answer{r, ok}
+		}(x.role, n.Peers[x.id], pid)
+	}
+	var promise protocol.Envelope
+	var high uint64
+	promised := false
+	for range 2 {
+		a := <-ch
+		if a.ok {
+			promise, promised = a.r, true
+			break
+		}
+		if a.r.BallotCounter > high {
+			high = a.r.BallotCounter
+		}
+	}
+	if !promised {
+		n.raise(high)
+		return 0, errors.New("no peer promised")
+	}
+	local := n.Store.Snapshot()
+	chosen := map[uint64]protocol.SlotState{}
+	var max uint64
+	for id, x := range local {
+		if x.HasAccepted {
+			chosen[id] = protocol.SlotState{Slot: id, AcceptedCounter: x.Accepted.Counter, AcceptedNode: x.Accepted.Node, Key: x.Value.Key, Value: x.Value.Value, RequestID: x.Value.RequestID}
+		}
+		if (x.HasAccepted || x.Committed) && id > max {
+			max = id
+		}
+	}
+	// a slot this replica and the promising peer accepted under one ballot was accepted by two of
+	// three, so its value is chosen (one proposer proposes one value per ballot and slot), as is one
+	// the peer committed: commit those here without accepting them again
+	agreed := map[uint64]Value{}
+	for _, x := range promise.Slots {
+		mine := local[x.Slot]
+		if !mine.Committed && (x.Committed || (mine.HasAccepted && mine.Accepted.Equal(Ballot{x.AcceptedCounter, x.AcceptedNode}))) {
+			agreed[x.Slot] = Value{Key: x.Key, Value: x.Value, RequestID: x.RequestID}
+		}
+		old, seen := chosen[x.Slot]
+		if !seen || (Ballot{old.AcceptedCounter, old.AcceptedNode}).Less(Ballot{x.AcceptedCounter, x.AcceptedNode}) {
+			chosen[x.Slot] = x
+		}
+		if x.Slot > max {
+			max = x.Slot
+		}
+	}
+	if e := n.Store.CommitAll(agreed); e != nil {
+		return 0, e
+	}
+	// every other slot not committed here: the highest ballot's value, a gap the no-op (the zero value)
+	settle := map[uint64]Value{}
+	var slots []protocol.SlotState
+	for slot := uint64(1); slot <= max; slot++ {
+		if _, done := agreed[slot]; done || local[slot].Committed {
+			continue
+		}
+		x := chosen[slot]
+		settle[slot] = Value{Key: x.Key, Value: x.Value, RequestID: x.RequestID}
+		slots = append(slots, protocol.SlotState{Slot: slot, Key: x.Key, Value: x.Value, RequestID: x.RequestID})
+	}
+	if ok, e := n.Store.AcceptAll(b, settle); e != nil || !ok {
+		return 0, fmt.Errorf("own acceptance refused: %v", e)
+	}
+	var aid string
+	r, e := call(context.Background(), n.Peers[oldA], protocol.Envelope{Type: "accept_log", BallotCounter: b.Counter, BallotNode: b.Node, Slots: slots}, func(*protocol.Envelope) {
+		aid = ev(trace.Event{Label: "Accept", From: "New", To: "OldA", Fields: map[string]any{"ballot": bal}})
+	})
+	if e != nil || !r.Success {
+		n.raise(r.BallotCounter)
+		return 0, fmt.Errorf("OldA %s did not accept: %v %s", oldA, e, r.Error)
+	}
+	ev(trace.Event{Label: "DurableAccepted", From: "OldA", To: "New", Cause: aid, Fields: map[string]any{"ballot": bal}})
+	if e := n.Store.CommitAll(settle); e != nil {
+		return 0, e
+	}
+	return max, nil
+}
+
+func highestAccepted(slots []protocol.SlotState) uint64 {
+	var h uint64
+	for _, x := range slots {
+		h = max(h, x.AcceptedCounter)
+	}
+	return h
 }
 
 // slot assigns the next slot under ballot b, unless this replica no longer leads with it.
