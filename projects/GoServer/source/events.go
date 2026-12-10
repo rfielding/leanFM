@@ -190,7 +190,7 @@ func (s *ServerCore) logServerTurnLocked(g *game, seq uint64, label string) {
 var requestProtocols = map[string]string{
 	"CreateRoom": "CreateRoomP", "ListGames": "ListGamesP", "SendRoomChat": "RoomChatP", "TakeSeat": "TakeSeatP",
 	"SetAutopilot": "SetAutopilotP", "ProposeMerge": "ProposeMergeP", "RespondMerge": "RespondMergeP",
-	"GetGameState": "GameStateP",
+	"GetGameState": "GameStateP", "PlayMove": "PlayMoveP",
 }
 
 // eventFields are a message's JSON fields that a log line may carry: strings, whole numbers as decimal
@@ -250,4 +250,8 @@ func (s *ServerCore) logAnswer(request, answer any, session, cause string) {
 	l := s.events
 	s.mu.Unlock()
 	l.write(event{Session: session, Protocol: protocol, From: "Server", To: "Person", Label: reflect.TypeOf(answer).Name(), Cause: cause, Fields: eventFields(answer)})
+	if p, ok := answer.(MovePlayed); ok {
+		l.write(event{Session: session, Protocol: protocol, From: "Server", To: "Watcher", Label: "MoveNotice", Cause: cause,
+			Fields: eventFields(MoveNotice{MoveNo: p.MoveNo, Seat: p.Seat, Kind: p.Kind, X: p.X, Y: p.Y})})
+	}
 }

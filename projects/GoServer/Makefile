@@ -70,7 +70,7 @@ stop:
 
 # A bot game's event log and a log of the requests answered on their own, written to .cache/log-check,
 # held by LeanFM to Turn and to each request's protocol (clause selfhost.project.logs).
-REQUEST_PROTOCOLS := CreateRoomP ListGamesP RoomChatP TakeSeatP SetAutopilotP ProposeMergeP RespondMergeP GameStateP
+REQUEST_PROTOCOLS := CreateRoomP ListGamesP RoomChatP TakeSeatP SetAutopilotP ProposeMergeP RespondMergeP GameStateP PlayMoveP
 log-check:
 	$(MAKE) --no-print-directory -s -C source turn-log OUT=$(CURDIR)/.cache/log-check/events.log
 	python3 -I $(LEANFM)/scripts/log_conform.py --spec $(CURDIR)/spec/GoServer.leanfm --log $(CURDIR)/.cache/log-check/events.log --protocol Turn
