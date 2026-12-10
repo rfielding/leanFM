@@ -79,14 +79,15 @@ three), and \texttt{kv-2}'s acceptance arrives after the answer.}
 \chapter{Implementation}
 \input{implementation.tex}
 
-The observability section above is the target. Today the replicas emit
-only terminal events; see the Known gaps chapter.
+\texttt{make log-check} holds a run of the code to \texttt{QuorumWrite} and
+\texttt{Recovery}; the Known gaps chapter lists what is still open.
 
 \section{Runtime}
 \texttt{source/runtime.py} is the \texttt{Runtime} actor: it starts
 \texttt{kv-0}, \texttt{kv-1}, \texttt{kv-2} on ports 9100--9102 and the web
 app on 8082, records its own process identity, and stops only that process.
-Each replica appends its observed events to \texttt{events/kv-N.jsonl}.
+With \texttt{DEBUG=1}, the default of \texttt{make run}, the web app and the
+replicas append LeanFM event lines to \texttt{events/events.log}.
 
 \chapter{Running it}
 \texttt{source/browser\_check.py} opens two independent browser sessions
@@ -134,12 +135,14 @@ they should be fixed:
 \item The protobuf message types in \texttt{spec/Requirements.proto} have no
   fields; the replicas send one generic \texttt{Envelope}. The typed messages
   in the requirements should become the wire format.
-\item Replicas log only terminal events (\texttt{PutSucceeded},
-  \texttt{ListSucceeded}) and record no \texttt{priorIds}. Every send and
-  receive in the grammar should be logged with its predecessors, so a run
-  can be replayed through \texttt{check\_trace} and the CTL checker.
-\item The interaction diagram for a run should then be drawn from
-  \texttt{events/} rather than from the hand-written example scenario.
+\item The interaction diagram for a run should be drawn from
+  \texttt{events/events.log} rather than from the hand-written example
+  scenario.
+\item A takeover is not logged. \texttt{Takeover} in
+  \texttt{spec/PaxosKV.leanfm} accepts one value at one old replica; the
+  code re-accepts every recovered slot at both, so its run does not fit the
+  protocol as written. The protocol or the code has to change before the
+  run can be checked against it.
 \item The requirements declare three \texttt{WebApp} instances; the runtime
   starts one.
 \item Go tests cover envelope round trips and truncated frames, not message

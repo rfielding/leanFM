@@ -78,9 +78,10 @@ since each answers recovery requests from its own log.
   order; this implements last-committed-slot-wins.
 \item
   A list request uses a quorum read barrier (a peer confirms the
-  leader's ballot is still the highest it promised) and returns the
-  committed slots. A successful PUT answers a listing that includes its
-  own slot.
+  leader's ballot is still the highest it promised) and returns one
+  committed prefix: slots applied in order up to the first one not yet
+  committed. A successful PUT waits until the prefix reaches its own
+  slot, then answers that prefix's listing.
 \end{itemize}
 
 \hypertarget{web-application}{%

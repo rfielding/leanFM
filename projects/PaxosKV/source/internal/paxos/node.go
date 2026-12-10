@@ -135,14 +135,16 @@ func (n *Node) handle(req protocol.Envelope) protocol.Envelope {
 	}
 }
 func (n *Node) client(req protocol.Envelope) protocol.Envelope {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
 	switch req.Type {
 	case "client_put": // Propose
-		entries, slot, res, e := n.Put(context.Background(), req.RequestID, req.Key, req.Value, req.Cause)
+		entries, slot, res, e := n.Put(ctx, req.RequestID, req.Key, req.Value, req.Cause)
 		r := result("client_put_result", entries, slot, e)
 		r.Cause = res
 		return r
 	default: // client_list: ReadBarrier
-		entries, slot, e := n.List(context.Background())
+		entries, slot, e := n.List(ctx)
 		return result("client_list_result", entries, slot, e)
 	}
 }
@@ -478,10 +480,11 @@ func (n *Node) Put(ctx context.Context, requestID, key, value, propose string) (
 		if e != nil {
 			return nil, 0, "", e
 		}
-		entries, _ := n.Store.Entries()
 		if done, found := n.Store.FindCommittedRequest(requestID); found {
-			return entries, done, "", nil // a retried request: its write is already chosen
+			m, e := n.applied(ctx, done) // a retried request: its write is already chosen
+			return m, done, "", e
 		}
+		entries, _ := n.Store.Entries()
 		if _, exists := entries[key]; !exists && len(entries) >= 10000 {
 			return nil, 0, "", errors.New("database key capacity reached")
 		}
@@ -495,14 +498,36 @@ func (n *Node) Put(ctx context.Context, requestID, key, value, propose string) (
 			last = e
 			continue
 		}
+		m, e := n.applied(ctx, slot)
+		if e != nil {
+			return nil, 0, "", e
+		}
 		res := w.emit(trace.Event{Label: "PutResult", From: "Kv0", To: "Web", Cause: propose, Fields: map[string]any{"requestId": requestID, "success": true}})
-		m, _ := n.Store.Entries()
 		return m, slot, res, nil
 	}
 	return nil, 0, "", fmt.Errorf("write failed: %w", last)
 }
 
-// List answers the committed listing once a peer confirms this replica still leads (ReadBarrier).
+// applied waits until the committed prefix reaches slot and answers its listing, so a write's answer
+// lists its own write. A lower slot still in flight commits or fails within its call's deadline; when
+// it fails this replica resigns, and taking over again fills it.
+func (n *Node) applied(ctx context.Context, slot uint64) (map[string]string, error) {
+	for {
+		m, last := n.Store.Entries()
+		if last >= slot {
+			return m, nil
+		}
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("slot %d committed, but a lower slot is not yet: %w", slot, ctx.Err())
+		}
+		if _, e := n.lead(); e != nil {
+			return nil, e
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// List answers the committed prefix once a peer confirms this replica still leads (ReadBarrier).
 func (n *Node) List(ctx context.Context) (map[string]string, uint64, error) {
 	for attempt := 0; attempt < 3 && ctx.Err() == nil; attempt++ {
 		b, e := n.lead()

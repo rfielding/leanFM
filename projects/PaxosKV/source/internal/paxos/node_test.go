@@ -346,3 +346,37 @@ func TestWriteLogForQuorumWrite(t *testing.T) {
 		}
 	}
 }
+
+// Each answer lists the committed prefix through its own slot, so it shows its own write even while
+// other writes, in lower slots, are still in flight.
+func TestEachAnswerListsItsOwnWrite(t *testing.T) {
+	c := newCluster(t)
+	defer c.stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	errs := make(chan error, 20)
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			k := fmt.Sprintf("k%d", i)
+			r, e := ClientPut(ctx, c.addrs(), nil, "s", fmt.Sprintf("r%d", i), k, "v")
+			if e != nil {
+				errs <- e
+				return
+			}
+			for _, x := range r.Entries {
+				if x.Key == k {
+					return
+				}
+			}
+			errs <- fmt.Errorf("the answer for slot %d does not list %s: %v", r.Slot, k, r.Entries)
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for e := range errs {
+		t.Fatal(e)
+	}
+}

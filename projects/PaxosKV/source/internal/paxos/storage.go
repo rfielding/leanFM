@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"sync"
 )
 
@@ -198,27 +197,24 @@ func (s *Store) Snapshot() map[uint64]Slot {
 	}
 	return out
 }
+
+// Entries is the committed prefix: the map after applying slots 1, 2, ... in order up to the first
+// slot not committed, later slots winning, and the last slot applied.
 func (s *Store) Entries() (map[string]string, uint64) {
-	slots := s.Snapshot()
-	ids := make([]int, 0, len(slots))
-	for id, x := range slots {
-		if x.Committed {
-			ids = append(ids, int(id))
-		}
-	}
-	sort.Ints(ids)
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	m := map[string]string{}
-	var max uint64
-	for _, id := range ids {
-		x := slots[uint64(id)]
+	var last uint64
+	for id := uint64(1); ; id++ {
+		x, ok := s.slots[id]
+		if !ok || !x.Committed {
+			return m, last
+		}
 		if x.Value.Key != "" { // an empty key is the no-op a takeover fills a gap with
 			m[x.Value.Key] = x.Value.Value
 		}
-		if uint64(id) > max {
-			max = uint64(id)
-		}
+		last = id
 	}
-	return m, max
 }
 func (s *Store) FindCommittedRequest(requestID string) (uint64, bool) {
 	slots := s.Snapshot()

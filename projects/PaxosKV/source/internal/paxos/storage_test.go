@@ -1,6 +1,7 @@
 package paxos
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -90,5 +91,26 @@ func TestPromiseCoversEverySlot(t *testing.T) {
 	}
 	if ok, _ := s.Accept(2, Ballot{5, "kv-1"}, Value{"k", "v", "r"}); !ok {
 		t.Fatal("the promised ballot was refused")
+	}
+}
+func TestEntriesStopAtTheFirstUncommittedSlot(t *testing.T) {
+	s, e := OpenStore(t.TempDir())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	for _, slot := range []uint64{1, 3} {
+		if e = s.Commit(slot, Value{"k", fmt.Sprint(slot), fmt.Sprint(slot)}); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if m, last := s.Entries(); last != 1 || m["k"] != "1" {
+		t.Fatalf("listed past the gap at slot 2: %v through %d", m, last)
+	}
+	if e = s.Commit(2, Value{}); e != nil { // a no-op fills the gap
+		t.Fatal(e)
+	}
+	if m, last := s.Entries(); last != 3 || m["k"] != "3" || len(m) != 1 {
+		t.Fatalf("the prefix did not reach slot 3 once slot 2 committed: %v through %d", m, last)
 	}
 }
