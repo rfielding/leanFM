@@ -3,13 +3,13 @@ import LeanFM.Assets
 
 namespace LeanFM.StaticAssets
 
--- subjectGraph.js sha256:1ce8cb85e13f9fe8
+-- subjectGraph.js sha256:8ef88ee1a56b325d
 def subjectGraphJs : String := include_str "../assets/subjectGraph.js"
 
 -- assistant.js sha256:b636ddd2751933f4
 def assistantJs : String := include_str "../assets/assistant.js"
 
--- aggregateGraph.js sha256:17b0ad6737e458a7
+-- aggregateGraph.js sha256:39a1a97855cb0b37
 def aggregateGraphJs : String := include_str "../assets/aggregateGraph.js"
 
 def subjectGraphJsAsset : LeanFM.StaticAsset :=

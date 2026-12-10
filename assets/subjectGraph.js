@@ -210,12 +210,6 @@
     };
 
   }
-  function drawArrowLabel(a, b, label, color){
-    const p1=rectPort(a, b), p2=rectPort(b, a);
-    arrow(p1.x, p1.y, p2.x, p2.y, color);
-    labelBox((p1.x+p2.x)/2, (p1.y+p2.y)/2-16, label, color, 260);
-
-  }
   function concreteEdges(){
     const msgs=(model.messages||[]).map(msgParts), out=[['pre|entry request', 'exchange|state 0: ready', 'instantiate task FSM from queued request', 'struct']];
     for(let i=0;

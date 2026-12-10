@@ -92,27 +92,6 @@ function groups(){
   }));
 
 }
-function subKey(g, n){
-  return g.key+'|'+n.sub;
-
-}
-function subGroups(g){
-  const m=new Map();
-  for(const n of g.nodes){
-    const k=n.sub;
-    if(!m.has(k))m.set(k, []);
-    m.get(k).push(n);
-
-  }
-  return [...m.entries()].map(([key, nodes])=>({
-    key, id:g.key+'|'+key, nodes
-  }));
-
-}
-function localRadius(n){
-  return n<=1?0:Math.max(150, Math.ceil(Math.sqrt(n))*135);
-
-}
 function isPlainTop(g){
   return g.key==='unauthenticated'||g.key==='authenticated session';
 
@@ -786,16 +765,6 @@ function drawArtifactShelf(g, x, y, w){
   gctx.textAlign='left';
   gctx.fillText('informal artifacts: markdown / images / canvas', x+14, top-10);
   items.forEach((a, i)=>drawArtifactTile(g, x+14+i*(tileW+gap), top, tileW, 82, a));
-
-}
-function edgePoint(g, t){
-  const sz=groupSize(g);
-  const dx=t.x-g.x, dy=t.y-g.y;
-  const sx=(sz.w/2+16)/Math.max(1, Math.abs(dx)), sy=(sz.h/2+16)/Math.max(1, Math.abs(dy));
-  const s=Math.min(sx, sy);
-  return{
-    x:g.x+dx*s, y:g.y+dy*s
-  };
 
 }
 function drawArrow(ctx, x1, y1, x2, y2, color, width, dashed){
