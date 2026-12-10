@@ -8,6 +8,8 @@ package goserver
 // failure is counted and never reaches a game. No line carries a password, token or session id.
 
 import (
+	"bytes"
+	"reflect"
 	"encoding/json"
 	"errors"
 	"os"
@@ -29,6 +31,7 @@ type EventLog struct {
 	mu       sync.Mutex
 	f        *os.File
 	n        atomic.Uint64
+	req      atomic.Uint64 // request sessions
 	Failures atomic.Uint64
 }
 
@@ -75,7 +78,7 @@ type event struct {
 	Act      bool              `json:"act,omitempty"`
 	Label    string            `json:"label"`
 	Cause    string            `json:"cause,omitempty"`
-	Fields   map[string]string `json:"fields,omitempty"`
+	Fields   map[string]any    `json:"fields,omitempty"`
 }
 
 // write numbers e, appends it as one line and returns its id ("" when the log is off).
@@ -126,7 +129,7 @@ func (s *ServerCore) logBotTurnLocked(g *game, seq uint64, seat, moveNo int, bud
 		return
 	}
 	s.turnCause[key] = s.events.write(event{Session: key, Protocol: "Turn", From: "Server", To: "Bot", Label: "BotTurn",
-		Fields: map[string]string{"turnSeq": strconv.FormatUint(seq, 10), "seat": num(seat), "moveNo": num(moveNo), "budgetMs": num(int(budget / time.Millisecond))}})
+		Fields: map[string]any{"turnSeq": strconv.FormatUint(seq, 10), "seat": num(seat), "moveNo": num(moveNo), "budgetMs": num(int(budget / time.Millisecond))}})
 }
 
 // logBotResultLocked writes BotMoveChosen (caused by the turn's BotTurn) and then Applied or Stale,
@@ -147,7 +150,7 @@ func (s *ServerCore) logBotResultLocked(job botJob, res SearchResult, applied bo
 		kind, x, y = "place", xx, yy
 	}
 	chosen := s.events.write(event{Session: key, Protocol: "Turn", From: "Bot", To: "Server", Label: "BotMoveChosen", Cause: cause,
-		Fields: map[string]string{"turnSeq": strconv.FormatUint(job.seq, 10), "kind": kind, "x": num(x), "y": num(y)}})
+		Fields: map[string]any{"turnSeq": strconv.FormatUint(job.seq, 10), "kind": kind, "x": num(x), "y": num(y)}})
 	label := "Stale"
 	if applied {
 		label = "Applied"
@@ -165,7 +168,7 @@ func (s *ServerCore) logBotNoticeLocked(job botJob, chosen string, rec MoveRecor
 		return
 	}
 	s.events.write(event{Session: turnSession(job.gameID, job.seq), Protocol: "Turn", From: "Server", To: "Watcher", Label: "BotMoveNotice", Cause: chosen,
-		Fields: map[string]string{"moveNo": strconv.FormatUint(uint64(rec.MoveNo), 10), "seat": strconv.FormatUint(uint64(rec.Seat), 10),
+		Fields: map[string]any{"moveNo": strconv.FormatUint(uint64(rec.MoveNo), 10), "seat": strconv.FormatUint(uint64(rec.Seat), 10),
 			"kind": rec.Kind, "x": strconv.FormatUint(uint64(rec.X), 10), "y": strconv.FormatUint(uint64(rec.Y), 10)}})
 }
 
@@ -180,4 +183,71 @@ func (s *ServerCore) logServerTurnLocked(g *game, seq uint64, label string) {
 		return
 	}
 	s.events.write(event{Session: key, Protocol: "Turn", At: "Server", Act: true, Label: label})
+}
+
+// requestProtocols names, for each request answered on its own, the protocol a session of it follows
+// (property:requests are logged as LeanFM events). A request of a longer conversation is not here.
+var requestProtocols = map[string]string{
+	"CreateRoom": "CreateRoomP", "ListGames": "ListGamesP", "SendRoomChat": "RoomChatP", "TakeSeat": "TakeSeatP",
+	"SetAutopilot": "SetAutopilotP", "ProposeMerge": "ProposeMergeP", "RespondMerge": "RespondMergeP",
+	"GetGameState": "GameStateP",
+}
+
+// eventFields are a message's JSON fields that a log line may carry: strings, whole numbers as decimal
+// strings and booleans; never sessionId or gameId (Links minted in sessions the log does not hold), a
+// password, or a list or object.
+func eventFields(msg any) map[string]any {
+	b, err := json.Marshal(msg)
+	if err != nil {
+		return nil
+	}
+	var all map[string]any
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	if d.Decode(&all) != nil {
+		return nil
+	}
+	out := map[string]any{}
+	for k, v := range all {
+		switch k {
+		case "sessionId", "gameId", "password":
+			continue
+		}
+		switch x := v.(type) {
+		case string, bool:
+			out[k] = x
+		case json.Number:
+			if _, err := strconv.ParseInt(x.String(), 10, 64); err == nil {
+				out[k] = x.String()
+			} else if _, err := strconv.ParseUint(x.String(), 10, 64); err == nil {
+				out[k] = x.String()
+			}
+		}
+	}
+	return out
+}
+
+// logRequest writes a request answered on its own as the first event of a fresh session of its
+// protocol and answers that session and the event's id; ok is false when the request is not logged.
+func (s *ServerCore) logRequest(request any) (session, id string, ok bool) {
+	s.mu.Lock()
+	l := s.events
+	s.mu.Unlock()
+	name := reflect.TypeOf(request).Name()
+	protocol, known := requestProtocols[name]
+	if l == nil || !known {
+		return "", "", false
+	}
+	session = "goserver-req:" + strconv.FormatUint(l.req.Add(1), 10)
+	id = l.write(event{Session: session, Protocol: protocol, From: "Person", To: "Server", Label: name, Fields: eventFields(request)})
+	return session, id, true
+}
+
+// logAnswer writes a request's answer, caused by the request's event, in the request's session.
+func (s *ServerCore) logAnswer(request, answer any, session, cause string) {
+	protocol := requestProtocols[reflect.TypeOf(request).Name()]
+	s.mu.Lock()
+	l := s.events
+	s.mu.Unlock()
+	l.write(event{Session: session, Protocol: protocol, From: "Server", To: "Person", Label: reflect.TypeOf(answer).Name(), Cause: cause, Fields: eventFields(answer)})
 }

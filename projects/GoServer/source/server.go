@@ -304,6 +304,15 @@ func (s *ServerCore) identityFor(session string) (string, bool) {
 }
 
 func (s *ServerCore) Handle(request any) any {
+	session, cause, logged := s.logRequest(request)
+	answer := s.handle(request)
+	if logged {
+		s.logAnswer(request, answer, session, cause)
+	}
+	return answer
+}
+
+func (s *ServerCore) handle(request any) any {
 	switch r := request.(type) {
 	case CreateRoom:
 		return s.createRoom(r)

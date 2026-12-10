@@ -38,7 +38,7 @@ func TestBotTurnsAreLoggedAsTurnSessions(t *testing.T) {
 	type line struct {
 		ID, Session, Protocol, From, To, At, Label, Cause string
 		Act                                               bool
-		Fields                                            map[string]string
+		Fields                                            map[string]any
 	}
 	sessions := map[string][]line{}
 	var order []string
@@ -56,6 +56,9 @@ func TestBotTurnsAreLoggedAsTurnSessions(t *testing.T) {
 		var l line
 		if err := json.Unmarshal([]byte(text), &l); err != nil {
 			t.Fatalf("not JSON: %s", text)
+		}
+		if _, request := requestSession(l.Session); request {
+			continue // a request's session, held to its own protocol by TestWriteRequestLogForLogCheck
 		}
 		if l.Protocol != "Turn" || l.ID == "" || l.Session == "" {
 			t.Fatalf("missing protocol, id or session: %s", text)
@@ -88,7 +91,7 @@ func TestBotTurnsAreLoggedAsTurnSessions(t *testing.T) {
 			if ls[2].Label == "Applied" {
 				// the notice the protocol sends after Applied, caused by the chosen move, for the same game
 				if len(ls) != 4 || ls[3].Label != "BotMoveNotice" || ls[3].From != "Server" || ls[3].To != "Watcher" ||
-					ls[3].Cause != ls[1].ID || ls[3].Fields["moveNo"] == "" || ls[3].Fields["gameId"] != "" {
+					ls[3].Cause != ls[1].ID || ls[3].Fields["moveNo"] == nil || ls[3].Fields["gameId"] != nil {
 					t.Fatalf("session %s: an applied turn is followed by its BotMoveNotice: %+v", s, ls)
 				}
 				applied++
@@ -156,4 +159,91 @@ func TestWriteTurnLogForLogCheck(t *testing.T) {
 	tb.s.Close()
 	time.Sleep(50 * time.Millisecond)
 	ev.Close()
+}
+
+func requestSession(session string) (string, bool) {
+	return session, strings.HasPrefix(session, "goserver-req:")
+}
+
+// requestLogOut names the file TestWriteRequestLogForLogCheck writes; make log-check sets it and has
+// LeanFM's scripts/log_conform.py hold each request's session to its protocol.
+var requestLogOut = flag.String("requestlog", "", "write requests answered on their own here for make log-check")
+
+// playRequests sends every request answered on its own, answered or refused, on a server logging to
+// path, and answers the table.
+func playRequests(t *testing.T, path string) *table {
+	t.Helper()
+	ev, err := OpenEventLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb := newTable(t, CreateGame{BoardSize: 5, Seats: 2})
+	tb.s.SetEventLog(ev)
+	s := tb.s
+	s.Handle(CreateRoom{SessionID: tb.alice, RoomName: "garden", RequestID: tb.id()})
+	s.Handle(CreateRoom{SessionID: tb.alice, RoomName: "", RequestID: tb.id()})
+	s.Handle(ListGames{SessionID: tb.alice, RoomID: "lobby", RequestID: tb.id()})
+	s.Handle(SendRoomChat{SessionID: tb.alice, RoomID: "lobby", Body: "hello", RequestID: tb.id()})
+	s.Handle(TakeSeat{SessionID: tb.alice, GameID: tb.game, Seat: 1, RequestID: tb.id()})
+	s.Handle(TakeSeat{SessionID: tb.eve, GameID: tb.game, Seat: 1, RequestID: tb.id()})
+	s.Handle(SetAutopilot{SessionID: tb.eve, GameID: tb.game, On: true, RequestID: tb.id()})
+	s.Handle(ProposeMerge{SessionID: tb.eve, GameID: tb.game, OtherTeam: 1, RequestID: tb.id()})
+	s.Handle(RespondMerge{SessionID: tb.eve, GameID: tb.game, ProposalID: 9, Accept: true, RequestID: tb.id()})
+	s.Handle(GetGameState{SessionID: tb.alice, GameID: tb.game, RequestID: tb.id()})
+	tb.s.SetEventLog(nil)
+	ev.Close()
+	return tb
+}
+
+func TestRequestLogCarriesNoSessionToken(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.log")
+	tb := playRequests(t, path)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) != 20 {
+		t.Fatalf("10 requests make 20 lines, got %d", len(lines))
+	}
+	labels := map[string]bool{}
+	for _, text := range lines {
+		for _, secret := range []string{tb.alice, tb.bob, tb.eve} {
+			if strings.Contains(text, secret) {
+				t.Fatalf("an event line carries a session token: %s", text)
+			}
+		}
+		var l struct {
+			Session, Protocol, Label, Cause string
+			Fields                          map[string]any
+		}
+		if err := json.Unmarshal([]byte(text), &l); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := requestSession(l.Session); !ok || l.Protocol == "" {
+			t.Fatalf("not a request session: %s", text)
+		}
+		if _, ok := l.Fields["sessionId"]; ok {
+			t.Fatalf("sessionId logged: %s", text)
+		}
+		if _, ok := l.Fields["gameId"]; ok {
+			t.Fatalf("gameId logged: %s", text)
+		}
+		labels[l.Label] = true
+	}
+	for _, want := range []string{"RoomCreated", "RequestRejected", "GamesListed", "RoomChat", "SeatTaken", "GameState"} {
+		if !labels[want] {
+			t.Fatalf("no %s in the log: %v", want, labels)
+		}
+	}
+}
+
+func TestWriteRequestLogForLogCheck(t *testing.T) {
+	if *requestLogOut == "" {
+		t.Skip("make log-check gives -requestlog")
+	}
+	if err := os.Remove(*requestLogOut); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	playRequests(t, *requestLogOut)
 }
