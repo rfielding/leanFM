@@ -138,7 +138,7 @@ The browser lists the room's games while it does anything else (it polls), so
 listing games is a session of its own beside the lobby, not a step of it: a
 recorded run of two games (four people on 11×11, three on 9×9) showed every
 browser asking for the list while its previous request was still unanswered,
-and the session type now says so.
+which a session of its own allows.
 
 % ---------------------------------------------------------------------------
 \chapter{N-player Go rules}
@@ -515,11 +515,11 @@ follows. Nothing here runs forever, but a lobby or a challenge may loop as long
 as people keep asking, so ``is answered'' is the weak form: before the
 conversation can stop, the answer has come.
 
-Writing them this way corrected one. ``Games always finish'' as ``every game
-eventually finishes'' is false: a challenge can keep changing its seat plan and
-never start (LeanFM's counterexample loops on \texttt{SetSeatPlan},
-\texttt{SeatPlanSet}). The list states it from the start instead: once a game
-has started, it cannot end before \texttt{Finished}.
+``Games always finish'' is stated from the start of play: once a game has
+started, it cannot end before \texttt{Finished}. As ``every game eventually
+finishes'' it would be false, since a challenge can keep changing its seat plan
+and never start (LeanFM's counterexample loops on \texttt{SetSeatPlan},
+\texttt{SeatPlanSet}).
 
 % ---------------------------------------------------------------------------
 \chapter{Implementation}
