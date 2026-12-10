@@ -201,17 +201,22 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
   -- over every protocol the file holds, not only the main one: each area speaks of its own
   let unhandled := allMessages.filter fun m => !(formulas.any fun f => LeanFM.Session.Coverage.named f m)
   -- each one with what its protocol lets follow it, and the EARS that protocol proves, to accept or correct
-  let protocolOf (m : String) : Option LeanFM.SessionTools.Protocol :=
-    let src := if messages.contains m then some protoArgs else (perProto.find? (·.2.2.2.2.contains m)).map (·.2.2.1)
-    src.bind fun a => (LeanFM.SessionTools.parseProtocol a).toOption
-  let agendaLine (m : String) : String := match protocolOf m with
-    | some p =>
-      let w := LeanFM.SessionTools.followsWords p m
-      s!"`{m}`{if w.isEmpty then "" else " " ++ w}" ++
-        (match LeanFM.SessionTools.offerOf p m with
+  -- the protocol each message is in: the main one, else the first area's protocol that has it
+  let sourceOf (m : String) : Option String :=
+    if messages.contains m then some protoName else (perProto.find? (·.2.2.2.2.contains m)).map (·.2.2.2.1)
+  let argsOf (n : String) : Option Json :=
+    if n == protoName then some protoArgs else (perProto.find? (·.2.2.2.1 == n)).map (·.2.2.1)
+  -- one protocol's messages answered together: its state graph and its offers' formulas once
+  let lines : List (String × String) := (unhandled.filterMap sourceOf).eraseDups.flatMap fun n =>
+    match (argsOf n).bind (LeanFM.SessionTools.parseProtocol · |>.toOption) with
+    | none => []
+    | some p => (LeanFM.SessionTools.offersOf p (unhandled.filter (sourceOf · == some n))).map fun (m, follows, offer) =>
+      let w := LeanFM.SessionTools.followsText follows
+      (m, s!"`{m}`{if w.isEmpty then "" else " " ++ w}" ++
+        (match offer with
          | some (sentence, f) => s!" Offered, proved over {p.name}: {sentence} {f}"
-         | none => "")
-    | none => s!"`{m}`"
+         | none => ""))
+  let agendaLine (m : String) : String := (lines.lookup m).getD s!"`{m}`"
   let reading := s!"{parts.headD ""}; over {protoName}: {allCrit.length} scenario{if allCrit.length == 1 then "" else "s"}, {proved} proved; {allFindings.length} finding{if allFindings.length == 1 then "" else "s"}" ++
     String.join ((parts.drop 2).map ("; " ++ ·)) ++
     (if unhandled.isEmpty then "" else s!"; possible, named by no scenario: {", ".intercalate unhandled}")

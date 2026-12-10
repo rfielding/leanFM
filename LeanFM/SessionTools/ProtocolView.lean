@@ -802,10 +802,10 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
           | some n => toJson n.first
           | none => Json.null
         -- what the protocol already says may follow each label (its transition rule), offered as EARS
-        let questions := r.unnamed.map fun l =>
-          let w := followsWords p l
+        let questions := (offersOf p r.unnamed).map fun (l, follows, offer) =>
+          let w := followsText follows
           let said := if w.isEmpty then "" else " " ++ w
-          match offerOf p l with
+          match offer with
           | some (sentence, f) => Json.mkObj [("label", Json.str l), ("line", firstLine l),
               ("question", Json.str s!"The protocol allows {l}, and no requirement says what follows it.{said} Is this required? {sentence}"),
               ("ears", Json.str sentence), ("formula", Json.str f), ("verdict", "proved")]

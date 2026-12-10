@@ -298,7 +298,13 @@ requirements {
 -- what follows may come from an included protocol: the offer names it, and its CTL reads back the same
 def includedText : String := "protocol Q (S, T) {\n  R from T to S;\n}\nprotocol P (S, T) {\n  A from S to T;\n  include Q S T;\n}\n"
 #guard match parseProtocol (Json.mkObj [("lean", Json.str includedText), ("protocolName", "P")]) with
-  | .ok p => offerOf p "A" == some ("WHEN `A` is sent THE SYSTEM SHALL send `R` next", "(stronglyImplies (on A) (allNext (on R)))")
+  | .ok p => (offersOf p ["A"]).map (·.2.2) == [some ("WHEN `A` is sent THE SYSTEM SHALL send `R` next", "(stronglyImplies (on A) (allNext (on R)))")]
+  | .error _ => false
+-- several labels answered together (one state graph, one batch of formulas) get what each alone gets,
+-- in order: R follows A, and nothing follows R, which ends the conversation, so it has no offer
+#guard match parseProtocol (Json.mkObj [("lean", Json.str includedText), ("protocolName", "P")]) with
+  | .ok p => offersOf p ["R", "A"] == [("R", ([], true), none),
+      ("A", (["R"], false), some ("WHEN `A` is sent THE SYSTEM SHALL send `R` next", "(stronglyImplies (on A) (allNext (on R)))"))]
   | .error _ => false
 -- in a run, the unnamed labels it took: a simulated run of handledText takes B in some session
 #guard match protocolView (Json.mkObj [("lean", Json.str handledText), ("source", "simulated"), ("sessions", toJson (20 : Nat))]) with
