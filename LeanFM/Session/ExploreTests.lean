@@ -372,6 +372,14 @@ def noLog : Json := match protocolViewWith (Json.mkObj [("lean", Json.str ownTex
   | .error e => Json.str e
 #guard (((noLog.getObjValD "run").getObjValAs? String "unread").toOption.getD "").startsWith "no recorded run to show"
 #guard ((noLog.getObjValAs? String "svg").toOption.getD "").startsWith "<svg"
+-- a recorded run holds every event of its log, not the first ones an answer to a client is cut to
+def manyLog : String := String.join ((List.range 40).map fun i =>
+  s!"\{\"type\":\"leanFM\",\"id\":\"p{i}\",\"session\":\"s{i}\",\"label\":\"M\",\"from\":\"A\",\"to\":\"B\",\"ts\":\"{i * 1000}\"}\n")
+def manyRun : Json := match protocolViewWith (Json.mkObj [("lean", Json.str "protocol P (A, B) { M from A to B; }"), ("source", "actual"),
+    ("log", Json.str manyLog), ("outline", Json.bool false), ("limits", Json.mkObj [("resultChars", toJson (1500 : Nat))])]) none with
+  | .ok (j, _) => (j.getObjValD "drawing").getObjValD "run"
+  | .error e => Json.str e
+#guard manyRun.getObjValD "total" == toJson (40 : Nat)
 -- a recorded run's measured timeline: an answer whose cause one writer wrote is a bar on its sender's row
 def mtEvs : Array Deadlines.Ev := #[
   { index := 1, id := 1, label := "Ask", cause := none, time := some 0, writer := "w", session := "s" },

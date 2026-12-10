@@ -134,7 +134,11 @@ def runContext (args : Json) (source : String) (p : Protocol) (parsed : Text.Par
   if let .ok (.str why) := args.getObjVal? "logUnread" then if needLog then throw why
   if needLog && !(args.getObjVal? "log").isOk then
     throw "a recorded log is read from a project's server log: name it with serverLog, such as serve for LeanFM's own protocol"
-  let logRun ← if needLog then some <$> conform args else pure none
+  -- every event of the window, not the first ones an answer to a client is cut to: the window is
+  -- already bounded by logEvents (selfhost.session.deadlines)
+  let whole := args.setObjVal! "limits" ((match args.getObjValD "limits" with
+    | .obj kvs => Json.obj kvs | _ => Json.mkObj []).setObjVal! "resultChars" (toJson (1099511627776 : Nat)))
+  let logRun ← if needLog then some <$> conform whole else pure none
   let measured := match logRun, measuring with
     | some r, true => measureService ((r.getObjValD "events").getArr?.toOption.getD #[]).toList
     | _, _ => []
