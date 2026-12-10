@@ -30,7 +30,6 @@ func EventLogEnabled(getenv func(string) string) bool {
 type EventLog struct {
 	mu       sync.Mutex
 	f        *os.File
-	n        atomic.Uint64
 	req      atomic.Uint64 // request sessions
 	Failures atomic.Uint64
 }
@@ -81,12 +80,18 @@ type event struct {
 	Fields   map[string]any    `json:"fields,omitempty"`
 }
 
+// idPrefix names this process, so runs appended to one log never share an id (as LeanFM's own
+// lines, writer@pid:N).
+var eventSeq atomic.Uint64 // every event of the process, whatever log writes it
+
+var idPrefix = "goserver@" + strconv.Itoa(os.Getpid()) + ":"
+
 // write numbers e, appends it as one line and returns its id ("" when the log is off).
 func (l *EventLog) write(e event) string {
 	if l == nil {
 		return ""
 	}
-	e.ID = "goserver:" + strconv.FormatUint(l.n.Add(1), 10)
+	e.ID = idPrefix + strconv.FormatUint(eventSeq.Add(1), 10)
 	e.TS = strconv.FormatInt(time.Now().UnixNano(), 10)
 	b, err := json.Marshal(e)
 	if err != nil {

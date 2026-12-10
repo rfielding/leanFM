@@ -34,8 +34,11 @@ type Sink struct {
 	Actor string
 	mu    sync.Mutex
 	file  *os.File
-	seq   atomic.Uint64
 }
+
+// seq numbers every event of the process, whatever sink writes it, so a sink reopened for a
+// restarted actor in the same process never repeats an id.
+var seq atomic.Uint64
 
 func Open(path, actor string) (*Sink, error) {
 	if path == "" {
@@ -45,7 +48,7 @@ func Open(path, actor string) (*Sink, error) {
 	return &Sink{Actor: actor, file: f}, e
 }
 
-// Emit writes e as one line in one write and returns its id, unique across processes.
+// Emit writes e as one line in one write and returns its id, actor@pid:n, unique across processes and across restarts appended to one log.
 func (s *Sink) Emit(e Event) string {
 	if s == nil {
 		return ""
@@ -53,7 +56,7 @@ func (s *Sink) Emit(e Event) string {
 	e.Type = "leanFM"
 	e.Actor = s.Actor
 	if e.ID == "" {
-		e.ID = s.Actor + ":" + strconv.FormatUint(s.seq.Add(1), 10)
+		e.ID = s.Actor + "@" + strconv.Itoa(os.Getpid()) + ":" + strconv.FormatUint(seq.Add(1), 10)
 	}
 	if e.TS == "" {
 		e.TS = strconv.FormatInt(time.Now().UnixNano(), 10)

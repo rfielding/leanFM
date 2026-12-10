@@ -254,3 +254,25 @@ func TestWriteRequestLogForLogCheck(t *testing.T) {
 	}
 	playRequests(t, *requestLogOut)
 }
+
+// Two runs appended to one log never share an event id (ids are goserver@<pid>:N, N counted per process).
+func TestAppendedRunsNeverShareAnId(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.log")
+	playRequests(t, path)
+	playRequests(t, path)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, text := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var l struct{ ID string }
+		if err := json.Unmarshal([]byte(text), &l); err != nil {
+			t.Fatal(err)
+		}
+		if seen[l.ID] || !strings.HasPrefix(l.ID, "goserver@") {
+			t.Fatalf("id %q repeated or not writer@pid:N", l.ID)
+		}
+		seen[l.ID] = true
+	}
+}
