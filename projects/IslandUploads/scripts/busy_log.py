@@ -107,9 +107,9 @@ def simulate(uploads, seed=7, limit=None):
                 else:
                     result = {"label": ("LabelResult", "Labeler"), "celebrity": ("CelebrityResult", "Celebrity"),
                               "extract": ("ExtractResult", "Extractor"), "translate": ("TranslateResult", "Translator")}[task]
-                    extra = {"face": "true" if st["face"] else "false"} if task == "label" else \
-                        {"text": "true" if st["text"] else "false"} if task == "extract" else {}
-                    emit(now, s, result[1], "Shard", result[0], cause=w["req"], fields={"task": task, **extra})
+                    extra = {"face": bool(st["face"])} if task == "label" else \
+                        {"text": bool(st["text"])} if task == "extract" else {}
+                    emit(now, s, result[1], "Shard", result[0], cause=w["req"], fields=extra or {"task": task})
                     follow = {"label": ("celebrity", "CelebrityRequest", "Celebrity", st["face"]),
                               "extract": ("translate", "TranslateRequest", "Translator", st["text"])}.get(task)
                     if follow and not follow[3]:
