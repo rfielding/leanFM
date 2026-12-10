@@ -426,8 +426,21 @@ def self_test():
     assert "projects/GoServer/source/claims.go" in pcov and "projects/GoServer/spec/generated/Payload.lean" in pcov
     assert "projects/GoServer/README.md" not in pcov, "a file outside source/, spec/ and impl/ is not the project's code"
     assert not any(l.endswith("make check") for l, _ in by_kind(["projects/NoSuch/source/x.go"])[0]), "no Makefile, no check"
+    # a failing run keeps its transcript; negative: a passing run leaves the last failure's alone
+    global FAILED_FILE, FAILURE_LOG
+    keep = (FAILED_FILE, FAILURE_LOG, list(SAID))
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        FAILED_FILE, FAILURE_LOG = os.path.join(d, "f.json"), os.path.join(d, "f.log")
+        SAID[:] = ["FAILED: x"]
+        write_failed(["x"])
+        SAID[:] = ["all passed"]
+        write_failed([])
+        assert open(FAILURE_LOG).read() == "FAILED: x\n", "a passing run overwrote the last failure's transcript"
+    FAILED_FILE, FAILURE_LOG = keep[0], keep[1]
+    SAID[:] = keep[2]
     print("ok: changed_tests selects by file and by test, reports the uncovered, ignores planned entries, "
-          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks the book's listings when a file they quote changes, checks book/lean files and a project's files in their own package (building the package's modules they import first), runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output, runs .js with node, runs a project's make test (else its make check) for its own code and runs the tests most likely to fail first")
+          "names modules, passes an entry's flags, puts tests that start a server in their own lane, writes CI's checked outputs again when their sources change, reads a decision whose description holds brackets, checks the book's listings when a file they quote changes, checks book/lean files and a project's files in their own package (building the package's modules they import first), runs only a main that returns IO, runs a test through the test that starts it as a process, never through one that only names it, never runs itself whole, reads failed modules from lake's output, runs .js with node, runs a project's make test (else its make check) for its own code, runs the tests most likely to fail first and keeps a failing run's transcript")
 
 
 SAY = threading.Lock()
@@ -435,6 +448,8 @@ SAY = threading.Lock()
 
 # the tests that failed in the previous run, so the next run tries them first (selfhost.build.changed-tests)
 FAILED_FILE = os.path.join(ROOT, ".cache", "changed-tests-failed.json")
+FAILURE_LOG = os.path.join(ROOT, ".cache", "changed-tests-failure.log")
+SAID = []
 
 
 def last_failed():
@@ -448,6 +463,10 @@ def write_failed(labels):
     os.makedirs(os.path.dirname(FAILED_FILE), exist_ok=True)
     with open(FAILED_FILE, "w") as f:
         json.dump(sorted(set(labels)), f)
+    # a failing run keeps its whole transcript, so a failure that does not repeat can still be read
+    if labels:
+        with SAY, open(FAILURE_LOG, "w") as f:
+            f.write("\n".join(SAID) + "\n")
 
 
 def risky_tests(chosen, changed, failed_before):
@@ -458,6 +477,7 @@ def risky_tests(chosen, changed, failed_before):
 
 def say(text):
     with SAY:
+        SAID.append(str(text))
         print(text, flush=True)
 
 
