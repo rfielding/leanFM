@@ -263,6 +263,7 @@ video-check:
 	lake env lean video/lean-tutorial/Tour.lean
 	lake env lean video/lean-tutorial/protocols/Constructs.leanfm
 	lake env lean video/lean-tutorial/protocols/Lookup.leanfm
+	lake env lean video/lean-programming/Constructs.lean
 
 video: needs-videos video-check
 	$(VIDEO_PYTHON) -m manim -qm --media_dir video/media --output_file leanfm-overview.mp4 video/manim_overview.py LeanFMOverview
@@ -325,6 +326,15 @@ video-bottom-out: needs-videos needs-tla build go-toolchain
 	lake build leanfm-ctl-ratio
 	python3 video/bottom-out/capture.py
 	$(VIDEO_PYTHON) video/bottom-out/produce.py
+
+# Lean as a programming language (video/lean-programming): LeanFM's server from the TCP socket to an MCP
+# tool, the constructs it uses, CTL over PaxosKV, and the TLA-like parts in Lean (a handler binding,
+# exploreHandler beside TLC, Assume); every excerpt cut from the source and every answer from a real run.
+.PHONY: video-lean-programming
+video-lean-programming: needs-videos needs-tla build
+	lake build leanfm-requirements-check
+	python3 video/lean-programming/capture.py
+	$(VIDEO_PYTHON) video/lean-programming/produce.py
 
 # The book tour (video/book-tour): real terminal steps, real LeanFM answers, local narration.
 .PHONY: video-tour

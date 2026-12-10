@@ -1,0 +1,9 @@
+{
+  "video": "lean-programming.mp4",
+  "title": "Lean as a programming language: a TCP socket, MCP, CTL, and TLA+-like checks in Lean",
+  "summary": "Lean 4 is a theorem prover and a compiled programming language, and LeanFM's server is a Lean program. This episode follows one request through it: Std.Async.TCP binds 127.0.0.1 and listens, a partial def accept loop gives each connection a task, bytes race a timer into an HTTP frame, and POST /mcp reaches a match on the JSON-RPC method, where most tools are pure functions. The caches are the only mutable state, IO.Ref values made with initialize. A real request is written to the socket byte for byte, the constructs are run in a small Lean file, and their use across LeanFM is counted. The temporal parts are CTL requirements over protocols: PaxosKV's block, strong against weak implication on an impossible trigger, and which crash a write survives. The TLA-like parts are Lean: a message bound to a handler, exploreHandler configured as TLC is (INIT, NEXT, CONSTRAINT, INVARIANT) beside TLC run on Board.tla, and Assume as ASSUME. It ends with what is not covered: no fairness conditions, refinement held on logs rather than proved, explorations as tests. Every excerpt is cut from the source and every answer comes from a real run.",
+  "book": ["ch:mcp", "ch:checker", "ch:bottom", "sec:code-structure"],
+  "code": ["Server.lean", "LeanFM/MCP.lean", "LeanFM/Session/HandlerExplore.lean", "LeanFM/Session/HandlerCtl.lean", "projects/PaxosKV/spec/PaxosKV.leanfm", "projects/GoServer/spec/GoServer.leanfm", "projects/GoServer/spec/BoardChecks.lean", "projects/GoServer/spec/Board.tla", "video/lean-programming/Constructs.lean"],
+  "bibliography": ["clarke1986automatic", "lamport2002specifying", "honda2008multiparty", "barwell2022crash", "leanfmrepo"],
+  "tags": ["Lean 4", "functional programming", "TCP", "MCP", "JSON-RPC", "CTL", "TLA+", "TLC", "model checking", "formal methods", "Paxos", "LeanFM"]
+}

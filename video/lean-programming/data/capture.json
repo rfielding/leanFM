@@ -1,0 +1,364 @@
+{
+ "server": {
+  "imports": [
+   "import Std.Async.TCP",
+   "import Std.Async.Timer"
+  ],
+  "abbrevs": [
+   "abbrev TcpServer := Std.Async.TCP.Socket.Server",
+   "abbrev TcpClient := Std.Async.TCP.Socket.Client"
+  ],
+  "bindAddr": [
+   "def bindAddr (port : UInt16) : SocketAddress :=",
+   "  SocketAddress.v4",
+   "    { addr := IPv4Addr.ofParts 127 0 0 1",
+   "    , port",
+   "    }"
+  ],
+  "listen": [
+   "let server \u2190 Std.Async.TCP.Socket.Server.mk",
+   "server.bind (bindAddr asked)",
+   "server.listen 128"
+  ],
+  "serveLoop": [
+   "partial def serveLoop (server : TcpServer) : IO Unit := do",
+   "  let client \u2190 (server.accept).block",
+   "  let _ \u2190 IO.asTask (do",
+   "    if \u2190 LeanFM.KeepAlive.tryOpen then",
+   "      try handleClient client",
+   "      catch err => IO.eprintln s!\"request failed: {err}\"",
+   "      LeanFM.KeepAlive.close",
+   "    else",
+   "      let body := \"{\\\"error\\\":\\\"too many open connections\\\"}\\n\".toUTF8",
+   "      try (client.sendAll #[(httpHeader 503 \"application/json; charset=utf-8\" body).toUTF8, body]).block",
+   "      catch _ => pure ()) Task.Priority.dedicated",
+   "  serveLoop server"
+  ],
+  "recv": [
+   "let timer \u2190 Std.Async.Selector.sleep (Std.Time.Millisecond.Offset.ofNat (deadline - now))",
+   "Std.Async.Selectable.one #[",
+   "  .case (client.recvSelector 65536) (fun chunk => pure (some chunk)),",
+   "  .case timer (fun _ => pure none)]).block"
+  ],
+  "route": [
+   "else if path == \"/mcp\" then",
+   "  if method == \"POST\" then",
+   "    let mcpResponse \u2190 LeanFM.MCP.dispatchWith (requestBody request) (LeanFM.HttpRequest.headerValue? request LeanFM.CallLimits.headerName)",
+   "    pure <| response mcpResponse.status \"application/json; charset=utf-8\" mcpResponse.body",
+   "      [\"MCP-Protocol-Version: \" ++ LeanFM.MCP.protocolVersion]"
+  ],
+  "toolsCall": [
+   "def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Response := do",
+   "\u2026",
+   "  let method \u2190 match stringField request \"method\" with",
+   "\u2026",
+   "  match method with",
+   "\u2026",
+   "  | \"tools/list\" => pure <| ok id <| Json.mkObj [(\"tools\", Json.arr (\u2190 listedTools))]",
+   "  | \"tools/call\" =>",
+   "      match stringField params \"name\" with",
+   "\u2026",
+   "      | .ok name =>",
+   "\u2026",
+   "        let args := (field params \"arguments\").toOption.getD (Json.mkObj [])",
+   "\u2026",
+   "            let args := LeanFM.CallLimits.rewrite args applied"
+  ],
+  "dispatch": [
+   "| .ok args => if name == \"session_ctl\" then ctlCached args else if name == \"protocol_view\" then protocolViewCached args else pure (toolResult name args)"
+  ],
+  "keptViews": [
+   "initialize keptViews : IO.Ref (Array (UInt64 \u00d7 Json)) \u2190 IO.mkRef #[]"
+  ],
+  "cached": [
+   "def protocolViewCached (args : Json) : IO (Except String Json) := do",
+   "  if (args.getObjValAs? String \"source\").toOption.getD \"possible\" == \"possible\" then",
+   "    let room := LeanFM.CallLimits.get args \"resultChars\"",
+   "    let key := hash args.compress",
+   "    if let some (_, j) := (\u2190 keptViews.get).find? (\u00b7.1 == key) then",
+   "      return .ok (logicResult \"protocol_view\" (.ok (j.setObjVal! \"cache\" (Json.str \"kept\"))) room)",
+   "    match LeanFM.SessionTools.protocolView args with",
+   "    | .ok j =>",
+   "      keptViews.modify fun ks =>",
+   "        let ks := ks.push (key, j)",
+   "        if ks.size > keptRunCount then ks.extract (ks.size - keptRunCount) ks.size else ks",
+   "      return .ok (logicResult \"protocol_view\" (.ok j) room)"
+  ]
+ },
+ "tcp": {
+  "listening": "LeanFM server listening on http://127.0.0.1:<port>",
+  "request": "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:<port>\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: 183\r\nConnection: close\r\n\r\n{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"explain_formula\", \"arguments\": {\"formula\": \"(stronglyImplies (on PutRequest) (inevitably (on PutResponse)))\"}}}",
+  "head": [
+   "HTTP/1.1 200 OK",
+   "Content-Type: application/json; charset=utf-8",
+   "Content-Length: 2013",
+   "Cache-Control: no-store",
+   "X-Content-Type-Options: nosniff",
+   "X-LeanFM-Request-ID: unassigned",
+   "MCP-Protocol-Version: 2025-06-18",
+   "Connection: close"
+  ],
+  "bytes": 2245,
+  "notation": "PutRequest \u21d2 inevitably PutResponse",
+  "reading": "PutRequest was just delivered can happen, and on every path, whenever PutRequest was just delivered then (on every path, eventually PutResponse was just delivered)"
+ },
+ "counts": {
+  "files": 279,
+  "lines": 66491,
+  "boundary": "tracked .lean files outside projects/, reports/ and video/",
+  "rows": [
+   [
+    "def",
+    4618
+   ],
+   [
+    "partial def",
+    293
+   ],
+   [
+    "structure",
+    558
+   ],
+   [
+    "inductive",
+    137
+   ],
+   [
+    "match \u2026 with",
+    2513
+   ],
+   [
+    "\u2190 (bind in do)",
+    2661
+   ],
+   [
+    "Except",
+    551
+   ],
+   [
+    "Json",
+    5951
+   ],
+   [
+    "initialize \u2026 IO.Ref",
+    27
+   ],
+   [
+    "IO.asTask",
+    7
+   ],
+   [
+    "#guard",
+    2663
+   ],
+   [
+    "theorem",
+    172
+   ]
+  ]
+ },
+ "lean": {
+  "text": "import Lean.Data.Json\nimport LeanFM.Session.HandlerExplore\n\n/-! # The Lean the server is written in, small enough to run\n\nThe video \"Lean as a programming language\" shows LeanFM's server (Server.lean, LeanFM/MCP.lean)\nand then these small copies of the same constructs, each with what Lean prints for it. make\nvideo-check compiles this file; capture.py saves Lean's own messages for it. -/\n\nopen Lean\n\nnamespace LeanProgramming\n\n--@scene except\n/-- A port read from text, as Server.lean's configuredPort reads LEANFM_PORT: `Except` carries\nthe error, `do` sequences the steps, `match` takes the `Option` apart. -/\ndef port (raw : String) : Except String UInt16 := do\n  match raw.toNat? with\n  | some p =>\n      if p \u2264 65535 then pure (UInt16.ofNat p)\n      else throw \"the port must be between 0 and 65535\"\n  | none => throw \"the port must be a decimal number\"\n\n#eval port \"8080\"\n#eval port \"99999\"\n#eval port \"http\"\n--@end\n\n--@scene json\n/-- A tool call's arguments, as MCP's tools/call carries them. -/\ndef args : Json := Json.mkObj [(\"formula\", \"(possibly (on PutResponse))\"), (\"states\", 100)]\n\n#eval args.compress\n#eval args.getObjValAs? String \"formula\"\n#eval args.getObjValAs? Nat \"states\"\n#eval (args.getObjVal? \"missing\").isOk\n-- the cache key protocolViewCached uses: a hash of the arguments' text\n#eval hash args.compress == hash (Json.mkObj [(\"formula\", \"(possibly (on PutResponse))\"), (\"states\", 100)]).compress\n--@end\n\n--@scene ref\n/-- Keep at most two answers, newest last, as MCP.lean keeps its views and runs (keptRunCount 8). -/\ndef keep (cache : IO.Ref (Array (UInt64 \u00d7 String))) (key : UInt64) (answer : String) : IO Unit :=\n  cache.modify fun ks =>\n    let ks := ks.push (key, answer)\n    if ks.size > 2 then ks.extract (ks.size - 2) ks.size else ks\n\n#eval show IO _ from do\n  let cache \u2190 IO.mkRef #[]\n  for k in [1, 2, 3] do keep cache k s!\"answer {k}\"\n  return (\u2190 cache.get)\n--@end\n\n--@scene explore\n/-- A handler: state and one message to the next state and a reply. -/\ndef counter (n : Nat) : String \u2192 Nat \u00d7 String\n  | \"inc\" => (n + 1, \"ok\")\n  | _ => (0, \"reset\")\n\n/-- TLC's configuration, as exploreHandler's arguments: the messages offered in each state, the\nCONSTRAINT (expand only n < 5), the INVARIANT, the replies counted, the start and the bound. -/\ndef run (inv : Nat \u2192 Bool) (bound : Nat) :=\n  let r := LeanFM.Session.exploreHandler counter (fun _ => [\"inc\", \"reset\"]) (\u00b7 < 5) inv (\u00b7 == \"reset\") 0 bound\n  (r.states, r.steps, r.failures, r.firstFailure, r.fired, r.complete)\n\n#eval run (\u00b7 \u2264 5) 100   -- every state within the constraint expanded: complete\n#eval run (\u00b7 < 5) 100   -- the invariant fails, and the first state that breaks it is named\n#eval run (\u00b7 \u2264 5) 3     -- the bound is full first: incomplete, never \"no failures\" by accident\n--@end\n\nend LeanProgramming\n",
+  "messages": [
+   {
+    "line": 24,
+    "text": "Except.ok 8080"
+   },
+   {
+    "line": 25,
+    "text": "Except.error \"the port must be between 0 and 65535\""
+   },
+   {
+    "line": 26,
+    "text": "Except.error \"the port must be a decimal number\""
+   },
+   {
+    "line": 33,
+    "text": "\"{\\\"formula\\\":\\\"(possibly (on PutResponse))\\\",\\\"states\\\":100}\""
+   },
+   {
+    "line": 34,
+    "text": "Except.ok \"(possibly (on PutResponse))\""
+   },
+   {
+    "line": 35,
+    "text": "Except.ok 100"
+   },
+   {
+    "line": 36,
+    "text": "false"
+   },
+   {
+    "line": 38,
+    "text": "true"
+   },
+   {
+    "line": 48,
+    "text": "#[(2, \"answer 2\"), (3, \"answer 3\")]"
+   },
+   {
+    "line": 66,
+    "text": "(6, 10, 0, none, 5, true)"
+   },
+   {
+    "line": 67,
+    "text": "(6, 10, 1, some 5, 5, true)"
+   },
+   {
+    "line": 68,
+    "text": "(3, 6, 0, none, 3, false)"
+   }
+  ]
+ },
+ "requirements": {
+  "block": [
+   "requirements {",
+   "  \"A write follows QuorumWrite\" => QuorumWrite;",
+   "  \"No success before a durable acceptance\" => QuorumWrite satisfies (precedes (or (on DurableAccepted) (on Fsync)) (on PutResult));",
+   "  \"Every write is answered\" => QuorumWrite satisfies (stronglyImplies (on PutRequest) (inevitably (on PutResponse)));",
+   "  \"A write never ends before its answer\" => QuorumWrite satisfies (always (implies (on PutRequest) (allUnless (not stop) (on PutResponse))));",
+   "  \"A late acceptance may arrive after the answer\" => QuorumWrite satisfies (possibly (and (on PutResponse) (someNext (on DurableAccepted))));",
+   "  \"A takeover follows Takeover\" => Takeover;",
+   "  \"A takeover accepts only after a promise\" => Takeover satisfies (precedes (on Promise) (on Accept));",
+   "  \"A takeover always finishes\" => Takeover satisfies (inevitably (on DurableAccepted));",
+   "  -- a follower's crash leaves two of three: the write is still answered; the",
+   "  -- leader's crash does not (Kv0 is who answers), and a takeover whose OldA crashes is retried as a",
+   "  -- new session with the old replicas swapped, so neither is claimed here",
+   "  \"A write is answered when Kv1 crashes\" => QuorumWrite satisfies (stronglyImplies (on PutRequest) (inevitably (on PutResponse))) allowing (crashed Kv1);",
+   "  \"A write is answered when Kv2 crashes\" => QuorumWrite satisfies (stronglyImplies (on PutRequest) (inevitably (on PutResponse))) allowing (crashed Kv2);",
+   "  \"A takeover finishes when OldB crashes\" => Takeover satisfies (inevitably (on DurableAccepted)) allowing (crashed OldB);",
+   "  \"Recovery precedes availability\" => Recovery satisfies (precedes (on RecoverAcceptedLog) (on Available));",
+   "  \"A restarted replica becomes available\" => Recovery satisfies (stronglyImplies (on Restarted) (inevitably (on Available)));",
+   "  \"Possibly one replica unavailable\" => Recovery satisfies (possibly (on Unavailable));",
+   "  \"Last committed slot wins\" => sorry;",
+   "  \"A write acknowledged before a total shutdown survives it\" => sorry;",
+   "  \"A write is answered when replica messages may be lost or reordered\" => sorry;",
+   "}"
+  ],
+  "summary": "PaxosKV: 17 entries in 1 files; 0 failing; 0 proved in Lean; 3 use sorry (warnings); 3 possible labels no requirement names (warnings)",
+  "command": "leanfm-requirements-check PaxosKV"
+ },
+ "ctl": {
+  "strong": {
+   "formula": "(stronglyImplies (and (on PutRequest) (on PutResponse)) (inevitably (on PutResponse)))",
+   "allowing": [],
+   "verdict": "disproved",
+   "notation": "(PutRequest \u2227 PutResponse) \u21d2 inevitably PutResponse",
+   "reading": "Assuming no message is lost and no role crashes: QuorumWrite: (PutRequest was just delivered and PutResponse was just delivered) can happen, and on every path, whenever (PutRequest was just delivered and PutResponse was just delivered) then (on every path, eventually PutResponse was just delivered) (decided over the own machine of thread QuorumWrite: the protocol's other 3 threads cannot change what it may do next)",
+   "states": 6,
+   "report": "vacuous: at the start, before any message",
+   "assumptions": [
+    "no message is lost",
+    "no role crashes"
+   ]
+  },
+  "weak": {
+   "formula": "(weaklyImplies (and (on PutRequest) (on PutResponse)) (inevitably (on PutResponse)))",
+   "allowing": [],
+   "verdict": "proved",
+   "notation": "always ifEver(PutRequest \u2227 PutResponse, inevitably PutResponse)",
+   "reading": "Assuming no message is lost and no role crashes: QuorumWrite: on every path, always (if (PutRequest was just delivered and PutResponse was just delivered) ever happens, then (on every path, eventually PutResponse was just delivered)) ((PutRequest was just delivered and PutResponse was just delivered) never happens) (decided over the own machine of thread QuorumWrite: the protocol's other 3 threads cannot change what it may do next)",
+   "states": 6,
+   "report": "",
+   "assumptions": [
+    "no message is lost",
+    "no role crashes"
+   ]
+  },
+  "kv1": {
+   "formula": "(stronglyImplies (on PutRequest) (inevitably (on PutResponse)))",
+   "allowing": [
+    "(crashed Kv1)"
+   ],
+   "verdict": "proved",
+   "notation": "PutRequest \u21d2 inevitably PutResponse",
+   "reading": "Assuming no message is lost; Kv1 may crash: QuorumWrite: PutRequest was just delivered can happen, and on every path, whenever PutRequest was just delivered then (on every path, eventually PutResponse was just delivered)",
+   "states": 37,
+   "report": "witness: PutRequest",
+   "assumptions": [
+    "no message is lost"
+   ]
+  },
+  "kv0": {
+   "formula": "(stronglyImplies (on PutRequest) (inevitably (on PutResponse)))",
+   "allowing": [
+    "(crashed Kv0)"
+   ],
+   "verdict": "disproved",
+   "notation": "PutRequest \u21d2 inevitably PutResponse",
+   "reading": "Assuming no message is lost; Kv0 may crash: QuorumWrite: PutRequest was just delivered can happen, and on every path, whenever PutRequest was just delivered then (on every path, eventually PutResponse was just delivered)",
+   "states": 6,
+   "report": "counterexample: PutRequest -> Propose -> parallel block 1 -> crashed Kv0 (and stays there)",
+   "assumptions": [
+    "no message is lost"
+   ]
+  }
+ },
+ "board": {
+  "binding": [
+   "protocol PlayMoveP (Person, Server, Watcher) given sessionId gameId {",
+   "  m: PlayMove from Person to Server route \"POST /api/play_move\"",
+   "     handled by GoServer.Board.onPlayMove;"
+  ],
+  "signature": [
+   "def exploreHandler {\u03c3 \u03bc \u03c1 : Type} [BEq \u03c3] [Hashable \u03c3] (step : \u03c3 \u2192 \u03bc \u2192 \u03c3 \u00d7 \u03c1)",
+   "    (offered : \u03c3 \u2192 List \u03bc) (constraint inv : \u03c3 \u2192 Bool) (fires : \u03c1 \u2192 Bool) (init : \u03c3)",
+   "    (bound : Nat) : HandlerExplored \u03c3 :="
+  ],
+  "model2": [
+   "def model2 : Model (State 2 2) PlayMoveIn (Reply \u00d7 List Notice) :=",
+   "  { next := onPlayMove, init := start 2 1, offered := fun _ => offered 2,",
+   "    constraint := fun s => s.losses.all (\u00b7 \u2264 2), invariant := fun s => valid 2 s.board }"
+  ],
+  "explore2": [
+   "def explore2 (fires : Reply \u2192 Bool) : LeanFM.Session.HandlerExplored (State 2 2) :=",
+   "  model2.explore (fun r => fires r.1) 100000",
+   "",
+   "-- 680 positions reached, none invalid, the constrained space complete; both replies occur",
+   "#guard let r := explore2 (\u00b7 == .played)",
+   "  r.states == 680 && r.steps == 3672 && r.failures == 0 && r.complete && r.fired == 1524"
+  ],
+  "assume": [
+   "structure Assume (\u03c3 \u03b9 : Type) where",
+   "  name : String",
+   "  allows : \u03c3 \u2192 \u03b9 \u2192 Bool"
+  ],
+  "legalOnly": [
+   "def legalOnly : Assume (State 2 2) PlayMoveIn :=",
+   "  { name := \"a client sends only moves that are legal in the position\",",
+   "    allows := fun s m => enabled (doPlay (n := 2) (k := 2)) s m }"
+  ],
+  "refines": [
+   "structure Refines {E : Type} (abs : E \u2192 State n (k + 1)) (init : E) (step : E \u2192 Move n \u2192 E)",
+   "    (accepts : E \u2192 Move n \u2192 Prop) : Prop where",
+   "  starts : abs init = start n k",
+   "  refusesNone : \u2200 e mv, legal (abs e) mv \u2192 accepts e mv",
+   "  steps : \u2200 e mv, accepts e mv \u2192 Plays (abs e) mv (abs (step e mv))"
+  ],
+  "conjecture": [
+   "def MoveLawsHold : Prop :="
+  ],
+  "cfg": [
+   "CONSTANTS N = 2  K = 2",
+   "INIT Init",
+   "NEXT Next",
+   "CONSTRAINT LossesBounded",
+   "INVARIANT Inv"
+  ],
+  "printed": [
+   "explore2: states 680 steps 3672 failures 0 MovePlayed 1524 complete true",
+   "alternates under legalOnly: verdict (some true) droppedSteps 2148 droppedChanging 0",
+   "alternates with no assumption: verdict (some false)",
+   "checks 9, every verdict as expected true"
+  ]
+ },
+ "tlc": {
+  "lines": [
+   "TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)",
+   "Model checking completed. No error has been found.",
+   "1525 states generated, 612 distinct states found, 0 states left on queue."
+  ],
+  "generated": 1525,
+  "distinct": 612
+ }
+}
