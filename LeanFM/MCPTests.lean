@@ -3,6 +3,7 @@ import LeanFM.CallLimitsHost
 import LeanFM.MCPHost
 import LeanFM.SessionCtl.FaithfulTests
 import LeanFM.Session.TypestateViewTests
+import LeanFM.Session.IdentityTests
 
 open Lean
 open LeanFM.MCP
@@ -839,6 +840,11 @@ def main : IO Unit := do
   unless LeanFM.Session.TypestateViewTests.goPersonDrawn do
     throw (IO.userError "GoServer as Person: expected 40 states and 78 transitions, more than ten end boxes, names anchored at their end and named steps at six or more heights")
   IO.println "ok: GoServer as Person draws 40 states and 78 transitions, its end boxes, and its named steps apart"
+  for (ok, what) in [(LeanFM.Session.IdentityTests.goTwoJoins, "GoServer's two-person log conforms, each seat and game-state request joining its person and the game"),
+      (LeanFM.Session.IdentityTests.goUnknownSession, "GoServer refuses a request carrying a sessionId no sign-in issued"),
+      (LeanFM.Session.IdentityTests.goUnknownGame, "GoServer refuses a request naming a game no live session created")] do
+    unless ok do throw (IO.userError s!"failed: {what}")
+    IO.println s!"ok: {what}"
   let initialized ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
   assertContains "MCP initialization supplies durable book instructions" initialized.body "durable agent context"
   assertContains "MCP negotiates a protocol version" initialized.body "2025-06-18"

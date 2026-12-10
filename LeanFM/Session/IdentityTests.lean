@@ -380,8 +380,9 @@ def goRun (evs : Json) : Except String Json :=
   conform (Json.mkObj [("example", "goserver"), ("events", evs), ("allowIncomplete", Json.bool true)])
 -- GoServer one game, two players (the log checked once for all three): it conforms; each person's
 -- session holds only their own requests; the game is a child of its creator; each seat and each
--- game-state request joins its person and the game
-#guard
+-- game-state request joins its person and the game. These three GoServer checks are run compiled by
+-- LeanFM/MCPTests.lean, as #guards they took 13 s.
+def goTwoJoins : Bool :=
   let run := goRun goTwo
   out run "verdict" == "conforms" &&
   parentsAll run ==
@@ -390,9 +391,9 @@ def goRun (evs : Json) : Except String Json :=
      ("chain from q1", ["chain from i1", "chain from c1"]), ("chain from q2", ["chain from i2", "chain from c1"])] &&
   (keys run).take 3 == [("chain from i1", 6), ("chain from i2", 6), ("chain from c1", 4)]
 -- GoServer unknown sessionId: a request carrying a sessionId no sign-in issued is a problem
-#guard has (issues (goRun ((Json.parse ((include_str "../../projects/GoServer/events/two-persons.json").replace "\"sessionId\": \"s2\",\n   \"gameId\": \"g1\",\n   \"requestId\": \"26\"" "\"sessionId\": \"s9\",\n   \"gameId\": \"g1\",\n   \"requestId\": \"26\"")).toOption.getD Json.null))) "carries the Link sessionId=s9, but no live session minted sessionId=s9"
+def goUnknownSession : Bool := has (issues (goRun ((Json.parse ((include_str "../../projects/GoServer/events/two-persons.json").replace "\"sessionId\": \"s2\",\n   \"gameId\": \"g1\",\n   \"requestId\": \"26\"" "\"sessionId\": \"s9\",\n   \"gameId\": \"g1\",\n   \"requestId\": \"26\"")).toOption.getD Json.null))) "carries the Link sessionId=s9, but no live session minted sessionId=s9"
 -- GoServer unknown game: a request naming a game no live session created is a problem
-#guard has (issues (goRun ((Json.parse ((include_str "../../projects/GoServer/events/two-persons.json").replace "\"sessionId\": \"s2\",\n   \"gameId\": \"g1\",\n   \"requestId\": \"26\"" "\"sessionId\": \"s2\",\n   \"gameId\": \"g7\",\n   \"requestId\": \"26\"")).toOption.getD Json.null))) "carries the Link gameId=g7, but no live session minted gameId=g7"
+def goUnknownGame : Bool := has (issues (goRun ((Json.parse ((include_str "../../projects/GoServer/events/two-persons.json").replace "\"sessionId\": \"s2\",\n   \"gameId\": \"g1\",\n   \"requestId\": \"26\"" "\"sessionId\": \"s2\",\n   \"gameId\": \"g7\",\n   \"requestId\": \"26\"")).toOption.getD Json.null))) "carries the Link gameId=g7, but no live session minted gameId=g7"
 
 /-! sessions by: the key is freed when its session terminates (selfhost.session.identity.scopes) -/
 
