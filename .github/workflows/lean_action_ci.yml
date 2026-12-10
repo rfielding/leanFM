@@ -104,6 +104,10 @@ jobs:
       # the long tier: every step of make check (clause selfhost.build.changed-tests)
       - name: Run every check (make check's steps)
         run: make check-steps
+        # the Zig port built for a baseline CPU: a native build's cache is keyed by the CPU it ran on,
+        # and runners differ, so the kept cache above was never used
+        env:
+          ZIGFLAGS: -Dcpu=baseline
       - name: Check generated protocol outputs are current
         run: |
           (cd book/lean && lake build)

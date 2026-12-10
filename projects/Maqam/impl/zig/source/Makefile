@@ -5,6 +5,9 @@
 #   render  SESSION=... CYCLES=... RATE=... WAV=...   offline render (deterministic)
 #   bench   SESSION=... SECONDS=... [NAM=...]           live audio path against a null device
 ZIG ?= zig
+# extra zig build options; CI gives -Dcpu=baseline so its kept build cache is valid on any runner's
+# CPU (a native build's cache is keyed by the CPU it was built on); a local build stays native
+ZIGFLAGS ?=
 BIN := zig-out/bin/maqam-live
 SESSION ?= default.mq
 CYCLES ?= 1
@@ -17,10 +20,10 @@ NAM ?=
 all: build
 
 build:
-	$(ZIG) build --release
+	$(ZIG) build --release $(ZIGFLAGS)
 
 test:
-	$(ZIG) build test --summary all
+	$(ZIG) build test --summary all $(ZIGFLAGS)
 
 check: build test
 
