@@ -2454,7 +2454,7 @@ def ctl (args : Json) : Except String Json := do
 /-- Several formulas over one protocol, as ctl decides each, with the interleaved state graph built once
 for every formula that needs it (no single thread owns it and it is not composed from the threads), so a
 spec of many scenarios pays for the product once. Each answer is ctl's answer for that formula. -/
-def ctlMany (args : Json) (formulas : List String) : List (Except String Json) :=
+def ctlMany (args : Json) (formulas : List String) (draft : Option (Thunk (Except String (Json × Nat))) := none) : List (Except String Json) :=
   match parseProtocol args with
   | .error e => formulas.map fun _ => .error e
   | .ok p =>
@@ -2466,6 +2466,10 @@ def ctlMany (args : Json) (formulas : List String) : List (Except String Json) :
     let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
     let table := conjunctTable p
     let wheresOf := conjunctsAt table
+    -- the whole protocol's draft: the caller's, built once for several batches (wholeDraft), or built here
+    let whole : Unit → Except String (Json × Nat) := fun _ => match draft with
+      | some t => t.get
+      | none => p.global.draft p.name secretsOf b.maxDraftStates wheresOf
     -- the thread that owns a formula, when ctl would decide it over that thread's machine alone
     let owner (f : String) : Option SessionCtl.Threads.Thread :=
       if threads.length > 1 && !(args.getObjVal? "allowing").isOk && (SessionCtl.Threads.composedClaim (Json.str f) b).isNone
@@ -2491,13 +2495,13 @@ def ctlMany (args : Json) (formulas : List String) : List (Except String Json) :
       | none => ctl (args.setObjVal! "formula" (Json.str f))
     -- a protocol of one thread: ctl decides every formula over the protocol's own machine, built here once
     if threads.length ≤ 1 && !(args.getObjVal? "allowing").isOk && !(args.getObjVal? "faithful").isOk && formulas.length > 1 then
-      match p.global.draft p.name secretsOf b.maxDraftStates wheresOf with
+      match whole () with
       | .error e => formulas.map fun _ => .error e
       | .ok (d, n) => (SessionCtl.checkFormulasOn p.name d n (formulas.map Json.str) b).map fun r => r.map fun answer =>
           answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
     else
     if !(formulas.any interleaved) then formulas.map alone else
-    match p.global.draft p.name secretsOf b.maxDraftStates wheresOf with
+    match whole () with
     | .error e => formulas.map fun f => if interleaved f then .error e else alone f
     | .ok (d, n) =>
       -- the interleaved formulas decided over one checker model, built once
@@ -2510,6 +2514,14 @@ def ctlMany (args : Json) (formulas : List String) : List (Except String Json) :
       return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
         |>.setObjVal! "thread" Json.null
         |>.setObjVal! "reading" (Json.str s!"{reading} (decided over the interleavings of the protocol's {threads.length} threads: an order between threads is an order of interleavings no participant observes; ask a question across threads of their causes)")
+
+/-- The whole protocol's draft exactly as ctlMany builds it for these arguments (its where conjuncts
+and secrets), not yet built: several batches over one protocol (openspec_check's scenarios and its
+offers) pass it to ctlMany so the protocol's model is drafted once. -/
+def wholeDraft (args : Json) : Thunk (Except String (Json × Nat)) := Thunk.mk fun _ => do
+  let p ← parseProtocol args
+  let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
+  p.global.draft p.name secretsOf (SessionCtl.sessionBoundsOf args).maxDraftStates (conjunctsAt (conjunctTable p))
 
 /-- session_ctl's state graph for a formula, built from the protocol; none when the call asks for
 suggestions or faithfulness, which build their own (selfhost.mcp.model-token). -/

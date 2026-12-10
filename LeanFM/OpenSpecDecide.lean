@@ -27,14 +27,14 @@ def patternName (tr : Translation) : String :=
 /-- The scenarios of these requirements, decided: one criterion per scenario, ids N.k. Returns the
 criteria, each requirement's name with its criteria's ids and verdicts, and the findings. -/
 def decideAll (protoArgs : Json) (protoName : String) (messages : List String) (whose : String) (after : String)
-    (reqs : List OpenSpec.Requirement) : List Json × List (String × List (String × String)) × List String × List String := Id.run do
+    (reqs : List OpenSpec.Requirement) (draft : Option (Thunk (Except String (Json × Nat))) := none) : List Json × List (String × List (String × String)) × List String × List String := Id.run do
   let mut crit : Array Json := #[]
   let mut questions : Array String := #[]
   let mut byReq : Array (String × List (String × String)) := #[]
   let mut fs : Array String := #[]
   -- every scenario decided in one batch, the interleaved model built once (KiroView.decideAll)
   let trs := (reqs.flatMap fun r => r.scenarios.map fun (_, steps) => translateScenario messages steps)
-  let decided := trs.zip (KiroView.decideAll protoArgs trs) |>.map fun (tr, o) => (tr.formula, o)
+  let decided := trs.zip (KiroView.decideAll protoArgs trs draft) |>.map fun (tr, o) => (tr.formula, o)
   for (r, i) in reqs.zipIdx do
     let mut mine : Array (String × String) := #[]
     for ((sname, steps), k) in r.scenarios.zipIdx do
@@ -90,6 +90,11 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
   -- an area named for a protocol (of the file, or another spec file) is decided over it
   let norm (x : String) := String.ofList (x.toLower.toList.filter Char.isAlphanum)
   let perProto ← KiroView.protocolsFor r.project file ((r.main.map (·.area)).eraseDups)
+  -- the main protocol's draft, built at most once for its areas, its changes and its offers
+  let mainDraft := LeanFM.SessionTools.wholeDraft protoArgs
+  -- the same protocol: the main one by its arguments, or by its name in the main file
+  let draftFor (a : Json) (n : String) (f : String) : Option (Thunk (Except String (Json × Nat))) :=
+    if a == protoArgs || (n == protoName && f == file) then some mainDraft else none
   let protocolFor (area : String) : Json × String × List String :=
     match perProto.find? (norm ·.1 == norm area) with
     | some (_, _, x) => x
@@ -125,7 +130,7 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
   for area in areas do
     let reqs := r.main.filter (·.area == area)
     let (aArgs, aName, aMsgs) := protocolFor area
-    let (crit, byReq, fs, qs) := decideAll aArgs aName aMsgs area "" reqs
+    let (crit, byReq, fs, qs) := decideAll aArgs aName aMsgs area "" reqs (draftFor aArgs aName (fileFor area))
     questions := questions ++ qs.toArray
     findings := findings ++ fs.toArray
     -- qualified by area, so a change's task naming a main-spec requirement never lands on the change's own N.k
@@ -158,7 +163,7 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
   let mut changeSpecs : Array Json := #[]
   for c in openChanges do
     let reqs := c.deltas.flatMap fun d => d.added ++ d.modified
-    let (crit, byReq, fs, qs) := decideAll protoArgs protoName messages s!"change {c.name}" s!", so applying it would contradict {protoName}" reqs
+    let (crit, byReq, fs, qs) := decideAll protoArgs protoName messages s!"change {c.name}" s!", so applying it would contradict {protoName}" reqs (some mainDraft)
     questions := questions ++ qs.toArray
     findings := findings ++ fs.toArray
     let known := byReq ++ mainByReq
@@ -208,9 +213,11 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
     if n == protoName then some protoArgs else (perProto.find? (·.2.2.2.1 == n)).map (·.2.2.1)
   -- one protocol's messages answered together: its state graph and its offers' formulas once
   let lines : List (String × String) := (unhandled.filterMap sourceOf).eraseDups.flatMap fun n =>
-    match (argsOf n).bind (LeanFM.SessionTools.parseProtocol · |>.toOption) with
+    match argsOf n with
     | none => []
-    | some p => (LeanFM.SessionTools.offersOf p (unhandled.filter (sourceOf · == some n))).map fun (m, follows, offer) =>
+    | some a => match LeanFM.SessionTools.parseProtocol a with
+    | .error _ => []
+    | .ok p => (LeanFM.SessionTools.offersOf p (unhandled.filter (sourceOf · == some n)) (draftFor a n (if n == protoName then file else ((perProto.find? (·.2.2.2.1 == n)).map (·.2.1)).getD ""))).map fun (m, follows, offer) =>
       let w := LeanFM.SessionTools.followsText follows
       (m, s!"`{m}`{if w.isEmpty then "" else " " ++ w}" ++
         (match offer with

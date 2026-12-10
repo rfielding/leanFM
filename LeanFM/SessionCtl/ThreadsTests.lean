@@ -78,5 +78,15 @@ def oneFs := ["(precedes (on Ask) (on Answer))", "(never (on Refuse))", "(always
 -- the shared machine is used: both of thread branch 1's formulas name it
 #guard ((LeanFM.SessionTools.ctlMany (Json.mkObj [("lean", Json.str both)]) manyFs).filterMap fun r => match r with
     | .ok j => if j.getObjValD "thread" == Json.str "Both / branch 1" then some (str j "verdict") else none | .error _ => none) == ["proved", "disproved"]
+-- the caller's draft (wholeDraft, built as ctlMany would) changes no answer, over threads or one thread;
+-- negative: a draft of another protocol is not the protocol's, and its answers differ
+def answersOf (rs : List (Except String Json)) : List (String × String × Json) :=
+  rs.map fun r => match r with | .ok j => (str j "verdict", str j "reading", j.getObjValD "states") | .error e => (e, "", Json.null)
+#guard let a := Json.mkObj [("lean", Json.str both)]
+  answersOf (LeanFM.SessionTools.ctlMany a manyFs (some (LeanFM.SessionTools.wholeDraft a))) == answersOf (LeanFM.SessionTools.ctlMany a manyFs)
+#guard let a := Json.mkObj [("lean", Json.str oneThread)]
+  answersOf (LeanFM.SessionTools.ctlMany a oneFs (some (LeanFM.SessionTools.wholeDraft a))) == answersOf (LeanFM.SessionTools.ctlMany a oneFs)
+#guard let a := Json.mkObj [("lean", Json.str oneThread)]
+  answersOf (LeanFM.SessionTools.ctlMany a oneFs (some (LeanFM.SessionTools.wholeDraft (Json.mkObj [("lean", Json.str both)])))) != answersOf (LeanFM.SessionTools.ctlMany a oneFs)
 
 end LeanFM.SessionCtl.ThreadsTests

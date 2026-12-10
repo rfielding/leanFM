@@ -82,10 +82,11 @@ def withDeadlineVerdict (deadline formula : String) (o : String × String × Lis
 
 /-- Several translations decided over one protocol in one batch (SessionTools.ctlMany, the interleaved
 model built once): each one's verdict, report and path, as decide gives it alone; a translation with no
-formula is sorry, its report saying why. -/
-def decideAll (protoArgs : Json) (trs : List Translation) : List (String × String × List String) :=
+formula is sorry, its report saying why. A draft given is the protocol's (SessionTools.wholeDraft),
+shared with the caller's other batches. -/
+def decideAll (protoArgs : Json) (trs : List Translation) (draft : Option (Thunk (Except String (Json × Nat))) := none) : List (String × String × List String) :=
   let formulas := trs.filterMap (·.formula)
-  let decided := formulas.zip ((SessionTools.ctlMany protoArgs formulas).map fromAnswer)
+  let decided := formulas.zip ((SessionTools.ctlMany protoArgs formulas draft).map fromAnswer)
   trs.map fun tr => match tr.formula with
     | some f =>
       -- a deadline is a matter of runs: a proof of the response leaves the requirement sorry; a
