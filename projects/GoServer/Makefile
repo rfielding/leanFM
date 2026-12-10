@@ -29,7 +29,7 @@ spec-check:
 	@# the board, specified in Lean: what a move does (spec/Board.lean), then each file as an editor
 	@# elaborates it, through the project's lakefile.toml: the laws proved, the bounded checks run, the
 	@# CTL properties decided (clause selfhost.book.bottom-layer)
-	lake build spec.Board && lake env lean spec/BoardChecks.lean
+	lake build spec.Board spec.BoardChecks
 	@# each handled-by binding resolves and fits its message and replies (selfhost.session.handler-binding)
 	cd $(LEANFM) && python3 scripts/handler_check.py $(CURDIR) spec/Session.lean spec/Board.lean spec/BoardChecks.lean
 	@# the board rules in openspec/ are decided by running onPlayMove (selfhost.requirements.openspec.handler-scenarios)
