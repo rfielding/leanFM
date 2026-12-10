@@ -2,6 +2,7 @@
 /.lake/
 /.lean/
 /.cache/
+/dist/
 /.toolchains/
 /diagrams/
 

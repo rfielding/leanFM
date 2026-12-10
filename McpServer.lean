@@ -1,3 +1,4 @@
+import LeanFM.Bundle
 import LeanFM.MCPHost
 import LeanFM.CallLimitsHost
 import LeanFM.KeepAlive
@@ -319,6 +320,14 @@ def serveStdio (root : Option String) (projects : List String) : IO UInt32 := do
       stderr.putStrLn s!"--root {dir} is not a directory"
       return 2
     IO.Process.setCurrentDir dir
+  else
+    -- outside a checkout, the single binary serves the bundle it carries (selfhost.build.single-binary)
+    match ← (LeanFM.Bundle.home?).toBaseIO with
+    | .ok (some d) => IO.Process.setCurrentDir d
+    | .ok none => pure ()
+    | .error e =>
+      stderr.putStrLn s!"leanfm-mcp: {e}"
+      return 2
   -- projects outside the checkout, checked from it (selfhost.project.external)
   try LeanFM.ProjectRoots.configure projects catch e =>
     stderr.putStrLn s!"leanfm-mcp: {e}"
@@ -338,6 +347,8 @@ def serveStdio (root : Option String) (projects : List String) : IO UInt32 := do
   IO.Process.exit 0
 
 def serveHttp (projects : List String) : IO Unit := do
+  -- outside a checkout, the single binary serves the bundle it carries (selfhost.build.single-binary)
+  if let some d ← LeanFM.Bundle.home? then IO.Process.setCurrentDir d
   LeanFM.ProjectRoots.configure projects
   -- the startup as event lines on standard output (selfhost.session.event-log)
   let launch ← LeanFM.Launch.emitStart (← IO.getStdout) "leanfm-mcp"

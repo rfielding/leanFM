@@ -1,0 +1,52 @@
+{
+  "prompt": "use leanFM MPC server to make a diagram of OAuth protocol",
+  "question": "How does the OAuth 2.0 authorization code flow with PKCE proceed between Browser, App and Idp, including modeled failure branches?",
+  "kind": "interactionDiagram",
+  "eventSource": "examples/oauth/SessionType.leanfm (protocol SignIn)",
+  "sourceSnapshot": "SessionType.leanfm",
+  "sourceSha256": "9da0cb5d2ada39012e28937a65b7754b6e0a1296c0d0df88470083a0c4dad44c",
+  "reducer": "LeanFM MCP session_diagram",
+  "unit": "protocol messages",
+  "boundary": "One authorization session, keyed by state; HTTP requests, responses and redirects. Resource-server API access, OIDC authentication, refresh tokens, TLS setup and server-side PKCE cryptographic validation are outside this model.",
+  "endpoint": "http://127.0.0.1:8080/mcp",
+  "mcpRequest": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "method": "tools/call",
+    "params": {
+      "name": "session_diagram",
+      "arguments": {
+        "project": "LeanFM",
+        "file": "examples/oauth/SessionType.leanfm",
+        "protocolName": "SignIn",
+        "theme": "light"
+      }
+    }
+  },
+  "validation": {
+    "tool": "session_check",
+    "arguments": {
+      "project": "LeanFM",
+      "file": "examples/oauth/SessionType.leanfm",
+      "protocolName": "SignIn",
+      "mayCall": [
+        [
+          "Browser",
+          "App"
+        ],
+        [
+          "Browser",
+          "Idp"
+        ],
+        [
+          "App",
+          "Idp"
+        ]
+      ]
+    },
+    "verdict": "ok",
+    "issues": [],
+    "reading": "SignIn: no issues; 3 roles, 20 messages, 6 top-level calls"
+  },
+  "rendering": "oauth.svg is the exact MCP SVG response. oauth.png is a 2x CairoSVG rasterization; existing SVG paint-order=stroke text halos are expanded into equivalent stroke-then-fill text layers for renderer compatibility, preserving all labels and geometry."
+}

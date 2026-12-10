@@ -33,7 +33,7 @@ def registry : List Variable :=
   , { name := "LEANFM_KEEPALIVE_REQUESTS", readers := [server, mcp], accepts := "requests per connection, a whole number of at least 1", default := "100" }
   , { name := "LEANFM_KEEPALIVE_SECONDS", readers := [server, mcp], accepts := "idle seconds before a connection closes, a whole number", default := "30" }
   , { name := "LEANFM_MAX_CONNECTIONS", readers := [server, mcp], accepts := "open connections at once, a whole number of at least 1", default := "64" }
-  , { name := "HOME", readers := [server, mcp], accepts := "the user's home directory, where Claude Desktop's logs are found", default := "Claude Desktop's logs are not read" }
+  , { name := "HOME", readers := [server, mcp], accepts := "the user's home directory, where Claude Desktop's logs are found and where the single binary extracts its bundle ($HOME/.cache/leanfm)", default := "Claude Desktop's logs are not read, and the single binary refuses to start outside a checkout" }
     -- leanfm-server
   , { name := "LEANFM_PORT", readers := [server], accepts := "a TCP port, 0 to 65535 (0: one the system picks, named in the Listening line)", default := "8080" }
   , { name := "LEANFM_VIEW_DIR", readers := [server], accepts := "a directory inside the checkout holding SessionHost.html, SessionView.html and ProtocolView.html, read on each request (make serve-dev)", default := "the compiled views" }

@@ -566,6 +566,16 @@ ctl-tiny-check:
 forward-check: build
 	python3 -I scripts/forward_check.py
 
+# One static leanfm-mcp carrying LeanFM's own read-only files, for an MCP client to name as its
+# server with no checkout beside it (selfhost.build.single-binary).
+.PHONY: single-binary single-binary-check
+single-binary:
+	lake build leanfm-mcp
+	python3 -I scripts/single_binary.py
+
+single-binary-check: single-binary
+	python3 -I scripts/single_binary_check.py
+
 # The one-page Go reverse proxy for a public host (selfhost.mcp.proxy).
 .PHONY: proxy-check
 proxy-check: go-toolchain
