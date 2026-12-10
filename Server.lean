@@ -63,9 +63,6 @@ structure Response where
 def response (status : Nat) (contentType body : String) (headers : List String := []) : Response :=
   { status, contentType, body := body.toUTF8, headers }
 
-def byteResponse (status : Nat) (contentType : String) (body : ByteArray) (headers : List String := []) : Response :=
-  { status, contentType, body, headers }
-
 def jsonEscape (s : String) : String :=
   String.join <| s.toList.map fun c =>
     if c == '"' then "\\\""
