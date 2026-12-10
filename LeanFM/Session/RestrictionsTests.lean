@@ -77,6 +77,21 @@ def chargeKeeps : String := "(always (implies (on Charge) (where \"c.amount = p.
 #guard verdict (ctlOn shop "(always (implies (on Charge) (where \"c.amount=p.amount\")))") == "proved"
 #guard let j := ctlOn (shop.replace " where c.amount = p.amount" "") chargeKeeps
   verdict j == "disproved" && ((j.getObjValAs? String "report").toOption.getD "").endsWith "Pay -> Charge"
+-- a draft's wheres, however each copy is spaced, are read as one conjunct (parseDraft reads each
+-- distinct spelling once): both steps keep it, and a step with another conjunct does not
+def spaced : Json := Json.mkObj [("id", "spaced"), ("states", Json.arr #["s0", "s1", "s2", "s3"]), ("initial", "s0"),
+  ("terminals", Json.arr #["s3"]), ("transitions", Json.arr #[
+    Json.mkObj [("src", "s0"), ("dst", "s1"), ("message", "A"), ("from", "X"), ("to", "Y"), ("wheres", Json.arr #["a.n = 1"])],
+    Json.mkObj [("src", "s1"), ("dst", "s2"), ("message", "A"), ("from", "X"), ("to", "Y"), ("wheres", Json.arr #["a.n=1", "(a.n < 5)"])],
+    Json.mkObj [("src", "s2"), ("dst", "s3"), ("message", "A"), ("from", "X"), ("to", "Y"), ("wheres", Json.arr #["a.n = 2"])]])]
+def onDraft (formula : String) : String :=
+  match LeanFM.Logic.checkCtl {} (Json.mkObj [("task", spaced), ("formula", Json.str formula)]) with
+  | .ok j => verdict j
+  | .error e => e
+#guard onDraft "(possibly (and (on A) (where \"a.n  =  1\") (where \"a.n < 5\")))" == "proved"
+#guard onDraft "(always (implies (on A) (where \"a.n = 1\")))" == "disproved"
+#guard onDraft "(always (implies (on A) (or (where \"a.n = 1\") (where \"a.n = 2\"))))" == "proved"
+
 def twice : String := "structure Ask where
   n : Nat
 

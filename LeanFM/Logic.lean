@@ -1560,11 +1560,27 @@ def parseDraft (j : Json) (b : Bounds := bounds) : Except String TaskModel := do
           | none => pure []
         let tr : Transition := { src := ← g "src", dst := ← g "dst", message := ← g "message"
                                , sender := opt "from", receiver := opt "to", term, claim, secrets
-                               , wheres := wheres.map normConjunct
+                               , wheres
                                , breach := (t.getObjValAs? Bool "breach").toOption.getD false }
         return tr
     | some _ => throw "transitions is an array"
     | none => pure []
+  -- each distinct conjunct is read once: a protocol's model repeats the same few on thousands of
+  -- steps, and reading each copy cost GoServer's draft 9 s of its 12
+  let transitions := Id.run do
+    let mut seen : Std.HashMap String String := {}
+    let mut out : Array Transition := #[]
+    for tr in transitions do
+      let mut ws : List String := []
+      for w in tr.wheres do
+        match seen.get? w with
+        | some n => ws := n :: ws
+        | none =>
+          let n := normConjunct w
+          seen := seen.insert w n
+          ws := n :: ws
+      out := out.push { tr with wheres := ws.reverse }
+    return out.toList
   let declared : Std.HashSet String := states.foldl (·.insert ·) {}
   let unknown := ([initial] ++ terminals ++ transitions.flatMap (fun t => [t.src, t.dst])).filter (!declared.contains ·)
   if let some s := unknown.head? then throw s!"draft refers to undeclared state \"{s}\""
