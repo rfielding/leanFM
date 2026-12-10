@@ -100,6 +100,16 @@ jobs:
             ~/.cache/zig
             projects/Maqam/impl/zig/source/.zig-cache
           key: zig-${{ runner.os }}-${{ hashFiles('projects/Maqam/impl/zig/source/**') }}
+      # Go's build and module caches (the Makefile puts them in .cache/go-build and .cache/go-mod): Go keys
+      # each entry by its inputs' content, so a cache restored from an older commit is safe and only
+      # what changed is compiled; go test keeps a passed package's result while its inputs are unchanged.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .cache/go-build
+            .cache/go-mod
+          key: go-${{ runner.os }}-${{ hashFiles('Makefile', '**/go.sum', '**/go.mod') }}-${{ github.sha }}
+          restore-keys: go-${{ runner.os }}-
       - run: cp book/main-dark.pdf book/main.pdf
       # the long tier: every step of make check (clause selfhost.build.changed-tests)
       - name: Run every check (make check's steps)
