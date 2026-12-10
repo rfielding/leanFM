@@ -1,6 +1,7 @@
 import LeanFM.Logic
 import LeanFM.LLMGenerated.Catalog
 import LeanFM.CTL
+import LeanFM.SignalTests
 import Lean.Data.Json.Elab
 
 /-! Conformance tests for LeanFM.Logic (decisions logic-* in McpLogicImplementation). -/
@@ -801,4 +802,8 @@ def main : IO Unit := do
   expect "the unfolded formula is decided the same" (onShop flat == onShop mixed && onShop mixed != "rejected")
   expect "unfold expands stronglyImplies and never too"
     ((((parseBounded (Json.str "(stronglyImplies (on A) (never (on B)))")).toOption.map (·.unfold.symbols)).getD "") == "possibly A ∧ always (A → always ¬B)")
+  -- logic-signal: the sliding-window margin agrees with the evaluator that recomputes every branch at
+  -- each sample, over SignalTests' random claims and runs; compiled here, as a #guard took 48 s
+  expect "check_signal's margin agrees with the reference on 3000 random claims and runs"
+    (LeanFM.SignalTests.disagreements 3000 == 0)
   IO.println "ok: all LeanFM.Logic tests passed"

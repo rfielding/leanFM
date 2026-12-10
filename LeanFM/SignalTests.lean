@@ -201,7 +201,8 @@ def disagreements (trials : Nat) : Nat := Id.run do
     unless (List.range r.t.size).all (fun i => fast[i]! == ref r c i) do bad := bad + 1
   return bad
 
-#guard disagreements 3000 == 0
+-- a hundred here, as the module builds; LeanFM/LogicTests.lean runs 3000 compiled
+#guard disagreements 100 == 0
 
 -- the cases asked about, spelled out: a branch at the anchor and inside a window from it
 def r3 : Run := { t := #[0, 1, 2, 4, 7], labels := #["", "A", "", "B", ""],
