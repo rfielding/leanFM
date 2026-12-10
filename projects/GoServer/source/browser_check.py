@@ -67,6 +67,9 @@ def main():
             session=call('Target.attachToTarget',{'targetId':target,'flatten':True})['sessionId']
             call('Runtime.enable',session=session)
             call('Page.enable',session=session)
+            # every tab counts as focused: the app skips polls while document.hidden, and a background
+            # tab that reports hidden would not load its game chat within the wait
+            call('Emulation.setFocusEmulationEnabled',{'enabled':True},session)
             call('Emulation.setDeviceMetricsOverride',{'width':1400,'height':1100,'deviceScaleFactor':1,'mobile':False},session)
             call('Page.navigate',{'url':BASE},session)
             return session
