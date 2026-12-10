@@ -101,8 +101,8 @@ def leanfm_mcp_run():
                 time.sleep(0.5)
             # the View asks to load a file the project does not list: LeanFMMcp's NotListed, then Refused
             # queued behind the view's own requests (oneAtATime), as the view's are: the view may still be
-            # paging after Drawn, and the child session takes one Browse round at a time (CI caught a
-            # Load sent while a Page was in flight)
+            # paging after Drawn, and the child session takes one Browse round at a time, so no Load is
+            # sent while a Page is in flight
             refused = pg.evaluate("""async () => oneAtATime(async () => {
               const load = await hostEvent("Load", null, viewSession);
               const a = await mcp("tools/call", { name: "session_check", arguments: { project: "LeanFM", file: "not/listed.leanfm" } }, load, viewSession);
@@ -129,7 +129,7 @@ def leanfm_mcp_run():
             }""")
             if not too_large: raise SystemExit("FAIL: a project view over its answerChars limit was not refused")
             # negative: a view request that arrives once the conversation has ended is refused and logged
-            # nowhere, so no Page follows Close (selfhost.session.real-events; CI caught one)
+            # nowhere, so no Page follows Close (selfhost.session.real-events)
             view = next((f for f in pg.frames if f != pg.main_frame), None)
             if view is None: raise SystemExit("FAIL: the view's frame was not found")
             view.evaluate("""() => window.parent.postMessage({ jsonrpc: "2.0", id: 991, method: "tools/call",
