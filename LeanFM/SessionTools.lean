@@ -2463,18 +2463,48 @@ def ctlMany (args : Json) (formulas : List String) : List (Except String Json) :
     let interleaved (f : String) : Bool :=
       threads.length > 1 && (SessionCtl.Threads.ownerOf threads (Json.str f) b).isNone &&
         !SessionCtl.Threads.alwaysCanEnd (Json.str f) b
-    if !(formulas.any interleaved) then formulas.map fun f => ctl (args.setObjVal! "formula" (Json.str f)) else
     let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
     let table := conjunctTable p
     let wheresOf := conjunctsAt table
+    -- the thread that owns a formula, when ctl would decide it over that thread's machine alone
+    let owner (f : String) : Option SessionCtl.Threads.Thread :=
+      if threads.length > 1 && !(args.getObjVal? "allowing").isOk && (SessionCtl.Threads.composedClaim (Json.str f) b).isNone
+      then SessionCtl.Threads.ownerOf threads (Json.str f) b else none
+    -- the formulas each thread owns, decided over its machine built once, each answered as ctl answers it
+    let owned : List (String × Except String Json) :=
+      ((formulas.filterMap fun f => (owner f).map (·.name)).eraseDups).flatMap fun tn =>
+        match threads.find? (·.name == tn) with
+        | none => []
+        | some th =>
+          let fs := formulas.filter fun f => (owner f).map (·.name) == some tn
+          match th.body.draft th.name secretsOf b.maxDraftStates wheresOf with
+          | .error e => fs.map fun f => (f, .error e)
+          | .ok (d, n) => fs.zip ((SessionCtl.checkFormulasOn th.name d n (fs.map Json.str) b).map fun r => r.map fun answer =>
+              let reading := (answer.getObjValAs? String "reading").toOption.getD ""
+              answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
+                |>.setObjVal! "thread" (Json.str th.name)
+                |>.setObjVal! "reading" (Json.str (s!"{reading} (decided over the own machine of thread {th.name}: " ++
+                  (if threads.length == 2 then "the protocol's other thread cannot" else s!"the protocol's other {threads.length - 1} threads cannot") ++
+                  " change what it may do next)")))
+    let alone (f : String) : Except String Json := match owned.lookup f with
+      | some a => a
+      | none => ctl (args.setObjVal! "formula" (Json.str f))
+    -- a protocol of one thread: ctl decides every formula over the protocol's own machine, built here once
+    if threads.length ≤ 1 && !(args.getObjVal? "allowing").isOk && !(args.getObjVal? "faithful").isOk && formulas.length > 1 then
+      match p.global.draft p.name secretsOf b.maxDraftStates wheresOf with
+      | .error e => formulas.map fun _ => .error e
+      | .ok (d, n) => (SessionCtl.checkFormulasOn p.name d n (formulas.map Json.str) b).map fun r => r.map fun answer =>
+          answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
+    else
+    if !(formulas.any interleaved) then formulas.map alone else
     match p.global.draft p.name secretsOf b.maxDraftStates wheresOf with
-    | .error e => formulas.map fun f => if interleaved f then .error e else ctl (args.setObjVal! "formula" (Json.str f))
+    | .error e => formulas.map fun f => if interleaved f then .error e else alone f
     | .ok (d, n) =>
       -- the interleaved formulas decided over one checker model, built once
       let shared := formulas.filter interleaved
       let answers := shared.zip (SessionCtl.checkFormulasOn p.name d n (shared.map Json.str) b)
       formulas.map fun f =>
-      if !interleaved f then ctl (args.setObjVal! "formula" (Json.str f)) else do
+      if !interleaved f then alone f else do
       let answer ← (answers.lookup f).getD (.error "not decided")
       let reading := (answer.getObjValAs? String "reading").toOption.getD ""
       return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)

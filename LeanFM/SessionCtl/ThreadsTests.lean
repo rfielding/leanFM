@@ -61,8 +61,22 @@ def threadsOf (lean : String) : List String := match LeanFM.SessionTools.parsePr
 #guard (ctl both [("formula", "(precedes (on Ask) (on Answer2))")]).getObjValD "thread" == Json.null
 
 -- ctlMany answers each formula as ctl does, the interleaved graph built once for those that need it
-def manyFs := ["(precedes (on Ask) (on Answer))", "(AG (implies (on Ask) (AX (on Answer2))))", "(always (possibly stop))", "(precedes (on Ask) (on Answer2))"]
-#guard (LeanFM.SessionTools.ctlMany (Json.mkObj [("lean", Json.str both)]) manyFs).map (fun r => match r with | .ok j => (str j "verdict", j.getObjValD "thread") | .error e => (e, Json.null)) ==
-  manyFs.map (fun f => let j := ctl both [("formula", Json.str f)]; (str j "verdict", j.getObjValD "thread"))
+-- (two formulas of one thread share its machine, decided together, each answered as ctl answers it alone)
+def manyFs := ["(precedes (on Ask) (on Answer))", "(AG (implies (on Ask) (AX (on Answer2))))", "(always (possibly stop))", "(precedes (on Ask) (on Answer2))",
+  "(never (on Answer))"]
+#guard (LeanFM.SessionTools.ctlMany (Json.mkObj [("lean", Json.str both)]) manyFs).map (fun r => match r with
+    | .ok j => (str j "verdict", j.getObjValD "thread", str j "reading", j.getObjValD "states") | .error e => (e, Json.null, "", Json.null)) ==
+  manyFs.map (fun f => let j := ctl both [("formula", Json.str f)]; (str j "verdict", j.getObjValD "thread", str j "reading", j.getObjValD "states"))
+-- a protocol of one thread: every formula over its one machine, each answered as ctl answers it alone
+def oneThread := "protocol One (A, B) { r: Ask from A to B; choice { Answer from B to A cause r; } or { Refuse from B to A cause r; } }"
+def oneFs := ["(precedes (on Ask) (on Answer))", "(never (on Refuse))", "(always (possibly stop))", "(possibly (on Answer))"]
+#guard (LeanFM.SessionTools.ctlMany (Json.mkObj [("lean", Json.str oneThread)]) oneFs).map (fun r => match r with
+    | .ok j => (str j "verdict", str j "reading", j.getObjValD "states", j.getObjValD "report") | .error e => (e, "", Json.null, Json.null)) ==
+  oneFs.map (fun f => let j := ctl oneThread [("formula", Json.str f)]; (str j "verdict", str j "reading", j.getObjValD "states", j.getObjValD "report"))
+#guard (LeanFM.SessionTools.ctlMany (Json.mkObj [("lean", Json.str oneThread)]) oneFs).map (fun r => match r with | .ok j => str j "verdict" | .error e => e) ==
+  ["proved", "disproved", "proved", "proved"]
+-- the shared machine is used: both of thread branch 1's formulas name it
+#guard ((LeanFM.SessionTools.ctlMany (Json.mkObj [("lean", Json.str both)]) manyFs).filterMap fun r => match r with
+    | .ok j => if j.getObjValD "thread" == Json.str "Both / branch 1" then some (str j "verdict") else none | .error _ => none) == ["proved", "disproved"]
 
 end LeanFM.SessionCtl.ThreadsTests
