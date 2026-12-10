@@ -73,7 +73,7 @@ def instead : String :=
   "computes with + - * /, and joins conditions with and, or and not"
 
 /-- The refusal of a word written as a function: conditions have no functions. -/
-def noFunction (name : String) (shape : String) : String :=
+def noFunction (shape : String) : String :=
   s!"{shape} is a function call, and where conditions have no functions; {instead}"
 
 partial def lex (cs : List Char) (acc : Array Tok := #[]) : Except String (Array Tok) :=
@@ -186,7 +186,7 @@ partial def pAtom : Parse Expr := do
     let name := ".".intercalate (x :: field)
     -- a word written as a function, max(a, b) or abs x: say there are none, and what there is
     match ← peek with
-    | some (.sym "(") => throw (noFunction name s!"{name}(...)")
+    | some (.sym "(") => throw (noFunction s!"{name}(...)")
     | some (.ident y) =>
       if field.isEmpty && !["and", "or", "not", "Not"].contains y then
         -- the argument as written: y and its fields, y.f.g
@@ -194,9 +194,9 @@ partial def pAtom : Parse Expr := do
         let rec arg (i : Nat) (acc : String) (fuel : Nat) : String := match fuel, toks[i]?, toks[i + 1]? with
           | f + 1, some (.sym "."), some (.ident g) => arg (i + 2) (acc ++ "." ++ g) f
           | _, _, _ => acc
-        throw (noFunction name s!"{name} {arg ((← get).pos + 1) y 16}")
+        throw (noFunction s!"{name} {arg ((← get).pos + 1) y 16}")
       else pure ()
-    | some (.num _) | some (.str _) => if field.isEmpty then throw (noFunction name s!"{name} followed by a value") else pure ()
+    | some (.num _) | some (.str _) => if field.isEmpty then throw (noFunction s!"{name} followed by a value") else pure ()
     | _ => pure ()
     return .path x field
   | some (.sym "(") =>
