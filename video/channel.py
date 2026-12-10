@@ -21,7 +21,8 @@ CATEGORY_SCIENCE_TECHNOLOGY = "28"
 SPOKEN = [(r"\b127\.0\.0\.1\b", "1 27 dot 0 dot 0 dot 1"), (r"\babbrev\b", "a brev"), (r"\beval\b", "ee val"),
           (r"\bAsync\b", "ay sink"), (r"\bStd\b", "standard"), (r"\bfor ever\b", "forever"),
           (r"\blive at\b", "liv at"), (r"\blive in\b", "liv in"), (r"\blive on\b", "liv on"),
-          (r"\bI/O\b", "eye oh"), (r"\bKv(\d)\b", r"kay vee \1"), (r"\bPaxosKV\b", "Paxos K V"), (r"\bGoServer\b", "Go server"), (r"\bMCP\b", "em see pee")]
+          (r"\bI/O\b", "eye oh"), (r"\bKv(\d)\b", r"kay vee \1"), (r"\bPaxosKV\b", "Paxos K V"), (r"\bGoServer\b", "Go server"), (r"\bMCP\b", "em see pee"),
+          (r"\bKiro\b", "Kee-ro")]
 
 
 def spoken(text):

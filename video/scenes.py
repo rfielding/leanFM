@@ -179,7 +179,9 @@ def assemble(OUT, WORK):
         else:
             run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS), "-t", f"{secs:.3f}",
                  "-i", png, "-vf", fade, "-c:v", "libx264", "-preset", "medium", "-crf", "20", mp4])
-        chapters.append((t, "Introduction" if not chapters else chapter_names.get(id, id)))
+        name = "Introduction" if not chapters else chapter_names.get(id, id)
+        if not chapters or chapters[-1][1] != name:  # scenes of one chapter share its entry
+            chapters.append((t, name))
         voice_at.append((wav, t + LEAD)); parts.append(mp4)
         timed.append({"id": id, "start": round(t, 3), "secs": round(secs, 3), "narration": narration.replace("_", " "),
                       "spoken": channel.spoken(narration.replace("_", " "))})

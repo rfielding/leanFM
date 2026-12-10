@@ -340,6 +340,15 @@ video-lean-programming: needs-videos needs-tla build
 	$(VIDEO_PYTHON) video/lean-programming/produce.py
 	$(LISTEN_SCOPE) $(VIDEO_PYTHON) video/listen.py video/lean-programming
 
+# The book in an hour (video/book-summary): every chapter of LeanFM's book in order, its own figures and
+# passages, and the answers it prints asked again of LeanFM during the capture.
+.PHONY: video-book-summary
+video-book-summary: needs-videos build
+	lake build leanfm-requirements-check
+	python3 video/book-summary/capture.py
+	$(VIDEO_PYTHON) video/book-summary/produce.py
+	$(LISTEN_SCOPE) $(VIDEO_PYTHON) video/listen.py video/book-summary
+
 # The book tour (video/book-tour): real terminal steps, real LeanFM answers, local narration.
 .PHONY: video-tour
 video-tour: needs-videos

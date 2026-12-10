@@ -1,0 +1,695 @@
+{
+ "ttt_draft": {
+  "verdict": "disproved",
+  "reading": "Assuming no message is lost and no role crashes: TicTacToe: on every path, eventually Result was just delivered",
+  "evidence": {
+   "kind": "counterexample",
+   "loopsBackTo": 5,
+   "path": [
+    {
+     "message": null,
+     "state": "s0"
+    },
+    {
+     "message": "NewGame",
+     "state": "s1"
+    },
+    {
+     "message": "Joined",
+     "state": "s2"
+    },
+    {
+     "message": "MoveX",
+     "state": "s3"
+    },
+    {
+     "message": "OTurn",
+     "state": "s4"
+    },
+    {
+     "message": "MoveO",
+     "state": "s6"
+    },
+    {
+     "message": "XTurn",
+     "state": "s8"
+    },
+    {
+     "message": "MoveX",
+     "state": "s10"
+    },
+    {
+     "message": "OTurn",
+     "state": "s12"
+    }
+   ]
+  },
+  "notation": "inevitably Result",
+  "report": "counterexample: NewGame -> Joined -> MoveX -> OTurn -> MoveO -> XTurn -> MoveX -> OTurn (then repeats from XTurn)",
+  "assumptions": [
+   "no message is lost",
+   "no role crashes"
+  ]
+ },
+ "ttt_0": {
+  "verdict": "proved",
+  "reading": "Assuming no message is lost and no role crashes: TicTacToe: on every path, eventually Result was just delivered",
+  "evidence": {
+   "kind": "exhaustive",
+   "note": "evaluated over all 44 reachable nodes"
+  },
+  "notation": "inevitably Result",
+  "report": "",
+  "assumptions": [
+   "no message is lost",
+   "no role crashes"
+  ]
+ },
+ "ttt_1": {
+  "verdict": "proved",
+  "reading": "Assuming no message is lost and no role crashes: TicTacToe: on every path, MoveO was just delivered never holds unless Joined was just delivered has held at or before that point (MoveO was just delivered need not hold at all)",
+  "evidence": {
+   "kind": "exhaustive",
+   "note": "evaluated over all 44 reachable nodes"
+  },
+  "notation": "precedes(Joined, MoveO)",
+  "report": "",
+  "assumptions": [
+   "no message is lost",
+   "no role crashes"
+  ]
+ },
+ "ttt_2": {
+  "verdict": "proved",
+  "reading": "Assuming no message is lost and no role crashes: TicTacToe: on every path, MoveO was just delivered never holds unless OTurn was just delivered has held at or before that point (MoveO was just delivered need not hold at all)",
+  "evidence": {
+   "kind": "exhaustive",
+   "note": "evaluated over all 44 reachable nodes"
+  },
+  "notation": "precedes(OTurn, MoveO)",
+  "report": "",
+  "assumptions": [
+   "no message is lost",
+   "no role crashes"
+  ]
+ },
+ "ttt_3": {
+  "verdict": "proved",
+  "reading": "Assuming no message is lost and no role crashes: TicTacToe: MoveX was just delivered can happen, and on every path, whenever MoveX was just delivered then (on every path, eventually (OTurn was just delivered or Result was just delivered))",
+  "evidence": {
+   "kind": "witness",
+   "path": [
+    {
+     "message": null,
+     "state": "s0"
+    },
+    {
+     "message": "NewGame",
+     "state": "s1"
+    },
+    {
+     "message": "Joined",
+     "state": "s2"
+    },
+    {
+     "message": "MoveX",
+     "state": "s3"
+    }
+   ]
+  },
+  "notation": "MoveX \u21d2 inevitably (OTurn \u2228 Result)",
+  "report": "witness: NewGame -> Joined -> MoveX",
+  "assumptions": [
+   "no message is lost",
+   "no role crashes"
+  ]
+ },
+ "ttt_4": {
+  "verdict": "proved",
+  "reading": "Assuming no message is lost and no role crashes: TicTacToe: on every path, always (it is possible that eventually the conversation may stop)",
+  "evidence": {
+   "kind": "exhaustive",
+   "note": "evaluated over all 44 reachable nodes"
+  },
+  "notation": "always possibly stop",
+  "report": "",
+  "assumptions": [
+   "no message is lost",
+   "no role crashes"
+  ]
+ },
+ "images_answered": {
+  "verdict": "proved",
+  "reading": "Assuming no message is lost and no role crashes: Images: GetImage was just delivered can happen, and on every path, whenever GetImage was just delivered then (on every path, eventually (Image was just delivered or NotFound was just delivered))",
+  "evidence": {
+   "kind": "witness",
+   "path": [
+    {
+     "message": null,
+     "state": "s0"
+    },
+    {
+     "message": "GetImage",
+     "state": "s1"
+    }
+   ]
+  },
+  "notation": "GetImage \u21d2 inevitably (Image \u2228 NotFound)",
+  "report": "witness: GetImage",
+  "assumptions": [
+   "no message is lost",
+   "no role crashes"
+  ]
+ },
+ "images_rules": {
+  "verdict": "rules",
+  "reading": "Images: 4 typestates over 4 checker nodes, lookahead 0; 5 rules (the start and one per typestate: in it each next typestate is possible and nothing else is). Faithfulness is decided as one bisimulation check: pass faithful a task or lean to compare a model with this protocol. Every message name labels one typestate, so the name alone is the state: no hidden state.",
+  "typestates": 4,
+  "lookahead": 0,
+  "rules": [
+   {
+    "formula": "start",
+    "name": "start",
+    "notation": "start",
+    "readingIndented": "no message has been delivered yet and the conversation must go on",
+    "sexprPretty": "start",
+    "subformulas": 1
+   },
+   {
+    "formula": "(transition start GetImage)",
+    "name": "typestate 0",
+    "notation": "transition(start, GetImage)",
+    "readingIndented": "on every path, whenever:\n  no message has been delivered yet and the conversation must go on\nthe next step is one of these, each possible:\n  - the conversation is just after GetImage and must go on",
+    "sexprPretty": "(transition start GetImage)",
+    "subformulas": 3
+   },
+   {
+    "formula": "(transition GetImage (Image stop) (NotFound stop))",
+    "name": "typestate 1",
+    "notation": "transition(GetImage, Image stop, NotFound stop)",
+    "readingIndented": "on every path, whenever:\n  the conversation is just after GetImage and must go on\nthe next step is one of these, each possible:\n  - the conversation is just after Image and may stop\n  - the conversation is just after NotFound and may stop",
+    "sexprPretty": "(transition GetImage (Image stop) (NotFound stop))",
+    "subformulas": 4
+   },
+   {
+    "formula": "(final Image)",
+    "name": "typestate 2",
+    "notation": "final(Image)",
+    "readingIndented": "on every path, whenever this holds, nothing else can happen:\n  the conversation is just after Image and may stop",
+    "sexprPretty": "(final Image)",
+    "subformulas": 2
+   },
+   {
+    "formula": "(final NotFound)",
+    "name": "typestate 3",
+    "notation": "final(NotFound)",
+    "readingIndented": "on every path, whenever this holds, nothing else can happen:\n  the conversation is just after NotFound and may stop",
+    "sexprPretty": "(final NotFound)",
+    "subformulas": 2
+   }
+  ]
+ },
+ "po_check": {
+  "verdict": "ok",
+  "reading": "PlaceOrder: no issues; 3 roles, 9 messages, 2 top-level calls",
+  "issues": [],
+  "projections": {
+   "Bank": {
+    "local": "offer {\n  receive Charge from Shop;\n  select {\n    send Charged to Shop;\n  } or {\n    send Declined to Shop;\n  }\n} or {\n}",
+    "typestate": "start : S0\nS0.receive() : Charge -> S1 (from Shop) | nothing -> End\nS1.sendCharged(m : Charged) : End    -- to Shop\nS1.sendDeclined(m : Declined) : End    -- to Shop"
+   },
+   "Client": {
+    "local": "send CreateOrder to Shop;\noffer {\n  receive Quote from Shop;\n  send Pay to Shop;\n  offer {\n    receive Receipt from Shop;\n  } or {\n    receive PaymentDeclined from Shop;\n  }\n} or {\n  receive SoldOut from Shop;\n}",
+    "typestate": "start : S0\nS0.sendCreateOrder(m : CreateOrder) : S1    -- to Shop\nS1.receive() : Quote -> S2 (from Shop) | SoldOut -> End (from Shop)\nS2.sendPay(m : Pay) : S3    -- to Shop\nS3.receive() : Receipt -> End (from Shop) | PaymentDeclined -> End (from Shop)"
+   },
+   "Shop": {
+    "local": "receive CreateOrder from Client;\nselect {\n  send Quote to Client;\n  receive Pay from Client;\n  send Charge to Bank;\n  offer {\n    receive Charged from Bank;\n    send Receipt to Client;\n  } or {\n    receive Declined from Bank;\n    send PaymentDeclined to Client;\n  }\n} or {\n  send SoldOut to Client;\n}",
+    "typestate": "start : S0\nS0.receive() : CreateOrder -> S1    -- from Client\nS1.sendQuote(m : Quote) : S2    -- to Client\nS1.sendSoldOut(m : SoldOut) : End    -- to Client\nS2.receive() : Pay -> S3    -- from Client\nS3.sendCharge(m : Charge) : S4    -- to Bank\nS4.receive() : Charged -> S5 (from Bank) | Declined -> S6 (from Bank)\nS5.sendReceipt(m : Receipt) : End    -- to Client\nS6.sendPaymentDeclined(m : PaymentDeclined) : End    -- to Client"
+   }
+  }
+ },
+ "po_suggest": {
+  "verdict": "suggested",
+  "reading": "PlaceOrder: 12 properties suggested from the protocol, 10 proved; pass one as formula to decide it with its path",
+  "suggestions": [
+   {
+    "formula": {
+     "AG": {
+      "EF": "stop"
+     }
+    },
+    "name": "Every session can still end from every state it reaches (no trap)",
+    "notation": "always possibly stop",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: on every path, always (it is possible that eventually the conversation may stop)",
+    "report": "",
+    "verdict": "proved"
+   },
+   {
+    "formula": {
+     "AF": "stop"
+    },
+    "name": "Every session ends (no path runs forever)",
+    "notation": "inevitably stop",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: on every path, eventually the conversation may stop",
+    "report": "",
+    "verdict": "proved"
+   },
+   {
+    "formula": {
+     "EG": {
+      "not": "stop"
+     }
+    },
+    "name": "Some session can run forever",
+    "notation": "someAlways \u00acstop",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: on some path, always (it is not the case that the conversation may stop)",
+    "report": "no path has it: evaluated over all 10 reachable nodes",
+    "verdict": "disproved"
+   },
+   {
+    "formula": {
+     "AX": {
+      "on": "CreateOrder"
+     }
+    },
+    "name": "Every session starts with CreateOrder",
+    "notation": "allNext CreateOrder",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: on every path, at the next step CreateOrder was just delivered",
+    "report": "",
+    "verdict": "proved"
+   },
+   {
+    "formula": {
+     "AG": {
+      "not": {
+       "secret": {}
+      }
+     }
+    },
+    "name": "No secret is ever sent",
+    "notation": "always \u00acsecret",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: on every path, always (it is not the case that a secret was just sent)",
+    "report": "counterexample: CreateOrder -> Quote -> Pay",
+    "verdict": "disproved"
+   },
+   {
+    "formula": {
+     "AG": {
+      "not": {
+       "secret": {
+        "to": "Client"
+       }
+      }
+     }
+    },
+    "name": "No secret ever reaches Client",
+    "notation": "always \u00acsecret \u2192Client",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: on every path, always (it is not the case that a secret was just sent to Client)",
+    "report": "",
+    "verdict": "proved"
+   },
+   {
+    "formula": {
+     "AG": {
+      "implies": [
+       {
+        "on": "CreateOrder"
+       },
+       {
+        "AU": [
+         {
+          "not": "stop"
+         },
+         {
+          "or": [
+           {
+            "on": "Quote"
+           },
+           {
+            "on": "SoldOut"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "name": "Every CreateOrder is answered (Quote or SoldOut) before the session ends",
+    "notation": "always (CreateOrder \u2192 (\u00acstop allUntil (Quote \u2228 SoldOut)))",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: on every path, always (if CreateOrder was just delivered then (on every path, (it is not the case that the conversation may stop) holds until (Quote was just delivered or SoldOut was just delivered) (and (Quote was just delivered or SoldOut was just delivered) does happen)))",
+    "report": "",
+    "verdict": "proved"
+   },
+   {
+    "formula": {
+     "stronglyImplies": [
+      {
+       "on": "CreateOrder"
+      },
+      {
+       "AF": {
+        "or": [
+         {
+          "on": "Quote"
+         },
+         {
+          "on": "SoldOut"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "name": "CreateOrder can happen, and every CreateOrder is eventually answered",
+    "notation": "CreateOrder \u21d2 inevitably (Quote \u2228 SoldOut)",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: CreateOrder was just delivered can happen, and on every path, whenever CreateOrder was just delivered then (on every path, eventually (Quote was just delivered or SoldOut was just delivered))",
+    "report": "witness: CreateOrder",
+    "verdict": "proved"
+   },
+   {
+    "formula": {
+     "not": {
+      "EU": [
+       {
+        "not": {
+         "on": "CreateOrder"
+        }
+       },
+       {
+        "or": [
+         {
+          "on": "Quote"
+         },
+         {
+          "on": "SoldOut"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "name": "No Quote or SoldOut before a CreateOrder",
+    "notation": "\u00ac(\u00acCreateOrder someUntil (Quote \u2228 SoldOut))",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: it is not the case that (on some path, (it is not the case that CreateOrder was just delivered) holds until (Quote was just delivered or SoldOut was just delivered) (and (Quote was just delivered or SoldOut was just delivered) does happen))",
+    "report": "",
+    "verdict": "proved"
+   },
+   {
+    "formula": {
+     "AG": {
+      "implies": [
+       {
+        "on": "Pay"
+       },
+       {
+        "AU": [
+         {
+          "not": "stop"
+         },
+         {
+          "or": [
+           {
+            "on": "Receipt"
+           },
+           {
+            "on": "PaymentDeclined"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "name": "Every Pay is answered (Receipt or PaymentDeclined) before the session ends",
+    "notation": "always (Pay \u2192 (\u00acstop allUntil (Receipt \u2228 PaymentDeclined)))",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: on every path, always (if Pay was just delivered then (on every path, (it is not the case that the conversation may stop) holds until (Receipt was just delivered or PaymentDeclined was just delivered) (and (Receipt was just delivered or PaymentDeclined was just delivered) does happen)))",
+    "report": "",
+    "verdict": "proved"
+   },
+   {
+    "formula": {
+     "stronglyImplies": [
+      {
+       "on": "Pay"
+      },
+      {
+       "AF": {
+        "or": [
+         {
+          "on": "Receipt"
+         },
+         {
+          "on": "PaymentDeclined"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "name": "Pay can happen, and every Pay is eventually answered",
+    "notation": "Pay \u21d2 inevitably (Receipt \u2228 PaymentDeclined)",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: Pay was just delivered can happen, and on every path, whenever Pay was just delivered then (on every path, eventually (Receipt was just delivered or PaymentDeclined was just delivered))",
+    "report": "witness: CreateOrder -> Quote -> Pay",
+    "verdict": "proved"
+   },
+   {
+    "formula": {
+     "not": {
+      "EU": [
+       {
+        "not": {
+         "on": "Pay"
+        }
+       },
+       {
+        "or": [
+         {
+          "on": "Receipt"
+         },
+         {
+          "on": "PaymentDeclined"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "name": "No Receipt or PaymentDeclined before a Pay",
+    "notation": "\u00ac(\u00acPay someUntil (Receipt \u2228 PaymentDeclined))",
+    "reading": "Assuming no message is lost and no role crashes: PlaceOrder: it is not the case that (on some path, (it is not the case that Pay was just delivered) holds until (Receipt was just delivered or PaymentDeclined was just delivered) (and (Receipt was just delivered or PaymentDeclined was just delivered) does happen))",
+    "report": "",
+    "verdict": "proved"
+   }
+  ]
+ },
+ "po_can_never": {
+  "verdict": "proved",
+  "reading": "Assuming no message is lost and no role crashes: PlaceOrder: Shop can make sure, whatever the others do, that never Charge was just delivered",
+  "evidence": {
+   "kind": "strategy",
+   "note": "the roles' move at each state they control; it holds at every state these moves and any of the others' reach",
+   "path": [
+    {
+     "message": null,
+     "state": "s0"
+    }
+   ],
+   "strategy": [
+    {
+     "at": {
+      "message": "CreateOrder",
+      "state": "s1"
+     },
+     "move": {
+      "message": "SoldOut",
+      "state": "s3"
+     }
+    }
+   ]
+  },
+  "notation": "\u27e8\u27e8Shop\u27e9\u27e9never Charge",
+  "report": "strategy: at the start, before any message",
+  "assumptions": [
+   "no message is lost",
+   "no role crashes"
+  ]
+ },
+ "po_can_receipt": {
+  "verdict": "disproved",
+  "reading": "Assuming no message is lost and no role crashes: PlaceOrder: Shop can make sure, whatever the others do, that eventually Receipt was just delivered",
+  "evidence": {
+   "kind": "counter-strategy",
+   "loopsBackTo": 6,
+   "note": "the others' answers keep the goal out of reach: along this run, any move of the roles is no better",
+   "path": [
+    {
+     "message": null,
+     "state": "s0"
+    },
+    {
+     "message": "CreateOrder",
+     "state": "s1"
+    },
+    {
+     "message": "Quote",
+     "state": "s2"
+    },
+    {
+     "message": "Pay",
+     "state": "s4"
+    },
+    {
+     "message": "Charge",
+     "state": "s5"
+    },
+    {
+     "message": "Declined",
+     "state": "s7"
+    },
+    {
+     "message": "PaymentDeclined",
+     "state": "s9"
+    }
+   ]
+  },
+  "notation": "\u27e8\u27e8Shop\u27e9\u27e9eventually Receipt",
+  "report": "counter-strategy: CreateOrder -> Quote -> Pay -> Charge -> Declined -> PaymentDeclined (and stays there)",
+  "assumptions": [
+   "no message is lost",
+   "no role crashes"
+  ]
+ },
+ "po_can_both": {
+  "verdict": "proved",
+  "reading": "Assuming no message is lost and no role crashes: PlaceOrder: Shop and Bank can make sure, whatever the others do, that eventually Receipt was just delivered",
+  "evidence": {
+   "kind": "strategy",
+   "note": "the roles' move at each state they control on the way; each brings the goal closer, whatever the others do",
+   "path": [
+    {
+     "message": null,
+     "state": "s0"
+    }
+   ],
+   "strategy": [
+    {
+     "at": {
+      "message": "CreateOrder",
+      "state": "s1"
+     },
+     "move": {
+      "message": "Quote",
+      "state": "s2"
+     }
+    },
+    {
+     "at": {
+      "message": "Pay",
+      "state": "s4"
+     },
+     "move": {
+      "message": "Charge",
+      "state": "s5"
+     }
+    },
+    {
+     "at": {
+      "message": "Charge",
+      "state": "s5"
+     },
+     "move": {
+      "message": "Charged",
+      "state": "s6"
+     }
+    },
+    {
+     "at": {
+      "message": "Charged",
+      "state": "s6"
+     },
+     "move": {
+      "message": "Receipt",
+      "state": "s8"
+     }
+    }
+   ]
+  },
+  "notation": "\u27e8\u27e8Shop,Bank\u27e9\u27e9eventually Receipt",
+  "report": "strategy: at the start, before any message",
+  "assumptions": [
+   "no message is lost",
+   "no role crashes"
+  ]
+ },
+ "po_knows": {
+  "verdict": "proved",
+  "reading": "Assuming no message is lost and no role crashes: PlaceOrder: on every path, always (if Charged was just delivered then (Shop knows, from what it has seen since its last message, that Charged was just delivered))",
+  "evidence": {
+   "kind": "exhaustive",
+   "note": "evaluated over all 10 reachable nodes"
+  },
+  "notation": "always (Charged \u2192 K_Shop Charged)",
+  "report": "",
+  "assumptions": [
+   "no message is lost",
+   "no role crashes"
+  ]
+ },
+ "po_crash": {
+  "verdict": "disproved",
+  "reading": "Assuming no message is lost; Bank may crash: PlaceOrder: on every path, always (if Pay was just delivered then (on every path, eventually (Receipt was just delivered or PaymentDeclined was just delivered)))",
+  "evidence": {
+   "kind": "counterexample",
+   "loopsBackTo": 5,
+   "path": [
+    {
+     "message": null,
+     "state": "s0"
+    },
+    {
+     "message": "CreateOrder",
+     "state": "s1"
+    },
+    {
+     "message": "Quote",
+     "state": "s2"
+    },
+    {
+     "message": "Pay",
+     "state": "s4"
+    },
+    {
+     "message": "Charge",
+     "state": "s5"
+    },
+    {
+     "message": "crashed Bank",
+     "state": "s5|Bank down"
+    }
+   ]
+  },
+  "notation": "always (Pay \u2192 inevitably (Receipt \u2228 PaymentDeclined))",
+  "report": "counterexample: CreateOrder -> Quote -> Pay -> Charge -> crashed Bank (and stays there)",
+  "assumptions": [
+   "no message is lost"
+  ]
+ },
+ "ttt_says": [
+  "Every game ends with a result",
+  "O moves only after the game starts",
+  "O moves only when told it is its turn",
+  "Every move by X is answered",
+  "A game can always still end"
+ ],
+ "reqcheck": {
+  "command": "make requirements-check (its --files run over examples/orders)",
+  "lines": [
+   "warning: examples/orders/Requirements.leanfm: PlaceOrder: requirements name 7 of its 9 labels; possible, named by none: Quote, Declined",
+   "  offer for Quote, proved: \"WHEN `Quote` is sent THE SYSTEM SHALL send `Pay` next\" => PlaceOrder satisfies (stronglyImplies (on Quote) (allNext (on Pay)));",
+   "  offer for Declined, proved: \"WHEN `Declined` is sent THE SYSTEM SHALL send `PaymentDeclined` next\" => PlaceOrder satisfies (stronglyImplies (on Declined) (allNext (on PaymentDeclined)));",
+   "LeanFM: 15 entries in 2 files; 0 failing; 0 proved in Lean; 3 use sorry (warnings); 2 possible labels no requirement names (warnings)"
+  ]
+ }
+}
