@@ -19,7 +19,7 @@ def run(*args: str, stdin: str | None = None) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", default="en_US-lessac-medium")
+    parser.add_argument("--model", default="en_US-ryan-high")
     parser.add_argument("--gap", type=float, default=0.65)
     parser.add_argument("--project", default="video")
     args = parser.parse_args()

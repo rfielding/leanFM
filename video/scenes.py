@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import channel  # noqa: E402  the channel's rules (selfhost.video.channel)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PIPER = f"{ROOT}/video/.conda/bin/piper"; VOICE = f"{ROOT}/video/voices/en_US-lessac-medium.onnx"
+PIPER = f"{ROOT}/video/.conda/bin/piper"; VOICE = f"{ROOT}/video/voices/{channel.VOICE}.onnx"
 FPS, W, H = 30, 1920, 1080
 BG = (13, 17, 23); CARD = (24, 30, 41); EDGE = (51, 65, 85)
 GREEN = (52, 211, 153); AMBER = (251, 191, 36); TEXT = (241, 245, 249); MUTED = (148, 163, 184); BLUE = (125, 175, 255)
@@ -91,7 +91,7 @@ def tts_parts(s, path):
     for k, para in enumerate(paras):
         part = f"{path}.{k}.wav"
         run([PIPER, "--model", VOICE, "--length_scale", channel.LENGTH_SCALE, "--sentence_silence", str(channel.SENTENCE_PAUSE),
-             "--output_file", part], input=para.encode(), stderr=subprocess.DEVNULL)
+             "--output_file", part], input=channel.spoken(para).encode(), stderr=subprocess.DEVNULL)
         with wave.open(part) as w:
             params = params or w.getparams()
             frames += w.readframes(w.getnframes())

@@ -10,11 +10,22 @@ REPO_URL = "https://github.com/rfielding/leanFM"
 BOOK_URL = "https://rfielding.github.io/leanFM-dark.pdf"
 
 # the narrator: one voice, one pace, and a pause after every sentence, paragraph and section
-VOICE = "en_US-lessac-medium"
+VOICE = "en_US-ryan-high"
 LENGTH_SCALE = "1.08"
 SENTENCE_PAUSE, PARAGRAPH_PAUSE, SECTION_PAUSE = 0.5, 1.0, 1.4
 
 CATEGORY_SCIENCE_TECHNOLOGY = "28"
+
+# words the voice misreads, respelled for it alone: the screen and the description keep the real word
+SPOKEN = [(r"\b127\.0\.0\.1\b", "1 27 dot 0 dot 0 dot 1"), (r"\babbrev\b", "a brev"), (r"\beval\b", "ee val"),
+          (r"\bAsync\b", "ay sink"), (r"\bStd\b", "standard"), (r"\bfor ever\b", "forever")]
+
+
+def spoken(text):
+    """A narration as the voice should say it (SPOKEN): the written words stay as they are elsewhere."""
+    for pattern, said in SPOKEN:
+        text = re.sub(pattern, said, text)
+    return text
 
 
 def paragraphs(narration):

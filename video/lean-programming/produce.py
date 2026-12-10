@@ -136,7 +136,7 @@ def _(p):
 
 
 @scene("constructs", "The same constructs, small enough to run, in this episode's own Lean file; make video check compiles it, and each eval is "
-       "followed by what Lean printed. Except with do and match, JSON fields read with their types, equal arguments hashing equally, "
+       "followed by what Lean printed. Except with do and match, JSON fields parsed with their types, equal arguments hashing equally, "
        "and an I O dot Ref keeping two answers.", chapter="The constructs, run")
 def _(p):
     img, d = base("6 · video/lean-programming/Constructs.lean", "The constructs, run", "lake env lean: each #eval and what Lean printed")
