@@ -44,7 +44,10 @@ jobs:
         run: python3 scripts/sandbox_check.py
       # The build cache is saved at the end of the job, after every make step, so it holds the whole
       # library, the book package and .lake/build/include-str.json, the record of each module's
-      # include_str inputs by content. A cache saved before the make steps (lean-action's) lacked it:
+      # include_str inputs by content, and GoServer's own Lean build (its BoardChecks took a minute
+      # rebuilt from nothing while the LeanFM modules it imports were unchanged; it reads no file by
+      # include_str, which Lake does not track, so no other project's build is kept). A cache saved
+      # before the make steps (lean-action's) lacked it:
       # without that record, scripts/invalidate_include_str.py fell back to modification times, which
       # a fresh checkout makes newer than every cached module, and the library was rebuilt every run.
       - uses: actions/cache@v4
@@ -52,6 +55,7 @@ jobs:
           path: |
             .lake
             book/lean/.lake
+            projects/GoServer/.lake
           key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml', 'book/lean/lakefile.toml') }}-${{ github.sha }}
           restore-keys: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'lakefile.toml', 'book/lean/lakefile.toml') }}-
       # elan and the toolchain lean-toolchain names, kept between runs, and installed with retries when
