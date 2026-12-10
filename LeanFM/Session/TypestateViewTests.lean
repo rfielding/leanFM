@@ -61,7 +61,9 @@ def goText : String := include_str "../../projects/GoServer/spec/GoServer.leanfm
 def yOf (svg label : String) : List String :=
   (svg.splitOn ("\">" ++ label ++ "</text>")).dropLast.map fun pre =>
     (((pre.splitOn " y=\"").getLastD "").splitOn "\"").headD ""
-#guard
+/-- Whether GoServer's typestate as Person is drawn as described above; LeanFM/MCPTests.lean runs it
+compiled, as a #guard took 24 s. -/
+def goPersonDrawn : Bool :=
   let person := tsOf goText "Person"
   let svg := str person "svg"
   (str person "reading").startsWith "GoServer as Person: 40 states and 78 transitions" &&

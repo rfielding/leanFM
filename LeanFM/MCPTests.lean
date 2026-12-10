@@ -2,6 +2,7 @@ import LeanFM.MCP
 import LeanFM.CallLimitsHost
 import LeanFM.MCPHost
 import LeanFM.SessionCtl.FaithfulTests
+import LeanFM.Session.TypestateViewTests
 
 open Lean
 open LeanFM.MCP
@@ -835,6 +836,9 @@ set_option maxRecDepth 4096 in
 def main : IO Unit := do
   goServerLogsTests
   faithfulTests
+  unless LeanFM.Session.TypestateViewTests.goPersonDrawn do
+    throw (IO.userError "GoServer as Person: expected 40 states and 78 transitions, more than ten end boxes, names anchored at their end and named steps at six or more heights")
+  IO.println "ok: GoServer as Person draws 40 states and 78 transitions, its end boxes, and its named steps apart"
   let initialized ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
   assertContains "MCP initialization supplies durable book instructions" initialized.body "durable agent context"
   assertContains "MCP negotiates a protocol version" initialized.body "2025-06-18"
