@@ -42,9 +42,8 @@ def draft : Json := Id.run do
 def spec : LGraph := (modelOfDraft draft).toOption.getD default
 def ts : Typestates := typestates spec
 
--- every faithful rule is proved by session_ctl's checker over the protocol itself
-#guard (rules ts).all fun (_, f) =>
-  str (ctl [("formula", Json.str (Dag.ofFormula f).toSexpr)]) "verdict" == "proved"
+-- every faithful rule is proved by session_ctl's checker over the protocol itself: LeanFM/MCPTests.lean
+-- checks it compiled, as a #guard took 15 s
 
 /-- The faithful rules decided by the CTL checker over a draft: the reference the walk must agree with. -/
 def rulesHold (d : Json) : Bool :=
@@ -79,8 +78,8 @@ def walkSays (d : Json) : Bool := match modelOfDraft d with
 
 #guard ts.deterministic
 #guard mutants.length > 100
--- the walk and the CTL checker agree on every copy: faithful exactly when the rules hold
-#guard mutants.all fun d => walkSays d == rulesHold d
+-- the walk and the CTL checker agree on every copy, faithful exactly when the rules hold: checked
+-- compiled by LeanFM/MCPTests.lean, which imports these copies
 -- and most copies do change the behaviour, so both catch them
 #guard (mutants.filter (fun d => !walkSays d)).length > 90
 -- the walk and the refinement agree too

@@ -1,6 +1,7 @@
 import LeanFM.MCP
 import LeanFM.CallLimitsHost
 import LeanFM.MCPHost
+import LeanFM.SessionCtl.FaithfulTests
 
 open Lean
 open LeanFM.MCP
@@ -813,9 +814,27 @@ def goServerLogsTests : IO Unit := do
     throw (IO.userError s!"GoServer's simulated logs conform: expected at least 3 to fit and all to conform, got {answers}")
   IO.println s!"ok: GoServer's simulated logs conform ({fits.length} of 6 seeds fit the argument limit)"
 
+open LeanFM.SessionCtl.FaithfulTests in
+/-- The faithful checks of LeanFM's own protocol that are too slow as #guards (selfhost.session.faithful),
+over FaithfulTests' draft, rules and broken copies, compiled here: every rule is proved by
+session_ctl's checker over the protocol, and on every broken copy the walk says faithful exactly
+when the CTL checker proves every rule (as #guards, 18 s). -/
+def faithfulTests : IO Unit := do
+  let rs := LeanFM.SessionCtl.Faithful.rules ts
+  unless rs.length == 36 do throw (IO.userError s!"faithful rules of LeanFM's draft: expected 36, got {rs.length}")
+  for (name, f) in rs do
+    let v := str (ctl [("formula", Json.str (LeanFM.Logic.Dag.ofFormula f).toSexpr)]) "verdict"
+    unless v == "proved" do throw (IO.userError s!"faithful rule {name} over LeanFM's protocol: {v}")
+  IO.println s!"ok: every one of the {rs.length} faithful rules of LeanFM's draft is proved by session_ctl"
+  let differ := mutants.filter fun d => walkSays d != rulesHold d
+  unless differ.isEmpty do
+    throw (IO.userError s!"the walk and the CTL checker disagree on {differ.length} of {mutants.length} broken copies")
+  IO.println s!"ok: the walk and the CTL checker agree on all {mutants.length} broken copies of LeanFM's draft"
+
 set_option maxRecDepth 4096 in
 def main : IO Unit := do
   goServerLogsTests
+  faithfulTests
   let initialized ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
   assertContains "MCP initialization supplies durable book instructions" initialized.body "durable agent context"
   assertContains "MCP negotiates a protocol version" initialized.body "2025-06-18"
