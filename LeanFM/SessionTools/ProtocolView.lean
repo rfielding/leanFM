@@ -802,7 +802,8 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
           | some n => toJson n.first
           | none => Json.null
         -- what the protocol already says may follow each label (its transition rule), offered as EARS
-        let questions := (offersOf p r.unnamed).map fun (l, follows, offer) =>
+        -- one state graph for the follows and the verdicts, as openspec_check shares it (wholeDraft)
+        let questions := (offersOf p r.unnamed (some (wholeDraft args))).map fun (l, follows, offer) =>
           let w := followsText follows
           let said := if w.isEmpty then "" else " " ++ w
           match offer with
