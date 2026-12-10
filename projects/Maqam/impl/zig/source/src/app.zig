@@ -4752,26 +4752,6 @@ fn pitchClass(p: Pitch) i8 {
 
 const Word = struct { start: usize, end: usize, text: []const u8 };
 
-fn wordsWithSpans(gpa: Allocator, input: []const u8) Allocator.Error![]Word {
-    var out: std.ArrayList(Word) = .empty;
-    errdefer out.deinit(gpa);
-    var start: ?usize = null;
-    var i: usize = 0;
-    while (i < input.len) {
-        const ws = rs.wsLen(input, i);
-        if (ws > 0) {
-            if (start) |s| try out.append(gpa, .{ .start = s, .end = i, .text = input[s..i] });
-            start = null;
-            i += ws;
-        } else {
-            if (start == null) start = i;
-            i += 1;
-        }
-    }
-    if (start) |s| try out.append(gpa, .{ .start = s, .end = input.len, .text = input[s..] });
-    return out.toOwnedSlice(gpa);
-}
-
 const BodyRef = struct { start: usize };
 
 fn commandBodyForCompletion(input: []const u8) ?BodyRef {

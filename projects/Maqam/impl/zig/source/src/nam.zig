@@ -1069,10 +1069,6 @@ const Gating = struct {
     secondary: Activation,
     bottleneck: usize,
 
-    fn inputRows(self: Gating) usize {
-        return if (self.mode == .none) self.bottleneck else 2 * self.bottleneck;
-    }
-
     fn processBlock(self: Gating, z: []const f32, out: []f32, n: usize) void {
         const bn = self.bottleneck;
         switch (self.mode) {

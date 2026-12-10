@@ -297,10 +297,6 @@ pub const Plan = struct {
     fn entryBpm(self: *const Plan, e: RenderEntry) f64 {
         return self.occs[e.occ].bpm;
     }
-    fn entrySustain(self: *const Plan, e: RenderEntry) f64 {
-        return self.occs[e.occ].sustain;
-    }
-
     /// The Rust `snap.get(&jump_id)`: (pass, times) of the (last) jump row with that id.
     fn snapGet(self: *const Plan, phrases: []const Phrase, occ: usize, jump_id: usize) ?struct { usize, usize } {
         const n = self.jump_rows.len;
