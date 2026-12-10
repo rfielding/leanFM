@@ -39,7 +39,7 @@ two directories up):
 make spec-check     # compile and validate the Lean specification
 make views          # regenerate renders/ from the requirements
 make app-check      # go vet, go test -race
-make run            # three replicas + web app on 127.0.0.1:8082
+make run            # three replicas + web apps on 127.0.0.1:8082-8084
 make browser-check  # (second terminal) two concurrent browser sessions
 make book           # this book, light and dark
 \end{Verbatim}
@@ -84,10 +84,12 @@ three), and \texttt{kv-2}'s acceptance arrives after the answer.}
 
 \section{Runtime}
 \texttt{source/runtime.py} is the \texttt{Runtime} actor: it starts
-\texttt{kv-0}, \texttt{kv-1}, \texttt{kv-2} on ports 9100--9102 and the web
-app on 8082, records its own process identity, and stops only that process.
-With \texttt{DEBUG=1}, the default of \texttt{make run}, the web app and the
-replicas append LeanFM event lines to \texttt{events/events.log}.
+\texttt{kv-0}, \texttt{kv-1}, \texttt{kv-2} on ports 9100--9102 and the three
+web app instances the requirements declare, \texttt{web-0} to \texttt{web-2}
+on 8082--8084, records its own process identity, and stops only that process.
+The browser check sends session A through \texttt{web-0} and session B
+through \texttt{web-1}. With \texttt{DEBUG=1}, the default of
+\texttt{make run}, the web apps and the replicas append LeanFM event lines to \texttt{events/events.log}.
 
 \chapter{Running it}
 \texttt{source/browser\_check.py} opens two independent browser sessions
@@ -143,8 +145,6 @@ they should be fixed:
   code re-accepts every recovered slot at both, so its run does not fit the
   protocol as written. The protocol or the code has to change before the
   run can be checked against it.
-\item The requirements declare three \texttt{WebApp} instances; the runtime
-  starts one.
 \item Go tests cover envelope round trips and truncated frames, not message
   loss, duplication, delay or reordering. The two-island chapter checks these
   for one slot in a model; the Go replicas still talk over one TCP-style

@@ -81,11 +81,12 @@ func replica(args []string) {
 }
 func web(args []string) {
 	f := flag.NewFlagSet("web", flag.ExitOnError)
+	id := f.String("id", "web-0", "web app instance id, the actor its events name")
 	addr := f.String("addr", "127.0.0.1:8088", "HTTP listen address")
 	replicas := f.String("replicas", "127.0.0.1:9100,127.0.0.1:9101,127.0.0.1:9102", "comma-separated replica addresses, the stable leader first")
 	tracePath := f.String("trace", "", "optional LeanFM event log path")
 	f.Parse(args)
-	tr, e := trace.Open(*tracePath, "web")
+	tr, e := trace.Open(*tracePath, *id)
 	if e != nil {
 		log.Fatal(e)
 	}
@@ -101,7 +102,7 @@ func web(args []string) {
 		defer done()
 		srv.Shutdown(shutdown)
 	}()
-	log.Printf("web app listening on http://%s", *addr)
+	log.Printf("web app %s listening on http://%s", *id, *addr)
 	if e = srv.ListenAndServe(); e != nil && e != http.ErrServerClosed {
 		log.Fatal(e)
 	}

@@ -26,7 +26,7 @@ make spec-check     # compile + validate the Lean spec, derive spec/tasks.json
 make views          # regenerate renders/ from the requirements
 make app-check      # go vet + go test -race
 make log-check      # a run's LeanFM event log follows QuorumWrite and Recovery
-make run            # kv-0..kv-2 on 9100-9102, web app on http://127.0.0.1:8082
+make run            # kv-0..kv-2 on 9100-9102, web-0..web-2 on http://127.0.0.1:8082-8084
 make browser-check  # in a second terminal: two concurrent browser sessions
 make book           # light and dark PDFs
 make stop

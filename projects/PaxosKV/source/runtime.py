@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Requirement refs: actor:Runtime; spec/runtime.json.
 
-Supervises one Paxos KV deployment: three replicas and one web app, all owned
-by this project root. `run` stays in the foreground; `stop` signals only the
+Supervises one Paxos KV deployment: three replicas and three web app instances
+(web-0..web-2 on PAXOS_WEB_PORT and the two ports after it, as the requirements'
+WebApp population says), all owned by this project root. `run` stays in the foreground; `stop` signals only the
 process recorded by this project.
 """
 import fcntl
@@ -21,6 +22,7 @@ EVENTS = ROOT / 'events'
 RECORD = CACHE / 'app-process.json'
 BINARY = CACHE / 'paxos-kv'
 REPLICAS = [('kv-0', 9100), ('kv-1', 9101), ('kv-2', 9102)]
+WEBS = 3  # the WebApp population in spec/Requirements.lean
 
 
 def start_time(pid):
@@ -92,10 +94,12 @@ def run():
                      '-data', str(data)] + trace,
                     cwd=SOURCE, start_new_session=True))
             replicas = ','.join(f'127.0.0.1:{p}' for _, p in REPLICAS)
-            processes.append(subprocess.Popen(
-                [str(BINARY), 'web', '-addr', f'127.0.0.1:{port}', '-replicas', replicas] + trace,
-                cwd=SOURCE, start_new_session=True))
-            print(f'PaxosKV: http://127.0.0.1:{port}/  (replicas {replicas})', flush=True)
+            webs = [f'http://127.0.0.1:{port + i}/' for i in range(WEBS)]
+            for i in range(WEBS):
+                processes.append(subprocess.Popen(
+                    [str(BINARY), 'web', '-id', f'web-{i}', '-addr', f'127.0.0.1:{port + i}', '-replicas', replicas] + trace,
+                    cwd=SOURCE, start_new_session=True))
+            print(f'PaxosKV: {" ".join(webs)}  (replicas {replicas})', flush=True)
             # Any member exiting ends the deployment; stopping one replica on
             # purpose is done with `kill` on that replica, not through here.
             while all(process.poll() is None for process in processes):
