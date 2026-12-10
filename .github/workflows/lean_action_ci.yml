@@ -85,6 +85,17 @@ jobs:
         run: |
           make zig-toolchain
           echo "$PWD/.toolchains/zig" >> "$GITHUB_PATH"
+      # Zig's build caches, kept for an unchanged Zig port: compiled from nothing, its release build
+      # and tests took four and a half minutes of every run. The key is every file of the port, the
+      # fixtures and .mq files its tests read at run time included (Zig keeps a passed test run as
+      # passed while its binary is unchanged), with no fallback, so a changed port starts a fresh
+      # cache and old entries never pile up beside the Lake cache.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/zig
+            projects/Maqam/impl/zig/source/.zig-cache
+          key: zig-${{ runner.os }}-${{ hashFiles('projects/Maqam/impl/zig/source/**') }}
       - run: cp book/main-dark.pdf book/main.pdf
       # the long tier: every step of make check (clause selfhost.build.changed-tests)
       - name: Run every check (make check's steps)
