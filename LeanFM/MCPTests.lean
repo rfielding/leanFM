@@ -158,6 +158,13 @@ def projectFilesTests : IO Unit := do
   expect "a suggesting session_ctl asked again with the same arguments is answered kept, the same"
     (sc s2 "cache" == Json.str "kept" && sc s1 "cache" != Json.str "kept" && sc s1 "suggestions" == sc s2 "suggestions")
   expect "a kept suggestion is never answered for other arguments" (sc s3 "cache" != Json.str "kept")
+  -- a protocol view with no run is kept by its arguments (selfhost.session.load)
+  let v1 ← call "protocol_view" (Json.mkObj [("lean", Json.str ask)])
+  let v2 ← call "protocol_view" (Json.mkObj [("lean", Json.str ask)])
+  let v3 ← call "protocol_view" (Json.mkObj [("lean", Json.str (ask.replace "A from" "B from"))])
+  expect "a protocol view asked again with the same arguments is answered kept, the same drawing"
+    (sc v2 "cache" == Json.str "kept" && sc v1 "cache" != Json.str "kept" && sc v1 "drawing" == sc v2 "drawing")
+  expect "a kept protocol view is never answered for other text" (sc v3 "cache" != Json.str "kept")
   -- every CTL answer states its assumptions (selfhost.mcp.logic.assumptions-stated)
   let sf ← call "session_ctl" (Json.mkObj [("lean", Json.str ask), ("formula", Json.str "(stronglyImplies (on Q) (inevitably (on A)))")])
   expect "session_ctl over a formula begins its reading with the assumptions it was checked under"

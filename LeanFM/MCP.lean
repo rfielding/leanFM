@@ -785,9 +785,24 @@ theme; a recorded log's text is among the arguments, so a log that grew is a new
 initialize keptRuns : IO.Ref (Array (UInt64 × LeanFM.SessionTools.RunCtx)) ← IO.mkRef #[]
 def keptRunCount : Nat := 8
 
+/-- protocol_view answers with no run (source possible), at most 8, keyed by a hash of the whole
+arguments' text: ProjectView.protocolArgs has put the file's text, its checked requirements and the
+handler machines among them, so a changed file is a new key (selfhost.session.load). -/
+initialize keptViews : IO.Ref (Array (UInt64 × Json)) ← IO.mkRef #[]
+
 def protocolViewCached (args : Json) : IO (Except String Json) := do
   if (args.getObjValAs? String "source").toOption.getD "possible" == "possible" then
-    return toolResult "protocol_view" args
+    let room := LeanFM.CallLimits.get args "resultChars"
+    let key := hash args.compress
+    if let some (_, j) := (← keptViews.get).find? (·.1 == key) then
+      return .ok (logicResult "protocol_view" (.ok (j.setObjVal! "cache" (Json.str "kept"))) room)
+    match LeanFM.SessionTools.protocolView args with
+    | .ok j =>
+      keptViews.modify fun ks =>
+        let ks := ks.push (key, j)
+        if ks.size > keptRunCount then ks.extract (ks.size - keptRunCount) ks.size else ks
+      return .ok (logicResult "protocol_view" (.ok j) room)
+    | .error e => return .ok (logicResult "protocol_view" (.error e) room)
   let key := hash (LeanFM.SessionTools.runKey args).compress
   let held := ((← keptRuns.get).find? (·.1 == key)).map (·.2)
   match LeanFM.SessionTools.protocolViewWith args held with
