@@ -48,9 +48,12 @@ REQ_CHECK = os.path.join(".lake", "build", "bin", "leanfm-requirements-check")
 
 
 def project_code(path):
-    """The project whose own code a path is (projects/P/source|spec|impl/..., not generated), else None."""
+    """The project whose own code a path is (projects/P/source|spec|impl|scripts/..., or its Makefile, not
+    generated), else None: its make check runs what is under scripts/ and reads its Makefile."""
     parts = path.split("/")
-    if len(parts) > 3 and parts[0] == "projects" and parts[2] in ("source", "spec", "impl") and not generated(path):
+    if len(parts) == 3 and parts[0] == "projects" and parts[2] == "Makefile":
+        return parts[1]
+    if len(parts) > 3 and parts[0] == "projects" and parts[2] in ("source", "spec", "impl", "scripts") and not generated(path):
         return parts[1]
     return None
 
@@ -424,7 +427,9 @@ def self_test():
     assert ("Maqam's make check", ["make", "--no-print-directory", "-C", "projects/Maqam", "check"]) in \
         by_kind(["projects/Maqam/spec/Maqam.leanfm"])[0], "a project without a test target runs its check"
     assert "projects/GoServer/source/claims.go" in pcov and "projects/GoServer/spec/generated/Payload.lean" in pcov
-    assert "projects/GoServer/README.md" not in pcov, "a file outside source/, spec/ and impl/ is not the project's code"
+    assert "projects/GoServer/README.md" not in pcov, "a file outside source/, spec/, impl/, scripts/ and its Makefile is not the project's code"
+    assert {"projects/IslandUploads/scripts/busy_log.py", "projects/IslandUploads/Makefile"} <= set(by_kind(["projects/IslandUploads/scripts/busy_log.py", "projects/IslandUploads/Makefile"])[1]), \
+        "a project's scripts and Makefile are its code"
     assert not any(l.endswith("make check") for l, _ in by_kind(["projects/NoSuch/source/x.go"])[0]), "no Makefile, no check"
     # a failing run keeps its transcript; negative: a passing run leaves the last failure's alone
     global FAILED_FILE, FAILURE_LOG
