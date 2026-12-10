@@ -414,11 +414,12 @@ def _(p):
        "On a small counter, it names the first bad state, or says the search was incomplete.", chapter="TLC's configuration in Lean")
 def _(p):
     img, d = base("22 · TLC's configuration", "INIT, NEXT, CONSTRAINT, INVARIANT", "a Model in Lean, Board.cfg in TLA+")
-    code(d, 80, 240, 1200, 300, "projects/GoServer/spec/BoardChecks.lean", BRD["model2"], 23)
-    code(d, 1320, 240, W - 1400, 300, "Board.cfg", [l for l in BRD["cfg"] if l.strip()], 26)
+    code(d, 80, 225, W - 160, 165, "projects/GoServer/spec/GoServer.leanfm: the message bound to its Lean function", BRD["binding"], 22)
+    code(d, 80, 405, 1200, 215, "projects/GoServer/spec/BoardChecks.lean", BRD["model2"], 21)
+    code(d, 1320, 405, W - 1400, 215, "Board.cfg", [l for l in BRD["cfg"] if l.strip()], 20)
     ex = region("explore")
     small = ex[ex.index(next(l for l in ex if l.startswith("def run"))):]
-    code(d, 80, 580, W - 160, 450, "the same, small (Constructs.lean): (states, steps, failures, firstFailure, fired, complete)", small, 21)
+    code(d, 80, 635, W - 160, 410, "the same, small (Constructs.lean): (states, steps, failures, firstFailure, fired, complete)", small, 21)
     img.save(p)
 
 
