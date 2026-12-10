@@ -2301,10 +2301,13 @@ test "render default.mq ends at its stop row" {
     const gpa = testing.allocator;
     const text = try std.Io.Dir.cwd().readFileAlloc(testing.io, "default.mq", gpa, .limited(1 << 20));
     defer gpa.free(text);
-    const r = try render(gpa, testing.io, text, 1, 48_000);
+    // the length in seconds is what this checks, so a quarter of the live rate keeps the claim and
+    // a Debug build renders the whole song four times sooner
+    const rate = 12_000;
+    const r = try render(gpa, testing.io, text, 1, rate);
     defer r.deinit(gpa);
     const s = r.ok;
-    try testing.expect(s.len > 48_000 * 5 and s.len < 48_000 * render_cap_seconds);
+    try testing.expect(s.len > rate * 5 and s.len < rate * render_cap_seconds);
     var peak: f32 = 0;
     for (s) |x| {
         try testing.expect(std.math.isFinite(x));

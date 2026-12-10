@@ -2396,7 +2396,9 @@ test "fuzz: truncated and mutated fixtures never crash" {
 
 test "ReleaseFast timing: 48000 samples through each fixture" {
     // Three ways: one processBuffer call (MAX_BLOCK chunks), 256-frame callbacks, and
-    // processSample per sample (as the maqam-live audio callback does).
+    // processSample per sample (as the maqam-live audio callback does). It checks nothing and prints
+    // only in ReleaseFast; each fixture's output is checked by the differential tests.
+    if (@import("builtin").mode != .fast) return error.SkipZigTest;
     const names = [_][]const u8{ "tiny_wavenet_a1", "tiny_wavenet_a1_gated", "tiny_wavenet_a2", "tiny_wavenet_condition_dsp", "tiny_lstm", "marshall_jcm800" };
     const buf = try testing.allocator.alloc(f32, 48000);
     defer testing.allocator.free(buf);
@@ -2424,6 +2426,6 @@ test "ReleaseFast timing: 48000 samples through each fixture" {
             const ns = t0.durationTo(std.Io.Timestamp.now(testing.io, .awake)).nanoseconds;
             m.* = @as(f64, @floatFromInt(ns)) / 1e6;
         }
-        if (@import("builtin").mode == .fast) std.debug.print("nam timing ({s}) {s}: 48000 samples in {d:.2} ms (one call), {d:.2} ms (256-frame blocks), {d:.2} ms (per sample)\n", .{ @tagName(@import("builtin").mode), name, ms[0], ms[1], ms[2] });
+        std.debug.print("nam timing ({s}) {s}: 48000 samples in {d:.2} ms (one call), {d:.2} ms (256-frame blocks), {d:.2} ms (per sample)\n", .{ @tagName(@import("builtin").mode), name, ms[0], ms[1], ms[2] });
     }
 }
