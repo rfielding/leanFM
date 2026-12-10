@@ -162,7 +162,7 @@ def assemble(OUT, WORK):
     ep = channel.load_episode(ep_dir) if os.path.exists(os.path.join(ep_dir, "episode.json")) else None
     if ep and not any(i == "references" for i, _, _ in scenes):
         scenes.append(references_scene(ep)); chapter_names["references"] = "References"
-    parts, voice_at, t, chapters = [], [], 0.0, []
+    parts, voice_at, t, chapters, timed = [], [], 0.0, [], []
     for id, narration, fn in scenes:
         png = os.path.join(WORK, f"{id}.png")
         if only:
@@ -180,9 +180,14 @@ def assemble(OUT, WORK):
             run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS), "-t", f"{secs:.3f}",
                  "-i", png, "-vf", fade, "-c:v", "libx264", "-preset", "medium", "-crf", "20", mp4])
         chapters.append((t, "Introduction" if not chapters else chapter_names.get(id, id)))
-        voice_at.append((wav, t + LEAD)); parts.append(mp4); t += secs
+        voice_at.append((wav, t + LEAD)); parts.append(mp4)
+        timed.append({"id": id, "start": round(t, 3), "secs": round(secs, 3), "narration": narration.replace("_", " "),
+                      "spoken": channel.spoken(narration.replace("_", " "))})
+        t += secs
         print(f"{id}: {secs:.1f}s")
     if only: return
+    # each scene's place in the video and its words, for video/listen.py
+    json.dump(timed, open(os.path.join(WORK, "scenes.json"), "w"), indent=1, ensure_ascii=False)
     video = os.path.join(WORK, "video.mp4")
     with open(os.path.join(WORK, "parts.txt"), "w") as f:
         for p in parts: f.write(f"file '{p}'\n")

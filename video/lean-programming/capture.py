@@ -168,7 +168,10 @@ def counts():
                      ["initialize … IO.Ref", n(r"^initialize \w+ : IO\.Ref")],
                      ["IO.asTask", n(r"IO\.asTask")],
                      ["#guard", n(r"^\s*#guard")],
-                     ["theorem", n(r"^\s*(?:private )?theorem ")]]}
+                     ["theorem", n(r"^\s*(?:private )?theorem ")],
+                     ["Fin", n(r"\bFin\b")],
+                     ["by decide", n(r"\bby decide\b")],
+                     ["native_decide", n(r"\bnative_decide\b")]]}
 
 
 def lean_messages():
@@ -178,6 +181,20 @@ def lean_messages():
     if r.returncode != 0 or any(m["severity"] == "error" for m in msgs):
         fail(f"{rel} does not compile: {r.stdout[-1500:]}")
     return {"text": read(rel), "messages": [{"line": m["pos"]["line"], "text": m["data"]} for m in msgs]}
+
+
+def mistakes():
+    """Each file in mistakes/ must fail to compile; its errors as Lean printed them."""
+    out = {}
+    for f in sorted(os.listdir(os.path.join(D, "mistakes"))):
+        rel = f"video/lean-programming/mistakes/{f}"
+        r = subprocess.run(["lake", "env", "lean", "--json", rel], cwd=ROOT, capture_output=True, text=True)
+        errs = [json.loads(l) for l in r.stdout.splitlines() if l.startswith("{")]
+        errs = [{"line": m["pos"]["line"], "text": m["data"]} for m in errs if m["severity"] == "error"]
+        if r.returncode == 0 or not errs:
+            fail(f"{rel} was meant to fail and compiled")
+        out[f] = {"source": read(rel).splitlines(), "errors": errs}
+    return out
 
 
 def requirements():
@@ -221,6 +238,8 @@ open LeanFM.Session
 #eval let c := model2.check event 100000 [] alternates.formula
   s!"alternates with no assumption: verdict {c.verdict}"
 #eval s!"checks {checks.length}, every verdict as expected {checks.all Checked.ok}"
+#eval s!"centre of an empty board: {repr (onPlayMove (at3 (ofRows ["...", "...", "..."])) { kind := "place", x := 1, y := 1 }).2.1}"
+#eval s!"centre already taken: {repr (onPlayMove (at3 (ofRows ["...", ".1.", "..."])) { kind := "place", x := 1, y := 1 }).2.1}"
 end GoServer.Board
 """
 
@@ -233,8 +252,8 @@ def board():
     src = os.path.join(BUILD, "BoardTail.lean")
     open(src, "w").write(joined)
     r = capped(["lake", "env", "lean", src], cwd=ROOT, timeout=900)
-    printed = [l.strip('"') for l in r.stdout.splitlines() if l.startswith('"')]
-    if r.returncode != 0 or len(printed) != 4:
+    printed = [json.loads(l) for l in r.stdout.splitlines() if l.startswith('"')]
+    if r.returncode != 0 or len(printed) != 6:
         fail(f"spec/Board.lean and spec/BoardChecks.lean with the tail did not elaborate:\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
     sig = read("LeanFM/Session/HandlerExplore.lean")
     return {"binding": lines_from(gs, "protocol PlayMoveP", "handled by GoServer.Board.onPlayMove"),
@@ -244,9 +263,17 @@ def board():
             "assume": definition(read("LeanFM/Session/HandlerCtl.lean"), "structure Assume"),
             "legalOnly": definition(checks, "def legalOnly"),
             "refines": definition(checks, "structure Refines"),
-            "conjecture": definition(checks, "def MoveLawsHold")[:1],
+            "conjecture": definition(checks, "def MoveLawsHold"),
             "cfg": [l for l in read("projects/GoServer/spec/Board.cfg").splitlines() if not l.startswith("\\*")],
-            "printed": printed}
+            "printed": printed,
+            "types": {k: definition(b, k) for k in ("inductive Cell", "inductive Move", "structure State", "def start",
+                                                    "def nextPlayer", "def legal", "instance (s : State n k)", "def decode",
+                                                    "def doPlay", "def onPlayMove")},
+            "laws": {k: definition(checks, k) for k in ("def Plays", "theorem occupied_has_no_result", "theorem deterministic",
+                                                       "theorem not_vacuous", "theorem played_is_plays", "theorem rejected_keeps_state",
+                                                       "theorem play_refines", "theorem refusing_fails")},
+            "checkLaws": lines_from(checks, "#guard checkLaws 2 2", count=4),
+            "library": {k: definition(read("LeanFM/Session/Handler.lean"), k) for k in ("abbrev Action", "def handler", "theorem handler_cases")}}
 
 
 def tlc():
@@ -273,7 +300,7 @@ def main():
             fail(f"{need} is not built; run make build")
     os.makedirs(DATA, exist_ok=True)
     os.makedirs(BUILD, exist_ok=True)
-    out = {"server": server_code(), "tcp": tcp_exchange(), "counts": counts(), "lean": lean_messages(),
+    out = {"server": server_code(), "tcp": tcp_exchange(), "counts": counts(), "lean": lean_messages(), "mistakes": mistakes(),
            "requirements": requirements(), "ctl": ctl(), "board": board(), "tlc": tlc()}
     save(os.path.join(DATA, "capture.json"), out)
     print(scrub(f"captured the server's code, one TCP exchange ({out['tcp']['bytes']} bytes back), "

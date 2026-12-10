@@ -1,12 +1,15 @@
 # Lean as a programming language
 
-`lean-programming.mp4` (about six minutes): LeanFM's server followed from the TCP socket to an MCP
-tool (Std.Async.TCP, bind, listen and a `partial def` accept loop in `Server.lean`; a receive racing a
-timer; the `/mcp` route; `dispatchJsonCore` in `LeanFM/MCP.lean`; the `initialize`d `IO.Ref` caches),
-one real request written to the socket, the same constructs run in `Constructs.lean`, and their use
-across LeanFM counted. Then the temporal parts as CTL over PaxosKV's protocols (strong and weak
-implication, `allowing (crashed R)`), and the TLA-like parts in Lean: `handled by`, `exploreHandler`
-configured as TLC is, beside TLC run on `Board.tla`, and `Assume`; and what is not covered.
+`lean-programming.mp4` (about eight minutes): LeanFM's server followed from the TCP socket to an MCP
+tool (`Server.lean`, `LeanFM/MCP.lean`), one real request written to the socket, and the constructs
+it uses run in `Constructs.lean` and counted across LeanFM. Then dependent types, where proof code and
+application code meet: `Fin` and indexing with no run-time check (the compiled code Lean prints, with
+its erased proofs), a proof as a structure field, decoding a move from JSON into a proof in GoServer's
+board, a return type that depends on an argument, propositions as types, a function and a theorem
+about the same function side by side (in `Constructs.lean`, LeanFM's handler library and GoServer's
+handler), decide against a proof, and where proving stops. Then the temporal parts as CTL over
+PaxosKV's protocols, the TLA-like parts in Lean (`exploreHandler` beside TLC, `Assume`), and what is
+not covered. `mistakes/` holds the files the video shows failing to compile.
 
     make video-lean-programming          # capture, then render
     make video-episode TARGET=lean-programming   # the same, then the publishing dry run
@@ -16,6 +19,7 @@ configured as TLC is, beside TLC run on `Board.tla`, and `Assume`; and what is n
 changes the video or stops the capture. It starts `leanfm-server` on a port the system picks for the
 exchange, serves LeanFM over stdio for the CTL answers, elaborates GoServer's board files with a tail
 that prints the exploration, and runs TLC. `produce.py` draws only what `data/capture.json` holds,
-with `video/scenes.py`. `make video-check` compiles `Constructs.lean`.
+with `video/scenes.py`. `make video-check` compiles `Constructs.lean`. The make target ends with `video/listen.py`, which
+transcribes the render and fails on a scene whose words were garbled or dropped.
 
 Source: github.com/rfielding/leanFM. Book: rfielding.github.io/leanFM-dark.pdf.

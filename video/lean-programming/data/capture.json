@@ -154,11 +154,23 @@
    [
     "theorem",
     172
+   ],
+   [
+    "Fin",
+    6
+   ],
+   [
+    "by decide",
+    5
+   ],
+   [
+    "native_decide",
+    154
    ]
   ]
  },
  "lean": {
-  "text": "import Lean.Data.Json\nimport LeanFM.Session.HandlerExplore\n\n/-! # The Lean the server is written in, small enough to run\n\nThe video \"Lean as a programming language\" shows LeanFM's server (Server.lean, LeanFM/MCP.lean)\nand then these small copies of the same constructs, each with what Lean prints for it. make\nvideo-check compiles this file; capture.py saves Lean's own messages for it. -/\n\nopen Lean\n\nnamespace LeanProgramming\n\n--@scene except\n/-- A port read from text, as Server.lean's configuredPort reads LEANFM_PORT: `Except` carries\nthe error, `do` sequences the steps, `match` takes the `Option` apart. -/\ndef port (raw : String) : Except String UInt16 := do\n  match raw.toNat? with\n  | some p =>\n      if p \u2264 65535 then pure (UInt16.ofNat p)\n      else throw \"the port must be between 0 and 65535\"\n  | none => throw \"the port must be a decimal number\"\n\n#eval port \"8080\"\n#eval port \"99999\"\n#eval port \"http\"\n--@end\n\n--@scene json\n/-- A tool call's arguments, as MCP's tools/call carries them. -/\ndef args : Json := Json.mkObj [(\"formula\", \"(possibly (on PutResponse))\"), (\"states\", 100)]\n\n#eval args.compress\n#eval args.getObjValAs? String \"formula\"\n#eval args.getObjValAs? Nat \"states\"\n#eval (args.getObjVal? \"missing\").isOk\n-- the cache key protocolViewCached uses: a hash of the arguments' text\n#eval hash args.compress == hash (Json.mkObj [(\"formula\", \"(possibly (on PutResponse))\"), (\"states\", 100)]).compress\n--@end\n\n--@scene ref\n/-- Keep at most two answers, newest last, as MCP.lean keeps its views and runs (keptRunCount 8). -/\ndef keep (cache : IO.Ref (Array (UInt64 \u00d7 String))) (key : UInt64) (answer : String) : IO Unit :=\n  cache.modify fun ks =>\n    let ks := ks.push (key, answer)\n    if ks.size > 2 then ks.extract (ks.size - 2) ks.size else ks\n\n#eval show IO _ from do\n  let cache \u2190 IO.mkRef #[]\n  for k in [1, 2, 3] do keep cache k s!\"answer {k}\"\n  return (\u2190 cache.get)\n--@end\n\n--@scene explore\n/-- A handler: state and one message to the next state and a reply. -/\ndef counter (n : Nat) : String \u2192 Nat \u00d7 String\n  | \"inc\" => (n + 1, \"ok\")\n  | _ => (0, \"reset\")\n\n/-- TLC's configuration, as exploreHandler's arguments: the messages offered in each state, the\nCONSTRAINT (expand only n < 5), the INVARIANT, the replies counted, the start and the bound. -/\ndef run (inv : Nat \u2192 Bool) (bound : Nat) :=\n  let r := LeanFM.Session.exploreHandler counter (fun _ => [\"inc\", \"reset\"]) (\u00b7 < 5) inv (\u00b7 == \"reset\") 0 bound\n  (r.states, r.steps, r.failures, r.firstFailure, r.fired, r.complete)\n\n#eval run (\u00b7 \u2264 5) 100   -- every state within the constraint expanded: complete\n#eval run (\u00b7 < 5) 100   -- the invariant fails, and the first state that breaks it is named\n#eval run (\u00b7 \u2264 5) 3     -- the bound is full first: incomplete, never \"no failures\" by accident\n--@end\n\nend LeanProgramming\n",
+  "text": "import Lean.Data.Json\nimport LeanFM.Session.HandlerExplore\n\n/-! # The Lean the server is written in, small enough to run\n\nThe video \"Lean as a programming language\" shows LeanFM's server (Server.lean, LeanFM/MCP.lean)\nand then these small copies of the same constructs, each with what Lean prints for it. make\nvideo-check compiles this file; capture.py saves Lean's own messages for it. -/\n\nopen Lean\n\nnamespace LeanProgramming\n\n--@scene except\n/-- A port read from text, as Server.lean's configuredPort reads LEANFM_PORT: `Except` carries\nthe error, `do` sequences the steps, `match` takes the `Option` apart. -/\ndef port (raw : String) : Except String UInt16 := do\n  match raw.toNat? with\n  | some p =>\n      if p \u2264 65535 then pure (UInt16.ofNat p)\n      else throw \"the port must be between 0 and 65535\"\n  | none => throw \"the port must be a decimal number\"\n\n#eval port \"8080\"\n#eval port \"99999\"\n#eval port \"http\"\n--@end\n\n--@scene json\n/-- A tool call's arguments, as MCP's tools/call carries them. -/\ndef args : Json := Json.mkObj [(\"formula\", \"(possibly (on PutResponse))\"), (\"states\", 100)]\n\n#eval args.compress\n#eval args.getObjValAs? String \"formula\"\n#eval args.getObjValAs? Nat \"states\"\n#eval (args.getObjVal? \"missing\").isOk\n-- the cache key protocolViewCached uses: a hash of the arguments' text\n#eval hash args.compress == hash (Json.mkObj [(\"formula\", \"(possibly (on PutResponse))\"), (\"states\", 100)]).compress\n--@end\n\n--@scene ref\n/-- Keep at most two answers, newest last, as MCP.lean keeps its views and runs (keptRunCount 8). -/\ndef keep (cache : IO.Ref (Array (UInt64 \u00d7 String))) (key : UInt64) (answer : String) : IO Unit :=\n  cache.modify fun ks =>\n    let ks := ks.push (key, answer)\n    if ks.size > 2 then ks.extract (ks.size - 2) ks.size else ks\n\n#eval show IO _ from do\n  let cache \u2190 IO.mkRef #[]\n  for k in [1, 2, 3] do keep cache k s!\"answer {k}\"\n  return (\u2190 cache.get)\n--@end\n\n--@scene explore\n/-- A handler: state and one message to the next state and a reply. -/\ndef counter (n : Nat) : String \u2192 Nat \u00d7 String\n  | \"inc\" => (n + 1, \"ok\")\n  | _ => (0, \"reset\")\n\n/-- TLC's configuration, as exploreHandler's arguments: the messages offered in each state, the\nCONSTRAINT (expand only n < 5), the INVARIANT, the replies counted, the start and the bound. -/\ndef run (inv : Nat \u2192 Bool) (bound : Nat) :=\n  let r := LeanFM.Session.exploreHandler counter (fun _ => [\"inc\", \"reset\"]) (\u00b7 < 5) inv (\u00b7 == \"reset\") 0 bound\n  (r.states, r.steps, r.failures, r.firstFailure, r.fired, r.complete)\n\n#eval run (\u00b7 \u2264 5) 100   -- every state within the constraint expanded: complete\n#eval run (\u00b7 < 5) 100   -- the invariant fails, and the first state that breaks it is named\n#eval run (\u00b7 \u2264 5) 3     -- the bound is full first: incomplete, never \"no failures\" by accident\n--@end\n\n--@scene fin\n-- `Fin n` is a type that depends on a value: the numbers below `n`. Its second field is a proof.\n#print Fin\n\ndef seats : List (Fin 3) := List.finRange 3\n#eval seats\n-- 3 is not below 3: the proof `decide` was asked for is false, so this term has no type\n#check_failure (\u27e83, by decide\u27e9 : Fin 3)\n--@end\n\n--@scene index\n-- A vector of exactly three: index 2 needs no check at run time, the type already proved it.\nset_option trace.compiler.ir.result true in\ndef third (v : Vector Nat 3) : Nat := v[2]\n\n-- An array of any size: index 2 must be checked, and a default given.\nset_option trace.compiler.ir.result true in\ndef thirdOr0 (a : Array Nat) : Nat := a[2]?.getD 0\n\n#eval third #v[10, 20, 30]\n#eval thirdOr0 #[10, 20]\n--@end\n\n--@scene port\n/-- A structure whose second field is a proof: a `Port` cannot hold 99999. -/\nstructure Port where\n  val : Nat\n  ok : val \u2264 65535\n\n/-- The one check, at the edge, where the number arrives: it yields the proof the structure needs. -/\ndef Port.ofNat? (n : Nat) : Option Port :=\n  if h : n \u2264 65535 then some \u27e8n, h\u27e9 else none\n\n#eval (Port.ofNat? 8080).map (\u00b7.val)\n#eval (Port.ofNat? 99999).map (\u00b7.val)\n\n-- At run time the proof is gone: a Port is passed as its number alone.\nset_option trace.compiler.ir.result true in\ndef Port.next (p : Port) : Nat := p.val + 1\n--@end\n\n--@scene depends\n/-- A type computed from a value. -/\ndef Field : Bool \u2192 Type\n  | true => Nat\n  | false => String\n\n/-- A function whose return type depends on its argument. -/\ndef defaultOf : (b : Bool) \u2192 Field b\n  | true => (0 : Nat)\n  | false => (\"none\" : String)\n\n#eval defaultOf true\n#eval defaultOf false\n#check defaultOf true\n#check defaultOf false\n--@end\n\n--@scene meet\n/-- Application code: a function that runs. -/\ndef clampPort (n : Nat) : Nat := min n 65535\n\n#eval clampPort 8080\n#eval clampPort 99999\n\n/-- Proof code: a theorem about that same function, for every n. Its type is a proposition. -/\ntheorem clampPort_le (n : Nat) : clampPort n \u2264 65535 := Nat.min_le_right n 65535\n\n#check clampPort_le\n#check clampPort_le 99999\n--@end\n\n--@scene decide\n-- one case, computed: decide runs the function and compares\nexample : clampPort 70000 \u2264 65535 := by decide\n-- a test, one run, checked as Lean compiles\n#guard clampPort 70000 == 65535\n-- every case needs a proof: the theorem above, used here as a value\nexample : \u2200 n, clampPort n \u2264 65535 := clampPort_le\n--@end\n\nend LeanProgramming\n",
   "messages": [
    {
     "line": 24,
@@ -207,8 +219,112 @@
    {
     "line": 68,
     "text": "(3, 6, 0, none, 3, false)"
+   },
+   {
+    "line": 73,
+    "text": "structure Fin (n : Nat) : Type\nnumber of parameters: 1\nfields:\n  Fin.val : Nat\n  Fin.isLt : \u2191self < n\nconstructor:\n  Fin.mk {n : Nat} (val : Nat) (isLt : val < n) : Fin n"
+   },
+   {
+    "line": 76,
+    "text": "[0, 1, 2]"
+   },
+   {
+    "line": 78,
+    "text": "Tactic `decide` proved that the proposition\n  3 < 3\nis false"
+   },
+   {
+    "line": 78,
+    "text": "\u27e83, \u22ef\u27e9 : Fin 3"
+   },
+   {
+    "line": 84,
+    "text": "[Compiler.IR] [result]\n    def LeanProgramming.third (x_1 : @& obj) : tobj :=\n      let x_2 : tagged := 2;\n      let x_3 : tobj := Array.getInternalBorrowed \u25fe x_1 x_2 \u25fe;\n      inc x_3;\n      ret x_3\n    def LeanProgramming.third._boxed (x_1 : obj) : tobj :=\n      let x_2 : tobj := LeanProgramming.third x_1;\n      dec x_1;\n      ret x_2"
+   },
+   {
+    "line": 88,
+    "text": "[Compiler.IR] [result]\n    def LeanProgramming.thirdOr0 (x_1 : @& obj) : tobj :=\n      let x_2 : tagged := 2;\n      let x_3 : tagged := Array.size \u25fe x_1;\n      let x_4 : u8 := Nat.decLt x_2 x_3;\n      case x_4 : u8 of\n      Bool.false \u2192\n        let x_5 : tagged := 0;\n        ret x_5\n      Bool.true \u2192\n        let x_6 : tobj := Array.getInternalBorrowed \u25fe x_1 x_2 \u25fe;\n        inc x_6;\n        ret x_6\n    def LeanProgramming.thirdOr0._boxed (x_1 : obj) : tobj :=\n      let x_2 : tobj := LeanProgramming.thirdOr0 x_1;\n      dec x_1;\n      ret x_2"
+   },
+   {
+    "line": 90,
+    "text": "30"
+   },
+   {
+    "line": 91,
+    "text": "0"
+   },
+   {
+    "line": 104,
+    "text": "some 8080"
+   },
+   {
+    "line": 105,
+    "text": "none"
+   },
+   {
+    "line": 109,
+    "text": "[Compiler.IR] [result]\n    def LeanProgramming.Port.next (x_1 : @& tobj) : tobj :=\n      let x_2 : tagged := 1;\n      let x_3 : tobj := Nat.add x_1 x_2;\n      ret x_3\n    def LeanProgramming.Port.next._boxed (x_1 : tobj) : tobj :=\n      let x_2 : tobj := LeanProgramming.Port.next x_1;\n      dec x_1;\n      ret x_2"
+   },
+   {
+    "line": 123,
+    "text": "0"
+   },
+   {
+    "line": 124,
+    "text": "\"none\""
+   },
+   {
+    "line": 125,
+    "text": "defaultOf true : Field true"
+   },
+   {
+    "line": 126,
+    "text": "defaultOf false : Field false"
+   },
+   {
+    "line": 133,
+    "text": "8080"
+   },
+   {
+    "line": 134,
+    "text": "65535"
+   },
+   {
+    "line": 139,
+    "text": "LeanProgramming.clampPort_le (n : Nat) : clampPort n \u2264 65535"
+   },
+   {
+    "line": 140,
+    "text": "clampPort_le 99999 : clampPort 99999 \u2264 65535"
    }
   ]
+ },
+ "mistakes": {
+  "decide_every_n.lean": {
+   "source": [
+    "-- decide computes one case; it cannot check every natural number",
+    "def clampPort (n : Nat) : Nat := min n 65535",
+    "",
+    "example : \u2200 n, clampPort n \u2264 65535 := by decide"
+   ],
+   "errors": [
+    {
+     "line": 4,
+     "text": "failed to synthesize\n  Decidable (\u2200 (n : Nat), clampPort n \u2264 65535)\n\nHint: Additional diagnostic information may be available using the `set_option diagnostics true` command."
+    }
+   ]
+  },
+  "index_out_of_range.lean": {
+   "source": [
+    "-- a vector of three has no index 3: the program does not compile",
+    "def fourth (v : Vector Nat 3) : Nat := v[3]"
+   ],
+   "errors": [
+    {
+     "line": 2,
+     "text": "failed to prove index is valid, possible solutions:\n  - Use `have`-expressions to prove the index is valid\n  - Use `a[i]!` notation instead, runtime check is performed, and 'Panic' error message is produced if index is not valid\n  - Use `a[i]?` notation instead, result is an `Option` type\n  - Use `a[i]'h` notation instead, where `h` is a proof that index is valid\nv : Vector Nat 3\n\u22a2 3 < 3"
+    }
+   ]
+  }
  },
  "requirements": {
   "block": [
@@ -336,7 +452,9 @@
    "  steps : \u2200 e mv, accepts e mv \u2192 Plays (abs e) mv (abs (step e mv))"
   ],
   "conjecture": [
-   "def MoveLawsHold : Prop :="
+   "def MoveLawsHold : Prop :=",
+   "  \u2200 (n k : Nat) (s : State n k) (x y : Fin n),",
+   "    valid n s.board = true \u2192 legal s (.place x y) \u2192 lawsHold s (x.val + 1) (y.val + 1) = true"
   ],
   "cfg": [
    "CONSTANTS N = 2  K = 2",
@@ -349,8 +467,151 @@
    "explore2: states 680 steps 3672 failures 0 MovePlayed 1524 complete true",
    "alternates under legalOnly: verdict (some true) droppedSteps 2148 droppedChanging 0",
    "alternates with no assumption: verdict (some false)",
-   "checks 9, every verdict as expected true"
-  ]
+   "checks 9, every verdict as expected true",
+   "centre of an empty board: GoServer.Board.Reply.played",
+   "centre already taken: GoServer.Board.Reply.rejected \"point is occupied\""
+  ],
+  "types": {
+   "inductive Cell": [
+    "inductive Cell (k : Nat) where",
+    "  | border",
+    "  | empty",
+    "  | next",
+    "  | stone (p : Fin k)",
+    "  deriving DecidableEq, Repr, Inhabited"
+   ],
+   "inductive Move": [
+    "inductive Move (n : Nat) where",
+    "  | pass",
+    "  | place (x y : Fin n)"
+   ],
+   "structure State": [
+    "structure State (n k : Nat) where",
+    "  board : Board k",
+    "  losses : Array Nat",
+    "  toMove : Fin k",
+    "  passed : Array Bool",
+    "  deriving DecidableEq, Repr"
+   ],
+   "def start": [
+    "def start (n k : Nat) : State n (k + 1) :=",
+    "  { board := emptyBoard n (k + 1), losses := Array.replicate (k + 1) 0, toMove := 0,",
+    "    passed := Array.replicate (k + 1) false }"
+   ],
+   "def nextPlayer": [
+    "def nextPlayer (t : Fin k) : Fin k :=",
+    "  \u27e8(t.val + 1) % k, Nat.mod_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le _) t.isLt)\u27e9"
+   ],
+   "def legal": [
+    "def legal (s : State n k) : Move n \u2192 Prop",
+    "  | .pass => True",
+    "  | .place x y => get s.board (x.val + 1) (y.val + 1) = .empty"
+   ],
+   "instance (s : State n k)": [
+    "instance (s : State n k) (mv : Move n) : Decidable (legal s mv) := by",
+    "  cases mv <;> unfold legal <;> infer_instance"
+   ],
+   "def decode": [
+    "def decode (m : PlayMoveIn) : Option (Move n) :=",
+    "  if m.kind == \"pass\" then some .pass",
+    "  else if m.kind == \"place\" then",
+    "    if hx : m.x < n then if hy : m.y < n then some (.place \u27e8m.x, hx\u27e9 \u27e8m.y, hy\u27e9) else none else none",
+    "  else none"
+   ],
+   "def doPlay": [
+    "def doPlay : LeanFM.Session.Action (State n k) PlayMoveIn Reply := fun s m => do",
+    "  let mv \u2190 decode (n := n) m",
+    "  guard (legal s mv)",
+    "  pure (play s mv, .played)"
+   ],
+   "def onPlayMove": [
+    "def onPlayMove : State n k \u2192 PlayMoveIn \u2192 State n k \u00d7 Reply \u00d7 List Notice :=",
+    "  LeanFM.Session.handler (doPlay.sending fun _ _ _ => [.moveNotice])",
+    "    (LeanFM.Session.quietly refusal)"
+   ]
+  },
+  "laws": {
+   "def Plays": [
+    "def Plays (s : State n k) (mv : Move n) (s' : State n k) : Prop := legal s mv \u2227 s' = play s mv"
+   ],
+   "theorem occupied_has_no_result": [
+    "theorem occupied_has_no_result (s s' : State n k) (x y : Fin n)",
+    "    (h : get s.board (x.val + 1) (y.val + 1) \u2260 .empty) : \u00ac Plays s (.place x y) s' :=",
+    "  fun hp => h hp.1"
+   ],
+   "theorem deterministic": [
+    "theorem deterministic (s s\u2081 s\u2082 : State n k) (mv : Move n) (h\u2081 : Plays s mv s\u2081) (h\u2082 : Plays s mv s\u2082) :",
+    "    s\u2081 = s\u2082 := h\u2081.2.trans h\u2082.2.symm"
+   ],
+   "theorem not_vacuous": [
+    "theorem not_vacuous (s : State n k) (mv : Move n) (h : legal s mv) : \u2203 s', Plays s mv s' :=",
+    "  \u27e8play s mv, h, rfl\u27e9"
+   ],
+   "theorem played_is_plays": [
+    "theorem played_is_plays (s s' : State n k) (m : PlayMoveIn) (h : HandlePlayMove s m s' .played) :",
+    "    \u2203 mv, Plays s mv s' := by",
+    "  obtain \u27e8out, h\u27e9 := h",
+    "  rcases LeanFM.Session.handler_cases _ _ s s' m _ h with h | \u27e8_, _, h\u27e9",
+    "  \u00b7 unfold LeanFM.Session.Action.sending doPlay at h",
+    "    cases e : decode (n := n) m with",
+    "    | none => simp [e] at h",
+    "    | some mv =>",
+    "      by_cases hl : legal s mv",
+    "      \u00b7 simp [e, hl, guard, failure] at h",
+    "        exact \u27e8mv, hl, h.1.symm\u27e9",
+    "      \u00b7 simp [e, hl, guard, failure] at h",
+    "  \u00b7 unfold LeanFM.Session.quietly refusal at h",
+    "    split at h <;> simp at h"
+   ],
+   "theorem rejected_keeps_state": [
+    "theorem rejected_keeps_state (s s' : State n k) (m : PlayMoveIn) (why : String)",
+    "    (h : HandlePlayMove s m s' (.rejected why)) : s' = s := by",
+    "  obtain \u27e8out, h\u27e9 := h",
+    "  rcases LeanFM.Session.handler_cases _ _ s s' m _ h with h | \u27e8_, h, _\u27e9",
+    "  \u00b7 unfold LeanFM.Session.Action.sending doPlay at h",
+    "    cases e : decode (n := n) m with",
+    "    | none => simp [e] at h",
+    "    | some mv => by_cases hl : legal s mv <;> simp [e, hl, guard, failure] at h",
+    "  \u00b7 exact h"
+   ],
+   "theorem play_refines": [
+    "theorem play_refines : Refines (n := n) (k := k) id (start n k) play legal :=",
+    "  \u27e8rfl, fun _ _ h => h, fun _ _ h => \u27e8h, rfl\u27e9\u27e9"
+   ],
+   "theorem refusing_fails": [
+    "theorem refusing_fails : \u00ac Refines (n := n) (k := k) id (start n k) play (fun _ _ => False) :=",
+    "  fun r => r.refusesNone (start n k) .pass trivial"
+   ]
+  },
+  "checkLaws": [
+   "#guard checkLaws 2 2 == (200, 0)",
+   "#guard checkLaws 2 3 == (624, 0)",
+   "#guard checkLaws 2 4 == (1424, 0)",
+   "#guard checkLaws 3 2 == (89926, 0)"
+  ],
+  "library": {
+   "abbrev Action": [
+    "abbrev Action (\u03c3 \u03b9 \u03c1 : Type) := \u03c3 \u2192 \u03b9 \u2192 Option (\u03c3 \u00d7 \u03c1)"
+   ],
+   "def handler": [
+    "def handler (a : Action \u03c3 \u03b9 \u03c1) (otherwise : \u03c3 \u2192 \u03b9 \u2192 \u03c1) (s : \u03c3) (m : \u03b9) : \u03c3 \u00d7 \u03c1 :=",
+    "  match a s m with",
+    "  | some step => step",
+    "  | none => (s, otherwise s m)"
+   ],
+   "theorem handler_cases": [
+    "theorem handler_cases (a : Action \u03c3 \u03b9 \u03c1) (o : \u03c3 \u2192 \u03b9 \u2192 \u03c1) (s s' : \u03c3) (m : \u03b9) (r : \u03c1)",
+    "    (h : handler a o s m = (s', r)) :",
+    "    a s m = some (s', r) \u2228 (a s m = none \u2227 s' = s \u2227 r = o s m) := by",
+    "  unfold handler at h",
+    "  cases e : a s m with",
+    "  | some step => rw [e] at h; dsimp only at h; exact .inl (by rw [h])",
+    "  | none =>",
+    "    rw [e] at h",
+    "    simp only [Prod.mk.injEq] at h",
+    "    exact .inr \u27e8rfl, h.1.symm, h.2.symm\u27e9"
+   ]
+  }
  },
  "tlc": {
   "lines": [

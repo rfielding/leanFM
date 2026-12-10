@@ -330,11 +330,15 @@ video-bottom-out: needs-videos needs-tla build go-toolchain
 # Lean as a programming language (video/lean-programming): LeanFM's server from the TCP socket to an MCP
 # tool, the constructs it uses, CTL over PaxosKV, and the TLA-like parts in Lean (a handler binding,
 # exploreHandler beside TLC, Assume); every excerpt cut from the source and every answer from a real run.
+# video/listen.py transcribes a render and flags scenes whose words were garbled or dropped; whisper is
+# memory-hungry, so it runs in a capped scope
+LISTEN_SCOPE := systemd-run --user --scope --quiet -p MemoryMax=6G -p MemorySwapMax=0
 .PHONY: video-lean-programming
 video-lean-programming: needs-videos needs-tla build
 	lake build leanfm-requirements-check
 	python3 video/lean-programming/capture.py
 	$(VIDEO_PYTHON) video/lean-programming/produce.py
+	$(LISTEN_SCOPE) $(VIDEO_PYTHON) video/listen.py video/lean-programming
 
 # The book tour (video/book-tour): real terminal steps, real LeanFM answers, local narration.
 .PHONY: video-tour

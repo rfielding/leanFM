@@ -68,4 +68,85 @@ def run (inv : Nat → Bool) (bound : Nat) :=
 #eval run (· ≤ 5) 3     -- the bound is full first: incomplete, never "no failures" by accident
 --@end
 
+--@scene fin
+-- `Fin n` is a type that depends on a value: the numbers below `n`. Its second field is a proof.
+#print Fin
+
+def seats : List (Fin 3) := List.finRange 3
+#eval seats
+-- 3 is not below 3: the proof `decide` was asked for is false, so this term has no type
+#check_failure (⟨3, by decide⟩ : Fin 3)
+--@end
+
+--@scene index
+-- A vector of exactly three: index 2 needs no check at run time, the type already proved it.
+set_option trace.compiler.ir.result true in
+def third (v : Vector Nat 3) : Nat := v[2]
+
+-- An array of any size: index 2 must be checked, and a default given.
+set_option trace.compiler.ir.result true in
+def thirdOr0 (a : Array Nat) : Nat := a[2]?.getD 0
+
+#eval third #v[10, 20, 30]
+#eval thirdOr0 #[10, 20]
+--@end
+
+--@scene port
+/-- A structure whose second field is a proof: a `Port` cannot hold 99999. -/
+structure Port where
+  val : Nat
+  ok : val ≤ 65535
+
+/-- The one check, at the edge, where the number arrives: it yields the proof the structure needs. -/
+def Port.ofNat? (n : Nat) : Option Port :=
+  if h : n ≤ 65535 then some ⟨n, h⟩ else none
+
+#eval (Port.ofNat? 8080).map (·.val)
+#eval (Port.ofNat? 99999).map (·.val)
+
+-- At run time the proof is gone: a Port is passed as its number alone.
+set_option trace.compiler.ir.result true in
+def Port.next (p : Port) : Nat := p.val + 1
+--@end
+
+--@scene depends
+/-- A type computed from a value. -/
+def Field : Bool → Type
+  | true => Nat
+  | false => String
+
+/-- A function whose return type depends on its argument. -/
+def defaultOf : (b : Bool) → Field b
+  | true => (0 : Nat)
+  | false => ("none" : String)
+
+#eval defaultOf true
+#eval defaultOf false
+#check defaultOf true
+#check defaultOf false
+--@end
+
+--@scene meet
+/-- Application code: a function that runs. -/
+def clampPort (n : Nat) : Nat := min n 65535
+
+#eval clampPort 8080
+#eval clampPort 99999
+
+/-- Proof code: a theorem about that same function, for every n. Its type is a proposition. -/
+theorem clampPort_le (n : Nat) : clampPort n ≤ 65535 := Nat.min_le_right n 65535
+
+#check clampPort_le
+#check clampPort_le 99999
+--@end
+
+--@scene decide
+-- one case, computed: decide runs the function and compares
+example : clampPort 70000 ≤ 65535 := by decide
+-- a test, one run, checked as Lean compiles
+#guard clampPort 70000 == 65535
+-- every case needs a proof: the theorem above, used here as a value
+example : ∀ n, clampPort n ≤ 65535 := clampPort_le
+--@end
+
 end LeanProgramming
