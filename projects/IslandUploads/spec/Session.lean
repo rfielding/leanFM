@@ -29,7 +29,10 @@ structure UploadStarted  where
   requestId : String
   offset : Nat
   deriving TypeName
-structure UploadPart     where offset : Nat deriving TypeName
+structure UploadPart     where
+  offset : Nat
+  bytes : Nat
+  deriving TypeName
 structure UploadPartAck  where offset : Nat deriving TypeName
 structure UploadFinish   where deriving TypeName
 structure UploadResponse where requestId : String deriving TypeName

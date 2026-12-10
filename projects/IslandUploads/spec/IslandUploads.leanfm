@@ -20,7 +20,9 @@ structure UploadStart    where requestId : String
 structure UploadStarted  where
   requestId : String
   offset : Nat
-structure UploadPart     where offset : Nat
+structure UploadPart     where
+  offset : Nat
+  bytes : Nat
 structure UploadPartAck  where offset : Nat
 structure UploadFinish   where
 structure UploadResponse where requestId : String
@@ -220,7 +222,8 @@ protocol Socket (Browser, Door, Host) {
     the extractor extracts its text and, when there is text, it is translated. The shard says
     Processed when both branches are done. This protocol is in LeanFM text only, not yet in
     spec/Session.lean. A busy day of it is simulated by scripts/busy_log.py, and
-    scripts/throughput.py recovers each task's throughput by load from that log. -/
+    scripts/throughput.py recovers each task's throughput by load from that log; make log-check (in
+    make check) holds a small run of it to Upload and Process with session_conform. -/
 protocol Process (Browser, Shard, Labeler, Celebrity, Extractor, Translator) {
   parallel {
     lr: LabelRequest from Shard to Labeler;

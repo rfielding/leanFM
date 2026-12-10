@@ -99,7 +99,7 @@ def simulate(uploads, seed=7, limit=None):
                         req = emit(now, s, "Browser", "Shard", "UploadPart", fields={"offset": str(sent), "bytes": str(part)})
                         st["work"]["upload"] = {"left": float(part), "req": req}
                     else:
-                        f = emit(now, s, "Browser", "Shard", "UploadFinish", fields={"requestId": s})
+                        f = emit(now, s, "Browser", "Shard", "UploadFinish")
                         emit(now, s, "Shard", "Browser", "UploadResponse", cause=f, fields={"requestId": s})
                         for t2, msg, worker in (("label", "LabelRequest", "Labeler"), ("extract", "ExtractRequest", "Extractor")):
                             req = emit(now, s, "Shard", worker, msg, fields={"task": t2, "bytes": str(st["size"])})

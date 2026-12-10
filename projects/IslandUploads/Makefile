@@ -5,7 +5,7 @@ LEANFM := $(abspath ../..)
 include $(LEANFM)/mk/project.mk
 ARTIFACTS := check book
 
-.PHONY: all check spec-check book clean
+.PHONY: all check spec-check log-check book clean
 
 # Canonical LeanFM project check: compiles spec/Requirements.lean and spec/Implementation.lean in the
 # sandbox, validates both and the proto, and derives spec/tasks.json.
@@ -13,7 +13,11 @@ spec-check:
 	cd $(LEANFM) && python3 scripts/spec_check.py $(CURDIR) \
 	  Project.Requirements.requirements Project.Implementation.implementation
 
-check: need-check ears-check spec-check
+# the simulated log (scripts/busy_log.py) follows Upload and Process, checked by LeanFM's session_conform
+log-check:
+	python3 -I scripts/log_check.py
+
+check: need-check ears-check spec-check log-check
 
 book: need-book
 	cd book && pdflatex -interaction=nonstopmode -halt-on-error main.tex >/dev/null && echo "wrote book/main.pdf"
