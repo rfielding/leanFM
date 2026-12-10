@@ -956,6 +956,44 @@ end Dag
 namespace Formula
 /-- The atoms of a formula, each once, walking each shared part once. -/
 def atoms (f : Formula) : List Formula := (Dag.ofFormula f).atomList
+
+/-- A fold over the parts of a formula in subformulas' order, entering each part shared in memory
+once (selfhost.session.ctl-scale): a part met again adds nothing a caller that removes repeats keeps,
+so such a caller's answer is its subformulas walk's, in a time that grows with the DAG, not the tree. -/
+unsafe def foldPartsOnce {α : Type} (f : Formula) (init : α) (visit : α → Formula → α) : α :=
+  let rec go (st : Std.HashSet USize × α) (f : Formula) : Std.HashSet USize × α :=
+    let p := ptrAddrUnsafe f
+    if st.1.contains p then st else
+    let st := (st.1.insert p, visit st.2 f)
+    match f with
+    -- subformulas stops at a final; its shape's one part is no formula of the text
+    | .final _ => st
+    | _ => (Dag.shape f).2.1.foldl go st
+  (go ({}, init) f).2
+
+/-- The roles a formula's coalitions and knowers name, each once, in order of first mention. -/
+partial def namedRolesRef (f : Formula) : List String :=
+  (f.subformulas.flatMap fun
+    | .canNext rs _ | .canUntil rs _ _ | .canAlways rs _ => rs
+    | .knowsThat r _ => [r]
+    | _ => []).eraseDups
+
+unsafe def namedRolesUnsafe (f : Formula) : List String :=
+  (f.foldPartsOnce #[] fun acc g => match g with
+    | .canNext rs _ | .canUntil rs _ _ | .canAlways rs _ => acc ++ rs.toArray
+    | .knowsThat r _ => acc.push r
+    | _ => acc).toList.eraseDups
+
+@[implemented_by namedRolesUnsafe]
+def namedRoles (f : Formula) : List String := f.namedRolesRef
+
+/-- Whether some part of the formula satisfies p. -/
+partial def anyPartRef (f : Formula) (p : Formula → Bool) : Bool := f.subformulas.any p
+
+unsafe def anyPartUnsafe (f : Formula) (p : Formula → Bool) : Bool := f.foldPartsOnce false fun acc g => acc || p g
+
+@[implemented_by anyPartUnsafe]
+def anyPart (f : Formula) (p : Formula → Bool) : Bool := f.anyPartRef p
 end Formula
 
 /-! ## Parsing (JSON data only) -/
@@ -1665,10 +1703,7 @@ def unknownAtoms (t : TaskModel) (f : Formula) : List String :=
     | _ => none) ++
   -- a coalition or a knower that is no role of the task would be answered silently, as a role with no
   -- moves or that sees nothing: refused instead, naming it (selfhost.logic.atl, selfhost.logic.knows-that)
-  (f.subformulas.flatMap (fun
-    | .canNext rs _ | .canUntil rs _ _ | .canAlways rs _ => rs
-    | .knowsThat r _ => [r]
-    | _ => [])).filterMap (fun x =>
+  f.namedRoles.filterMap (fun x =>
       if t.transitions.any (fun tr => tr.sender == some x || tr.receiver == some x) then none
       else some ("task " ++ t.id ++ " has no role " ++ x ++ " (no transition sends or receives as " ++ x ++ ")"))
   |>.eraseDups
@@ -2712,23 +2747,22 @@ def verdictJson (tool verdict reading : String) (extra : List (String × Json)) 
   Json.mkObj ([("tool", Json.str tool), ("verdict", Json.str verdict), ("reading", Json.str reading), ("bounds", boundsJson)] ++ extra)
 
 def lints (f : Formula) (sentence : Option String) : List String :=
-  let subs := f.subformulas
-  let vacuity := if subs.any (fun | .ag (.implies ..) => true | _ => false) then
+  let vacuity := if f.anyPart (fun | .ag (.implies ..) => true | _ => false) then
       ["AG(implies(a, b)) also holds when a never happens. If a is meant to be possible, use stronglyImplies(a, b), which means EF a and AG(a -> b)."]
     else []
   let topImplies := match f with
     | .implies .. => ["A plain implication is checked only at the initial state. Did you mean AG(implies(a, b))?"]
     | _ => []
-  let afag := if subs.any (fun | .af (.ag _) => true | _ => false) then
+  let afag := if f.anyPart (fun | .af (.ag _) => true | _ => false) then
       ["AF AG p: on every path p eventually holds forever (it stabilizes). AG AF p is different: p recurs infinitely often."]
     else []
-  let agaf := if subs.any (fun | .ag (.af _) => true | _ => false) then
+  let agaf := if f.anyPart (fun | .ag (.af _) => true | _ => false) then
       ["AG AF p: on every path p keeps coming back (infinitely often). AF AG p is different: p eventually holds forever."]
     else []
-  let efag := if subs.any (fun | .ef (.ag _) => true | _ => false) then
+  let efag := if f.anyPart (fun | .ef (.ag _) => true | _ => false) then
       ["EF AG p: some path reaches a point after which p holds on every continuation. If you meant that p always holds, use AG p."]
     else []
-  let nextOnTerminal := if subs.any (fun | .ex _ | .ax _ => true | _ => false) then
+  let nextOnTerminal := if f.anyPart (fun | .ex _ | .ax _ => true | _ => false) then
       ["EX/AX at a terminal state look at the same state again, because terminal states stutter."]
     else []
   let words := match sentence with
@@ -2749,7 +2783,7 @@ def lints (f : Formula) (sentence : Option String) : List String :=
 and the second event of each precedes standing under no not or never. If one cannot happen, the
 formula holds for free. stronglyImplies, leadsTo and outcomes say their own condition can happen;
 follows, transition and final are generated from reachable states. -/
-partial def Formula.leanConditions (f : Formula) : List Formula :=
+partial def Formula.leanConditionsRef (f : Formula) : List Formula :=
   let rec go : Formula → List Formula
     | .not _ | .never _ => []
     -- implies with a false consequent is a negation: it says its condition never happens
@@ -2764,10 +2798,43 @@ partial def Formula.leanConditions (f : Formula) : List Formula :=
     | _ => []
   (go f).foldl (fun acc c => if acc.contains c then acc else acc ++ [c]) []
 
+/-- The same, entering each part shared in memory once (selfhost.session.ctl-scale): a part entered
+again finds only conditions its first entry found, which the plain walk's removal of repeats drops,
+so the answer is leanConditionsRef's, in a time that grows with the DAG, not the tree. -/
+unsafe def Formula.leanConditionsUnsafe (f : Formula) : List Formula :=
+  let rec go (st : Std.HashSet USize × Array Formula) (f : Formula) : Std.HashSet USize × Array Formula :=
+    let p := ptrAddrUnsafe f
+    if st.1.contains p then st else
+    let st := (st.1.insert p, st.2)
+    match f with
+    | .not _ | .never _ => st
+    | .implies _ .ff => st
+    | .implies a b => go (st.1, st.2.push a) b
+    | .precedes _ b => (st.1, st.2.push b)
+    | .stronglyImplies _ b | .leadsTo _ b | .ifEver _ b => go st b
+    | .and fs | .or fs | .word _ fs => fs.foldl go st
+    | .ex f | .ax f | .ef f | .af f | .eg f | .ag f => go st f
+    | .eu a b | .au a b | .ew a b | .aw a b | .canUntil _ a b => go (go st a) b
+    | .canNext _ f | .canAlways _ f | .knowsThat _ f => go st f
+    | _ => st
+  (go ({}, #[]) f).2.toList.foldl (fun acc c => if acc.contains c then acc else acc ++ [c]) []
+
+@[implemented_by Formula.leanConditionsUnsafe]
+def Formula.leanConditions (f : Formula) : List Formula := f.leanConditionsRef
+
 /-- The conditions of the formula's ifEver parts: allowed never to happen, reported when they cannot. -/
-partial def Formula.neverConditions (f : Formula) : List Formula :=
+partial def Formula.neverConditionsRef (f : Formula) : List Formula :=
   ((f.subformulas.filterMap fun | .ifEver a _ => some a | _ => none)).foldl
     (fun acc c => if acc.contains c then acc else acc ++ [c]) []
+
+/-- The same, entering each part shared in memory once, in subformulas' order: a part met again holds
+only ifEver parts already met, so after removing repeats the answer is neverConditionsRef's. -/
+unsafe def Formula.neverConditionsUnsafe (f : Formula) : List Formula :=
+  (f.foldPartsOnce #[] fun acc g => match g with | .ifEver a _ => acc.push a | _ => acc).toList.foldl
+    (fun acc c => if acc.contains c then acc else acc ++ [c]) []
+
+@[implemented_by Formula.neverConditionsUnsafe]
+def Formula.neverConditions (f : Formula) : List Formula := f.neverConditionsRef
 
 def unsupportedIn (f : Formula) : List String :=
   (f.atoms.filterMap fun | .unsupported op => some op | _ => none).eraseDups

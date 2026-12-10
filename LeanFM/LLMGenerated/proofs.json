@@ -1,5 +1,5 @@
 {"readonly LeanFM.MCP.dispatchWith":
- {"reached": 7912,
+ {"reached": 7918,
   "problems": [],
   "exists": true,
   "exceptions":
@@ -7,14 +7,22 @@
    "LeanFM.Session.Evolution.Numbers.number: a cache keyed by pointer address in front of Numbers.numberRef, which gives the same numbers; Numbers holds every local type it numbered, so no address is freed and reused while it is cached; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.long-protocols)",
    "LeanFM.Logic.Dag.addUnsafe: a cache keyed by pointer address in front of Dag.add, whose own definition (addRef) builds the same DAG; it reads no file, clock or network and changes only how much work is repeated",
    "LeanFM.Session.Conform.Interner.number: a cache keyed by pointer address in front of Interner.numberRef, which gives the same numbers; the interner holds every node it numbered, so no address is freed and reused while it is cached; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.long-protocols)",
+   "LeanFM.Logic.Formula.namedRoles: a set of the pointer addresses of the parts already entered, in front of a plain walk over every part (namedRolesRef) whose repeats are removed, so the answer is the same; the formula is held for the whole walk, so no address entered is freed and reused, and the walk never enters a part it builds itself; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.ctl-scale)",
+   "LeanFM.Logic.Formula.leanConditions: a set of the pointer addresses of the parts already entered, in front of a plain walk over every part (leanConditionsRef) whose repeats are removed, so the answer is the same; the formula is held for the whole walk, so no address entered is freed and reused, and the walk never enters a part it builds itself; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.ctl-scale)",
+   "LeanFM.Logic.Formula.neverConditions: a set of the pointer addresses of the parts already entered, in front of a plain walk over every part (neverConditionsRef) whose repeats are removed, so the answer is the same; the formula is held for the whole walk, so no address entered is freed and reused, and the walk never enters a part it builds itself; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.ctl-scale)",
    "LeanFM.ProjectView.runBounded: runs pdfinfo and pdftoppm with fixed arguments and no shell (its only callers), and pdftoppm, given no output file, writes the page image to standard output, which the server reads",
-   "LeanFM.DiagramRegistry.number: appends one line, a drawing's number and what finds it again, to the project's own .cache/diagrams.jsonl, under an exclusive lock on .cache/diagrams.jsonl.lock (selfhost.mcp.diagrams, the read-only clause's one exception), creating .cache and the lock file when they are missing; it changes no specification, source, test or generated output"]},
+   "LeanFM.DiagramRegistry.number: appends one line, a drawing's number and what finds it again, to the project's own .cache/diagrams.jsonl, under an exclusive lock on .cache/diagrams.jsonl.lock (selfhost.mcp.diagrams, the read-only clause's one exception), creating .cache and the lock file when they are missing; it changes no specification, source, test or generated output",
+   "LeanFM.Logic.Formula.anyPart: a set of the pointer addresses of the parts already entered, in front of a plain walk over every part (anyPartRef) whose repeats are removed, so the answer is the same; the formula is held for the whole walk, so no address entered is freed and reused, and the walk never enters a part it builds itself; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.ctl-scale)"]},
  "pure LeanFM.Logic.run LeanFM.Reduce.check":
- {"reached": 1605,
+ {"reached": 1611,
   "problems": [],
   "exists": true,
   "exceptions":
-  ["LeanFM.Logic.Dag.addUnsafe: a cache keyed by pointer address in front of Dag.add, whose own definition (addRef) builds the same DAG; it reads no file, clock or network and changes only how much work is repeated"]},
+  ["LeanFM.Logic.Dag.addUnsafe: a cache keyed by pointer address in front of Dag.add, whose own definition (addRef) builds the same DAG; it reads no file, clock or network and changes only how much work is repeated",
+   "LeanFM.Logic.Formula.anyPart: a set of the pointer addresses of the parts already entered, in front of a plain walk over every part (anyPartRef) whose repeats are removed, so the answer is the same; the formula is held for the whole walk, so no address entered is freed and reused, and the walk never enters a part it builds itself; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.ctl-scale)",
+   "LeanFM.Logic.Formula.namedRoles: a set of the pointer addresses of the parts already entered, in front of a plain walk over every part (namedRolesRef) whose repeats are removed, so the answer is the same; the formula is held for the whole walk, so no address entered is freed and reused, and the walk never enters a part it builds itself; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.ctl-scale)",
+   "LeanFM.Logic.Formula.leanConditions: a set of the pointer addresses of the parts already entered, in front of a plain walk over every part (leanConditionsRef) whose repeats are removed, so the answer is the same; the formula is held for the whole walk, so no address entered is freed and reused, and the walk never enters a part it builds itself; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.ctl-scale)",
+   "LeanFM.Logic.Formula.neverConditions: a set of the pointer addresses of the parts already entered, in front of a plain walk over every part (neverConditionsRef) whose repeats are removed, so the answer is the same; the formula is held for the whole walk, so no address entered is freed and reused, and the walk never enters a part it builds itself; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.ctl-scale)"]},
  "LeanFM.TranslationProofs.prohibition_is_guarantee":
  {"sorryFree": true,
   "exists": true,

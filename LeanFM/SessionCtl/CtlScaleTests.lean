@@ -56,6 +56,23 @@ def bigCheck : ToolOutcome :=
       ((j.getObjValAs? String "formula").toOption.getD "").startsWith "(or (someNext #0="
   | .error _ => false
 
+-- the walks that collect a formula's conditions, coalition roles and lint shapes enter each shared
+-- part once, and answer what their plain walks over every part answer, repeats removed
+def shared : Formula :=
+  let g := Formula.ifEver (.after "a") (.canNext ["A"] (.implies (.after "c") (.ef .terminal)))
+  let h := Formula.or [g, .implies (.after "a") g, .knowsThat "B" (.ag (.af (.after "c")))]
+  .and [h, .not (.implies (.after "e") h), .precedes (.after "a") (.after "d"), h, .canUntil ["A", "B"] g .tt]
+#guard (shared :: level2).all fun f =>
+  f.leanConditions == f.leanConditionsRef && f.neverConditions == f.neverConditionsRef &&
+  f.namedRoles == f.namedRolesRef && f.anyPart (· matches .ag (.af _)) == f.anyPartRef (· matches .ag (.af _))
+#guard shared.leanConditions.length == 3 && shared.neverConditions == [.after "a"] && shared.namedRoles == ["A", "B"]
+-- over the doubled formula they take a time that grows with its 76 nodes, not its 2^26: a condition at
+-- the bottom is found once
+def doublingOn : Nat → Formula
+  | 0 => .implies (.after "a") (.ifEver (.after "c") .tt)
+  | k + 1 => let f := doublingOn k; .or [.ex f, .ax f]
+#guard (doublingOn 25).leanConditions == [.after "a"] && (doublingOn 25).neverConditions == [.after "c"]
+
 -- the caller's bounds apply: the distinct-subformula bound, the tree bound and the truth-set bound
 #guard (parseShared (Json.str (Dag.ofFormula (doubling 25)).toSexpr) { bounds with maxFormulaNodes := 75 }).toOption.isNone
 #guard (parseShared (Json.str (Dag.ofFormula (doubling 25)).toSexpr) { bounds with maxFormulaNodes := 76 }).toOption.isSome
