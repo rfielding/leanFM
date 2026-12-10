@@ -21,13 +21,12 @@ def implementation : ImplementationSpec :=
       , actor "Runtime" "project runtime supervisor" "source/runtime.py" "actor:Runtime" ]
   , messages :=
       [ { message := "PutRequest", wireType := "protocol.Envelope", transport := .httpRequest "POST" "/put", justifications := why "message:PutRequest" "The form submits one bounded key/value request." }
-      , tcp "Propose" "protocol.Envelope" "message:Propose"
-      , tcp "Prepare" "protocol.Envelope" "message:Prepare"
-      , tcp "Promise" "protocol.Envelope" "message:Promise"
+      , { message := "Propose", wireType := "protocol.Envelope", transport := .tcp "configured three-replica mesh", justifications := why "message:Propose" "The web tier proposes to the first replica that answers, the stable leader; a replica that does not lead takes over first." }
+      , { message := "Prepare", wireType := "protocol.Envelope", transport := .tcp "configured three-replica mesh", justifications := why "message:Prepare" "One prepare covers every slot (Multi-Paxos): the promised ballot is durable for the whole log." }
+      , { message := "Promise", wireType := "protocol.Envelope", transport := .tcp "configured three-replica mesh", justifications := why "message:Promise" "One promise carries the replica's accepted ballot and value for every slot it holds, in the envelope's slots." }
       , tcp "Accept" "protocol.Envelope" "message:Accept"
       , tcp "DurableAccepted" "protocol.Envelope" "message:DurableAccepted"
-      , tcp "Commit" "protocol.Envelope" "message:Commit"
-      , tcp "PutResult" "protocol.Envelope" "message:PutResult"
+      , { message := "PutResult", wireType := "protocol.Envelope", transport := .tcp "configured three-replica mesh", justifications := why "message:PutResult" "The leader answers after its own fsync and one peer's DurableAccepted, or two peers', without waiting for the third." }
       , { message := "PutResponse", wireType := "HTML response", transport := .httpResponse "PutRequest", justifications := why "message:PutResponse" "A successful response includes a listing at least as new as its commit." }
       , { message := "ListRequest", wireType := "HTTP request", transport := .httpRequest "GET" "/", justifications := why "message:ListRequest" "The page requests one linearizable listing." }
       , tcp "ReadBarrier" "protocol.Envelope" "message:ReadBarrier"

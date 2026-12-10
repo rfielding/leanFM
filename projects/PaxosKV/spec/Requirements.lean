@@ -43,40 +43,37 @@ def exampleEvent (id : String) (priorIds : List String) (src dst message : Strin
   , timeAt := 0, message, fieldValues }
 
 /-- A concrete quorum-write projection used to derive the detailed message
-order graph.  The two Promise events fork from `e2`; `e5` joins them. -/
+order graph, as QuorumWrite in spec/PaxosKV.leanfm runs it: the stable leader
+`kv-0` already holds a ballot every replica promised, so a write is phase 2
+only. The two Accept events fork from `e1`; `e5` follows `kv-1`'s acceptance
+(with `kv-0`'s own fsync, two of three), and `kv-2`'s acceptance `e7` arrives
+after the answer. -/
 def quorumWriteExample : List ScenarioEvent :=
   [ exampleEvent "e0" [] "browser-a" "web-0" "PutRequest"
       [("session", "browser-a"), ("request_id", "put-17"), ("key", "color"), ("value", "blue")]
   , exampleEvent "e1" ["e0"] "web-0" "kv-0" "Propose"
       [("request_id", "put-17"), ("key", "color"), ("value", "blue")]
-  , exampleEvent "e2" ["e1"] "kv-0" "kv-*" "Prepare"
-      [("ballot_counter", "4"), ("ballot_node", "kv-0"), ("slot", "12")]
-  , exampleEvent "e3" ["e2"] "kv-1" "kv-0" "Promise"
-      [("ballot_counter", "4"), ("ballot_node", "kv-0"), ("slot", "12")]
-  , exampleEvent "e4" ["e2"] "kv-2" "kv-0" "Promise"
-      [("ballot_counter", "4"), ("ballot_node", "kv-0"), ("slot", "12")]
-  , exampleEvent "e5" ["e3", "e4"] "kv-0" "kv-*" "Accept"
+  , exampleEvent "e2" ["e1"] "kv-0" "kv-1" "Accept"
       [("ballot_counter", "4"), ("ballot_node", "kv-0"), ("slot", "12"), ("key", "color"), ("value", "blue")]
-  , exampleEvent "e6" ["e5"] "kv-1" "kv-0" "DurableAccepted"
+  , exampleEvent "e3" ["e1"] "kv-0" "kv-2" "Accept"
+      [("ballot_counter", "4"), ("ballot_node", "kv-0"), ("slot", "12"), ("key", "color"), ("value", "blue")]
+  , exampleEvent "e4" ["e2"] "kv-1" "kv-0" "DurableAccepted"
       [("ballot_counter", "4"), ("ballot_node", "kv-0"), ("slot", "12")]
-  , exampleEvent "e7" ["e5"] "kv-2" "kv-0" "DurableAccepted"
+  , exampleEvent "e5" ["e4"] "kv-0" "web-0" "PutResult"
+      [("request_id", "put-17"), ("slot", "12"), ("success", "true")]
+  , exampleEvent "e6" ["e5"] "web-0" "browser-a" "PutResponse"
+      [("request_id", "put-17"), ("slot", "12"), ("success", "true")]
+  , exampleEvent "e7" ["e3"] "kv-2" "kv-0" "DurableAccepted"
       [("ballot_counter", "4"), ("ballot_node", "kv-0"), ("slot", "12")]
-  , exampleEvent "e8" ["e6", "e7"] "kv-0" "kv-*" "Commit"
-      [("slot", "12"), ("key", "color"), ("value", "blue")]
-  , exampleEvent "e9" ["e8"] "kv-0" "web-0" "PutResult"
-      [("request_id", "put-17"), ("slot", "12"), ("success", "true")]
-  , exampleEvent "e10" ["e9"] "web-0" "browser-a" "PutResponse"
-      [("request_id", "put-17"), ("slot", "12"), ("success", "true")]
   ]
 
 def messages : List MessageSchema :=
   [ message "PutRequest" "Browser" "WebApp" [field 1 "session" .string, field 2 "request_id" .string, field 3 "key" .string, field 4 "value" .string]
   , message "Propose" "WebApp" "KVReplica" [field 1 "request_id" .string, field 2 "key" .string, field 3 "value" .string]
   , message "Prepare" "KVReplica" "KVReplica" [field 1 "ballot_counter" .uint64, field 2 "ballot_node" .string, field 3 "slot" .uint64]
-  , message "Promise" "KVReplica" "KVReplica" [field 1 "ballot_counter" .uint64, field 2 "ballot_node" .string, field 3 "slot" .uint64]
+  , message "Promise" "KVReplica" "KVReplica" [field 1 "ballot_counter" .uint64, field 2 "ballot_node" .string, field 3 "slot" .uint64, field 4 "accepted" .bytes]
   , message "Accept" "KVReplica" "KVReplica" [field 1 "ballot_counter" .uint64, field 2 "ballot_node" .string, field 3 "slot" .uint64, field 4 "key" .string, field 5 "value" .string]
   , message "DurableAccepted" "KVReplica" "KVReplica" [field 1 "ballot_counter" .uint64, field 2 "ballot_node" .string, field 3 "slot" .uint64]
-  , message "Commit" "KVReplica" "KVReplica" [field 1 "slot" .uint64, field 2 "key" .string, field 3 "value" .string]
   , message "PutResult" "KVReplica" "WebApp" [field 1 "request_id" .string, field 2 "slot" .uint64, field 3 "success" .bool]
   , message "PutResponse" "WebApp" "Browser" [field 1 "request_id" .string, field 2 "slot" .uint64, field 3 "success" .bool]
   , message "ListRequest" "Browser" "WebApp" [field 1 "session" .string, field 2 "request_id" .string]
@@ -126,10 +123,13 @@ example : scenarioOrderWellFormed
 def state (id label group : String) (terminal : Bool := false) : RequirementState := { id, label, group, markdown := label, terminal }
 def transition (src dst msg : String) (ms : Nat := 1) : RequirementTransition := { src, dst, message := msg, probabilityNum := 1, probabilityDen := 1, dwellMs := ms }
 
+/-- The write as QuorumWrite runs it: the leader assigns the slot, fsyncs its own
+acceptance and sends Accept to both peers at once, and answers after two of the three
+acceptances are durable; the third may arrive after the answer. -/
 def writeTask : TaskRequirement :=
   { id := "quorum_write", title := "Durable quorum write", actors := ["Browser", "WebApp", "KVReplica"], initialState := "start"
-  , states := [state "start" "browser form ready" "browser", state "requested" "PUT received" "web", state "proposed" "slot proposed" "consensus", state "preparing" "prepare in flight" "consensus", state "promised" "prepare quorum" "consensus", state "accepting" "accept in flight" "consensus", state "accepted" "durable accept quorum" "durability", state "committed" "slot committed" "consensus", state "result" "result at web app" "web", state "done" "listing includes write" "terminal" true]
-  , transitions := [transition "start" "requested" "PutRequest", transition "requested" "proposed" "Propose", transition "proposed" "preparing" "Prepare", transition "preparing" "preparing" "Promise", transition "preparing" "promised" "Promise", transition "promised" "accepting" "Accept", transition "accepting" "accepting" "DurableAccepted", transition "accepting" "accepted" "DurableAccepted", transition "accepted" "committed" "Commit", transition "committed" "result" "PutResult", transition "result" "done" "PutResponse"] }
+  , states := [state "start" "browser form ready" "browser", state "requested" "PUT received" "web", state "proposed" "slot assigned by the leader" "consensus", state "accepting" "leader fsync and accepts in flight" "durability", state "accepted" "two of three durably accepted" "durability", state "result" "result at web app" "web", state "done" "listing includes write" "terminal" true]
+  , transitions := [transition "start" "requested" "PutRequest", transition "requested" "proposed" "Propose", transition "proposed" "accepting" "Accept", transition "accepting" "accepting" "Accept", transition "accepting" "accepted" "DurableAccepted", transition "accepted" "accepted" "DurableAccepted", transition "accepted" "result" "PutResult", transition "result" "done" "PutResponse"] }
 
 def listTask : TaskRequirement :=
   { id := "linearizable_list", title := "Linearizable complete listing", actors := ["Browser", "WebApp", "KVReplica"], initialState := "start"
@@ -145,22 +145,20 @@ def atom (task src dst msg : String) : GrammarExpr := .event { task, src, dst, m
 def writeGrammar : TaskGrammar :=
   { task := "quorum_write", entry := "start", terminals := ["done"], body := GrammarExpr.seqList
       [ atom "quorum_write" "Browser" "WebApp" "PutRequest", atom "quorum_write" "WebApp" "KVReplica" "Propose"
-      , atom "quorum_write" "KVReplica" "KVReplica" "Prepare"
-      , .mOfN 2 [atom "quorum_write" "KVReplica" "KVReplica" "Promise", atom "quorum_write" "KVReplica" "KVReplica" "Promise", atom "quorum_write" "KVReplica" "KVReplica" "Promise"]
-      , atom "quorum_write" "KVReplica" "KVReplica" "Accept"
-      , .mOfN 2 [atom "quorum_write" "KVReplica" "KVReplica" "DurableAccepted", atom "quorum_write" "KVReplica" "KVReplica" "DurableAccepted", atom "quorum_write" "KVReplica" "KVReplica" "DurableAccepted"]
-      , atom "quorum_write" "KVReplica" "KVReplica" "Commit", atom "quorum_write" "KVReplica" "WebApp" "PutResult", atom "quorum_write" "WebApp" "Browser" "PutResponse"] }
+      , .parallel (atom "quorum_write" "KVReplica" "KVReplica" "Accept") (atom "quorum_write" "KVReplica" "KVReplica" "Accept")
+      , .mOfN 1 [atom "quorum_write" "KVReplica" "KVReplica" "DurableAccepted", atom "quorum_write" "KVReplica" "KVReplica" "DurableAccepted"]
+      , atom "quorum_write" "KVReplica" "WebApp" "PutResult", atom "quorum_write" "WebApp" "Browser" "PutResponse"] }
 def listGrammar : TaskGrammar := { task := "linearizable_list", entry := "start", terminals := ["done"], body := GrammarExpr.seqList [atom "linearizable_list" "Browser" "WebApp" "ListRequest", atom "linearizable_list" "WebApp" "KVReplica" "ReadBarrier", .mOfN 2 [atom "linearizable_list" "KVReplica" "KVReplica" "ReadBarrierAck", atom "linearizable_list" "KVReplica" "KVReplica" "ReadBarrierAck", atom "linearizable_list" "KVReplica" "KVReplica" "ReadBarrierAck"], atom "linearizable_list" "KVReplica" "WebApp" "Snapshot", atom "linearizable_list" "WebApp" "Browser" "ListResponse"] }
 def recoveryGrammar : TaskGrammar := { task := "recover_replica", entry := "available", terminals := ["done"], body := GrammarExpr.seqList [atom "recover_replica" "KVReplica" "WebApp" "Unavailable", atom "recover_replica" "KVReplica" "WebApp" "Restarted", atom "recover_replica" "KVReplica" "KVReplica" "RecoverAcceptedLog", atom "recover_replica" "KVReplica" "WebApp" "Available"] }
 
 def process (actor task : String) (sends receives : List String) : RequirementProcess :=
   let states :=
-    if task == "quorum_write" then ["start", "requested", "proposed", "preparing", "promised", "accepting", "accepted", "committed", "result", "done"]
+    if task == "quorum_write" then ["start", "requested", "proposed", "accepting", "accepted", "result", "done"]
     else if task == "linearizable_list" then ["start", "requested", "barrier", "snapshot", "done"]
     else ["available", "down", "restarted", "catching_up", "done"]
   { actor, task, states, sends, receives }
 def processes : List RequirementProcess :=
-  [ process "Browser" "quorum_write" ["PutRequest"] ["PutResponse"], process "WebApp" "quorum_write" ["Propose", "PutResponse"] ["PutRequest", "PutResult"], process "KVReplica" "quorum_write" ["Prepare", "Promise", "Accept", "DurableAccepted", "Commit", "PutResult"] ["Propose", "Prepare", "Promise", "Accept", "DurableAccepted", "Commit"]
+  [ process "Browser" "quorum_write" ["PutRequest"] ["PutResponse"], process "WebApp" "quorum_write" ["Propose", "PutResponse"] ["PutRequest", "PutResult"], process "KVReplica" "quorum_write" ["Accept", "DurableAccepted", "PutResult"] ["Propose", "Accept", "DurableAccepted"]
   , process "Browser" "linearizable_list" ["ListRequest"] ["ListResponse"], process "WebApp" "linearizable_list" ["ReadBarrier", "ListResponse"] ["ListRequest", "Snapshot"], process "KVReplica" "linearizable_list" ["ReadBarrierAck", "Snapshot"] ["ReadBarrier", "ReadBarrierAck"]
   , process "WebApp" "recover_replica" [] ["Unavailable", "Restarted", "Available"], process "KVReplica" "recover_replica" ["Unavailable", "Restarted", "RecoverAcceptedLog", "Available"] ["RecoverAcceptedLog"] ]
 
@@ -194,8 +192,8 @@ def requirements : RequirementSpec :=
         , affectedTasks := ["quorum_write", "linearizable_list"] }
       ]
   , actorCosts := [], messages, tasks := [writeTask, listTask, recoveryTask], grammars := [writeGrammar, listGrammar, recoveryGrammar], processes
-  , properties := [{name := "No success before durable quorum", mode := .never, task := "quorum_write", expression := "PutResponse(success) without two prior distinct DurableAccepted", probability := some {numerator := 0, denominator := 1}}, {name := "Last committed slot wins", mode := .always, task := "linearizable_list", expression := "each key maps to its greatest committed slot", probability := some {numerator := 1, denominator := 1}}, {name := "Recovery precedes availability", mode := .always, task := "recover_replica", expression := "Available implies prior RecoverAcceptedLog", probability := some {numerator := 1, denominator := 1}}]
-  , requiredProofs := [{name := "Durable quorum before acknowledgment", mode := .always, task := "quorum_write", predicate := "two distinct fsynced DurableAccepted precede successful PutResponse", probability := some {numerator := 1, denominator := 1}}, {name := "Possibly one replica unavailable", mode := .possibly, task := "recover_replica", predicate := "Unavailable", probability := some {numerator := 1, denominator := 1000}, handlingPlan := some "Continue on the two-replica quorum, then recover and catch up the restarted replica."}]
+  , properties := [{name := "No success before durable quorum", mode := .never, task := "quorum_write", expression := "PutResponse(success) before two durable acceptances", probability := some {numerator := 0, denominator := 1}}, {name := "Last committed slot wins", mode := .always, task := "linearizable_list", expression := "each key maps to its greatest committed slot", probability := some {numerator := 1, denominator := 1}}, {name := "Recovery precedes availability", mode := .always, task := "recover_replica", expression := "Available implies prior RecoverAcceptedLog", probability := some {numerator := 1, denominator := 1}}]
+  , requiredProofs := [{name := "Durable quorum before acknowledgment", mode := .always, task := "quorum_write", predicate := "two distinct fsynced acceptances (the leader's own and a DurableAccepted) precede successful PutResponse", probability := some {numerator := 1, denominator := 1}}, {name := "Possibly one replica unavailable", mode := .possibly, task := "recover_replica", predicate := "Unavailable", probability := some {numerator := 1, denominator := 1000}, handlingPlan := some "Continue on the two-replica quorum, then recover and catch up the restarted replica."}]
   , performance := [{name := "browser write completion rate", task := "quorum_write", metric := .clientExperiencedRate, workField := "committed_writes", minimumWork := 1, perMilliseconds := 10000}]
   , charts := [{name := "commit latency by concurrency", kind := .xy, source := "paired write events", groupBy := some "max_concurrent_sessions", value := "latency_ms"}, {name := "request outcomes", kind := .pie, source := "terminal browser events", groupBy := some "outcome", value := "count"}], desiredOutputs := outputs
   , markdown := [{id := "durability", title := "Durability boundary", body := "Success follows two fsynced acceptances. Total shutdown causes unavailability, not data loss; quorum recovery runs before service resumes."}, {id := "bounds", title := "Input and capacity bounds", body := "Keys are 1..128 UTF-8 bytes, values at most 4096 UTF-8 bytes, and at most 10000 distinct keys are committed."}] }

@@ -28,7 +28,6 @@ message Prepare {}
 message Promise {}
 message Accept {}
 message DurableAccepted {}
-message Commit {}
 message PutResult {}
 message PutResponse {}
 message ListRequest {}

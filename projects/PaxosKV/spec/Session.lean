@@ -48,7 +48,6 @@ structure Accept where
   value : String
   deriving TypeName
 structure DurableAccepted where ballot : Nat deriving TypeName
-structure Commit          where value : String deriving TypeName
 structure PutResult where
   requestId : String
   success : Bool
