@@ -802,7 +802,7 @@ func (s *ServerCore) applyBotResult(job botJob, res SearchResult) {
 		s.logBotResultLocked(job, res, false)
 		return
 	}
-	s.logBotResultLocked(job, res, true)
+	chosen := s.logBotResultLocked(job, res, true)
 	m := res.Move
 	if s.legalLocked(g.play, m) != "" {
 		m = MovePass
@@ -813,6 +813,7 @@ func (s *ServerCore) applyBotResult(job botJob, res SearchResult) {
 	}
 	rec := s.applyLocked(g, m, source, summarize(g.play.geom, job.state, res))
 	s.noticeLocked(g.id, rec, true)
+	s.logBotNoticeLocked(job, chosen, rec)
 }
 
 func summarize(geom *Geom, root *State, res SearchResult) *SearchSummary {

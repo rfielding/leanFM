@@ -12,7 +12,8 @@ import (
 
 // Requirement refs: property:turns are logged as LeanFM events.
 // A bot game writes each turn as one session of the protocol Turn: BotTurn, then BotMoveChosen
-// caused by it with the same turnSeq, then Applied or Stale; or Passed or ClockRanOut alone.
+// caused by it with the same turnSeq, then Applied and BotMoveNotice caused by the BotMoveChosen, or Stale;
+// or Passed or ClockRanOut alone.
 func TestBotTurnsAreLoggedAsTurnSessions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "logs", "events.log")
 	ev, err := OpenEventLog(path)
@@ -75,12 +76,20 @@ func TestBotTurnsAreLoggedAsTurnSessions(t *testing.T) {
 			if len(ls) == 1 {
 				continue // the last turn, still searching when the game was closed
 			}
-			if len(ls) != 3 || ls[0].From != "Server" || ls[0].To != "Bot" || ls[1].Label != "BotMoveChosen" ||
+			if len(ls) < 3 || ls[0].From != "Server" || ls[0].To != "Bot" || ls[1].Label != "BotMoveChosen" ||
 				ls[1].Cause != ls[0].ID || ls[1].Fields["turnSeq"] != ls[0].Fields["turnSeq"] ||
 				!(ls[2].Label == "Applied" || ls[2].Label == "Stale") || !ls[2].Act {
 				t.Fatalf("session %s does not follow Turn: %+v", s, ls)
 			}
+			if ls[2].Label == "Stale" && len(ls) != 3 {
+				t.Fatalf("session %s: a stale turn tells no watcher: %+v", s, ls)
+			}
 			if ls[2].Label == "Applied" {
+				// the notice the protocol sends after Applied, caused by the chosen move, for the same game
+				if len(ls) != 4 || ls[3].Label != "BotMoveNotice" || ls[3].From != "Server" || ls[3].To != "Watcher" ||
+					ls[3].Cause != ls[1].ID || ls[3].Fields["moveNo"] == "" || ls[3].Fields["gameId"] != "" {
+					t.Fatalf("session %s: an applied turn is followed by its BotMoveNotice: %+v", s, ls)
+				}
 				applied++
 			}
 		default:

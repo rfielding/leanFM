@@ -21,10 +21,10 @@
   "unit": "task grammars",
   "boundary": ".",
   "artifacts": {
-    "spec/Requirements.lean": "bbc8bb5afa4ab6720dd06d75551f13f49d7a4bafcffcc73bfa6f18afa58fbc6c",
+    "spec/Requirements.lean": "930feebb1597e31a1f0e42eaf71c6d0372a8cd1eb970b183f453da3455795e7a",
     "spec/Requirements.proto": "a4b854654f280f7b60e3392b85c34f3d1357ce9c1a1185f9944ba696f1615392",
     "book/main.tex": "854b0f8b8260515b6eb31a40b54f8bdfa6ce25294cbbf1fd2c2295c29adb0fe0",
-    "spec/Implementation.lean": "761e9d8940df924e26309d6e93c8bc854d7f3e707e6b6ae27f1cf98d3e126b26"
+    "spec/Implementation.lean": "c43a7ae7d0ff2168fcf0c32b7daec36d80424bb90d4a2fb9ae41183c03d29b96"
   },
   "task_count": 29,
   "acceptance": "unchanged"

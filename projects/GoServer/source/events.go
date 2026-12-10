@@ -129,15 +129,16 @@ func (s *ServerCore) logBotTurnLocked(g *game, seq uint64, seat, moveNo int, bud
 		Fields: map[string]string{"turnSeq": strconv.FormatUint(seq, 10), "seat": num(seat), "moveNo": num(moveNo), "budgetMs": num(int(budget / time.Millisecond))}})
 }
 
-// logBotResultLocked writes BotMoveChosen (caused by the turn's BotTurn) and then Applied or Stale.
-func (s *ServerCore) logBotResultLocked(job botJob, res SearchResult, applied bool) {
+// logBotResultLocked writes BotMoveChosen (caused by the turn's BotTurn) and then Applied or Stale,
+// and answers BotMoveChosen's id, the cause of an applied move's BotMoveNotice ("" when nothing was written).
+func (s *ServerCore) logBotResultLocked(job botJob, res SearchResult, applied bool) string {
 	if s.events == nil {
-		return
+		return ""
 	}
 	key := turnSession(job.gameID, job.seq)
 	cause, ok := s.turnCause[key]
 	if !ok {
-		return
+		return ""
 	}
 	delete(s.turnCause, key)
 	kind, x, y := "pass", 0, 0
@@ -145,13 +146,27 @@ func (s *ServerCore) logBotResultLocked(job botJob, res SearchResult, applied bo
 		xx, yy := job.geom.XY(res.Move)
 		kind, x, y = "place", xx, yy
 	}
-	s.events.write(event{Session: key, Protocol: "Turn", From: "Bot", To: "Server", Label: "BotMoveChosen", Cause: cause,
+	chosen := s.events.write(event{Session: key, Protocol: "Turn", From: "Bot", To: "Server", Label: "BotMoveChosen", Cause: cause,
 		Fields: map[string]string{"turnSeq": strconv.FormatUint(job.seq, 10), "kind": kind, "x": num(x), "y": num(y)}})
 	label := "Stale"
 	if applied {
 		label = "Applied"
 	}
 	s.events.write(event{Session: key, Protocol: "Turn", At: "Server", Act: true, Label: label})
+	return chosen
+}
+
+// logBotNoticeLocked writes an applied bot move's BotMoveNotice to Watcher, caused by its BotMoveChosen:
+// once per move, whatever watchers noticeLocked reaches, since a notice may be lost.
+// gameId is a Link minted by the game's own session, which this log does not hold, so no line carries
+// it: the session's name (<gameId>:t<turnSeq>) says the game.
+func (s *ServerCore) logBotNoticeLocked(job botJob, chosen string, rec MoveRecord) {
+	if s.events == nil || chosen == "" {
+		return
+	}
+	s.events.write(event{Session: turnSession(job.gameID, job.seq), Protocol: "Turn", From: "Server", To: "Watcher", Label: "BotMoveNotice", Cause: chosen,
+		Fields: map[string]string{"moveNo": strconv.FormatUint(uint64(rec.MoveNo), 10), "seat": strconv.FormatUint(uint64(rec.Seat), 10),
+			"kind": rec.Kind, "x": strconv.FormatUint(uint64(rec.X), 10), "y": strconv.FormatUint(uint64(rec.Y), 10)}})
 }
 
 // logServerTurnLocked writes a turn the server ends itself (Passed, ClockRanOut), unless a bot was
