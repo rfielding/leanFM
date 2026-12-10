@@ -58,6 +58,8 @@
   .issue { color: var(--bad); }
   .y-key { color: var(--ink-arrow); } .y-str { color: var(--rep); } .y-lit { color: var(--amber); } .y-dash { color: var(--dim); }
   .scroll { overflow-x: auto; }
+  /* a drawing narrower than its box is centred in it; a wider one scrolls from its left edge */
+  .scroll > svg, .scroll > img { display: block; margin: 0 auto; }
   /* full screen: every drawing shrinks to the window's width, however small that makes it */
   :root[data-mode="fullscreen"] .scroll > svg, :root[data-mode="fullscreen"] .scroll > img { max-width: 100%; height: auto; }
   .roles { display: block; }
