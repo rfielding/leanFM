@@ -36,7 +36,7 @@ import re
 import subprocess
 import sys
 
-from handler_check import inside, split_imports
+from handler_check import assemble, inside
 
 WHO = "scenario check"
 WS = " \t\r\n\f\v"
@@ -198,12 +198,8 @@ def main() -> int:
                 elif p:
                     plans.append(p)
 
-    imports = ["import LeanFM.Session", "import LeanFM.Session.Scenario", "import LeanFM.OpenSpec"]
-    parts = []
-    for f in handlers + [protocol]:
-        imps, body = split_imports(open(f, encoding="utf-8").read(), handlers + [protocol], root)
-        imports += [i for i in imps if i not in imports]
-        parts.append(f"-- from {os.path.relpath(f, root)}\n{body}")
+    imports, parts, lean = assemble(root, protocol, handlers,
+                                    ["import LeanFM.Session", "import LeanFM.Session.Scenario", "import LeanFM.OpenSpec"])
     lines = ("\n".join(imports) + "\n\n" + "\n\n".join(parts) + "\n\n#check_handlers\n").split("\n")
     # LeanFM's own reader reads every spec as this script did
     for area, text, reqs in reader:
@@ -240,7 +236,7 @@ def main() -> int:
     check = os.path.join(out_dir, "Check.lean")
     with open(check, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
-    run = subprocess.run(["lake", "env", "lean", check], capture_output=True, text=True)
+    run = subprocess.run(lean + [check], capture_output=True, text=True)
     output = run.stdout + run.stderr
     failed, other = {}, []
     gives = {}

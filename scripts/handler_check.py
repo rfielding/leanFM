@@ -17,6 +17,7 @@ Paths after the project directory are relative to it and must stay inside it.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -28,6 +29,50 @@ def inside(root: str, rel: str, who: str = "handler check") -> str:
     if not os.path.isfile(path):
         sys.exit(f"{who}: {rel} does not exist in {root}")
     return path
+
+
+def built_roots(root: str) -> set:
+    """The modules the project's own lakefile.toml builds (its lean_lib roots): lake elaborates each
+    once and keeps it, so a check imports them rather than pasting their text in again."""
+    try:
+        text = open(os.path.join(root, "lakefile.toml"), encoding="utf-8").read()
+    except OSError:
+        return set()
+    out = set()
+    for m in re.finditer(r"^roots\s*=\s*\[([^\]]*)\]", text, re.M):
+        out |= set(re.findall(r'"([A-Za-z0-9_.]+)"', m.group(1)))
+    return out
+
+
+def module_of(root: str, path: str) -> str:
+    return os.path.relpath(path, root)[:-len(".lean")].replace(os.sep, ".")
+
+
+def assemble(root: str, protocol: str, handlers: list, imports: list):
+    """The check's imports and pasted parts, and the lake command that elaborates it: a handler file
+    the project's lakefile builds is imported (built first, through the project's lake), every other
+    file and the protocol pasted in that order."""
+    roots = built_roots(root)
+    built = [h for h in handlers if h.endswith(".lean") and module_of(root, h) in roots]
+    joined = [f for f in handlers + [protocol] if f not in built]
+    imports = list(imports)
+    parts = []
+    for f in handlers + [protocol]:
+        if f in built:
+            line = f"import {module_of(root, f)}"
+            if line not in imports:
+                imports.append(line)
+            continue
+        imps, body = split_imports(open(f, encoding="utf-8").read(), joined, root)
+        imports += [i for i in imps if i not in imports]
+        parts.append(f"-- from {os.path.relpath(f, root)}\n{body}")
+    if not built:
+        return imports, parts, ["lake", "env", "lean"]
+    mods = [module_of(root, h) for h in built]
+    b = subprocess.run(["lake", "-d", root, "build", *mods], capture_output=True, text=True)
+    if b.returncode != 0:
+        sys.exit(f"the project's lake could not build {' '.join(mods)}:\n{(b.stdout + b.stderr)[-2000:]}")
+    return imports, parts, ["lake", "-d", root, "env", "lean"]
 
 
 def split_imports(text: str, joined=(), root=""):
@@ -51,11 +96,9 @@ def main() -> int:
     root = os.path.realpath(sys.argv[1])
     protocol = inside(root, sys.argv[2])
     handlers = [inside(root, h) for h in sys.argv[3:]]
-    imports, parts = ["import LeanFM.Session", "import LeanFM.Session.HandlerMachines"], []
-    for f in handlers + [protocol]:
-        imps, body = split_imports(open(f, encoding="utf-8").read(), handlers + [protocol], root)
-        imports += [i for i in imps if i not in imports]
-        parts.append(f"-- from {os.path.relpath(f, root)}\n{body}")
+    imports, parts, lean = assemble(root, protocol, handlers, ["import LeanFM.Session", "import LeanFM.Session.HandlerMachines"])
+    mods = [i.split()[1] for i in imports if i.startswith("import ") and i.split()[1] in built_roots(root)]
+    origin = (" modules " + " ".join(mods)) if mods else ""
     out_dir = os.path.join(root, ".cache", "handler-check")
     os.makedirs(out_dir, exist_ok=True)
     check = os.path.join(out_dir, "Check.lean")
@@ -63,8 +106,8 @@ def main() -> int:
     os.makedirs(os.path.dirname(report), exist_ok=True)
     with open(check, "w", encoding="utf-8") as fh:
         fh.write("\n".join(imports) + "\n\n" + "\n\n".join(parts) + "\n\n#check_handlers\n"
-                 + f"#write_handler_machines {json.dumps(report)}\n")
-    run = subprocess.run(["lake", "env", "lean", check], capture_output=True, text=True)
+                 + f"#write_handler_machines {json.dumps(report)}{origin}\n")
+    run = subprocess.run(lean + [check], capture_output=True, text=True)
     out = run.stdout + run.stderr
     # a project whose handlers define no machine keeps no report from an earlier check
     if run.returncode == 0 and "handler machines: none defined" in out and os.path.isfile(report):
