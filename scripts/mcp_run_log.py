@@ -190,6 +190,9 @@ def main():
     for req in MCP_REQS:
         row = rows.get(req)
         if not row or row.get("status") not in ("proved", "tested"):
+            # the run's events, in the order logged, so a failure seen once (in CI) can be read afterwards
+            for e in evs:
+                print(f"  {e.get('ts')} {e['session'][-6:]} {e['id']} {e['label']} prev={e.get('prev')} cause={e.get('cause')}")
             raise SystemExit(f"FAIL: {req!r} stands {row and row.get('status')}: {row and row.get('reading')}")
         print(f"ok: {req!r} stands {row['status']}: {row.get('reading')}")
 
