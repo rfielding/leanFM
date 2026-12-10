@@ -71,6 +71,9 @@ def walk (g : Global String) (seed : Nat) (cap : Nat := maxSessionEvents) : Run 
   let body := match g with | .sessions b _ => b | other => other
   let body := Conform.inlineNested body
   let mut states : List Conform.State := [{ g := body, bind := [] }]
+  -- one interner for the whole walk: a step leaves most of a residual as it was, and those parts,
+  -- numbered at an earlier step, are found by address instead of walked again
+  let mut it : Conform.Interner := {}
   let mut rng := seed
   let mut out : Array Step := #[]
   for n in [0:cap] do
@@ -84,7 +87,9 @@ def walk (g : Global String) (seed : Nat) (cap : Nat := maxSessionEvents) : Run 
     let s := steps[i]!
     let ev : LogEvent := { id := s!"e{n}", src := s.src, dst := s.dst, label := s.label, cause := s.cause, isAct := s.isAct }
     let next := states.flatMap (Conform.step ev 64 false)
-    states := (Conform.dedupeStates {} next).2
+    let (it', kept) := Conform.dedupeStates it next
+    it := it'
+    states := kept
     out := out.push { label := s.label, src := s.src, dst := s.dst, isAct := s.isAct, time := n, id := ev.id, cause := s.cause }
   -- the cap is reached: the session may still end here, but it was not ended by the walk
   return ({ steps := out, ended := false, truncated := true }, rng)
