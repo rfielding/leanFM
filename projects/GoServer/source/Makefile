@@ -1,5 +1,5 @@
 # Requirement refs: goserver; spec/runtime.json; durable local launch contract.
-.PHONY: web build run serve stop test check book-tour clean
+.PHONY: web build run serve stop test check turn-log book-tour clean
 GO ?= $(if $(wildcard ../../../.toolchains/go/bin/go),$(abspath ../../../.toolchains/go/bin/go),go)
 PORT ?= 8081
 export GOCACHE := $(abspath ../.cache/go-build)
@@ -22,6 +22,9 @@ stop:
 test:
 	$(GO) test -race ./...
 check: build test
+# writes a bot game's event log to OUT (replacing it), for the project's make log-check
+turn-log:
+	$(GO) test -run '^TestWriteTurnLogForLogCheck$$' -count=1 . -args -turnlog="$(OUT)" >/dev/null
 book-tour: build
 	python3 book_tour.py
 clean:

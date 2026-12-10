@@ -20,7 +20,7 @@ DEP_tla2tools_test := test -f "$(TLA2TOOLS)"
 DEP_tla2tools_for := TLC (set TLA2TOOLS to the jar)
 DEP_tla2tools_run := mkdir -p $(LEANFM)/.toolchains && curl -fL -o $(LEANFM)/.toolchains/tla2tools.jar https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar
 
-.PHONY: all check spec-check tlc views book app-check run stop browser-check tour clean
+.PHONY: all check spec-check tlc views book app-check log-check run stop browser-check tour clean
 
 # Canonical LeanFM project check: compiles spec/Requirements.lean and
 # spec/Implementation.lean in the sandbox, validates both and the proto,
@@ -68,7 +68,13 @@ run:
 stop:
 	$(MAKE) -C source stop
 
-check: need-check ears-check spec-check app-check
+# A bot game's event log, written to .cache/log-check, held by LeanFM to the protocol Turn (clause
+# selfhost.project.logs).
+log-check:
+	$(MAKE) --no-print-directory -s -C source turn-log OUT=$(CURDIR)/.cache/log-check/events.log
+	python3 -I $(LEANFM)/scripts/log_conform.py --spec $(CURDIR)/spec/GoServer.leanfm --log $(CURDIR)/.cache/log-check/events.log --protocol Turn
+
+check: need-check ears-check spec-check app-check log-check
 
 clean:
 	rm -rf renders

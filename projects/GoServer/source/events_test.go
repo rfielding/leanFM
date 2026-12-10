@@ -3,6 +3,7 @@ package goserver
 import (
 	"bufio"
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -130,4 +131,29 @@ func TestEventLogOnlyWithDebug(t *testing.T) {
 			t.Fatalf("DEBUG=%q must leave the event log off", v)
 		}
 	}
+}
+
+// turnLogOut names the file TestWriteTurnLogForLogCheck writes; make log-check sets it and then has
+// LeanFM's scripts/log_conform.py hold the log to the protocol Turn itself (selfhost.project.logs).
+var turnLogOut = flag.String("turnlog", "", "write a bot game's event log here for make log-check")
+
+func TestWriteTurnLogForLogCheck(t *testing.T) {
+	if *turnLogOut == "" {
+		t.Skip("make log-check gives -turnlog")
+	}
+	if err := os.Remove(*turnLogOut); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	ev, err := OpenEventLog(*turnLogOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb := newTable(t, CreateGame{BoardSize: 5, Seats: 2})
+	tb.s.SetEventLog(ev)
+	tb.s.botBudgetOverride = 10 * time.Millisecond
+	tb.s.Handle(StartGame{SessionID: tb.alice, GameID: tb.game, RequestID: tb.id()})
+	waitFor(t, tb, tb.bob, func(g GameState) bool { return g.MoveNo >= 8 })
+	tb.s.Close()
+	time.Sleep(50 * time.Millisecond)
+	ev.Close()
 }
