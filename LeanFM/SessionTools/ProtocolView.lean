@@ -279,14 +279,48 @@ def timelineJson (args : Json) (r : Session.Load.Result) : Json := Id.run do
   let compress := span > 0 && span - idle < span / 10
   let over := span / 50
   let shortened := if compress then (Drawing.Chart.idleGaps ivs over).length else 0
-  let title := s!"Timeline: the first {shown} of {r.sessions} sessions, a row per role" ++
-    (if shortened > 0 then s!"; {shortened} idle stretch{if shortened == 1 then "" else "es"} shortened" else "")
+  let title := s!"Timeline: {shown} of {r.sessions} sessions"
   let spec := Json.mkObj (([("kind", Json.str "gantt"), ("unit", Json.str "ms from the first session's start"), ("title", Json.str title),
     ("data", Json.arr (bars.map fun b => Json.mkObj [("row", Json.str b.role), ("group", Json.str s!"session {b.session}"),
       ("label", Json.str b.label), ("ready", Json.mkObj [("value", toJson b.ready)]), ("start", Json.mkObj [("value", toJson b.start)]), ("end", Json.mkObj [("value", toJson b.finish)])]))] : List (String × Json)) ++
     (if compress then [("gapsOver", toJson over)] else []))
   return Json.mkObj [("sessions", toJson shown), ("bars", toJson bars.size), ("shortened", toJson shortened),
     ("reading", Json.str (s!"the first {shown} of {r.sessions} sessions, {bars.size} messages served: a row per role, a bar from each message's start to its finish, a thin line while it waited" ++
+      (if shortened > 0 then s!"; {shortened} idle stretches longer than {Session.Load.ms over} ms drawn shortened, each marked with a break" else ""))),
+    ("svg", Json.str (Drawing.Chart.svg spec (match themeOf args with | .dark => true | _ => false)))]
+
+/-- A recorded run's measured timeline (selfhost.session.deadlines): a row per role, a bar for each
+of the part's answers from its cause's send to its own on the answering role's row, only where one
+writer wrote both in the same session; the part's first 20 sessions, numbered by first appearance. -/
+def measuredTimelineJson (args : Json) (mine : List Json) (runEvs : Array Session.Deadlines.Ev) : Json := Id.run do
+  let byId : Std.HashMap Nat Session.Deadlines.Ev := runEvs.foldl (fun m e => m.insert e.id e) {}
+  let sessionsAll := (mine.map fun e => (e.getObjValAs? String "session").toOption.getD "").eraseDups
+  let shown := sessionsAll.take 20
+  let bars := mine.filterMap fun e => do
+    let id ← (e.getObjValAs? Nat "id").toOption
+    let ev ← byId.get? id
+    let c ← ev.cause.bind byId.get?
+    let (t0, t1) ← match c.time, ev.time with | some a, some b => some (a, b) | _, _ => none
+    guard (c.writer == ev.writer && c.writer != "" && c.session == ev.session && t0 ≤ t1)
+    let n ← shown.idxOf? ev.session
+    pure ((e.getObjValAs? String "src").toOption.getD "", n + 1, ev.label, t0, t1)
+  if bars.isEmpty then
+    return Json.mkObj [("bars", toJson (0 : Nat)),
+      ("reading", Json.str "no answer in the part has its cause written by the same process, so there is no measured timeline to draw")]
+  let origin := bars.foldl (fun a (_, _, _, t, _) => min a t) (bars.head!.2.2.2.1)
+  -- a log spans hours between sessions: idle stretches over a fiftieth of the busy time are shortened
+  let ivs := bars.map fun (_, _, _, t0, t1) => (t0 - origin, t1 - origin)
+  let span := ivs.foldl (fun a (_, t) => max a t) 0
+  let idle := (Drawing.Chart.idleGaps ivs 0).foldl (fun a (g0, g1) => a + (g1 - g0)) 0
+  let over := max ((span - idle) / 50) 1
+  let shortened := if span - idle < span / 10 then (Drawing.Chart.idleGaps ivs over).length else 0
+  let title := s!"Measured timeline: {shown.length} of {sessionsAll.length} sessions"
+  let spec := Json.mkObj ((if shortened > 0 then [("gapsOver", toJson over)] else []) ++ [("kind", Json.str "gantt"), ("unit", Json.str "ms from the first cause"), ("title", Json.str title),
+    ("data", Json.arr (bars.toArray.map fun (role, n, label, t0, t1) => Json.mkObj [("row", Json.str role), ("group", Json.str s!"session {n}"),
+      ("label", Json.str label), ("ready", Json.mkObj [("value", toJson (t0 - origin))]), ("start", Json.mkObj [("value", toJson (t0 - origin))]),
+      ("end", Json.mkObj [("value", toJson (t1 - origin))])]))])
+  return Json.mkObj [("bars", toJson bars.length), ("sessions", toJson shown.length), ("shortened", toJson shortened),
+    ("reading", Json.str (s!"the first {shown.length} of {sessionsAll.length} sessions, {bars.length} answers measured: a row per role, a bar from each cause's send to the answer's, on the answering role's row" ++
       (if shortened > 0 then s!"; {shortened} idle stretches longer than {Session.Load.ms over} ms drawn shortened, each marked with a break" else ""))),
     ("svg", Json.str (Drawing.Chart.svg spec (match themeOf args with | .dark => true | _ => false)))]
 
@@ -678,6 +712,7 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
       , ("total", toJson evs.length), ("inPart", toJson mine.length), ("sessions", toJson sessions)
       , ("events", Json.arr (mine.take 200).toArray), ("listed", toJson (min 200 mine.length))
       , ("deadlines", deadlines)
+      , ("measuredTimeline", if source == "actual" then measuredTimelineJson args mine ctx.runEvs else Json.null)
       , ("load", match load with
           | none => Json.null
           | some (r, service, capacity, defaultRate) =>

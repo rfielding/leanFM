@@ -472,6 +472,16 @@ function runPanel(run) {
       }
     }
   }
+  // a recorded run's measured timeline, drawn by LeanFM (selfhost.session.deadlines)
+  const mt = run.measuredTimeline;
+  if (mt && typeof mt === "object") {
+    box.appendChild(el("div", "runhead", "measured timeline: " + (mt.reading || "")));
+    if (typeof mt.svg === "string") {
+      const img = document.createElement("img"); img.className = "timeline"; img.alt = mt.reading || "measured timeline";
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(mt.svg);
+      box.appendChild(img);
+    }
+  }
   runEvents = Array.isArray(run.events) ? run.events : [];
   const sessionNo = new Map();
   runEvents.forEach((e, i) => {

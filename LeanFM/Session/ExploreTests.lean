@@ -366,6 +366,17 @@ def ownRun : Json := match protocolView (Json.mkObj [("lean", Json.str ownText),
 #guard ((loadOf ownRun).getObjValD "timeline").getObjValD "svg" == Json.null &&
   ((((loadOf ownRun).getObjValD "timeline").getObjValAs? String "reading").toOption.getD "").startsWith "no time passes in this run"
 #guard ((runOf ownRun).getObjValD "deadlines").getObjValD "untimed" == Json.bool true
+-- a recorded run's measured timeline: an answer whose cause one writer wrote is a bar on its sender's row
+def mtEvs : Array Deadlines.Ev := #[
+  { index := 1, id := 1, label := "Ask", cause := none, time := some 0, writer := "w", session := "s" },
+  { index := 2, id := 2, label := "Answer", cause := some 1, time := some 5, writer := "w", session := "s" },
+  { index := 3, id := 3, label := "Other", cause := some 1, time := some 7, writer := "x", session := "s" }]
+def mtPart (ids : List Nat) : List Json := ids.map fun i => Json.mkObj [("id", toJson i), ("src", "B"), ("session", "s")]
+#guard (measuredTimelineJson (Json.mkObj []) (mtPart [2, 3]) mtEvs).getObjValD "bars" == toJson (1 : Nat)
+#guard (((measuredTimelineJson (Json.mkObj []) (mtPart [2, 3]) mtEvs).getObjValAs? String "svg").toOption.getD "").startsWith "<svg"
+-- negative: a latency across two writers' clocks is never drawn
+#guard (measuredTimelineJson (Json.mkObj []) (mtPart [3]) mtEvs).getObjValD "svg" == Json.null
+#guard (((measuredTimelineJson (Json.mkObj []) (mtPart [3]) mtEvs).getObjValAs? String "reading").toOption.getD "").startsWith "no answer in the part"
 -- negative: a recorded log's latencies are measured, so its deadline rows stay even when no simulation expects one
 #guard !deadlinesUntimed "actual" ["no expected deadline: nothing on its path takes time in the simulated run; give service times"]
 #guard deadlinesUntimed "simulated" ["no expected deadline: nothing on its path takes time in the simulated run; give service times", "no occurrence in a simulated run to expect a deadline from"]
