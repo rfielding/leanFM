@@ -473,9 +473,13 @@ function runPanel(run) {
     }
   }
   runEvents = Array.isArray(run.events) ? run.events : [];
+  const sessionNo = new Map();
   runEvents.forEach((e, i) => {
     const times = e.at !== undefined && !(run.load && run.load.timed === false) ? " · at " + e.at + " ms, waited " + e.wait + ", blocked " + e.blocked : "";
-    const r = el("div", "evrow", "#" + e.index + " " + e.label + " " + e.src + (e.dst ? " → " + e.dst : "") + " · session " + e.session + " · line " + e.line + times);
+    // a session by its number in this list, its full id in the title (selfhost.mcp.protocol-view)
+    if (!sessionNo.has(e.session)) sessionNo.set(e.session, sessionNo.size + 1);
+    const r = el("div", "evrow", "#" + e.index + " " + e.label + " " + e.src + (e.dst ? " → " + e.dst : "") + " · session " + sessionNo.get(e.session) + " · line " + e.line + times);
+    r.title = "session " + e.session;
     r.addEventListener("click", () => { markEvent(i); textPane.focus({ preventScroll: true }); });
     box.appendChild(r);
   });
