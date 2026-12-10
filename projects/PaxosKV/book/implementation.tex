@@ -36,15 +36,19 @@ directory.
 
 A replica that does not lead takes over on the first request it receives:
 it prepares a higher ballot for the whole log, needs a promise from one of
-the two others (its own promise is the second), and re-accepts on two of
-three the value with the highest ballot for each slot not yet committed
-locally, filling any gap with a no-op.
+the two others (its own promise is the second), and then settles every
+slot. A slot it and the promising peer accepted under one ballot, or one
+the peer committed, is chosen already: it is committed, with one
+\texttt{fsync} for all of them. Every other slot not committed locally is
+re-accepted on two of three with the value of the highest ballot either
+reports, and a gap is filled with a no-op.
 
 A replica that reopens a log it wrote before runs \texttt{Recovery}: it
 records the outage and the restart, takes one peer's accepted slots, and
 applies each as a delayed \texttt{Accept}, which its own promise may
 refuse, so recovery never counts it for a value it could not have
-accepted. Only then is it \texttt{Available}: until then it answers the
+accepted. A slot the peer committed, or one it had itself accepted under
+the same ballot before the restart, is chosen and committed. Only then is it \texttt{Available}: until then it answers the
 other replicas but refuses client requests, and the web tier tries the
 next replica. After a total shutdown every replica recovers from another,
 since each answers recovery requests from its own log.

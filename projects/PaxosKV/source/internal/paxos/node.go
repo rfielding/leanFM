@@ -151,7 +151,8 @@ func (n *Node) client(req protocol.Envelope) protocol.Envelope {
 
 // recoverLog runs Recovery for a replica that reopened a log it wrote before: it records the outage
 // and the restart, takes one peer's accepted slots (each applied as a delayed Accept, which the store
-// refuses below its promise, and committed where the peer committed it), and only then is Available.
+// refuses below its promise, and committed where the value is known chosen), and only then is
+// Available.
 // A replica with a fresh log has nothing to recover and is available at once.
 func (n *Node) recoverLog(ctx context.Context) {
 	if !n.Store.Reopened {
@@ -169,13 +170,20 @@ func (n *Node) recoverLog(ctx context.Context) {
 				continue
 			}
 			got := ev(trace.Event{Label: "RecoverAcceptedLog", From: "Peer", To: "Kv"}) // the peer never saw the restart: no cause
+			mine := n.Store.Snapshot()
+			chosen := map[uint64]Value{}
 			for _, x := range r.Slots {
 				v := Value{Key: x.Key, Value: x.Value, RequestID: x.RequestID}
-				ok, _ := n.Store.Accept(x.Slot, Ballot{x.AcceptedCounter, x.AcceptedNode}, v)
-				if ok && x.Committed {
-					_ = n.Store.Commit(x.Slot, v)
+				b := Ballot{x.AcceptedCounter, x.AcceptedNode}
+				had := mine[x.Slot]
+				ok, _ := n.Store.Accept(x.Slot, b, v)
+				// chosen: the peer committed it, or this replica had accepted it under the same
+				// ballot before the restart (two of three)
+				if ok && !had.Committed && (x.Committed || (had.HasAccepted && had.Accepted.Equal(b))) {
+					chosen[x.Slot] = v
 				}
 			}
+			_ = n.Store.CommitAll(chosen)
 			ev(trace.Event{Label: "Available", From: "Kv", To: "Web", Cause: got})
 			n.ready.Store(true)
 			return
@@ -410,7 +418,15 @@ func (n *Node) lead() (Ballot, error) {
 				max = id
 			}
 		}
+		// a slot this replica and the promising peer accepted under one ballot was accepted by two of
+		// three, so its value is chosen (one proposer proposes one value per ballot and slot), as is
+		// one the peer committed: commit those here without accepting them again
+		agreed := map[uint64]Value{}
 		for _, x := range promise.Slots {
+			mine := local[x.Slot]
+			if x.Committed || (mine.HasAccepted && mine.Accepted.Equal(Ballot{x.AcceptedCounter, x.AcceptedNode})) {
+				agreed[x.Slot] = Value{Key: x.Key, Value: x.Value, RequestID: x.RequestID}
+			}
 			old, seen := chosen[x.Slot]
 			if !seen || (Ballot{old.AcceptedCounter, old.AcceptedNode}).Less(Ballot{x.AcceptedCounter, x.AcceptedNode}) {
 				chosen[x.Slot] = x
@@ -419,9 +435,17 @@ func (n *Node) lead() (Ballot, error) {
 				max = x.Slot
 			}
 		}
+		for slot := range agreed {
+			if local[slot].Committed {
+				delete(agreed, slot)
+			}
+		}
+		if e := n.Store.CommitAll(agreed); e != nil {
+			return Ballot{}, e
+		}
 		failed := false
 		for slot := uint64(1); slot <= max; slot++ {
-			if local[slot].Committed {
+			if _, done := agreed[slot]; done || local[slot].Committed {
 				continue
 			}
 			x := chosen[slot] // the zero value is the no-op that fills a gap

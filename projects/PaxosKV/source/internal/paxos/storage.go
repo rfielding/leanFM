@@ -188,6 +188,39 @@ func (s *Store) Commit(slot uint64, v Value) error {
 	}
 	return s.append(walRecord{Kind: "commit", Slot: slot, Value: v})
 }
+
+// CommitAll records every slot's chosen value with one fsync.
+func (s *Store) CommitAll(vs map[uint64]Value) error {
+	if len(vs) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var buf []byte
+	recs := make([]walRecord, 0, len(vs))
+	for slot, v := range vs {
+		if x := s.slots[slot]; x.Committed && x.Value != v {
+			return fmt.Errorf("slot %d: conflicting committed value", slot)
+		}
+		rec := walRecord{Kind: "commit", Slot: slot, Value: v}
+		b, err := json.Marshal(rec)
+		if err != nil {
+			return err
+		}
+		buf = append(append(buf, b...), '\n')
+		recs = append(recs, rec)
+	}
+	if _, err := s.file.Write(buf); err != nil {
+		return err
+	}
+	if err := s.file.Sync(); err != nil {
+		return err
+	}
+	for _, rec := range recs {
+		s.apply(rec)
+	}
+	return nil
+}
 func (s *Store) Snapshot() map[uint64]Slot {
 	s.mu.Lock()
 	defer s.mu.Unlock()

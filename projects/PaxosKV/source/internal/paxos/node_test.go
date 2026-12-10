@@ -338,8 +338,11 @@ func TestWriteLogForQuorumWrite(t *testing.T) {
 	defer again.Close()
 	go func() { _ = again.Serve(ctx) }()
 	waitReady(t, again)
-	if m, _ := again.Store.Entries(); len(m) != 4 {
-		t.Fatalf("the restarted replica did not recover the committed writes: %v", m)
+	got := again.Store.Snapshot()
+	for slot := uint64(1); slot <= 4; slot++ {
+		if !got[slot].HasAccepted || got[slot].Value.Value != "v" {
+			t.Fatalf("the restarted replica did not recover slot %d: %+v", slot, got[slot])
+		}
 	}
 	data, _ := os.ReadFile(out)
 	for _, label := range []string{"PutRequest", "Propose", "Fsync", "Accept", "DurableAccepted", "PutResult", "PutResponse", "Unavailable", "Restarted", "RecoverAcceptedLog", "Available"} {
@@ -446,5 +449,35 @@ func TestWritesAnsweredUnderMessageLoss(t *testing.T) {
 	}
 	if len(r.Entries) != 20 {
 		t.Fatalf("want 20 entries under loss, got %d", len(r.Entries))
+	}
+}
+
+// A follower that takes over commits the slots it and the promising peer accepted under one ballot
+// without accepting them again, so a long log does not slow the takeover down.
+func TestTakeoverCommitsAgreedSlotsWithoutReaccepting(t *testing.T) {
+	c := newCluster(t)
+	defer c.stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	a := c.addrs()
+	for i := 0; i < 200; i++ {
+		if _, e := ClientPut(ctx, a[:1], nil, "s", fmt.Sprintf("r%d", i), fmt.Sprintf("k%d", i), "v"); e != nil {
+			t.Fatal(e)
+		}
+	}
+	time.Sleep(50 * time.Millisecond) // the late acceptances
+	before := c.nodes[1].Store.Snapshot()
+	r, e := ClientList(ctx, a[1:2], "s", "list") // kv-1 takes over
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(r.Entries) != 200 {
+		t.Fatalf("want 200 entries after the takeover, got %d", len(r.Entries))
+	}
+	after := c.nodes[1].Store.Snapshot()
+	for slot, x := range before {
+		if x.HasAccepted && !after[slot].Accepted.Equal(x.Accepted) {
+			t.Fatalf("slot %d was accepted again under %v", slot, after[slot].Accepted)
+		}
 	}
 }
