@@ -29,7 +29,7 @@ def bothRules := ctl both [("faithful", "rules")]
 -- four branches of four typestates: 18 in all, where interleaving gives 769
 def fourRules := ctl four [("faithful", "rules")]
 #guard nat fourRules "typestates" == 18 && nat fourRules "interleavedTypestates" == 769
--- a protocol of one thread reads as before: no threads listed
+-- a protocol of one thread lists no threads
 #guard (ctl "protocol One (A, B) {\n  q: Ask from A to B;\n  Answer from B to A cause q;\n}" [("faithful", "rules")]).getObjValD "threads" == Json.null
 
 -- every Ask is answered next, in its own thread: true; interleaved, the next step could be Ask2's

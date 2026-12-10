@@ -53,7 +53,7 @@ def stuckAnswer := ctl stuck canEnd
 #guard str stuckAnswer "verdict" == "disproved" && str stuckAnswer "brokenThread" == "Stuck / branch 2"
 #guard stuckAnswer.getObjValD "theorem" == Json.null && has stuckAnswer "reading" "were not composed"
 
--- a protocol of one thread is decided as before, with no theorem named
+-- a protocol of one thread is decided over its own model, with no theorem named
 def one := ctl "protocol One (A, B) {\n  q: Ask from A to B;\n  Answer from B to A cause q;\n}" canEnd
 #guard str one "verdict" == "proved" && one.getObjValD "theorem" == Json.null
 

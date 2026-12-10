@@ -158,7 +158,7 @@ def Global.reviewAll (g : Global String) (roles : List String) (maxStates : Nat 
     { kind := "roles", message := s!"{r} takes no part", suggestion := s!"Remove {r} from the role list, or give it its messages." : Finding }
   return (core ++ http ++ statusless.eraseDups ++ loops ++ idle, notChecked)
 
-/-- The findings alone; a check that could not run is an error, as before. -/
+/-- The findings alone; a check that could not run is an error. -/
 def Global.review (g : Global String) (roles : List String) : Except String (List Finding) :=
   match g.reviewAll roles with
   | (fs, []) => .ok fs

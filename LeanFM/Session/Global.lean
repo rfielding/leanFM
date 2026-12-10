@@ -518,7 +518,7 @@ partial def projectFrom [DecidableEq R] [ToString R] (r : R) (started : Bool) (g
     let st := started || c == r
     -- what follows is projected once, when the role's part in it does not depend on the branch:
     -- it has started on every branch or on none (selfhost.session.choice-continuation); otherwise
-    -- each branch is projected with what follows, as before, which costs one copy per branch here
+    -- each branch is projected with what follows, which costs one copy per branch here
     -- the role's part in each branch, surely and possibly: what follows is projected once only
     -- when every branch leaves it surely started or surely not
     let surely := bs.map fun b => st || takesPart true r b
@@ -531,7 +531,7 @@ partial def projectFrom [DecidableEq R] [ToString R] (r : R) (started : Bool) (g
     let k' ← projectFrom r (startedAfter.headD st) k
     let ps ← bs.mapM (projectFrom r st)
     -- a branch the role is absent from begins, for it, with what follows: the branches are told
-    -- apart by what arrives first, so they are merged with what follows, as before
+    -- apart by what arrives first, so they are merged with what follows
     let absentSomewhere := (ps.flatMap Local.alternatives).any fun p => match p with | .done => true | _ => false
     if c != r && absentSomewhere && !isDone && involves r k then
       return ← projectFrom r started (.choice (bs.map (andThen · k)) .done)

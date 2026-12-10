@@ -761,7 +761,7 @@ def projectViewTests : IO Unit := do
   let pspec ← pvCall "{\"project\":\"PaxosKV\",\"stage\":\"requirements\"}"
   expect "PaxosKV's spec overview names its protocol file under spec/ as its primary protocol"
     (pspec.contains "\"primary\":\"spec/PaxosKV.leanfm\"")
-  -- every project now has protocol files, so the rule for none is checked on the function itself
+  -- every project has protocol files, so the rule for none is checked on the function itself
   let some paxos := (← LeanFM.ProjectView.projects).find? (·.name == "PaxosKV")
     | throw (IO.userError "PaxosKV is not listed")
   expect "a project without protocol files names no primary protocol, so its spec stage opens on the index"

@@ -73,7 +73,7 @@ def self_test():
         assert stale_modules(root, build, stamps)[0] == [], "the same bytes rebuilt a module"
         (root / "LeanFM/a.txt").write_text("two")
         assert stale_modules(root, build, stamps)[0] == ["LeanFM/A"], "changed bytes did not rebuild"
-        # no record: a newer input rebuilds, as before
+        # no record: a newer input rebuilds
         assert stale_modules(root, build, {})[0] == ["LeanFM/A"]
     print("ok: include_str invalidation self-test")
 

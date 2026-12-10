@@ -60,7 +60,7 @@ def withPrev : List Json :=
 #guard (derived (run ping withPrev)).length == 2
 #guard has (issues (run pingNoCause (noCauses.set 3 (ev "r1" "Resp" "B" "A" none none (some "r0"))))) "event r1 (Resp from B to A) cannot be placed"
 
-/-! A log that names sessions: checked as before, the derived sessions a cross-check -/
+/-! A log that names sessions: checked by those names, the derived sessions a cross-check -/
 
 def named (s0 s1 : String) : List Json :=
   [ ev "m1" "Msg" "A" "B" none (some s1), ev "m0" "Msg" "A" "B" none (some s0)
