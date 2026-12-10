@@ -80,7 +80,6 @@ def goEvents (seed : Nat) : Json :=
 def goAnswer (s : Nat) : String := match conform (Json.mkObj [("example", "goserver"), ("events", goEvents s)]) with
   | .ok j => (j.getObjValAs? String "verdict").toOption.getD "?"
   | .error e => e
-def goFits : List Nat := ((List.range 6).map (· + 1)).filter fun s => !(goAnswer s).startsWith "arguments exceed"
 def ltText : String := "structure Ask where\n  n : Nat\n  deriving TypeName\nstructure Tell where\n  n : Nat\n  deriving TypeName\nprotocol Lt (A, B) {\n  q: Ask from A to B;\n  t: Tell from B to A cause q where t.n > q.n;\n}\n"
 def big := sim r#", "seed": 3, "instances": 200, "maxEvents": 600, "spread": 400"#
 def mcpApps : String := include_str "../../examples/sessions/McpAppsToolCall.json"

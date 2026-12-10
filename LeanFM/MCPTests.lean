@@ -798,8 +798,24 @@ def projectViewTests : IO Unit := do
   let (walked, _) ← LeanFM.ProjectView.walk tp "" ["conf", ""]
   expect "project_view never lists files through a symlink out of the root" walked.isEmpty
 
+/-- GoServer's simulated logs that fit the argument limit conform, each seed simulated and checked once
+(a refused sign-in retried and a loop entered again run the rest once); compiled here, as a #guard
+in SessionToolsTests took 23 s. -/
+def goServerLogsTests : IO Unit := do
+  let answers := ((List.range 6).map (· + 1)).map fun (seed : Nat) =>
+    let events := ((LeanFM.SessionTools.simulate (Json.mkObj [("example", "goserver"), ("instances", toJson (10 : Nat)),
+      ("seed", toJson seed)])).toOption.map (·.getObjValD "events")).getD Json.null
+    match LeanFM.SessionTools.conform (Json.mkObj [("example", "goserver"), ("events", events)]) with
+    | .ok j => (j.getObjValAs? String "verdict").toOption.getD "?"
+    | .error e => e
+  let fits := answers.filter fun a => !a.startsWith "arguments exceed"
+  unless fits.length ≥ 3 && fits.all (· == "conforms") do
+    throw (IO.userError s!"GoServer's simulated logs conform: expected at least 3 to fit and all to conform, got {answers}")
+  IO.println s!"ok: GoServer's simulated logs conform ({fits.length} of 6 seeds fit the argument limit)"
+
 set_option maxRecDepth 4096 in
 def main : IO Unit := do
+  goServerLogsTests
   let initialized ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
   assertContains "MCP initialization supplies durable book instructions" initialized.body "durable agent context"
   assertContains "MCP negotiates a protocol version" initialized.body "2025-06-18"

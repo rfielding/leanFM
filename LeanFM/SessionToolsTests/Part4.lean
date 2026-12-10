@@ -172,11 +172,4 @@ open Lean LeanFM.SessionTools
 #guard reason (compat (leanArgs lendingProtocol)) == "old is required: the previous version's LeanFM protocol text, unless the text keeps two versions (protocol Name (...) version 1 { ... } then version 2)"
 #guard (reason (compatOf lendingProtocol "protocol Broken (A) { oops }")).startsWith "the old version: line 1"
 
--- GoServer's simulated logs that fit the argument limit conform: each seed simulated and checked once
--- (moved here from part 3 so the two slow checks build in parallel)
-#guard
-  let answers := ((List.range 6).map (· + 1)).map goAnswer
-  let fits := answers.filter fun a => !a.startsWith "arguments exceed"
-  fits.length ≥ 3 && fits.all (· == "conforms")
-
 end LeanFM.SessionToolsTests
