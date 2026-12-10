@@ -1,25 +1,35 @@
 package trace
 
 import (
-	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestPriorIDsAreOptionalAndPlural(t *testing.T) {
-	first, err := json.Marshal(Event{ID: "e0", Message: "PutRequest"})
-	if err != nil {
-		t.Fatal(err)
+func TestEventLinesBeginWithTheMarker(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "events.log")
+	s, e := Open(p, "kv-0")
+	if e != nil {
+		t.Fatal(e)
 	}
-	if strings.Contains(string(first), "priorIds") {
-		t.Fatalf("minimal event unexpectedly has a predecessor: %s", first)
+	a := s.Emit(Event{Session: "r1", Protocol: "QuorumWrite", Label: "Fsync", At: "Kv0/kv-0", Act: true})
+	b := s.Emit(Event{Session: "r1", Protocol: "QuorumWrite", Label: "Accept", From: "Kv0/kv-0", To: "Kv1/kv-1", Cause: a})
+	s.Close()
+	if a == b || !strings.HasPrefix(a, "kv-0:") {
+		t.Fatalf("ids not unique per actor: %q %q", a, b)
 	}
-
-	join, err := json.Marshal(Event{ID: "e3", PriorIDs: []string{"e1", "e2"}, Message: "Accept"})
-	if err != nil {
-		t.Fatal(err)
+	data, _ := os.ReadFile(p)
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("want 2 lines, got %q", data)
 	}
-	if !strings.Contains(string(join), `"priorIds":["e1","e2"]`) {
-		t.Fatalf("join did not preserve all immediate predecessors: %s", join)
+	for _, l := range lines {
+		if !strings.HasPrefix(l, `{"type":"leanFM",`) {
+			t.Fatalf("line does not begin with the marker: %s", l)
+		}
+	}
+	if !strings.Contains(lines[1], `"cause":"`+a+`"`) {
+		t.Fatalf("cause not written: %s", lines[1])
 	}
 }

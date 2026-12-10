@@ -20,6 +20,8 @@ message Envelope {
   bool committed = 13;
   string session = 14;
   repeated SlotState slots = 15;
+  // the id of the LeanFM event that caused this message (spec/PaxosKV.leanfm's cause)
+  string cause = 16;
 }
 
 message Entry {

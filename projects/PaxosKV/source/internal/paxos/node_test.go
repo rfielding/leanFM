@@ -6,6 +6,9 @@ import (
 	"leanfm/paxoskv/internal/protocol"
 	"leanfm/paxoskv/internal/trace"
 	"net"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -64,6 +67,15 @@ func newCluster(t *testing.T) *cluster {
 	}
 	return startCluster(t, dirs, peers)
 }
+
+// addrs are the replicas' addresses, kv-0 first: the order the web tier tries them in.
+func (c *cluster) addrs() []string {
+	a := []string{}
+	for _, n := range c.nodes {
+		a = append(a, n.Addr)
+	}
+	return a
+}
 func (c *cluster) stop() {
 	c.cancel()
 	for _, n := range c.nodes {
@@ -74,7 +86,7 @@ func (c *cluster) stop() {
 func TestTwoConcurrentSessionsConverge(t *testing.T) {
 	c := newCluster(t)
 	defer c.stop()
-	addrs := c.nodes[0].addresses()
+	addrs := c.addrs()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -83,7 +95,7 @@ func TestTwoConcurrentSessionsConverge(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			_, e := ClientPut(ctx, addrs, fmt.Sprintf("s%d", i), fmt.Sprintf("r%d", i), fmt.Sprintf("k%d", i), fmt.Sprintf("v%d", i))
+			_, e := ClientPut(ctx, addrs, nil, fmt.Sprintf("s%d", i), fmt.Sprintf("r%d", i), fmt.Sprintf("k%d", i), fmt.Sprintf("v%d", i))
 			errs <- e
 		}(i)
 	}
@@ -105,14 +117,14 @@ func TestTwoConcurrentSessionsConverge(t *testing.T) {
 func TestLastCommittedSlotWins(t *testing.T) {
 	c := newCluster(t)
 	defer c.stop()
-	a := c.nodes[0].addresses()
+	a := c.addrs()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	r1, e := ClientPut(ctx, a, "s1", "r1", "same", "first")
+	r1, e := ClientPut(ctx, a, nil, "s1", "r1", "same", "first")
 	if e != nil {
 		t.Fatal(e)
 	}
-	r2, e := ClientPut(ctx, a, "s2", "r2", "same", "second")
+	r2, e := ClientPut(ctx, a, nil, "s2", "r2", "same", "second")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -122,7 +134,7 @@ func TestLastCommittedSlotWins(t *testing.T) {
 	if len(r2.Entries) != 1 || r2.Entries[0].Value != "second" {
 		t.Fatalf("last slot did not win: %#v", r2.Entries)
 	}
-	retry, e := ClientPut(ctx, a, "s2", "r2", "same", "second")
+	retry, e := ClientPut(ctx, a, nil, "s2", "r2", "same", "second")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -132,22 +144,22 @@ func TestLastCommittedSlotWins(t *testing.T) {
 }
 func TestOneDownStillWritesAndAllDownRecovers(t *testing.T) {
 	c := newCluster(t)
-	a := c.nodes[0].addresses()
+	a := c.addrs()
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	if _, e := ClientPut(ctx, a, "s", "r1", "before", "shutdown"); e != nil {
+	if _, e := ClientPut(ctx, a, nil, "s", "r1", "before", "shutdown"); e != nil {
 		t.Fatal(e)
 	}
 	c.nodes[2].listener.Close()
 	c.nodes[2].Store.Close()
-	if _, e := ClientPut(ctx, a[:2], "s", "r2", "while", "two-up"); e != nil {
+	if _, e := ClientPut(ctx, a[:2], nil, "s", "r2", "while", "two-up"); e != nil {
 		t.Fatal(e)
 	}
 	dirs, peers := c.dirs, c.peers
 	c.stop()
 	c2 := startCluster(t, dirs, peers)
 	defer c2.stop()
-	r, e := ClientList(ctx, c2.nodes[0].addresses(), "s", "after-restart")
+	r, e := ClientList(ctx, c2.addrs(), "s", "after-restart")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -165,16 +177,139 @@ func TestAbandonedPrepareDoesNotLeaveLogGap(t *testing.T) {
 	defer c.stop()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	for _, addr := range c.nodes[0].addresses() {
-		if _, e := call(ctx, addr, protocol.Envelope{Type: "prepare", Slot: 1, BallotCounter: 99, BallotNode: "abandoned"}); e != nil {
+	for _, addr := range c.addrs() {
+		if _, e := call(ctx, addr, protocol.Envelope{Type: "prepare", Slot: 1, BallotCounter: 99, BallotNode: "abandoned"}, nil); e != nil {
 			t.Fatal(e)
 		}
 	}
-	r, e := ClientPut(ctx, c.nodes[0].addresses(), "s", "after-abandoned", "key", "value")
+	r, e := ClientPut(ctx, c.addrs(), nil, "s", "after-abandoned", "key", "value")
 	if e != nil {
 		t.Fatal(e)
 	}
 	if r.Slot != 1 {
 		t.Fatalf("abandoned prepare left a gap; committed slot %d", r.Slot)
+	}
+}
+
+// QuorumWrite answers after two of three durable acceptances: a peer that never answers does not
+// hold the write up, and its Accept may still be outstanding when the browser is answered.
+func TestWriteAnsweredAfterTwoOfThree(t *testing.T) {
+	c := newCluster(t)
+	defer c.stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if _, e := ClientPut(ctx, c.addrs(), nil, "s", "warm", "k0", "v0"); e != nil {
+		t.Fatal(e)
+	}
+	// kv-2 stops answering: a listener that accepts and never replies
+	c.nodes[2].listener.Close()
+	silent, e := net.Listen("tcp", c.nodes[2].Addr)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer silent.Close()
+	go func() {
+		for {
+			conn, e := silent.Accept()
+			if e != nil {
+				return
+			}
+			defer conn.Close()
+		}
+	}()
+	start := time.Now()
+	if _, e := ClientPut(ctx, c.addrs(), nil, "s", "r1", "k1", "v1"); e != nil {
+		t.Fatal(e)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("the write waited for the third acceptance: %v", d)
+	}
+}
+
+// A replica that does not lead takes over; the old leader's next request finds a higher ballot,
+// takes over again, and every acknowledged write is still listed.
+func TestTakeoverKeepsAcknowledgedWrites(t *testing.T) {
+	c := newCluster(t)
+	defer c.stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	a := c.addrs()
+	if _, e := ClientPut(ctx, a[:1], nil, "s", "r1", "a", "1"); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := ClientPut(ctx, a[1:2], nil, "s", "r2", "b", "2"); e != nil {
+		t.Fatal(e)
+	}
+	c.nodes[0].mu.Lock()
+	stale := c.nodes[0].leading
+	c.nodes[0].mu.Unlock()
+	if stale {
+		t.Fatal("the old leader still leads after a higher prepare")
+	}
+	r, e := ClientList(ctx, a[:1], "s", "list")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(r.Entries) != 2 {
+		t.Fatalf("an acknowledged write was lost in the takeover: %#v", r.Entries)
+	}
+}
+
+// A run's events, written as LeanFM event lines by the web tier and the replicas, for make log-check
+// to hold to QuorumWrite in spec/PaxosKV.leanfm. PAXOSKV_EVENTS names where the log goes.
+func TestWriteLogForQuorumWrite(t *testing.T) {
+	out := os.Getenv("PAXOSKV_EVENTS")
+	if out == "" {
+		out = filepath.Join(t.TempDir(), "events.log")
+	}
+	os.Remove(out)
+	peers := map[string]string{}
+	dirs := []string{t.TempDir(), t.TempDir(), t.TempDir()}
+	for i := 0; i < 3; i++ {
+		peers[fmt.Sprintf("kv-%d", i)] = freeAddr(t)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var nodes []*Node
+	for i := 0; i < 3; i++ {
+		id := fmt.Sprintf("kv-%d", i)
+		sink, e := trace.Open(out, id)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer sink.Close()
+		n, e := NewNode(id, peers[id], dirs[i], peers, sink)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer n.Close()
+		nodes = append(nodes, n)
+		go func() { _ = n.Serve(ctx) }()
+	}
+	web, e := trace.Open(out, "web-0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer web.Close()
+	addrs := []string{peers["kv-0"], peers["kv-1"], peers["kv-2"]}
+	call, done := context.WithTimeout(context.Background(), 8*time.Second)
+	defer done()
+	for i := 0; i < 4; i++ {
+		for {
+			if _, e = ClientPut(call, addrs, web, "s", fmt.Sprintf("w%d", i), fmt.Sprintf("k%d", i), "v"); e == nil {
+				break
+			}
+			if call.Err() != nil {
+				t.Fatal(e)
+			}
+			time.Sleep(10 * time.Millisecond) // the replicas are still starting
+		}
+	}
+	time.Sleep(100 * time.Millisecond) // the late acceptances
+	data, _ := os.ReadFile(out)
+	for _, label := range []string{"PutRequest", "Propose", "Fsync", "Accept", "DurableAccepted", "PutResult", "PutResponse"} {
+		if !strings.Contains(string(data), `"label":"`+label+`"`) {
+			t.Fatalf("no %s event in the log", label)
+		}
 	}
 }

@@ -19,11 +19,11 @@ type SlotState struct {
 }
 
 type Envelope struct {
-	Type, RequestID, BallotNode, Key, Value, Error, AcceptedBallotNode, Session string
-	BallotCounter, Slot, AcceptedBallotCounter                                  uint64
-	Success, Committed                                                          bool
-	Entries                                                                     []Entry
-	Slots                                                                       []SlotState
+	Type, RequestID, BallotNode, Key, Value, Error, AcceptedBallotNode, Session, Cause string
+	BallotCounter, Slot, AcceptedBallotCounter                                         uint64
+	Success, Committed                                                                 bool
+	Entries                                                                            []Entry
+	Slots                                                                              []SlotState
 }
 
 func tag(field int, wire byte) []byte { return putVarint(nil, uint64(field<<3)|uint64(wire)) }
@@ -102,6 +102,7 @@ func (e Envelope) Marshal() []byte {
 	for _, s := range e.Slots {
 		b = putMessage(b, 15, s.marshal())
 	}
+	b = putString(b, 16, e.Cause)
 	return b
 }
 
@@ -254,6 +255,8 @@ func Unmarshal(b []byte) (e Envelope, err error) {
 			e.Committed = v != 0
 		case 14:
 			e.Session = string(p)
+		case 16:
+			e.Cause = string(p)
 		case 15:
 			s, serr := decodeSlot(p)
 			if serr != nil {

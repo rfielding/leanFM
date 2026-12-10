@@ -1,12 +1,20 @@
-// requirement:grammar:quorum_write -- classic Paxos over three durable homogeneous replicas.
+// requirement:grammar:quorum_write -- stable-leader Multi-Paxos over three durable replicas, as
+// QuorumWrite and Takeover in spec/PaxosKV.leanfm run it. The replica the web tier reaches first
+// leads: once it holds a ballot every slot was promised to, a write is phase 2 only (its own fsync
+// and Accept to both peers at once, answered after two of the three acceptances are durable). A
+// replica that does not lead takes over first: one Prepare for the whole log, one promise of the
+// two peers, then the accepted values the promises report re-accepted (a no-op fills a gap).
 package paxos
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand"
 	"net"
 	"sort"
+	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -15,15 +23,22 @@ import (
 	"leanfm/paxoskv/internal/trace"
 )
 
+// Quorum is two of the three replicas; the leader's own fsync is one of them.
 const Quorum = 2
 
 type Node struct {
 	ID, Addr string
-	Peers    map[string]string
+	Peers    map[string]string // every replica by id, this one included
 	Store    *Store
 	Trace    *trace.Sink
 	counter  atomic.Uint64
 	listener net.Listener
+
+	takeover sync.Mutex // one takeover at a time
+	mu       sync.Mutex // guards leading, ballot and next
+	leading  bool
+	ballot   Ballot
+	next     uint64
 }
 
 func NewNode(id, addr, dir string, peers map[string]string, tr *trace.Sink) (*Node, error) {
@@ -37,8 +52,14 @@ func NewNode(id, addr, dir string, peers map[string]string, tr *trace.Sink) (*No
 }
 func (n *Node) nextBallot() Ballot      { return Ballot{Counter: n.counter.Add(1), Node: n.ID} }
 func ballot(e protocol.Envelope) Ballot { return Ballot{Counter: e.BallotCounter, Node: e.BallotNode} }
-func envBallot(t string, b Ballot, slot uint64) protocol.Envelope {
-	return protocol.Envelope{Type: t, BallotCounter: b.Counter, BallotNode: b.Node, Slot: slot}
+
+// raise keeps the ballot counter above one seen elsewhere.
+func (n *Node) raise(seen uint64) {
+	for cur := n.counter.Load(); cur < seen; cur = n.counter.Load() {
+		if n.counter.CompareAndSwap(cur, seen) {
+			return
+		}
+	}
 }
 
 func (n *Node) Serve(ctx context.Context) error {
@@ -77,46 +98,50 @@ func (n *Node) handleConn(c net.Conn) {
 }
 func (n *Node) handle(req protocol.Envelope) protocol.Envelope {
 	switch req.Type {
-	case "prepare":
-		x, ok, e := n.Store.Promise(req.Slot, ballot(req))
-		r := protocol.Envelope{Type: "promise", Success: ok, Slot: req.Slot, BallotCounter: x.Promised.Counter, BallotNode: x.Promised.Node}
+	case "prepare": // Prepare for every slot; the Promise carries every accepted slot
+		promised, ok, e := n.Store.Promise(ballot(req))
+		if ok {
+			n.stepDown(promised)
+		}
+		r := protocol.Envelope{Type: "promise", Success: ok, BallotCounter: promised.Counter, BallotNode: promised.Node}
 		if e != nil {
 			r.Error = e.Error()
 		}
-		if x.HasAccepted {
-			r.AcceptedBallotCounter = x.Accepted.Counter
-			r.AcceptedBallotNode = x.Accepted.Node
-			r.Key = x.Value.Key
-			r.Value = x.Value.Value
-			r.RequestID = x.Value.RequestID
+		if ok {
+			r.Slots = acceptedSlots(n.Store.Snapshot())
 		}
-		r.Committed = x.Committed
 		return r
-	case "accept":
+	case "accept": // Accept, answered DurableAccepted once fsynced
 		ok, e := n.Store.Accept(req.Slot, ballot(req), Value{Key: req.Key, Value: req.Value, RequestID: req.RequestID})
-		r := protocol.Envelope{Type: "accepted", Success: ok, Slot: req.Slot}
+		promised := n.Store.Promised()
+		r := protocol.Envelope{Type: "accepted", Success: ok, Slot: req.Slot, BallotCounter: promised.Counter, BallotNode: promised.Node}
 		if e != nil {
 			r.Error = e.Error()
 		}
 		return r
-	case "commit":
-		e := n.Store.Commit(req.Slot, Value{Key: req.Key, Value: req.Value, RequestID: req.RequestID})
-		r := protocol.Envelope{Type: "committed", Success: e == nil, Slot: req.Slot}
-		if e != nil {
-			r.Error = e.Error()
-		}
+	case "read_barrier": // ReadBarrierAck: the leader's ballot is still the highest promised here
+		return protocol.Envelope{Type: "read_barrier_ack", Success: n.Store.Promised().Equal(ballot(req))}
+	case "client_put": // Propose
+		entries, slot, res, e := n.Put(context.Background(), req.RequestID, req.Key, req.Value, req.Cause)
+		r := result("client_put_result", entries, slot, e)
+		r.Cause = res
 		return r
-	case "status":
-		return n.statusEnvelope()
-	case "client_put":
-		entries, slot, e := n.Put(context.Background(), req.Session, req.RequestID, req.Key, req.Value)
-		return result("client_put_result", entries, slot, e)
-	case "client_list":
-		entries, slot, e := n.List(context.Background(), req.Session, req.RequestID)
+	case "client_list": // ReadBarrier
+		entries, slot, e := n.List(context.Background())
 		return result("client_list_result", entries, slot, e)
 	default:
 		return protocol.Envelope{Type: "error", Error: "unknown message type"}
 	}
+}
+func acceptedSlots(m map[uint64]Slot) []protocol.SlotState {
+	out := []protocol.SlotState{}
+	for id, x := range m {
+		if x.HasAccepted {
+			out = append(out, protocol.SlotState{Slot: id, AcceptedCounter: x.Accepted.Counter, AcceptedNode: x.Accepted.Node, Key: x.Value.Key, Value: x.Value.Value, RequestID: x.Value.RequestID, Committed: x.Committed})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Slot < out[j].Slot })
+	return out
 }
 func result(kind string, m map[string]string, slot uint64, e error) protocol.Envelope {
 	r := protocol.Envelope{Type: kind, Success: e == nil, Slot: slot}
@@ -134,16 +159,10 @@ func result(kind string, m map[string]string, slot uint64, e error) protocol.Env
 	}
 	return r
 }
-func (n *Node) statusEnvelope() protocol.Envelope {
-	r := protocol.Envelope{Type: "status_result", Success: true}
-	for id, x := range n.Store.Snapshot() {
-		r.Slots = append(r.Slots, protocol.SlotState{Slot: id, PromisedCounter: x.Promised.Counter, PromisedNode: x.Promised.Node, AcceptedCounter: x.Accepted.Counter, AcceptedNode: x.Accepted.Node, Key: x.Value.Key, Value: x.Value.Value, RequestID: x.Value.RequestID, Committed: x.Committed})
-	}
-	sort.Slice(r.Slots, func(i, j int) bool { return r.Slots[i].Slot < r.Slots[j].Slot })
-	return r
-}
 
-func call(ctx context.Context, addr string, req protocol.Envelope) (protocol.Envelope, error) {
+// call sends req to addr and reads the answer; sent runs once the connection is up, just before the
+// request is written, so a message is logged only when it goes out.
+func call(ctx context.Context, addr string, req protocol.Envelope, sent func(*protocol.Envelope)) (protocol.Envelope, error) {
 	d := net.Dialer{Timeout: 750 * time.Millisecond}
 	c, e := d.DialContext(ctx, "tcp", addr)
 	if e != nil {
@@ -151,198 +170,339 @@ func call(ctx context.Context, addr string, req protocol.Envelope) (protocol.Env
 	}
 	defer c.Close()
 	deadline := time.Now().Add(2 * time.Second)
+	if d, ok := ctx.Deadline(); ok && d.After(deadline) {
+		deadline = d // a client's call may wait for a takeover
+	}
 	c.SetDeadline(deadline)
+	if sent != nil {
+		sent(&req)
+	}
 	if e = protocol.WriteFrame(c, req); e != nil {
 		return protocol.Envelope{}, e
 	}
 	return protocol.ReadFrame(c)
 }
-func (n *Node) addresses() []string {
-	a := make([]string, 0, len(n.Peers))
-	for _, v := range n.Peers {
-		a = append(a, v)
-	}
-	sort.Strings(a)
-	return a
-}
-func (n *Node) collect(ctx context.Context, req protocol.Envelope) []protocol.Envelope {
-	type rr struct {
-		r protocol.Envelope
-		e error
-	}
-	ch := make(chan rr, len(n.Peers))
-	for _, a := range n.addresses() {
-		go func(addr string) { r, e := call(ctx, addr, req); ch <- rr{r, e} }(a)
-	}
-	out := []protocol.Envelope{}
-	for range n.Peers {
-		x := <-ch
-		if x.e == nil {
-			out = append(out, x.r)
+
+// others are the two peers sorted by id: QuorumWrite's Kv1 and Kv2 when this replica is Kv0.
+func (n *Node) others() []string {
+	ids := []string{}
+	for id := range n.Peers {
+		if id != n.ID {
+			ids = append(ids, id)
 		}
 	}
-	return out
+	sort.Strings(ids)
+	return ids
 }
 
-func (n *Node) choose(ctx context.Context, slot uint64, want Value) (Value, error) {
-	var b Ballot
-	var ok []protocol.Envelope
+func (n *Node) stepDown(seen Ballot) {
+	n.mu.Lock()
+	if n.leading && n.ballot.Less(seen) {
+		n.leading = false
+	}
+	n.mu.Unlock()
+}
+func (n *Node) resign(b Ballot) {
+	n.mu.Lock()
+	if n.ballot.Equal(b) {
+		n.leading = false
+	}
+	n.mu.Unlock()
+}
+
+// writeTrace logs one write as QuorumWrite names it, from the leader's side.
+type writeTrace struct {
+	sink             *trace.Sink
+	session, propose string
+	roles            map[string]string
+}
+
+func (w *writeTrace) emit(e trace.Event) string {
+	if w == nil {
+		return ""
+	}
+	e.Session, e.Protocol = w.session, "QuorumWrite"
+	return w.sink.Emit(e)
+}
+
+// replicate makes v durable in slot under ballot b on two of the three replicas: this one's fsync and
+// an Accept to each peer, sent at once. It returns after the second durable acceptance and commits
+// the slot; the third acceptance may arrive later.
+func (n *Node) replicate(b Ballot, slot uint64, v Value, w *writeTrace) error {
+	type ack struct {
+		ok       bool
+		promised Ballot
+	}
+	acks := make(chan ack, 3)
+	go func() {
+		ok, e := n.Store.Accept(slot, b, v)
+		if ok && e == nil {
+			w.emit(trace.Event{Label: "Fsync", At: "Kv0", Act: true})
+		}
+		acks <- ack{ok: ok && e == nil}
+	}()
+	for _, id := range n.others() {
+		go func(id string) {
+			req := protocol.Envelope{Type: "accept", BallotCounter: b.Counter, BallotNode: b.Node, Slot: slot, Key: v.Key, Value: v.Value, RequestID: v.RequestID}
+			var acceptID string
+			// the late acceptance must still reach the peer after the write is answered
+			r, e := call(context.Background(), n.Peers[id], req, func(*protocol.Envelope) {
+				acceptID = w.emit(trace.Event{Label: "Accept", From: "Kv0", To: w.role(id), Cause: w.cause(), Fields: map[string]any{"ballot": strconv.FormatUint(b.Counter, 10), "value": v.Value}})
+			})
+			if e == nil && r.Success {
+				w.emit(trace.Event{Label: "DurableAccepted", From: w.role(id), To: "Kv0", Cause: acceptID, Fields: map[string]any{"ballot": strconv.FormatUint(b.Counter, 10)}})
+			}
+			acks <- ack{ok: e == nil && r.Success, promised: ballot(r)}
+		}(id)
+	}
+	good, bad := 0, 0
+	for good < Quorum && bad <= 3-Quorum {
+		a := <-acks
+		if a.ok {
+			good++
+		} else {
+			bad++
+			n.stepDown(a.promised)
+		}
+	}
+	if good < Quorum {
+		return fmt.Errorf("slot %d: no durable acceptance on two of three replicas", slot)
+	}
+	return n.Store.Commit(slot, v)
+}
+func (w *writeTrace) role(id string) string {
+	if w == nil {
+		return ""
+	}
+	return w.roles[id]
+}
+func (w *writeTrace) cause() string {
+	if w == nil {
+		return ""
+	}
+	return w.propose
+}
+
+// prepare sends Prepare to both peers and returns the first promise; it fails, with the highest
+// ballot counter it saw, when neither peer promises.
+func (n *Node) prepare(b Ballot) (protocol.Envelope, uint64, bool) {
+	type answer struct {
+		r  protocol.Envelope
+		ok bool
+	}
+	ch := make(chan answer, 2)
+	for _, id := range n.others() {
+		go func(addr string) {
+			r, e := call(context.Background(), addr, protocol.Envelope{Type: "prepare", BallotCounter: b.Counter, BallotNode: b.Node}, nil)
+			ch <- answer{r, e == nil && r.Success}
+		}(n.Peers[id])
+	}
+	var high uint64
+	for range 2 {
+		a := <-ch
+		if a.ok {
+			return a.r, 0, true
+		}
+		if a.r.BallotCounter > high {
+			high = a.r.BallotCounter
+		}
+	}
+	return protocol.Envelope{}, high, false
+}
+
+// lead answers this replica's ballot, taking over first when it does not lead (Takeover).
+func (n *Node) lead() (Ballot, error) {
+	n.mu.Lock()
+	if n.leading {
+		b := n.ballot
+		n.mu.Unlock()
+		return b, nil
+	}
+	n.mu.Unlock()
+	n.takeover.Lock()
+	defer n.takeover.Unlock()
+	n.mu.Lock()
+	if n.leading {
+		b := n.ballot
+		n.mu.Unlock()
+		return b, nil
+	}
+	n.mu.Unlock()
+	last := errors.New("no takeover attempted")
 	for attempt := 0; attempt < 5; attempt++ {
-		b = n.nextBallot()
-		promises := n.collect(ctx, envBallot("prepare", b, slot))
-		ok = ok[:0]
-		var highest uint64
-		for _, p := range promises {
-			if p.BallotCounter > highest {
-				highest = p.BallotCounter
+		if attempt > 0 {
+			time.Sleep(time.Duration(rand.Intn(20*attempt)) * time.Millisecond)
+		}
+		n.raise(n.Store.Promised().Counter)
+		b := n.nextBallot()
+		if _, ok, e := n.Store.Promise(b); e != nil {
+			return Ballot{}, e
+		} else if !ok {
+			continue
+		}
+		promise, high, ok := n.prepare(b)
+		if !ok {
+			n.raise(high)
+			last = errors.New("no peer promised")
+			continue
+		}
+		local := n.Store.Snapshot()
+		chosen := map[uint64]protocol.SlotState{}
+		var max uint64
+		for id, x := range local {
+			if x.HasAccepted {
+				chosen[id] = protocol.SlotState{Slot: id, AcceptedCounter: x.Accepted.Counter, AcceptedNode: x.Accepted.Node, Key: x.Value.Key, Value: x.Value.Value, RequestID: x.Value.RequestID}
 			}
-			if p.Success {
-				ok = append(ok, p)
+			if (x.HasAccepted || x.Committed) && id > max {
+				max = id
 			}
 		}
-		if len(ok) >= Quorum {
-			break
-		}
-		for current := n.counter.Load(); current <= highest; current = n.counter.Load() {
-			if n.counter.CompareAndSwap(current, highest) {
-				break
+		for _, x := range promise.Slots {
+			old, seen := chosen[x.Slot]
+			if !seen || (Ballot{old.AcceptedCounter, old.AcceptedNode}).Less(Ballot{x.AcceptedCounter, x.AcceptedNode}) {
+				chosen[x.Slot] = x
 			}
-		}
-	}
-	if len(ok) < Quorum {
-		return Value{}, errors.New("no prepare quorum")
-	}
-	chosen := want
-	var high Ballot
-	for _, p := range ok {
-		ab := Ballot{Counter: p.AcceptedBallotCounter, Node: p.AcceptedBallotNode}
-		if p.AcceptedBallotCounter > 0 && (high.Less(ab) || high.Equal(Ballot{})) {
-			high = ab
-			chosen = Value{Key: p.Key, Value: p.Value, RequestID: p.RequestID}
-		}
-	}
-	req := envBallot("accept", b, slot)
-	req.Key, req.Value, req.RequestID = chosen.Key, chosen.Value, chosen.RequestID
-	accepted := n.collect(ctx, req)
-	count := 0
-	for _, a := range accepted {
-		if a.Success {
-			count++
-		}
-	}
-	if count < Quorum {
-		return Value{}, errors.New("no durable accept quorum")
-	}
-	commit := protocol.Envelope{Type: "commit", Slot: slot, Key: chosen.Key, Value: chosen.Value, RequestID: chosen.RequestID}
-	committed := n.collect(ctx, commit)
-	commits := 0
-	for _, c := range committed {
-		if c.Success {
-			commits++
-		}
-	}
-	if commits < Quorum {
-		return Value{}, errors.New("chosen value could not be durably committed on quorum")
-	}
-	return chosen, nil
-}
-
-func (n *Node) recover(ctx context.Context) (uint64, error) {
-	statuses := n.collect(ctx, protocol.Envelope{Type: "status"})
-	good := []protocol.Envelope{}
-	for _, s := range statuses {
-		if s.Success {
-			good = append(good, s)
-		}
-	}
-	if len(good) < Quorum {
-		return 0, errors.New("no recovery quorum")
-	}
-	all := map[uint64][]protocol.SlotState{}
-	var max uint64
-	for _, s := range good {
-		for _, x := range s.Slots {
-			all[x.Slot] = append(all[x.Slot], x)
-			if (x.AcceptedCounter > 0 || x.Committed) && x.Slot > max {
+			if x.Slot > max {
 				max = x.Slot
 			}
 		}
-	}
-	for id := uint64(1); id <= max; id++ {
-		xs := all[id]
-		var selected *protocol.SlotState
-		for i := range xs {
-			x := &xs[i]
-			if x.AcceptedCounter > 0 && (selected == nil || Ballot{Counter: selected.AcceptedCounter, Node: selected.AcceptedNode}.Less(Ballot{Counter: x.AcceptedCounter, Node: x.AcceptedNode})) {
-				selected = x
+		failed := false
+		for slot := uint64(1); slot <= max; slot++ {
+			if local[slot].Committed {
+				continue
+			}
+			x := chosen[slot] // the zero value is the no-op that fills a gap
+			if e := n.replicate(b, slot, Value{Key: x.Key, Value: x.Value, RequestID: x.RequestID}, nil); e != nil {
+				last, failed = e, true
+				break
 			}
 		}
-		if selected == nil {
+		if failed {
 			continue
 		}
-		v := Value{Key: selected.Key, Value: selected.Value, RequestID: selected.RequestID}
-		if _, e := n.choose(ctx, id, v); e != nil {
-			return max, fmt.Errorf("recover slot %d: %w", id, e)
-		}
+		n.mu.Lock()
+		n.leading, n.ballot, n.next = true, b, max+1
+		n.mu.Unlock()
+		return b, nil
 	}
-	return max, nil
+	return Ballot{}, fmt.Errorf("no leadership: %w", last)
 }
 
-func (n *Node) Put(ctx context.Context, session, requestID, key, value string) (map[string]string, uint64, error) {
+// slot assigns the next slot under ballot b, unless this replica no longer leads with it.
+func (n *Node) slot(b Ballot) (uint64, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if !n.leading || !n.ballot.Equal(b) {
+		return 0, false
+	}
+	s := n.next
+	n.next++
+	return s, true
+}
+
+func (n *Node) roles() map[string]string {
+	r := map[string]string{n.ID: "Kv0"}
+	for i, id := range n.others() {
+		r[id] = fmt.Sprintf("Kv%d", i+1)
+	}
+	return r
+}
+
+// Put runs one write as QuorumWrite's Kv0 and answers the listing, its slot and its PutResult's id.
+// propose is the id of the web tier's Propose, the cause of this replica's Accepts and PutResult.
+func (n *Node) Put(ctx context.Context, requestID, key, value, propose string) (map[string]string, uint64, string, error) {
 	if !utf8.ValidString(key) || key == "" || len([]byte(key)) > 128 {
-		return nil, 0, errors.New("key must contain 1..128 UTF-8 bytes")
+		return nil, 0, "", errors.New("key must contain 1..128 UTF-8 bytes")
 	}
 	if !utf8.ValidString(value) || len([]byte(value)) > 4096 {
-		return nil, 0, errors.New("value exceeds 4096 UTF-8 bytes")
+		return nil, 0, "", errors.New("value exceeds 4096 UTF-8 bytes")
 	}
 	if requestID == "" {
-		return nil, 0, errors.New("request_id is required")
+		return nil, 0, "", errors.New("request_id is required")
 	}
-	for attempt := 0; attempt < 8; attempt++ {
-		max, e := n.recover(ctx)
+	w := &writeTrace{sink: n.Trace, session: requestID, propose: propose, roles: n.roles()}
+	last := errors.New("write not attempted")
+	for attempt := 0; attempt < 3 && ctx.Err() == nil; attempt++ {
+		b, e := n.lead()
+		if e != nil {
+			return nil, 0, "", e
+		}
+		entries, _ := n.Store.Entries()
+		if done, found := n.Store.FindCommittedRequest(requestID); found {
+			return entries, done, "", nil // a retried request: its write is already chosen
+		}
+		if _, exists := entries[key]; !exists && len(entries) >= 10000 {
+			return nil, 0, "", errors.New("database key capacity reached")
+		}
+		slot, ok := n.slot(b)
+		if !ok {
+			continue
+		}
+		v := Value{Key: key, Value: value, RequestID: requestID}
+		if e = n.replicate(b, slot, v, w); e != nil {
+			n.resign(b) // the next attempt's takeover fills this slot
+			last = e
+			continue
+		}
+		res := w.emit(trace.Event{Label: "PutResult", From: "Kv0", To: "Web", Cause: propose, Fields: map[string]any{"requestId": requestID, "success": true}})
+		m, _ := n.Store.Entries()
+		return m, slot, res, nil
+	}
+	return nil, 0, "", fmt.Errorf("write failed: %w", last)
+}
+
+// List answers the committed listing once a peer confirms this replica still leads (ReadBarrier).
+func (n *Node) List(ctx context.Context) (map[string]string, uint64, error) {
+	for attempt := 0; attempt < 3 && ctx.Err() == nil; attempt++ {
+		b, e := n.lead()
 		if e != nil {
 			return nil, 0, e
 		}
-		entries, _ := n.Store.Entries()
-		if committedSlot, found := n.Store.FindCommittedRequest(requestID); found {
-			return entries, committedSlot, nil
-		}
-		if _, exists := entries[key]; !exists && len(entries) >= 10000 {
-			return nil, 0, errors.New("database key capacity reached")
-		}
-		slot := max + 1
-		want := Value{Key: key, Value: value, RequestID: requestID}
-		got, e := n.choose(ctx, slot, want)
-		if e != nil {
-			continue
-		}
-		if got.RequestID == requestID {
-			m, _ := n.Store.Entries()
-			n.Trace.Emit(trace.Event{Session: session, Task: requestID, Src: n.ID, Dst: "WebApp", Message: "PutSucceeded", Fields: map[string]any{"slot": slot, "quorum": Quorum}})
+		if n.barrier(b) {
+			m, slot := n.Store.Entries()
 			return m, slot, nil
 		}
+		n.resign(b)
 	}
-	return nil, 0, errors.New("write contention retry limit reached")
+	return nil, 0, errors.New("no read barrier quorum")
 }
-func (n *Node) List(ctx context.Context, session, requestID string) (map[string]string, uint64, error) {
-	if _, e := n.recover(ctx); e != nil {
-		return nil, 0, e
+func (n *Node) barrier(b Ballot) bool {
+	ch := make(chan bool, 2)
+	for _, id := range n.others() {
+		go func(addr string) {
+			r, e := call(context.Background(), addr, protocol.Envelope{Type: "read_barrier", BallotCounter: b.Counter, BallotNode: b.Node}, nil)
+			ch <- e == nil && r.Success
+		}(n.Peers[id])
 	}
-	m, slot := n.Store.Entries()
-	n.Trace.Emit(trace.Event{Session: session, Task: requestID, Src: n.ID, Dst: "WebApp", Message: "ListSucceeded", Fields: map[string]any{"committed_slot": slot}})
-	return m, slot, nil
+	for range 2 {
+		if <-ch {
+			return true // with this replica's own promise, two of three
+		}
+	}
+	return false
 }
 
-func ClientPut(ctx context.Context, replicas []string, session, requestID, key, value string) (protocol.Envelope, error) {
-	return clientCall(ctx, replicas, protocol.Envelope{Type: "client_put", Session: session, RequestID: requestID, Key: key, Value: value})
+// ClientPut is the web tier's side of QuorumWrite: PutRequest received, Propose to the first replica
+// that answers (the stable leader, or one that takes over), PutResponse once PutResult arrives.
+func ClientPut(ctx context.Context, replicas []string, tr *trace.Sink, session, requestID, key, value string) (protocol.Envelope, error) {
+	ev := func(e trace.Event) string { e.Session, e.Protocol = requestID, "QuorumWrite"; return tr.Emit(e) }
+	put := ev(trace.Event{Label: "PutRequest", From: "Browser", To: "Web", Fields: map[string]any{"requestId": requestID, "key": key, "value": value}})
+	req := protocol.Envelope{Type: "client_put", Session: session, RequestID: requestID, Key: key, Value: value}
+	r, e := clientCall(ctx, replicas, req, func(x *protocol.Envelope) {
+		x.Cause = ev(trace.Event{Label: "Propose", From: "Web", To: "Kv0", Cause: put, Fields: map[string]any{"requestId": requestID, "key": key, "value": value}})
+	})
+	if e == nil {
+		ev(trace.Event{Label: "PutResponse", From: "Web", To: "Browser", Cause: r.Cause, Fields: map[string]any{"requestId": requestID, "success": true}})
+	}
+	return r, e
 }
 func ClientList(ctx context.Context, replicas []string, session, requestID string) (protocol.Envelope, error) {
-	return clientCall(ctx, replicas, protocol.Envelope{Type: "client_list", Session: session, RequestID: requestID})
+	return clientCall(ctx, replicas, protocol.Envelope{Type: "client_list", Session: session, RequestID: requestID}, nil)
 }
-func clientCall(ctx context.Context, replicas []string, req protocol.Envelope) (protocol.Envelope, error) {
+func clientCall(ctx context.Context, replicas []string, req protocol.Envelope, sent func(*protocol.Envelope)) (protocol.Envelope, error) {
 	var last error
 	for _, a := range replicas {
-		r, e := call(ctx, a, req)
+		r, e := call(ctx, a, req, sent)
 		if e == nil && r.Success {
 			return r, nil
 		}

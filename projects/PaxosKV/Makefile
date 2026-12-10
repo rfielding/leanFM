@@ -14,7 +14,7 @@ DEP_dot_for := the derived views
 DEP_dot_apt := graphviz
 DEP_dot_brew := graphviz
 
-.PHONY: all check spec-check views book app-check run stop browser-check clean
+.PHONY: all check spec-check views book app-check log-check run stop browser-check clean
 
 # Canonical LeanFM project check: compiles spec/Requirements.lean and
 # spec/Implementation.lean in the sandbox, validates both and the proto,
@@ -35,6 +35,12 @@ book: need-book views
 app-check:
 	$(MAKE) -C source check
 
+# A run's log follows QuorumWrite in spec/PaxosKV.leanfm: the code is held to the protocol itself.
+log-check:
+	$(MAKE) -C source events
+	cd $(LEANFM) && python3 scripts/log_conform.py --spec $(CURDIR)/spec/PaxosKV.leanfm \
+	  --log $(CURDIR)/.cache/events.log --protocol QuorumWrite
+
 # Needs a running app (`make run` in another terminal).
 browser-check:
 	cd source && python3 browser_check.py
@@ -45,7 +51,7 @@ run:
 stop:
 	$(MAKE) -C source stop
 
-check: need-check ears-check spec-check app-check
+check: need-check ears-check spec-check app-check log-check
 
 clean:
 	rm -rf .cache/lean renders

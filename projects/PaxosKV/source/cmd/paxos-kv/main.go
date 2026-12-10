@@ -43,13 +43,6 @@ func peerMap(raw string) map[string]string {
 	}
 	return m
 }
-func addresses(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for _, a := range m {
-		out = append(out, a)
-	}
-	return out
-}
 func signalContext() (context.Context, context.CancelFunc) {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	return ctx, cancel
@@ -69,7 +62,7 @@ func replica(args []string) {
 	if membership[*id] != *addr {
 		log.Fatal("-addr must match this id in -peers")
 	}
-	tr, e := trace.Open(*tracePath)
+	tr, e := trace.Open(*tracePath, *id)
 	if e != nil {
 		log.Fatal(e)
 	}
@@ -89,10 +82,16 @@ func replica(args []string) {
 func web(args []string) {
 	f := flag.NewFlagSet("web", flag.ExitOnError)
 	addr := f.String("addr", "127.0.0.1:8088", "HTTP listen address")
-	replicas := f.String("replicas", "127.0.0.1:9100,127.0.0.1:9101,127.0.0.1:9102", "comma-separated replica addresses")
+	replicas := f.String("replicas", "127.0.0.1:9100,127.0.0.1:9101,127.0.0.1:9102", "comma-separated replica addresses, the stable leader first")
+	tracePath := f.String("trace", "", "optional LeanFM event log path")
 	f.Parse(args)
+	tr, e := trace.Open(*tracePath, "web")
+	if e != nil {
+		log.Fatal(e)
+	}
+	defer tr.Close()
 	m := &metrics.Metrics{}
-	app := webapp.New(strings.Split(*replicas, ","), m)
+	app := webapp.New(strings.Split(*replicas, ","), m, tr)
 	srv := &http.Server{Addr: *addr, Handler: app.Routes(), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
 	ctx, cancel := signalContext()
 	defer cancel()
@@ -103,7 +102,7 @@ func web(args []string) {
 		srv.Shutdown(shutdown)
 	}()
 	log.Printf("web app listening on http://%s", *addr)
-	if e := srv.ListenAndServe(); e != nil && e != http.ErrServerClosed {
+	if e = srv.ListenAndServe(); e != nil && e != http.ErrServerClosed {
 		log.Fatal(e)
 	}
 }

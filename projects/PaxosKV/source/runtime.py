@@ -82,16 +82,18 @@ def run():
         try:
             with os.fdopen(os.open(RECORD, os.O_CREAT | os.O_TRUNC | os.O_WRONLY | os.O_NOFOLLOW, 0o600), 'w') as record:
                 json.dump({'pid': os.getpid(), 'start_time': start_time(os.getpid())}, record)
+            # LeanFM event lines from every process into one log, only with DEBUG=1 (make run sets it)
+            trace = ['-trace', str(EVENTS / 'events.log')] if os.environ.get('DEBUG') == '1' else []
             for name, p in REPLICAS:
                 data = CACHE / 'data' / name
                 data.mkdir(parents=True, exist_ok=True)
                 processes.append(subprocess.Popen(
                     [str(BINARY), 'replica', '-id', name, '-addr', f'127.0.0.1:{p}', '-peers', peers,
-                     '-data', str(data), '-trace', str(EVENTS / f'{name}.jsonl')],
+                     '-data', str(data)] + trace,
                     cwd=SOURCE, start_new_session=True))
             replicas = ','.join(f'127.0.0.1:{p}' for _, p in REPLICAS)
             processes.append(subprocess.Popen(
-                [str(BINARY), 'web', '-addr', f'127.0.0.1:{port}', '-replicas', replicas],
+                [str(BINARY), 'web', '-addr', f'127.0.0.1:{port}', '-replicas', replicas] + trace,
                 cwd=SOURCE, start_new_session=True))
             print(f'PaxosKV: http://127.0.0.1:{port}/  (replicas {replicas})', flush=True)
             # Any member exiting ends the deployment; stopping one replica on

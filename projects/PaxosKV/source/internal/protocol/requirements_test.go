@@ -7,7 +7,7 @@ import (
 )
 
 func TestEnvelopeRoundTrip(t *testing.T) {
-	in := Envelope{Type: "accept", RequestID: "r1", BallotCounter: 7, BallotNode: "kv-1", Slot: 4, Key: "hello", Value: "world", Success: true, Entries: []Entry{{"a", "1"}}, Slots: []SlotState{{Slot: 4, AcceptedCounter: 7, AcceptedNode: "kv-1", Key: "hello", Value: "world", Committed: true, RequestID: "r1"}}}
+	in := Envelope{Type: "accept", RequestID: "r1", BallotCounter: 7, BallotNode: "kv-1", Slot: 4, Key: "hello", Value: "world", Success: true, Entries: []Entry{{"a", "1"}}, Slots: []SlotState{{Slot: 4, AcceptedCounter: 7, AcceptedNode: "kv-1", Key: "hello", Value: "world", Committed: true, RequestID: "r1"}}, Cause: "web-0:3"}
 	out, e := Unmarshal(in.Marshal())
 	if e != nil {
 		t.Fatal(e)

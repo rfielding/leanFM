@@ -1,72 +1,75 @@
-// requirement:output:paxos.concurrent.order -- observable events retain partial-order provenance.
+// requirement:output:paxos.concurrent.order -- observable events as LeanFM event lines, so a run is
+// checked against the protocols in spec/PaxosKV.leanfm (make log-check).
 package trace
 
 import (
 	"encoding/json"
 	"os"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
+// Event is one LeanFM event line: a message (From and To, each Role/instance) or a role's own
+// event (At). Cause names the event that caused it; Fields are the message's declared fields.
 type Event struct {
-	ID string `json:"id"`
-	// PriorIDs records immediate predecessor order, not causation. An omitted or
-	// empty list makes this a minimal event; multiple minimal events commute.
-	PriorIDs []string       `json:"priorIds,omitempty"`
+	Type     string         `json:"type"`
+	TS       string         `json:"ts"`
+	ID       string         `json:"id"`
 	Session  string         `json:"session"`
-	Task     string         `json:"task"`
-	Src      string         `json:"src"`
-	Dst      string         `json:"dst"`
-	TimeAt   int64          `json:"timeAt"`
-	Message  string         `json:"message"`
+	Label    string         `json:"label"`
+	From     string         `json:"from,omitempty"`
+	To       string         `json:"to,omitempty"`
+	At       string         `json:"at,omitempty"`
+	Act      bool           `json:"act,omitempty"`
+	Cause    string         `json:"cause,omitempty"`
+	Protocol string         `json:"protocol"`
+	Actor    string         `json:"actor"`
 	Fields   map[string]any `json:"fields,omitempty"`
 }
+
+// Sink writes one process's events; an empty Sink (no file) writes nothing but still names events.
 type Sink struct {
-	mu   sync.Mutex
-	file *os.File
-	seq  atomic.Uint64
+	Actor string
+	mu    sync.Mutex
+	file  *os.File
+	seq   atomic.Uint64
 }
 
-func Open(path string) (*Sink, error) {
+func Open(path, actor string) (*Sink, error) {
 	if path == "" {
-		return &Sink{}, nil
+		return &Sink{Actor: actor}, nil
 	}
 	f, e := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-	return &Sink{file: f}, e
+	return &Sink{Actor: actor, file: f}, e
 }
+
+// Emit writes e as one line in one write and returns its id, unique across processes.
 func (s *Sink) Emit(e Event) string {
-	if e.ID == "" {
-		e.ID = "e" + u64(s.seq.Add(1))
+	if s == nil {
+		return ""
 	}
-	if e.TimeAt == 0 {
-		e.TimeAt = time.Now().UnixNano()
+	e.Type = "leanFM"
+	e.Actor = s.Actor
+	if e.ID == "" {
+		e.ID = s.Actor + ":" + strconv.FormatUint(s.seq.Add(1), 10)
+	}
+	if e.TS == "" {
+		e.TS = strconv.FormatInt(time.Now().UnixNano(), 10)
 	}
 	if s.file != nil {
-		s.mu.Lock()
 		b, _ := json.Marshal(e)
+		s.mu.Lock()
 		s.file.Write(append(b, '\n'))
-		s.file.Sync()
 		s.mu.Unlock()
 	}
 	return e.ID
 }
+
 func (s *Sink) Close() error {
-	if s.file != nil {
+	if s != nil && s.file != nil {
 		return s.file.Close()
 	}
 	return nil
-}
-func u64(v uint64) string {
-	if v == 0 {
-		return "0"
-	}
-	var b [20]byte
-	i := len(b)
-	for v > 0 {
-		i--
-		b[i] = byte('0' + v%10)
-		v /= 10
-	}
-	return string(b[i:])
 }

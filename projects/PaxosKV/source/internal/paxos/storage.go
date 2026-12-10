@@ -1,4 +1,5 @@
-// requirement:proof:durable quorum -- accepted state is fsynced before acknowledgment.
+// requirement:proof:durable quorum -- accepted state is fsynced before acknowledgment. One promised
+// ballot covers every slot (Multi-Paxos: a Prepare promises the whole log).
 package paxos
 
 import (
@@ -29,7 +30,6 @@ type Value struct {
 	RequestID string `json:"request_id"`
 }
 type Slot struct {
-	Promised    Ballot `json:"promised"`
 	Accepted    Ballot `json:"accepted"`
 	Value       Value  `json:"value"`
 	HasAccepted bool   `json:"has_accepted"`
@@ -43,10 +43,11 @@ type walRecord struct {
 }
 
 type Store struct {
-	mu    sync.Mutex
-	path  string
-	file  *os.File
-	slots map[uint64]Slot
+	mu       sync.Mutex
+	path     string
+	file     *os.File
+	promised Ballot
+	slots    map[uint64]Slot
 }
 
 func OpenStore(dir string) (*Store, error) {
@@ -110,14 +111,15 @@ func (s *Store) recover() error {
 	return nil
 }
 func (s *Store) apply(r walRecord) {
+	if s.promised.Less(r.Ballot) && (r.Kind == "promise" || r.Kind == "accept") {
+		s.promised = r.Ballot
+	}
+	if r.Kind == "promise" {
+		return
+	}
 	x := s.slots[r.Slot]
 	switch r.Kind {
-	case "promise":
-		if x.Promised.Less(r.Ballot) {
-			x.Promised = r.Ballot
-		}
 	case "accept":
-		x.Promised = r.Ballot
 		x.Accepted = r.Ballot
 		x.Value = r.Value
 		x.HasAccepted = true
@@ -142,28 +144,31 @@ func (s *Store) append(rec walRecord) error {
 	s.apply(rec)
 	return nil
 }
-func (s *Store) Promise(slot uint64, b Ballot) (Slot, bool, error) {
+
+// Promise promises b for every slot: it succeeds when no higher ballot was promised, and answers
+// the promised ballot either way.
+func (s *Store) Promise(b Ballot) (Ballot, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	x := s.slots[slot]
-	if b.Less(x.Promised) {
-		return x, false, nil
+	if b.Less(s.promised) {
+		return s.promised, false, nil
 	}
-	if x.Promised.Equal(b) {
-		return x, true, nil
+	if s.promised.Equal(b) {
+		return b, true, nil
 	}
-	if err := s.append(walRecord{Kind: "promise", Slot: slot, Ballot: b}); err != nil {
-		return x, false, err
+	if err := s.append(walRecord{Kind: "promise", Ballot: b}); err != nil {
+		return s.promised, false, err
 	}
-	return s.slots[slot], true, nil
+	return b, true, nil
 }
+func (s *Store) Promised() Ballot { s.mu.Lock(); defer s.mu.Unlock(); return s.promised }
 func (s *Store) Accept(slot uint64, b Ballot, v Value) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	x := s.slots[slot]
-	if b.Less(x.Promised) {
+	if b.Less(s.promised) {
 		return false, nil
 	}
+	x := s.slots[slot]
 	if x.HasAccepted && x.Accepted.Equal(b) && (x.Value != v) {
 		return false, errors.New("conflicting value for ballot and slot")
 	}
@@ -203,7 +208,9 @@ func (s *Store) Entries() (map[string]string, uint64) {
 	var max uint64
 	for _, id := range ids {
 		x := slots[uint64(id)]
-		m[x.Value.Key] = x.Value.Value
+		if x.Value.Key != "" { // an empty key is the no-op a takeover fills a gap with
+			m[x.Value.Key] = x.Value.Value
+		}
 		if uint64(id) > max {
 			max = uint64(id)
 		}
@@ -213,7 +220,7 @@ func (s *Store) Entries() (map[string]string, uint64) {
 func (s *Store) FindCommittedRequest(requestID string) (uint64, bool) {
 	slots := s.Snapshot()
 	for id, x := range slots {
-		if x.Committed && x.Value.RequestID == requestID {
+		if x.Committed && requestID != "" && x.Value.RequestID == requestID {
 			return id, true
 		}
 	}

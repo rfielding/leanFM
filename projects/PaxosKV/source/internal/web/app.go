@@ -12,6 +12,7 @@ import (
 
 	"leanfm/paxoskv/internal/metrics"
 	"leanfm/paxoskv/internal/paxos"
+	"leanfm/paxoskv/internal/trace"
 	webtemplates "leanfm/paxoskv/web/templates"
 )
 
@@ -24,12 +25,13 @@ type page struct {
 type App struct {
 	Replicas []string
 	Metrics  *metrics.Metrics
+	Trace    *trace.Sink
 	sem      chan struct{}
 	tmpl     *template.Template
 }
 
-func New(replicas []string, m *metrics.Metrics) *App {
-	return &App{Replicas: replicas, Metrics: m, sem: make(chan struct{}, 64), tmpl: template.Must(template.New("index").Parse(webtemplates.Index))}
+func New(replicas []string, m *metrics.Metrics, tr *trace.Sink) *App {
+	return &App{Replicas: replicas, Metrics: m, Trace: tr, sem: make(chan struct{}, 64), tmpl: template.Must(template.New("index").Parse(webtemplates.Index))}
 }
 func randomID() string {
 	var b [16]byte
@@ -68,7 +70,7 @@ func (a *App) handler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		start := time.Now()
-		resp, e := paxos.ClientPut(ctx, a.Replicas, session, reqID, r.FormValue("key"), r.FormValue("value"))
+		resp, e := paxos.ClientPut(ctx, a.Replicas, a.Trace, session, reqID, r.FormValue("key"), r.FormValue("value"))
 		a.Metrics.ObservePut(start, e == nil)
 		respErr = e
 		if e == nil {

@@ -25,18 +25,20 @@ change their observable meaning.
 \hypertarget{durable-state}{%
 \section{Durable state}\label{durable-state}}
 
-Each replica owns a separate data directory containing an append-only
-accepted log and a small metadata file for the highest promised ballot.
-Every update is written to a temporary record, flushed with
-\texttt{fsync}, and atomically made visible before
-\texttt{DurableAccepted} is sent. Recovery scans and validates the log,
-truncates only an incomplete final record, and reconstructs accepted
-slots. No process shares a replica data directory.
+Each replica owns a separate data directory holding one append-only log:
+its accepted slots, the highest ballot it promised (one ballot for every
+slot) and, at the leader, its commit records. Each record is one line,
+appended and flushed with \texttt{fsync} before \texttt{DurableAccepted}
+(or the leader's own acceptance) counts. Recovery scans and validates the
+log, truncates only an incomplete final record, and reconstructs the
+promised ballot and the accepted slots. No process shares a replica data
+directory.
 
-The leader records commit decisions durably. On startup or leadership
-change it runs Paxos recovery against a quorum before accepting HTTP
-work, choosing the accepted value with the highest ballot for each slot
-and filling any gaps.
+A replica that does not lead takes over on the first request it receives:
+it prepares a higher ballot for the whole log, needs a promise from one of
+the two others (its own promise is the second), and re-accepts on two of
+three the value with the highest ballot for each slot not yet committed
+locally, filling any gap with a no-op.
 
 \hypertarget{consensus-and-reads}{%
 \section{Consensus and reads}\label{consensus-and-reads}}
@@ -45,6 +47,9 @@ and filling any gaps.
 \tightlist
 \item
   Stable-leader Multi-Paxos assigns monotonically increasing log slots.
+  The web tier proposes to the replicas in a fixed order, so the first
+  that answers leads; a write is then phase~2 only, as
+  \texttt{QuorumWrite} in \texttt{spec/PaxosKV.leanfm} runs it.
 \item
   Ballots are ordered pairs \texttt{(counter,\ replica\_id)}.
 \item
@@ -52,7 +57,10 @@ and filling any gaps.
   leader.
 \item
   A value is committed after two distinct replicas have durably accepted
-  the identical \texttt{(ballot,\ slot,\ key,\ value)} tuple.
+  the identical \texttt{(ballot,\ slot,\ key,\ value)} tuple: the
+  leader fsyncs its own acceptance while it sends \texttt{Accept} to
+  both peers, and answers after the second durable acceptance without
+  waiting for the third.
 \item
   Repeated messages are idempotent by \texttt{(ballot,\ slot)} and
   browser \texttt{(session\_id,\ request\_id)}.
@@ -60,9 +68,10 @@ and filling any gaps.
   The materialized key/value map applies committed slots in increasing
   order; this implements last-committed-slot-wins.
 \item
-  A list request uses a quorum read barrier and returns one applied
-  committed prefix. A successful PUT waits until its slot is applied,
-  then obtains the listing from a prefix at least that new.
+  A list request uses a quorum read barrier (a peer confirms the
+  leader's ballot is still the highest it promised) and returns the
+  committed slots. A successful PUT answers a listing that includes its
+  own slot.
 \end{itemize}
 
 \hypertarget{web-application}{%
@@ -111,10 +120,13 @@ and filling any gaps.
 \hypertarget{observability}{%
 \section{Observability}\label{observability}}
 
-Every protocol transition is meant to emit the LeanFM event envelope with
-event ID, repeated predecessor IDs, browser session, task/request ID,
-concrete source and destination replica IDs, monotonic time, and
-protobuf atom. \texttt{/metrics} exports commit latency, quorum size,
+With \texttt{DEBUG=1} (the default of \texttt{make run}) the web tier and
+the replicas write one LeanFM event line per \texttt{QuorumWrite} message
+to \texttt{events/events.log}: each write is a session named by its
+request ID, each event names its cause, and the message carries the
+fields the protocol declares. \texttt{make log-check} writes a run of
+four writes this way and holds the log to \texttt{QuorumWrite} with
+\texttt{session\_conform}. \texttt{/metrics} exports commit latency, quorum size,
 available replica count, recovery lag, request outcomes, queue depth,
 and memory headroom under the accepted output IDs. Logs include ballot
 and slot but never unescaped HTML.
