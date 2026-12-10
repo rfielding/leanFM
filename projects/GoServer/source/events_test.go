@@ -190,6 +190,9 @@ func playRequests(t *testing.T, path string) *table {
 	s.Handle(ProposeMerge{SessionID: tb.eve, GameID: tb.game, OtherTeam: 1, RequestID: tb.id()})
 	s.Handle(RespondMerge{SessionID: tb.eve, GameID: tb.game, ProposalID: 9, Accept: true, RequestID: tb.id()})
 	s.Handle(GetGameState{SessionID: tb.alice, GameID: tb.game, RequestID: tb.id()})
+	if w, _ := s.Watch(WatchGame{SessionID: tb.alice, GameID: tb.game, RequestID: tb.id()}); w != nil {
+		defer w.Close()
+	}
 	s.Handle(TakeSeat{SessionID: tb.bob, GameID: tb.game, RequestID: tb.id()})
 	if _, ok := s.Handle(StartGame{SessionID: tb.alice, GameID: tb.game, RequestID: tb.id()}).(GameStarted); !ok {
 		t.Fatal("the game did not start")
@@ -210,8 +213,8 @@ func TestRequestLogCarriesNoSessionToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-	if len(lines) != 25 {
-		t.Fatalf("12 requests, one a played move with its notice, make 25 lines, got %d", len(lines))
+	if len(lines) != 27 {
+		t.Fatalf("13 requests, one a played move with its notice, make 27 lines, got %d", len(lines))
 	}
 	labels := map[string]bool{}
 	for _, text := range lines {
@@ -238,7 +241,7 @@ func TestRequestLogCarriesNoSessionToken(t *testing.T) {
 		}
 		labels[l.Label] = true
 	}
-	for _, want := range []string{"RoomCreated", "RequestRejected", "GamesListed", "RoomChat", "SeatTaken", "GameState", "MovePlayed", "MoveNotice"} {
+	for _, want := range []string{"RoomCreated", "RequestRejected", "GamesListed", "RoomChat", "SeatTaken", "GameState", "MovePlayed", "MoveNotice", "WatchStarted"} {
 		if !labels[want] {
 			t.Fatalf("no %s in the log: %v", want, labels)
 		}

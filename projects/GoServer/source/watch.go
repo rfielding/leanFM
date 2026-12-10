@@ -74,6 +74,15 @@ func (w *Watcher) Close() {
 // GetGameState, within the stream limits. It answers the Watcher and WatchStarted, or nil and
 // RequestRejected.
 func (s *ServerCore) Watch(r WatchGame) (*Watcher, any) {
+	session, cause, logged := s.logRequest(r)
+	w, answer := s.watch(r)
+	if logged {
+		s.logAnswer(r, answer, session, cause)
+	}
+	return w, answer
+}
+
+func (s *ServerCore) watch(r WatchGame) (*Watcher, any) {
 	if r.RequestID == 0 {
 		return nil, reject(0, "invalid_request_id", "watch_game")
 	}

@@ -195,7 +195,7 @@ func (s *ServerCore) logServerTurnLocked(g *game, seq uint64, label string) {
 var requestProtocols = map[string]string{
 	"CreateRoom": "CreateRoomP", "ListGames": "ListGamesP", "SendRoomChat": "RoomChatP", "TakeSeat": "TakeSeatP",
 	"SetAutopilot": "SetAutopilotP", "ProposeMerge": "ProposeMergeP", "RespondMerge": "RespondMergeP",
-	"GetGameState": "GameStateP", "PlayMove": "PlayMoveP",
+	"GetGameState": "GameStateP", "PlayMove": "PlayMoveP", "WatchGame": "WatchGameP",
 }
 
 // eventFields are a message's JSON fields that a log line may carry: strings, whole numbers as decimal
