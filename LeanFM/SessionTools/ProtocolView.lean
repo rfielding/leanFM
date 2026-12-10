@@ -291,7 +291,7 @@ def timelineJson (args : Json) (r : Session.Load.Result) : Json := Id.run do
 
 /-- A recorded run's measured timeline (selfhost.session.deadlines): a row per role, a bar for each
 of the part's answers from its cause's send to its own on the answering role's row, only where one
-writer wrote both in the same session; the part's first 20 sessions, numbered by first appearance. -/
+writer wrote both, as the deadlines count a latency; the part's first 20 sessions, numbered by first appearance. -/
 def measuredTimelineJson (args : Json) (mine : List Json) (runEvs : Array Session.Deadlines.Ev) : Json := Id.run do
   let byId : Std.HashMap Nat Session.Deadlines.Ev := runEvs.foldl (fun m e => m.insert e.id e) {}
   let sessionsAll := (mine.map fun e => (e.getObjValAs? String "session").toOption.getD "").eraseDups
@@ -301,7 +301,8 @@ def measuredTimelineJson (args : Json) (mine : List Json) (runEvs : Array Sessio
     let ev ← byId.get? id
     let c ← ev.cause.bind byId.get?
     let (t0, t1) ← match c.time, ev.time with | some a, some b => some (a, b) | _, _ => none
-    guard (c.writer == ev.writer && c.writer != "" && c.session == ev.session && t0 ≤ t1)
+    -- one clock, as the deadlines count it: the same writer (a log naming none is one writer's)
+    guard (c.writer == ev.writer && t0 ≤ t1)
     let n ← shown.idxOf? ev.session
     pure ((e.getObjValAs? String "src").toOption.getD "", n + 1, ev.label, t0, t1)
   if bars.isEmpty then

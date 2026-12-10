@@ -377,6 +377,9 @@ def mtPart (ids : List Nat) : List Json := ids.map fun i => Json.mkObj [("id", t
 -- negative: a latency across two writers' clocks is never drawn
 #guard (measuredTimelineJson (Json.mkObj []) (mtPart [3]) mtEvs).getObjValD "svg" == Json.null
 #guard (((measuredTimelineJson (Json.mkObj []) (mtPart [3]) mtEvs).getObjValAs? String "reading").toOption.getD "").startsWith "no answer in the part"
+-- a log that names no writer is one writer's, as the deadlines count it
+def mtNoWriter : Array Deadlines.Ev := mtEvs.map fun e => { e with writer := "" }
+#guard (measuredTimelineJson (Json.mkObj []) (mtPart [2, 3]) mtNoWriter).getObjValD "bars" == toJson (2 : Nat)
 -- negative: a recorded log's latencies are measured, so its deadline rows stay even when no simulation expects one
 #guard !deadlinesUntimed "actual" ["no expected deadline: nothing on its path takes time in the simulated run; give service times"]
 #guard deadlinesUntimed "simulated" ["no expected deadline: nothing on its path takes time in the simulated run; give service times", "no occurrence in a simulated run to expect a deadline from"]
