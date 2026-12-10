@@ -1,6 +1,5 @@
 .cache/
 .leanfm/
-events/
 renders/
 book/*.aux
 book/*.log

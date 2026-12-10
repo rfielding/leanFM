@@ -18,7 +18,7 @@ import time
 SOURCE = Path(__file__).resolve().parent
 ROOT = SOURCE.parent
 CACHE = ROOT / '.cache'
-EVENTS = ROOT / 'events'
+EVENTS = ROOT / 'logs'  # LeanFM's place for a project's log (selfhost.project.logs)
 RECORD = CACHE / 'app-process.json'
 BINARY = CACHE / 'paxos-kv'
 REPLICAS = [('kv-0', 9100), ('kv-1', 9101), ('kv-2', 9102)]

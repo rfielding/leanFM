@@ -5,7 +5,7 @@ PORT ?= 8082
 export GOCACHE := $(abspath ../.cache/go-build)
 export GOMODCACHE := $(abspath ../.cache/go-mod)
 BINARY := ../.cache/paxos-kv
-# make run writes LeanFM event lines to ../events/events.log; DEBUG=0 writes none
+# make run writes LeanFM event lines to ../logs/events.log; DEBUG=0 writes none
 DEBUG ?= 1
 
 build:
@@ -36,4 +36,4 @@ clean:
 
 # Durable replica state survives restarts; this deletes it.
 clean-data:
-	$(RM) -r ../.cache/data ../events
+	$(RM) -r ../.cache/data ../logs

@@ -132,7 +132,7 @@ since each answers recovery requests from its own log.
 
 With \texttt{DEBUG=1} (the default of \texttt{make run}) the web tier and
 the replicas write one LeanFM event line per \texttt{QuorumWrite}
-and \texttt{Recovery} message to \texttt{events/events.log}: each write is
+and \texttt{Recovery} message to \texttt{logs/events.log}: each write is
 a session named by its request ID, each event names its cause, and the
 message carries the fields the protocol declares. \texttt{make log-check}
 writes a run of four writes and one replica restart this way and holds
