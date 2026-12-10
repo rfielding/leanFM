@@ -57,7 +57,21 @@ func startCluster(t *testing.T, dirs []string, peers map[string]string) *cluster
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
+	for _, n := range c.nodes {
+		waitReady(t, n)
+	}
 	return c
+}
+
+// waitReady waits for a replica's Recovery to finish.
+func waitReady(t *testing.T, n *Node) {
+	deadline := time.Now().Add(3 * time.Second)
+	for !n.ready.Load() {
+		if time.Now().After(deadline) {
+			t.Fatalf("replica %s did not recover", n.ID)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 func newCluster(t *testing.T) *cluster {
 	peers := map[string]string{}
@@ -256,7 +270,7 @@ func TestTakeoverKeepsAcknowledgedWrites(t *testing.T) {
 }
 
 // A run's events, written as LeanFM event lines by the web tier and the replicas, for make log-check
-// to hold to QuorumWrite in spec/PaxosKV.leanfm. PAXOSKV_EVENTS names where the log goes.
+// to hold to QuorumWrite and Recovery in spec/PaxosKV.leanfm. PAXOSKV_EVENTS names where the log goes.
 func TestWriteLogForQuorumWrite(t *testing.T) {
 	out := os.Getenv("PAXOSKV_EVENTS")
 	if out == "" {
@@ -306,8 +320,27 @@ func TestWriteLogForQuorumWrite(t *testing.T) {
 		}
 	}
 	time.Sleep(100 * time.Millisecond) // the late acceptances
+	// kv-2 restarts: it reopens its log, recovers from a peer, and is Available (Recovery)
+	stopped := nodes[2]
+	stopped.listener.Close()
+	stopped.Store.Close()
+	sink, e := trace.Open(out, "kv-2")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer sink.Close()
+	again, e := NewNode("kv-2", peers["kv-2"], dirs[2], peers, sink)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer again.Close()
+	go func() { _ = again.Serve(ctx) }()
+	waitReady(t, again)
+	if m, _ := again.Store.Entries(); len(m) != 4 {
+		t.Fatalf("the restarted replica did not recover the committed writes: %v", m)
+	}
 	data, _ := os.ReadFile(out)
-	for _, label := range []string{"PutRequest", "Propose", "Fsync", "Accept", "DurableAccepted", "PutResult", "PutResponse"} {
+	for _, label := range []string{"PutRequest", "Propose", "Fsync", "Accept", "DurableAccepted", "PutResult", "PutResponse", "Unavailable", "Restarted", "RecoverAcceptedLog", "Available"} {
 		if !strings.Contains(string(data), `"label":"`+label+`"`) {
 			t.Fatalf("no %s event in the log", label)
 		}

@@ -35,11 +35,11 @@ book: need-book views
 app-check:
 	$(MAKE) -C source check
 
-# A run's log follows QuorumWrite in spec/PaxosKV.leanfm: the code is held to the protocol itself.
+# A run's log follows QuorumWrite and Recovery in spec/PaxosKV.leanfm: the code is held to the protocols themselves.
 log-check:
 	$(MAKE) -C source events
 	cd $(LEANFM) && python3 scripts/log_conform.py --spec $(CURDIR)/spec/PaxosKV.leanfm \
-	  --log $(CURDIR)/.cache/events.log --protocol QuorumWrite
+	  --log $(CURDIR)/.cache/events.log --protocol QuorumWrite --protocol Recovery
 
 # Needs a running app (`make run` in another terminal).
 browser-check:

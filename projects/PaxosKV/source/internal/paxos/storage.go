@@ -48,6 +48,8 @@ type Store struct {
 	file     *os.File
 	promised Ballot
 	slots    map[uint64]Slot
+	// Reopened is true when the log held records from an earlier run: the replica restarted
+	Reopened bool
 }
 
 func OpenStore(dir string) (*Store, error) {
@@ -96,6 +98,7 @@ func (s *Store) recover() error {
 			return err
 		}
 	}
+	s.Reopened = good > 0
 	st, err := s.file.Stat()
 	if err != nil {
 		return err

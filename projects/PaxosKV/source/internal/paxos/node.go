@@ -34,8 +34,9 @@ type Node struct {
 	counter  atomic.Uint64
 	listener net.Listener
 
-	takeover sync.Mutex // one takeover at a time
-	mu       sync.Mutex // guards leading, ballot and next
+	ready    atomic.Bool // set once Recovery is done: only then does the replica answer clients
+	takeover sync.Mutex  // one takeover at a time
+	mu       sync.Mutex  // guards leading, ballot and next
 	leading  bool
 	ballot   Ballot
 	next     uint64
@@ -69,6 +70,7 @@ func (n *Node) Serve(ctx context.Context) error {
 	}
 	n.listener = ln
 	go func() { <-ctx.Done(); ln.Close() }()
+	go n.recoverLog(ctx)
 	for {
 		c, e := ln.Accept()
 		if e != nil {
@@ -119,18 +121,67 @@ func (n *Node) handle(req protocol.Envelope) protocol.Envelope {
 			r.Error = e.Error()
 		}
 		return r
+	case "recover": // RecoverAcceptedLog: this replica's accepted slots, for a restarted peer
+		return protocol.Envelope{Type: "accepted_log", Success: true, Slots: acceptedSlots(n.Store.Snapshot())}
 	case "read_barrier": // ReadBarrierAck: the leader's ballot is still the highest promised here
 		return protocol.Envelope{Type: "read_barrier_ack", Success: n.Store.Promised().Equal(ballot(req))}
+	case "client_put", "client_list":
+		if !n.ready.Load() {
+			return protocol.Envelope{Type: req.Type + "_result", Error: "replica recovering"}
+		}
+		return n.client(req)
+	default:
+		return protocol.Envelope{Type: "error", Error: "unknown message type"}
+	}
+}
+func (n *Node) client(req protocol.Envelope) protocol.Envelope {
+	switch req.Type {
 	case "client_put": // Propose
 		entries, slot, res, e := n.Put(context.Background(), req.RequestID, req.Key, req.Value, req.Cause)
 		r := result("client_put_result", entries, slot, e)
 		r.Cause = res
 		return r
-	case "client_list": // ReadBarrier
+	default: // client_list: ReadBarrier
 		entries, slot, e := n.List(context.Background())
 		return result("client_list_result", entries, slot, e)
-	default:
-		return protocol.Envelope{Type: "error", Error: "unknown message type"}
+	}
+}
+
+// recoverLog runs Recovery for a replica that reopened a log it wrote before: it records the outage
+// and the restart, takes one peer's accepted slots (each applied as a delayed Accept, which the store
+// refuses below its promise, and committed where the peer committed it), and only then is Available.
+// A replica with a fresh log has nothing to recover and is available at once.
+func (n *Node) recoverLog(ctx context.Context) {
+	if !n.Store.Reopened {
+		n.ready.Store(true)
+		return
+	}
+	session := fmt.Sprintf("recover-%s-%d", n.ID, time.Now().UnixNano())
+	ev := func(e trace.Event) string { e.Session, e.Protocol = session, "Recovery"; return n.Trace.Emit(e) }
+	down := ev(trace.Event{Label: "Unavailable", From: "Kv", To: "Web"})
+	ev(trace.Event{Label: "Restarted", From: "Kv", To: "Web", Cause: down})
+	for ctx.Err() == nil {
+		for _, id := range n.others() {
+			r, e := call(ctx, n.Peers[id], protocol.Envelope{Type: "recover"}, nil)
+			if e != nil || !r.Success {
+				continue
+			}
+			got := ev(trace.Event{Label: "RecoverAcceptedLog", From: "Peer", To: "Kv"}) // the peer never saw the restart: no cause
+			for _, x := range r.Slots {
+				v := Value{Key: x.Key, Value: x.Value, RequestID: x.RequestID}
+				ok, _ := n.Store.Accept(x.Slot, Ballot{x.AcceptedCounter, x.AcceptedNode}, v)
+				if ok && x.Committed {
+					_ = n.Store.Commit(x.Slot, v)
+				}
+			}
+			ev(trace.Event{Label: "Available", From: "Kv", To: "Web", Cause: got})
+			n.ready.Store(true)
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 }
 func acceptedSlots(m map[uint64]Slot) []protocol.SlotState {

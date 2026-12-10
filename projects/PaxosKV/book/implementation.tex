@@ -29,7 +29,7 @@ Each replica owns a separate data directory holding one append-only log:
 its accepted slots, the highest ballot it promised (one ballot for every
 slot) and, at the leader, its commit records. Each record is one line,
 appended and flushed with \texttt{fsync} before \texttt{DurableAccepted}
-(or the leader's own acceptance) counts. Recovery scans and validates the
+(or the leader's own acceptance) counts. Opening the log scans and validates the
 log, truncates only an incomplete final record, and reconstructs the
 promised ballot and the accepted slots. No process shares a replica data
 directory.
@@ -39,6 +39,15 @@ it prepares a higher ballot for the whole log, needs a promise from one of
 the two others (its own promise is the second), and re-accepts on two of
 three the value with the highest ballot for each slot not yet committed
 locally, filling any gap with a no-op.
+
+A replica that reopens a log it wrote before runs \texttt{Recovery}: it
+records the outage and the restart, takes one peer's accepted slots, and
+applies each as a delayed \texttt{Accept}, which its own promise may
+refuse, so recovery never counts it for a value it could not have
+accepted. Only then is it \texttt{Available}: until then it answers the
+other replicas but refuses client requests, and the web tier tries the
+next replica. After a total shutdown every replica recovers from another,
+since each answers recovery requests from its own log.
 
 \hypertarget{consensus-and-reads}{%
 \section{Consensus and reads}\label{consensus-and-reads}}
@@ -121,11 +130,12 @@ locally, filling any gap with a no-op.
 \section{Observability}\label{observability}}
 
 With \texttt{DEBUG=1} (the default of \texttt{make run}) the web tier and
-the replicas write one LeanFM event line per \texttt{QuorumWrite} message
-to \texttt{events/events.log}: each write is a session named by its
-request ID, each event names its cause, and the message carries the
-fields the protocol declares. \texttt{make log-check} writes a run of
-four writes this way and holds the log to \texttt{QuorumWrite} with
+the replicas write one LeanFM event line per \texttt{QuorumWrite}
+and \texttt{Recovery} message to \texttt{events/events.log}: each write is
+a session named by its request ID, each event names its cause, and the
+message carries the fields the protocol declares. \texttt{make log-check}
+writes a run of four writes and one replica restart this way and holds
+the log to \texttt{QuorumWrite} and \texttt{Recovery} with
 \texttt{session\_conform}. \texttt{/metrics} exports commit latency, quorum size,
 available replica count, recovery lag, request outcomes, queue depth,
 and memory headroom under the accepted output IDs. Logs include ballot
