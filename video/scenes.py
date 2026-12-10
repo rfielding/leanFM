@@ -91,7 +91,10 @@ def tts_parts(s, path):
     for k, para in enumerate(paras):
         part = f"{path}.{k}.wav"
         run([PIPER, "--model", VOICE, "--length_scale", channel.LENGTH_SCALE, "--sentence_silence", str(channel.SENTENCE_PAUSE),
-             "--output_file", part], input=channel.spoken(para).encode(), stderr=subprocess.DEVNULL)
+             "--output_file", part + ".raw.wav"], input=channel.spoken(para).encode(), stderr=subprocess.DEVNULL)
+        # lowered in pitch, its length kept (channel.PITCH)
+        run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", part + ".raw.wav", "-af", f"rubberband=pitch={channel.PITCH}", part])
+        os.remove(part + ".raw.wav")
         with wave.open(part) as w:
             params = params or w.getparams()
             frames += w.readframes(w.getnframes())

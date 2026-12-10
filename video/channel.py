@@ -12,13 +12,15 @@ BOOK_URL = "https://rfielding.github.io/leanFM-dark.pdf"
 # the narrator: one voice, one pace, and a pause after every sentence, paragraph and section
 VOICE = "en_US-ryan-high"
 LENGTH_SCALE = "1.08"
+PITCH = "0.82"  # about three and a half semitones below the voice as Piper speaks it
 SENTENCE_PAUSE, PARAGRAPH_PAUSE, SECTION_PAUSE = 0.5, 1.0, 1.4
 
 CATEGORY_SCIENCE_TECHNOLOGY = "28"
 
 # words the voice misreads, respelled for it alone: the screen and the description keep the real word
 SPOKEN = [(r"\b127\.0\.0\.1\b", "1 27 dot 0 dot 0 dot 1"), (r"\babbrev\b", "a brev"), (r"\beval\b", "ee val"),
-          (r"\bAsync\b", "ay sink"), (r"\bStd\b", "standard"), (r"\bfor ever\b", "forever")]
+          (r"\bAsync\b", "ay sink"), (r"\bStd\b", "standard"), (r"\bfor ever\b", "forever"),
+          (r"\blive at\b", "liv at"), (r"\blive in\b", "liv in"), (r"\blive on\b", "liv on")]
 
 
 def spoken(text):
