@@ -437,13 +437,53 @@ def twoRun (cap : Nat) (rate : Option Float) : Load.Result :=
 #guard Load.sig3 (-18.6) == "-18.6" && Load.sig3 0 == "0"
 -- ride with service times: 100 sessions, Platform limits, the parameters echoed, events timed
 def rideLoad : Json := rideRun 0 [("service", Json.mkObj [("Request", "400 ms"), ("Wait", "300 ms"), ("Fare", "200 ms")])]
-#guard (((runOf rideLoad).getObjValD "load").getObjValAs? String "reading").toOption.any (·.startsWith "100 sessions")
-#guard (((runOf rideLoad).getObjValD "load").getObjValAs? String "capacity").toOption.any (·.endsWith "limited by Platform")
-#guard ((((((runOf rideLoad).getObjValD "load").getObjValD "parameters").getObjValD "service").getObjValAs? String "Request").toOption == some "400.0 ms")
-#guard ((((runOf rideLoad).getObjValD "load").getObjValD "timeline").getObjValAs? String "svg").toOption.any fun svg =>
-  svg.startsWith "<svg" && (svg.splitOn "<title>session 1 ").length > 1 && (svg.splitOn ">Platform</text>").length > 1
-#guard ((((runOf rideLoad).getObjValD "load").getObjValD "timeline").getObjValAs? Nat "bars").toOption.any (fun n => n > 0 && n ≤ 200)
-#guard (((runOf rideLoad).getObjValD "events").getArrVal? 0).toOption.any fun e => (e.getObjVal? "at").isOk && (e.getObjVal? "blocked").isOk
+-- its checks, the run simulated once for all of them, each failure named: the reading, Platform
+-- limiting, the parameters echoed and events timed; the measured run's probabilities; the money it
+-- moves per session (nets sum to zero, the Platform keeps the difference); its minutes of declared
+-- delay leave the timeline mostly idle, stretches shortened with breaks; the load curve under service
+-- times; deadlines proposed from the run, and never late by its own measure
+#eval show IO Unit from do
+  let r := runOf rideLoad
+  let checks : List (String × Bool) := [
+    ("reading: 100 sessions",
+     (((r.getObjValD "load").getObjValAs? String "reading").toOption.any (·.startsWith "100 sessions"))),
+    ("capacity: limited by Platform",
+     (((r.getObjValD "load").getObjValAs? String "capacity").toOption.any (·.endsWith "limited by Platform"))),
+    ("parameters echo the service time",
+     (((((r.getObjValD "load").getObjValD "parameters").getObjValD "service").getObjValAs? String "Request").toOption == some "400.0 ms")),
+    ("timeline drawn with sessions and Platform",
+     ((((r.getObjValD "load").getObjValD "timeline").getObjValAs? String "svg").toOption.any fun svg =>
+      svg.startsWith "<svg" && (svg.splitOn "<title>session 1 ").length > 1 && (svg.splitOn ">Platform</text>").length > 1)),
+    ("timeline bars bounded",
+     ((((r.getObjValD "load").getObjValD "timeline").getObjValAs? Nat "bars").toOption.any (fun n => n > 0 && n ≤ 200))),
+    ("events timed and blocked",
+     (((r.getObjValD "events").getArrVal? 0).toOption.any fun e => (e.getObjVal? "at").isOk && (e.getObjVal? "blocked").isOk)),
+    ("probabilities: each branch equally likely",
+     ((((r.getObjValD "load").getObjValD "parameters").getObjValAs? String "probabilities").toOption == some "each branch of a choice equally likely")),
+    ("money: nets sum to zero, the Platform keeps the difference",
+     (let nets := (((r.getObjValD "load").getObjValD "money").getObjValD "nets").getArr?.toOption.getD #[]
+      let of (x : String) : Float := ((nets.find? fun n => n.getObjValD "role" == Json.str x).bind fun n => (n.getObjValD "perSession").getNum?.toOption.map (·.toFloat)).getD 0
+      nets.size == 3 && of "Platform" > 0 && of "Rider" < 0 && (of "Platform" + of "Rider" + of "Driver").abs < 0.001)),
+    ("money reading names Rider and Platform",
+     ((((r.getObjValD "load").getObjValD "money").getObjValAs? String "reading").toOption.any fun t =>
+      (t.splitOn "Rider -").length > 1 && (t.splitOn "Platform +").length > 1)),
+    ("idle stretches shortened, with breaks",
+     (let tl := (r.getObjValD "load").getObjValD "timeline"
+      (tl.getObjValAs? Nat "shortened").toOption.any (· > 0) && (((tl.getObjValAs? String "svg").toOption.getD "").splitOn "class=\"gapbreak\"").length > 1)),
+    ("load curve of 8 points",
+     ((((r.getObjValD "load").getObjValD "curve").getObjValD "points").getArr?.toOption.map (·.size) == some 8)),
+    ("load curve drawn",
+     (((r.getObjValD "load").getObjValD "curve").getObjValAs? String "svg").toOption.any (·.startsWith "<svg")),
+    ("Offer to Accept: a proposed deadline, nothing counted late",
+     ((((r.getObjValD "deadlines").getObjValD "pairs").getArr?.toOption.getD #[]).find? fun x =>
+        (x.getObjValAs? String "cause").toOption == some "Offer" && (x.getObjValAs? String "answer").toOption == some "Accept").any fun x =>
+      ((x.getObjValAs? String "deadlineFrom").toOption.getD "").startsWith "proposed: the 95th percentile of this run (100 simulated sessions" &&
+      (x.getObjVal? "proposed").isOk && !(x.getObjVal? "lateCount").isOk && !(x.getObjVal? "deadline").isOk),
+    ("never late by its own measure",
+     (((r.getObjValD "deadlines").getObjValAs? String "reading").toOption.any (·.endsWith "; 0 occurrences past their deadline")))
+  ]
+  for (name, ok) in checks do
+    unless ok do throw (IO.userError s!"rideLoad: {name} failed")
 #guard [("service", Json.mkObj [("Nope", "1 ms")]), ("service", Json.mkObj [("Request", "-1 ms")]), ("capacity", Json.mkObj [("Ghost", toJson (1 : Nat))]), ("rate", toJson (0 : Nat))].all fun kv =>
   match protocolView (Json.mkObj [("example", "ride"), ("source", "simulated"), ("outline", Json.bool false), kv]) with
   | .error _ => true | .ok _ => false
@@ -454,21 +494,7 @@ def weightedCount (w : List (String × Nat)) (l : String) : Nat := ((abG.simulat
 #guard weightedCount [("A", 99)] "A" > 150 && weightedCount [("A", 99)] "B" > 0
 #guard weightedCount [] "A" > 60 && weightedCount [] "B" > 60
 #guard Sim.firstLabel (.box "P" (.loop "L" (.msg { src := "X", dst := "Y", label := "A" } .done)) .done : Global String) == some "A"
--- the measured run says so
-#guard ((((runOf rideLoad).getObjValD "load").getObjValD "parameters").getObjValAs? String "probabilities").toOption == some "each branch of a choice equally likely"
 
--- the money the ride moves per session: nets sum to zero, the Platform keeps the difference
-#guard let nets := ((((runOf rideLoad).getObjValD "load").getObjValD "money").getObjValD "nets").getArr?.toOption.getD #[]
-  let of (r : String) : Float := ((nets.find? fun x => x.getObjValD "role" == Json.str r).bind fun x => (x.getObjValD "perSession").getNum?.toOption.map (·.toFloat)).getD 0
-  nets.size == 3 && of "Platform" > 0 && of "Rider" < 0 && (of "Platform" + of "Rider" + of "Driver").abs < 0.001
-#guard ((((runOf rideLoad).getObjValD "load").getObjValD "money").getObjValAs? String "reading").toOption.any fun t =>
-  (t.splitOn "Rider -").length > 1 && (t.splitOn "Platform +").length > 1
--- the ride's minutes of declared delay leave its timeline mostly idle: stretches shortened, with breaks
-#guard let tl := ((runOf rideLoad).getObjValD "load").getObjValD "timeline"
-  (tl.getObjValAs? Nat "shortened").toOption.any (· > 0) && (((tl.getObjValAs? String "svg").toOption.getD "").splitOn "class=\"gapbreak\"").length > 1
--- the load curve of the ride under service times
-#guard (((((runOf rideLoad).getObjValD "load").getObjValD "curve").getObjValD "points").getArr?.toOption.map (·.size)) == some 8
-#guard ((((runOf rideLoad).getObjValD "load").getObjValD "curve").getObjValAs? String "svg").toOption.any (·.startsWith "<svg")
 #guard (((runOf (rideRun 0 [("sessions", toJson (20 : Nat))])).getObjValD "load").getObjValD "curve") == Json.null
 /-! Deadline expectations (selfhost.session.deadlines). -/
 def dEvs : Array Deadlines.Ev := #[
@@ -498,12 +524,6 @@ def fastRun : Json := match protocolView (Json.mkObj [("lean", Json.str fastText
 def fastPair : Json := ((((runOf fastRun).getObjValD "deadlines").getObjValD "pairs").getArrVal? 0).toOption.getD Json.null
 #guard (fastPair.getObjValAs? String "deadlineFrom").toOption == some "declared by obligation Fast"
 #guard (fastPair.getObjValAs? String "deadline").toOption == some "5.0 ms" && (fastPair.getObjValAs? Nat "lateCount").toOption.any (· > 0)
-#guard (((((runOf rideLoad).getObjValD "deadlines").getObjValD "pairs").getArr?.toOption.getD #[]).find? fun x =>
-    (x.getObjValAs? String "cause").toOption == some "Offer" && (x.getObjValAs? String "answer").toOption == some "Accept").any fun x =>
-  ((x.getObjValAs? String "deadlineFrom").toOption.getD "").startsWith "proposed: the 95th percentile of this run (100 simulated sessions" &&
-  (x.getObjVal? "proposed").isOk && !(x.getObjVal? "lateCount").isOk && !(x.getObjVal? "deadline").isOk
--- never late by its own measure: a simulated run with no obligation counts nothing late
-#guard (((runOf rideLoad).getObjValD "deadlines").getObjValAs? String "reading").toOption.any (·.endsWith "; 0 occurrences past their deadline")
 
 -- a requirement's leads-to is an eventually too: read from its s-expression, answered by the first
 -- answer after it in the same session
