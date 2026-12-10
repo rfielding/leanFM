@@ -1632,10 +1632,14 @@ def secretPathNames (field path : String) : Bool :=
   path == field || path.endsWith ("." ++ field)
 
 def unknownAtoms (t : TaskModel) (f : Formula) : List String :=
+  -- the task's messages and states gathered once per formula, not once per atom: a protocol's model
+  -- has tens of thousands of steps with a few hundred labels
+  let messages : Std.HashSet String := t.transitions.foldl (fun m tr => m.insert tr.message) {}
+  let states : Std.HashSet String := t.states.foldl (·.insert ·) {}
   (f.atoms.filterMap fun
-    | .atState s => if t.states.contains s then none else some ("unknown state " ++ s)
-    | .after m | .state m _ | .final m => if t.messages.contains m then none else some ("unknown message " ++ m ++ " for task " ++ t.id)
-    | .field m _ _ => if t.messages.contains m then none else some ("unknown message " ++ m ++ " for task " ++ t.id)
+    | .atState s => if states.contains s then none else some ("unknown state " ++ s)
+    | .after m | .state m _ | .final m => if messages.contains m then none else some ("unknown message " ++ m ++ " for task " ++ t.id)
+    | .field m _ _ => if messages.contains m then none else some ("unknown message " ++ m ++ " for task " ++ t.id)
     | .claimed c => if t.transitions.any (·.claim == some c) then none
         else some ("no transition of task " ++ t.id ++ " makes the claim " ++ c)
     | .cut k n =>
