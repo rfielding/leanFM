@@ -1186,7 +1186,10 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
                       (if names "serverLog" then Trace.disk trace "ReadLog" "LogLines" (LeanFM.ServerLogs.logArgs args) else LeanFM.ServerLogs.logArgs args)
                     else pure (.ok args)) with
                   | .ok args => if name == "session_ctl" then ctlCached args else if name == "protocol_view" then protocolViewCached args else pure (toolResult name args)
-                  | .error e => pure (.ok (logicResult name (.error e)))
+                  -- protocol_view still answers the protocol and says in place of the run why the log was not read
+                  | .error e =>
+                    if name == "protocol_view" then protocolViewCached ((args.setObjVal! "serverLog" Json.null).setObjVal! "logUnread" (Json.str e))
+                    else pure (.ok (logicResult name (.error e)))
                 | .error r => pure (.ok (refusedResult name r))
               -- check_signal may also name a server log (selfhost.mcp.logic.signal)
               else if name == "check_signal" then do

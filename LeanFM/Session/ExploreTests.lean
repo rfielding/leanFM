@@ -366,6 +366,12 @@ def ownRun : Json := match protocolView (Json.mkObj [("lean", Json.str ownText),
 #guard ((loadOf ownRun).getObjValD "timeline").getObjValD "svg" == Json.null &&
   ((((loadOf ownRun).getObjValD "timeline").getObjValAs? String "reading").toOption.getD "").startsWith "no time passes in this run"
 #guard ((runOf ownRun).getObjValD "deadlines").getObjValD "untimed" == Json.bool true
+-- a recorded run with no log to read says so in place of the run; the drawing is still answered
+def noLog : Json := match protocolViewWith (Json.mkObj [("lean", Json.str ownText), ("source", "actual"), ("serverLog", "missing"), ("outline", Json.bool false)]) none with
+  | .ok (j, _) => j.getObjValD "drawing"
+  | .error e => Json.str e
+#guard (((noLog.getObjValD "run").getObjValAs? String "unread").toOption.getD "").startsWith "no recorded run to show"
+#guard ((noLog.getObjValAs? String "svg").toOption.getD "").startsWith "<svg"
 -- a recorded run's measured timeline: an answer whose cause one writer wrote is a bar on its sender's row
 def mtEvs : Array Deadlines.Ev := #[
   { index := 1, id := 1, label := "Ask", cause := none, time := some 0, writer := "w", session := "s" },

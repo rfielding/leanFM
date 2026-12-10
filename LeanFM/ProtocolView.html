@@ -417,6 +417,8 @@ function markPair(causeAt, answerAt) {
 }
 function runPanel(run) {
   const box = el("div"); box.id = "run";
+  // no recorded run to read yet: said in place of the run, the protocol still shown (selfhost.mcp.protocol-view)
+  if (typeof run.unread === "string") { runEvents = []; box.appendChild(el("div", "runhead", run.unread)); return box; }
   const head = el("div", "runhead");
   head.appendChild(el("span", "", run.reading || ""));
   if (run.source === "simulated") {

@@ -130,6 +130,8 @@ def runContext (args : Json) (source : String) (p : Protocol) (parsed : Text.Par
   let sessionsWanted := (args.getObjValAs? Nat "sessions").toOption.getD (if loadGiven then 100 else 1)
   let measuring := args.getObjValD "measured" == Json.bool true
   let needLog := source == "actual" || measuring
+  -- a named log the server could not read (selfhost.mcp.protocol-view)
+  if let .ok (.str why) := args.getObjVal? "logUnread" then if needLog then throw why
   if needLog && !(args.getObjVal? "log").isOk then
     throw "a recorded log is read from a project's server log: name it with serverLog, such as serve for LeanFM's own protocol"
   let logRun ← if needLog then some <$> conform args else pure none
@@ -683,10 +685,20 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
     let lines := Outline.labelLines nodes k
     let parsed ← Text.parse p.lean (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes") (lim := Text.limitsOf args)
     -- the run: kept, or made now (selfhost.session.load)
-    let ctx ← match kept with
-      | some c => pure c
+    let ctxE := match kept with
+      | some c => Except.ok c
       | none => runContext args source p parsed nodes
-    made := some ctx
+    -- a recorded run that cannot be read (no log yet) is said in place of the run; the protocol,
+    -- its text and its drawing are still answered (selfhost.mcp.protocol-view)
+    let unread : Option String := match ctxE with
+      -- a call naming no log at all is the caller's mistake, still an error
+      | .error e => if source == "actual" && ["log", "serverLog", "logUnread"].any (fun k => (args.getObjVal? k).isOk) then some e else none
+      | .ok _ => none
+    let ctx ← match ctxE, unread with
+      | .ok c, _ => pure c
+      | .error _, some _ => pure default
+      | .error e, none => throw e
+    if unread.isNone then made := some ctx
     let run := ctx.run
     let evs := ctx.evs
     let load := ctx.load
@@ -758,7 +770,11 @@ def protocolViewWith (args : Json) (kept : Option RunCtx) : Except String (Json 
           , ("eventSource", Json.str (if source == "simulated" then "session_simulate: one session generated from the protocol" else "session_conform over the named server log"))
           , ("reducer", "the run's events whose label is a message or event of the part (Outline.labelLines), each at its first statement's line")
           , ("unit", "events; sessions; lines of the text")
-          , ("boundary", "the selected part of the main protocol; at most 200 events listed") ]) ])
+          , ("boundary", "the selected part of the main protocol; at most 200 events listed") ]) ]) |>
+      fun d => match unread with
+        | some e => d.setObjVal! "run" (Json.mkObj [("source", "actual"),
+            ("unread", Json.str s!"no recorded run to show: {e}; a project writes its log when it runs with DEBUG=1, as make run does")])
+        | none => d
   -- the answer says whether its run was kept or made now
   let drawing := if source == "possible" then drawing else
     drawing.setObjVal! "run" ((drawing.getObjValD "run").setObjVal! "cache" (Json.str (if kept.isSome then "kept" else "new")))

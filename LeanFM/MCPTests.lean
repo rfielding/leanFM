@@ -842,6 +842,10 @@ def main : IO Unit := do
   assertContains "MCP check_signal answers the margin" sig.body "\"margin\":-1.1"
   let sigLog ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"tools/call\",\"params\":{\"name\":\"check_signal\",\"arguments\":{\"claim\":\"(always (below temp 26))\",\"serverLog\":\"devices\"}}}"
   assertContains "MCP check_signal refuses serverLog where server_logs is not served" sigLog.body "\"isError\":true"
+  -- protocol_view still draws the protocol when its log cannot be read, and says why in place of the run
+  let pvNoLog ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"tools/call\",\"params\":{\"name\":\"protocol_view\",\"arguments\":{\"lean\":\"protocol P (A, B) { M from A to B; }\",\"source\":\"actual\",\"serverLog\":\"serve\",\"outline\":false}}}"
+  assertContains "MCP protocol_view with an unreadable log still answers the drawing" pvNoLog.body "<svg"
+  assertContains "MCP protocol_view with an unreadable log says so in place of the run" pvNoLog.body "no recorded run to show"
   let bye ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":16,\"method\":\"leanfm/bye\",\"params\":{}}"
   assertContains "MCP answers leanfm/bye, the end of a host's conversation, with an empty result" bye.body "\"result\":{}"
   assertContains "MCP lists reduce_run" toolsListed.body "\"name\":\"reduce_run\""
