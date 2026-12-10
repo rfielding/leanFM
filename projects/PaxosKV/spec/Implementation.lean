@@ -34,10 +34,10 @@ def implementation : ImplementationSpec :=
       , tcp "Snapshot" "protocol.Envelope" "message:Snapshot"
       , { message := "ListResponse", wireType := "HTML response", transport := .httpResponse "ListRequest", justifications := why "message:ListResponse" "The table renders one committed prefix." }
       , { message := "Unavailable", wireType := "trace.Event", transport := .tcp "configured three-replica mesh"
-        , justifications := why "message:Unavailable" "Records the outage atom." ++ why "proof:Possibly one replica unavailable" "Continues with a two-replica quorum and initiates catch-up after restart." }
-      , tcp "Restarted" "trace.Event" "message:Restarted"
-      , tcp "RecoverAcceptedLog" "protocol.Envelope" "message:RecoverAcceptedLog"
-      , tcp "Available" "trace.Event" "message:Available" ]
+        , justifications := why "message:Unavailable" "A replica that reopens a log it wrote before records the outage it is recovering from." ++ why "proof:Possibly one replica unavailable" "Continues with a two-replica quorum and initiates catch-up after restart." }
+      , { message := "Restarted", wireType := "trace.Event", transport := .tcp "configured three-replica mesh", justifications := why "message:Restarted" "A replica that reopens a log it wrote before records the restart, and refuses client requests until Available." }
+      , { message := "RecoverAcceptedLog", wireType := "protocol.Envelope", transport := .tcp "configured three-replica mesh", justifications := why "message:RecoverAcceptedLog" "One peer answers its accepted slots; the restarted replica applies each as a delayed Accept, refused below its own promise, so recovery never counts it for a value it could not have accepted." }
+      , { message := "Available", wireType := "trace.Event", transport := .tcp "configured three-replica mesh", justifications := why "message:Available" "Recorded once the recovered log is durable; only then does the replica answer client requests or take over." } ]
   , channels :=
       { sendFunction := "protocol.WriteFrame"
       , receiveFunction := "protocol.ReadFrame"
