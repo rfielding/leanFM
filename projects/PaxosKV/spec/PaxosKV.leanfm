@@ -42,6 +42,13 @@ structure PutResponse where
   requestId : String
   success : Bool
 
+/- The write as the browser sees it: one request, one answer. QuorumWrite refines it: between the
+   browser and the web server, every run of QuorumWrite is a run of Write, the replication hidden. -/
+protocol Write (Browser, Web) {
+  PutRequest from Browser to Web;
+  PutResponse from Web to Browser;
+}
+
 /- The write as the stable leader Kv0 runs it: accept on two of three replicas, durably, then
    answer. Kv0's own acceptance is a local fsync. The answer goes out after any two acceptances,
    so the third can still arrive after it. -/
@@ -85,10 +92,11 @@ protocol Recovery (Web, Kv, Peer) {
 
 -- These requirements, by their sentences (openspec_check checks it), are restated in OpenSpec in openspec/specs/quorum-write, takeover and recovery, each scenario decided over the protocol
 -- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
--- OpenSpec, EARS, then this file. What only a protocol can say stays here alone: following QuorumWrite and Takeover,
+-- OpenSpec, EARS, then this file. What only a protocol can say stays here alone: following QuorumWrite and Takeover, refining Write,
 -- and the entries that allow a crash or a loss, which OpenSpec and EARS have no words for.
 requirements {
   "A write follows QuorumWrite" => QuorumWrite;
+  "A replicated write is a plain write to the browser" => QuorumWrite follows Write as Browser Web;
   "No success before a durable acceptance" => QuorumWrite satisfies (precedes (or (on DurableAccepted) (on Fsync)) (on PutResult));
   "Every write is answered" => QuorumWrite satisfies (stronglyImplies (on PutRequest) (inevitably (on PutResponse)));
   "A write never ends before its answer" => QuorumWrite satisfies (always (implies (on PutRequest) (allUnless (not stop) (on PutResponse))));

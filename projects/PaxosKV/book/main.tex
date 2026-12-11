@@ -112,8 +112,8 @@ the same committed map; the later slot for \texttt{color} wins.}
 \chapter{Requirements in CTL}
 \texttt{spec/PaxosKV.leanfm} writes the write, takeover and recovery paths
 as protocol text and lists the requirements over them that convert to CTL.
-LeanFM decides each one: sixteen are proved and two are \texttt{sorry}.
-Eleven hold under LeanFM's default assumptions: no message is lost and no
+LeanFM decides each one: seventeen are proved and two are \texttt{sorry}.
+Twelve hold under LeanFM's default assumptions: no message is lost and no
 replica crashes. Message order is not assumed; the protocol constrains it
 and every interleaving of its threads is a run. Three drop the no-crash
 assumption for one replica (\texttt{allowing (crashed R)}): a write is
@@ -126,6 +126,17 @@ Two drop the no-loss assumption for named messages
 \texttt{Accept} or its answer is lost, that branch stalls, the other two
 acceptances still make a quorum, and the write is answered. With both
 followers' messages lost it is not, so that is not claimed.
+
+One requirement is a refinement, as TLA+ checks that one specification
+implements another. \texttt{Write} is the write as the browser sees it: one
+\texttt{PutRequest}, one \texttt{PutResponse}. The entry
+\texttt{QuorumWrite follows Write as Browser Web} says that in every run of
+\texttt{QuorumWrite}, the messages between the browser and the web server
+are a run of \texttt{Write}, and that wherever \texttt{QuorumWrite} may end,
+\texttt{Write} may too. The proposal, the acceptances and the leader's
+result are hidden. LeanFM decides it over the product of the two protocols'
+states. This is safety only: that the answer does come is the separate
+requirement ``Every write is answered''.
 
 Where a requirement has the shape ``whenever $p$, then $q$'', it is written
 as strong implication, \texttt{(stronglyImplies p q)}: $p$ can happen, and
@@ -165,11 +176,10 @@ they should be fixed:
   \texttt{spec/Session.lean}. It is shaped to fit the MCP server's bounds (64
   KiB of arguments, 4096 nodes): one slot, two ballots, no duplicate delivery,
   and loss only in the leader-only slice.
-\item Three requirements in \texttt{spec/PaxosKV.leanfm} are \texttt{sorry}.
+\item Two requirements in \texttt{spec/PaxosKV.leanfm} are \texttt{sorry}.
   ``Last committed slot wins'' is about data, not message order. ``A write
-  acknowledged before a total shutdown survives it'' and ``a write is
-  answered when replica messages may be lost or reordered'' need LeanFM to
-  check a requirement with an assumption dropped (a replica may crash,
-  messages may be lost or reordered), which it does not do yet.
+  acknowledged before a total shutdown survives it'' is about what the disk
+  holds across a restart of every replica, which the protocols do not
+  model.
 \end{enumerate}
 \end{document}
