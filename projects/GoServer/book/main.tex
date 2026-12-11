@@ -158,6 +158,18 @@ declarations names the requirements it comes from. \texttt{openspec\_check}
 reports any declaration that names none, or names a requirement the area does
 not have, so a rule cannot be added in Lean without the OpenSpec it comes from.
 
+These rules are proved in Lean for every board size and every number of
+players, with no search over boards. \texttt{spec/BoardProofs.lean} proves that
+a group is exactly the stones of one colour joined through neighbours. It
+proves that another player's stone is captured exactly when its group, with the
+new stone placed and nothing yet removed, touches the play point and has no
+liberty, and that the mover's stone is removed exactly when nothing was
+captured and its own group has no liberty. From a position where every group
+has a liberty, every move leads to another such position, and each player's
+losses grow by exactly the stones of theirs that left the board.
+\texttt{spec/EngineProofs.lean} proves that the scratch-board search an engine
+uses gives the same position as these rules.
+
 \section{Losses, bowls and score}
 A removed stone counts against its \emph{owner}, not for the capturer: it goes
 to the owner's losses, and the bowl records which seat captured it (suicide is

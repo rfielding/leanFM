@@ -12,4 +12,4 @@ path = "../.."
 
 [[lean_lib]]
 name = "GoServerSpec"
-roots = ["spec.Board", "spec.BoardChecks"]
+roots = ["spec.Board", "spec.BoardProofs", "spec.BoardChecks", "spec.EngineProofs"]

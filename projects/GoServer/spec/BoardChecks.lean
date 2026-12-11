@@ -5,10 +5,10 @@ import spec.Board
 
 spec/Board.lean says what one move does. This file gathers the evidence, elaborated joined after
 spec/Board.lean (make spec-check reads the two as one): a move's laws, proved; the search an
-engine uses to find a group fast, checked to agree with `play` case by case; the laws of a move,
-checked exhaustively on small boards; the rules on examples; the handler's laws, proved; the
-readers the OpenSpec scenarios are decided with; and the handler explored as TLC does, with its CTL
-properties and the machine the protocol view shows. -/
+engine uses to find a group fast, and the laws of a move stated for it (spec/EngineProofs.lean
+proves both, for every board); the rules on examples; the handler's laws, proved; the readers the
+OpenSpec scenarios are decided with; and the handler explored as TLC does, with its CTL properties
+and the machine the protocol view shows. -/
 
 namespace GoServer.Board
 open LeanFM.Session
@@ -151,19 +151,21 @@ def place (s : State n k) (x y : Nat) : State n k :=
     else (clear b own.group, j.losses.modify me.val (· + own.group.length))
   { board := b, losses, toMove := nextPlayer me, passed := Array.replicate k false }
 
-/-! ## The engine meets the rules, and the laws hold, on every small board
+/-! ## The laws of a move
 
-For every position whose every group touches an empty point, every mover and every legal placement
-of the sizes below: the engine's `place` gives exactly the position `play` gives, and five laws hold:
+For every well-formed position (its board the tabulation of its cells, one loss count per player)
+whose every group touches an empty point, every mover and every legal placement, five laws hold of
+the engine's `place`:
 * the result is valid too;
 * the border is never captured: no border point changes;
 * the frame: a point other than the play point changes only by losing a stone;
 * no stone appears except the mover's, at the play point;
 * each player's losses grow by exactly the stones of theirs that left the board.
 
-The cases are counted, so zero failures is not zero cases. That is exhaustive testing: its standing
-is tested, not proved. Beyond these sizes the laws are the conjecture `MoveLawsHold`, assumed by no
-theorem. -/
+spec/EngineProofs.lean proves them for every board size and number of players (`move_laws_hold`),
+from `place_eq_play` (the engine is the rules) and spec/BoardProofs.lean's laws of `play`. The
+well-formedness is needed: a stone stored on the border is captured like any other, and the border
+changes. The counts below run the laws on every case of small boards, as quick tests. -/
 
 /-- The playable points, as (column, row) on the stored board. -/
 def points (n : Nat) : List (Nat × Nat) :=
@@ -193,9 +195,10 @@ def lawsHold (s : State n k) (x y : Nat) : Bool :=
     let placedHere := if q == s.toMove then 1 else 0
     s'.losses.getD q.val 0 + stones n s'.board q == s.losses.getD q.val 0 + stones n s.board q + placedHere
 
-/-- The conjecture beyond the checked sizes. -/
+/-- The laws, for every board size and number of players; spec/EngineProofs.lean proves them. -/
 def MoveLawsHold : Prop :=
   ∀ (n k : Nat) (s : State n k) (x y : Fin n),
+    s.board = tabulate n (fun p => get s.board p.1 p.2) → s.losses.size = k →
     valid n s.board = true → legal s (.place x y) → lawsHold s (x.val + 1) (y.val + 1) = true
 
 /-- Every board of side `n` for `k` players. -/
@@ -219,25 +222,11 @@ def countCases (n k : Nat) (ok : State n k → Nat → Nat → Bool) : Nat × Na
 /-- The cases, and how many break a law. -/
 def checkLaws (n k : Nat) : Nat × Nat := countCases n k lawsHold
 
-/-- Whether the engine's placement is the specification's move, at stored (x, y). -/
-def agrees (s : State n k) (x y : Nat) : Bool :=
-  if h : 0 < x ∧ x ≤ n ∧ 0 < y ∧ y ≤ n then
-    place s x y == play s (.place ⟨x - 1, by omega⟩ ⟨y - 1, by omega⟩)
-  else false
-
-/-- The cases, and how many the engine and `play` disagree on. -/
-def checkEngine (n k : Nat) : Nat × Nat := countCases n k agrees
-
 -- Every valid position, mover and legal placement of each size: many cases, no law broken.
 #guard checkLaws 2 2 == (200, 0)
 #guard checkLaws 2 3 == (624, 0)
 #guard checkLaws 2 4 == (1424, 0)
 #guard checkLaws 3 2 == (89926, 0)
--- The engine gives the position the rules give in every case: tested, not proved.
-#guard checkEngine 2 2 == (200, 0)
-#guard checkEngine 2 3 == (624, 0)
-#guard checkEngine 2 4 == (1424, 0)
-#guard checkEngine 3 2 == (89926, 0)
 
 /-- The specification refines itself, read through the identity. -/
 theorem play_refines : Refines (n := n) (k := k) id (start n k) play legal :=
