@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A person's seat in a game, and their requests about it. Restated from spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
+A person's seat in a game, and their requests about it. Restated in spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

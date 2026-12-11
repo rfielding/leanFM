@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The live app: the performer's commands, the timeline, the audio, sessions on disk, recordings, LLM edits and NAM models. Restated from spec/Maqam.leanfm's requirements; the protocol itself is the LeanFM layer.
+The live app: the performer's commands, the timeline, the audio, sessions on disk, recordings, LLM edits and NAM models. Restated in spec/Maqam.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

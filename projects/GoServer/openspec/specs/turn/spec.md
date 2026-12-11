@@ -2,7 +2,7 @@
 
 ## Purpose
 
-One turn of a game. Restated from spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
+One turn of a game. Restated in spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

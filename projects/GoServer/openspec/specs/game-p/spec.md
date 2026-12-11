@@ -2,7 +2,7 @@
 
 ## Purpose
 
-One game: created, seated, started, played turn by turn, and finished. Restated from spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
+One game: created, seated, started, played turn by turn, and finished. Restated in spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

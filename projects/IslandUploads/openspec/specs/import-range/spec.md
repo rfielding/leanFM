@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A shard importing a byte range of a blob from a peer. Restated from spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
+A shard importing a byte range of a blob from a peer. Restated in spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

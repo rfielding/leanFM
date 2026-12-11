@@ -2,7 +2,7 @@
 
 ## Purpose
 
-LeanFM's own MCP conversation: an agent, its host, the view, the server and the disk. Restated from
+LeanFM's own MCP conversation: an agent, its host, the view, the server and the disk. Restated in
 LeanFM/LLMGenerated/LeanFM.leanfm's requirements over LeanFMMcp; the protocol, and the MCP grammar the
 host follows, are the LeanFM layer.
 

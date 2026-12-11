@@ -2,7 +2,7 @@
 
 ## Purpose
 
-One audio period: the device pulls a block, the audio renders it, and the device plays or skips it. Restated from spec/AudioPeriod.leanfm's requirements; the protocol itself is the LeanFM layer.
+One audio period: the device pulls a block, the audio renders it, and the device plays or skips it. Restated in spec/AudioPeriod.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

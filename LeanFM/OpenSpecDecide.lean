@@ -1,6 +1,7 @@
 import LeanFM.Session.Coverage
 import LeanFM.KiroView
 import LeanFM.SessionTools.Offer
+import LeanFM.OpenSpecSource
 
 /-! # OpenSpec scenarios decided over a protocol (clause selfhost.requirements.openspec.scenarios)
 
@@ -161,7 +162,17 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
         if let some area := (if fair then none else named.lookup pn) then
           let theirs := (r.main.filter (·.area == area)).map (·.name)
           if !(theirs.any (sameSentence sentence ·)) then
-            findings := findings.push s!"{area}: the LeanFM requirement \"{sentence}\" over {pn} ({f}) is restated by no OpenSpec requirement of {area}"
+            findings := findings.push s!"{area}: the LeanFM requirement \"{sentence}\" over {pn} ({f}) comes from no OpenSpec requirement of {area}"
+  -- the reverse (selfhost.requirements.openspec.source): each declaration of a rule file names the
+  -- OpenSpec requirement it comes from
+  let mut sourceLines : Array String := #[]
+  let reqsOf (a : String) : Option (List String) :=
+    if areas.contains a then some ((r.main.filter (·.area == a)).map (·.name)) else none
+  for f in ← OpenSpecView.files r.project "spec" ".lean" do
+    let some (t, _) ← OpenSpecView.readText r.project f | continue
+    let some (fs, line) := OpenSpecSource.judge f t reqsOf | continue
+    findings := findings ++ fs.toArray
+    if !line.isEmpty then sourceLines := sourceLines.push line
   let mut changeSpecs : Array Json := #[]
   for c in openChanges do
     let reqs := c.deltas.flatMap fun d => d.added ++ d.modified
@@ -227,7 +238,7 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
          | none => ""))
   let agendaLine (m : String) : String := (lines.lookup m).getD s!"`{m}`"
   let reading := s!"{parts.headD ""}; over {protoName}: {allCrit.length} scenario{if allCrit.length == 1 then "" else "s"}, {proved} proved; {allFindings.length} finding{if allFindings.length == 1 then "" else "s"}" ++
-    String.join ((parts.drop 2).map ("; " ++ ·)) ++
+    String.join ((parts.drop 2).map ("; " ++ ·)) ++ String.join (sourceLines.toList.map ("; " ++ ·)) ++
     (if unhandled.isEmpty then "" else s!"; possible, named by no scenario: {", ".intercalate unhandled}")
   let lines := (specs ++ changeSpecs).toList.flatMap fun s => ((((s.getObjValD "criteria").getArr?).toOption.getD #[]).toList.map fun c =>
     s!"{get s "feature"} {get c "id"} ({get c "title"}; {get c "pattern"}): {get c "verdict"}" ++
@@ -237,7 +248,7 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
   let body := ((((((body.setObjVal! "verdict" (Json.str (if allFindings.isEmpty then "consistent" else "findings"))).setObjVal! "reading" (Json.str reading)).setObjVal!
     "findings" (toJson allFindings)).setObjVal! "file" (Json.str file)).setObjVal! "protocol" (Json.str protoName)).setObjVal!
     "specs" (Json.arr specs)).setObjVal! "changeSpecs" (Json.arr changeSpecs) |>.setObjVal! "unhandled" (toJson unhandled) |>.setObjVal! "ears" (Json.arr ears.toArray)
-    |>.setObjVal! "questions" (toJson questions.toList)
+    |>.setObjVal! "questions" (toJson questions.toList) |>.setObjVal! "sources" (toJson sourceLines.toList)
     |>.setObjVal! "agenda" (Json.str (OpenSpec.agendaMd r.project.name questions.toList
       (specs.toList.flatMap fun sp => ((((sp.getObjValD "criteria").getArr?).toOption.getD #[]).toList.filterMap fun c =>
         if get c "verdict" == "sorry" && ((get c "report").splitOn "names no message of the protocol").length == 1

@@ -150,6 +150,14 @@ and the placed stone's own group has no liberties is the move a suicide, and
 then that whole group is removed. Suicide is legal: in multiplayer Go a player
 may sacrifice a group to help an ally make eyes.
 
+These rules start as OpenSpec. The area \texttt{play-move-p} states each one
+in prose with board scenarios, and its Purpose section defines the words they
+use: neighbours, groups, liberties and the first position. The Lean file that
+defines a move, \texttt{spec/Board.lean}, names that area, and each of its 24
+declarations names the requirements it comes from. \texttt{openspec\_check}
+reports any declaration that names none, or names a requirement the area does
+not have, so a rule cannot be added in Lean without the OpenSpec it comes from.
+
 \section{Losses, bowls and score}
 A removed stone counts against its \emph{owner}, not for the capturer: it goes
 to the owner's losses, and the bowl records which seat captured it (suicide is

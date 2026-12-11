@@ -3,7 +3,7 @@
 ## Purpose
 
 A new leader taking over from two old replicas with a prepare and promise round before it accepts.
-Restated from spec/PaxosKV.leanfm's requirements over Takeover.
+Restated in spec/PaxosKV.leanfm's requirements over Takeover.
 
 ## Requirements
 

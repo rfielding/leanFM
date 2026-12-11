@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A browser's request for a page of its feed. Restated from spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
+A browser's request for a page of its feed. Restated in spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-An uploaded file processed by labelling, celebrity detection, text extraction and translation. Restated from spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
+An uploaded file processed by labelling, celebrity detection, text extraction and translation. Restated in spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

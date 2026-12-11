@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The service level measured from a busy log (spec/throughput.reduce). Restated from spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
+The service level measured from a busy log (spec/throughput.reduce). Restated in spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

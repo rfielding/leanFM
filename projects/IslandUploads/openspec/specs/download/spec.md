@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A browser's ranged download of a blob. Restated from spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
+A browser's ranged download of a blob. Restated in spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

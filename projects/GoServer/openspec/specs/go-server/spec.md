@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A person's part of GoServer: signing in, the rooms, and the games joined there. Restated from spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
+A person's part of GoServer: signing in, the rooms, and the games joined there. Restated in spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

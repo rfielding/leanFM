@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A shard telling a peer which records it has. Restated from spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
+A shard telling a peer which records it has. Restated in spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

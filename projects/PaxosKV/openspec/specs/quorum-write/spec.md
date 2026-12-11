@@ -3,7 +3,7 @@
 ## Purpose
 
 A browser's write through the web tier to three key-value replicas, acknowledged after a quorum has
-durably accepted it. Restated from spec/PaxosKV.leanfm's requirements over QuorumWrite; the protocol
+durably accepted it. Restated in spec/PaxosKV.leanfm's requirements over QuorumWrite; the protocol
 itself is the LeanFM layer and is not repeated here.
 
 ## Requirements

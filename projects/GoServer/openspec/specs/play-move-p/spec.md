@@ -2,11 +2,13 @@
 
 ## Purpose
 
-A person's move. Restated from spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
+A person's move. Restated in spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 A played move is also told to the game's watchers: people with the game open who may read its state. A notice only says that the game changed and its state should be fetched again; it may be lost on the way, and the state always comes from the game state itself.
 
 The board rules are written as scenarios on 3 by 3 and 5 by 5 boards with three players, numbered 0, 1 and 2 as in spec/Board.lean. A position is the player to move, the rows from the top (as many rows as points in a row, which sets the board's size), where a dot is an empty point and a digit is that player's stone, and each player's losses (the stones they have had captured), in player order. In a move, x is the column and y the row, both counted from 0 at the top left.
+
+A point's neighbours are the points to its left, right, above and below it; past the edge of the board there is no point, so a point on the edge has fewer neighbours and the edge is never captured. A group is a stone together with every stone of the same player reached from it through neighbours. A liberty of a group is an empty neighbour of one of its stones. A game starts on an empty board with player 0 to move and no losses. A move is a pass or a stone placed on a point, and the position also records which players have passed since the last stone was placed.
 
 ## Requirements
 

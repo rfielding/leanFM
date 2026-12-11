@@ -748,7 +748,7 @@ protocol GoServer (Person, Server, Bot, Watcher) {
   }
 }
 
--- These requirements, by their sentences (openspec_check checks it), are restated in OpenSpec in openspec/specs, one area per protocol, each scenario decided over the protocol
+-- These requirements restate, by their sentences (openspec_check checks it), their source, the OpenSpec in openspec/specs, one area per protocol, each scenario decided over the protocol
 -- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
 -- OpenSpec, EARS, then this file. What only a protocol can say stays here alone: following GoServer and GameP.
 requirements {

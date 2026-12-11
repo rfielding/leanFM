@@ -31,6 +31,16 @@ def subdirs (p : Project) (rel : String) : IO (List String) := do
     if ← e.path.isDir then out := out.push e.fileName
   return (out.qsort (· < ·)).toList
 
+/-- The files of a directory inside the root whose names end in `suffix`, as paths relative to the
+root, sorted; none when it is not there. -/
+def files (p : Project) (rel suffix : String) : IO (List String) := do
+  let some path ← inside p rel | return []
+  if !(← path.isDir) then return []
+  let mut out : Array String := #[]
+  for e in ← path.readDir do
+    if e.fileName.endsWith suffix && !(← e.path.isDir) then out := out.push s!"{rel}/{e.fileName}"
+  return (out.qsort (· < ·)).toList
+
 /-- A file's text, read inside the root and bounded; none when it is not there. -/
 def readText (p : Project) (rel : String) : IO (Option (String × Bool)) := do
   let some path ← inside p rel | return none

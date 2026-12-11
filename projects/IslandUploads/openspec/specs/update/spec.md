@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A browser's update of a record on its shard. Restated from spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
+A browser's update of a record on its shard. Restated in spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A shard pulling a page of records from a peer. Restated from spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
+A shard pulling a page of records from a peer. Restated in spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

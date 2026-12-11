@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A browser's chunked upload to its shard. Restated from spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
+A browser's chunked upload to its shard. Restated in spec/IslandUploads.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

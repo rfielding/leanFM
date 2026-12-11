@@ -3,7 +3,7 @@
 ## Purpose
 
 A replica that became unavailable restarting, recovering its accepted log from a peer, and becoming
-available again. Restated from spec/PaxosKV.leanfm's requirements over Recovery.
+available again. Restated in spec/PaxosKV.leanfm's requirements over Recovery.
 
 ## Requirements
 

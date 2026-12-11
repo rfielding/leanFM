@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A challenge: the seats being arranged before a game starts. Restated from spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
+A challenge: the seats being arranged before a game starts. Restated in spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

@@ -528,6 +528,9 @@ def projectViewTests : IO Unit := do
                                ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 23 proved; 0 findings")] do
     let r ← osCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"openspec_check over {proj}'s openspec: {counts}, nothing disproved" (r.contains counts && !r.contains "disproved")
+    if proj == "GoServer" then
+      expect "openspec_check holds GoServer's rule file to its OpenSpec: every declaration of spec/Board.lean names a requirement of play-move-p"
+        (r.contains "spec/Board.lean: 24 declarations, each checked against the OpenSpec of play-move-p" && !r.contains "named by no declaration")
   -- openspec_check with file (selfhost.requirements.openspec.scenarios): scenarios decided over a protocol
   let ownSpec ← osCall "{\"file\":\"LeanFM/LLMGenerated/LeanFM.leanfm\",\"protocolName\":\"McpCall\"}"
   expect "openspec_check decides LeanFM's own scenarios over McpCall and reports its one honest finding"

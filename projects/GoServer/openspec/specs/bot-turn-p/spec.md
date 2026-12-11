@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A bot's search for a move. Restated from spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
+A bot's search for a move. Restated in spec/GoServer.leanfm's requirements; the protocol itself is the LeanFM layer.
 
 ## Requirements
 

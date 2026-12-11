@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A LeanFM server starting, as it tells whoever launched it. Restated from
+A LeanFM server starting, as it tells whoever launched it. Restated in
 LeanFM/LLMGenerated/LeanFM.leanfm's requirements over ServerStart.
 
 ## Requirements

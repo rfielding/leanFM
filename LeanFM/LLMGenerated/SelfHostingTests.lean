@@ -11,10 +11,11 @@ open LeanFM.LLMGenerated.SelfHosting
 example : errors = [] := by native_decide
 example : spec.tasks.length = 2 := by native_decide
 example : spec.messages.length = 14 := by native_decide
-example : clauses.length = 238 := by native_decide
+example : clauses.length = 239 := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.logic.fairness" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.session.refines" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.logic.refinement-mapping" = true := by native_decide
+example : (clauses.map (·.id)).contains "selfhost.requirements.openspec.source" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.build.single-binary" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.logic.assumptions-dropped" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.server.mcp-only" = true := by native_decide
