@@ -2224,6 +2224,52 @@ def deployment (args : Json) : Except String Json := do
         , ("unit", "links: distinct sender and receiver pairs of the protocol's messages; conditions by name")
         , ("boundary", s!"deployment {d.name} and protocol {d.protocolName}; at most {Text.maxDeployNodes} groups, roles and interfaces") ]) ]
 
+/-- session_ctl with refines (selfhost.session.refines): is every run of this protocol, its hidden
+steps removed and its messages renamed, a run of the abstract protocol given? Decided as one
+simulation (Faithful.simulates) over both checker models. -/
+def refinesCheck (p : Protocol) (ra : Json) (args : Json := Json.mkObj []) : Except String Json := do
+  let b := SessionCtl.sessionBoundsOf args
+  let some text := (ra.getObjValAs? String "lean").toOption
+    | throw "refines is {lean: the abstract protocol text, protocolName?, hide?: [messages], rename?: {concrete: abstract}}"
+  let pa := match (ra.getObjValAs? String "protocolName").toOption with
+    | some n => Json.mkObj [("lean", Json.str text), ("protocolName", Json.str n)]
+    | none => Json.mkObj [("lean", Json.str text)]
+  let q ← parseProtocol pa
+  let hide := ((ra.getObjValAs? (List String) "hide").toOption.getD [])
+  let renames : List (String × String) := match ra.getObjVal? "rename" with
+    | .ok (.obj kvs) => kvs.toList.filterMap fun (k, v) => match v with | .str t => some (k, t) | _ => none
+    | _ => []
+  let absLabels := q.global.labels
+  for (_, t) in renames do
+    if !absLabels.contains t then throw s!"rename maps to {t}, which is no message of {q.name}"
+  for h in hide do
+    if !p.global.labels.contains h then throw s!"hide names {h}, which is no message of {p.name}"
+  let shown := fun (m : String) =>
+    if hide.contains m then none else
+    match renames.lookup m with
+    | some t => some t
+    | none => if absLabels.contains m then some m else none
+  let (dc, _) ← p.global.draft p.name (maxStates := b.maxDraftStates)
+  let (da, _) ← q.global.draft q.name (maxStates := b.maxDraftStates)
+  let c ← SessionCtl.Faithful.fullModelOfDraft dc b
+  let a ← SessionCtl.Faithful.fullModelOfDraft da b
+  let v ← SessionCtl.Faithful.simulates c a shown (CallLimits.get args "states" * 10)
+  let hidden := (p.global.labels.filter (shown · |>.isNone)).eraseDups
+  let whereAt := if v.path.isEmpty then "at the start" else s!"after {" -> ".intercalate v.path}"
+  let allows := if v.abstractNext.isEmpty then "nothing" else ", ".intercalate v.abstractNext
+  let why := if v.refines then "" else if v.step.isEmpty then
+      s!": {whereAt}, {p.name} may end and {q.name} may not (it allows {allows})"
+    else s!": {whereAt}, {p.name} sends {v.step}, which {q.name} does not allow there (it allows {allows})"
+  return Json.mkObj
+    [ ("verdict", Json.str (if v.refines then "refines" else "does not refine"))
+    , ("reading", Json.str (s!"{p.name} ({c.size} nodes) {if v.refines then "refines" else "does not refine"} {q.name} ({a.size} nodes)" ++
+        (if hidden.isEmpty then "" else s!", hiding {", ".intercalate hidden}") ++
+        s!", decided as one simulation over {v.pairs} pairs{why}. A simulation shows every run is a run of the abstract protocol (safety); liveness is stated under fairness."))
+    , ("hidden", Json.arr (hidden.map Json.str).toArray)
+    , ("path", Json.arr (v.path.map Json.str).toArray)
+    , ("step", Json.str v.step)
+    , ("abstractNext", Json.arr (v.abstractNext.map Json.str).toArray) ]
+
 /-- session_ctl with faithful (selfhost.session.faithful): "rules" answers the protocol's typestates
 and one rule per typestate; a task (an inline draft) or lean (another protocol text) answers
 whether that model is faithful to this protocol, decided as one walk or one refinement. -/
@@ -2395,6 +2441,8 @@ def ctl (args : Json) : Except String Json := do
   let wheresOf := conjunctsAt table
   if let .ok fa := args.getObjVal? "faithful" then
     return ← faithful p fa args
+  if let .ok ra := args.getObjVal? "refines" then
+    return ← refinesCheck p ra args
   match args.getObjVal? "formula" with
   | .ok formula =>
     let b := SessionCtl.sessionBoundsOf args
@@ -3732,6 +3780,13 @@ instance plays its own role, and a fresh actor belongs to one session only.
   decides whether that model is faithful to the protocol as one bisimulation check (a walk when the
   typestates are deterministic, a refinement otherwise), and names the shortest path to where they
   differ.
+
+- `session_ctl {lean, refines: {lean, protocolName?, hide?, rename?}}`: whether this protocol
+  implements a more abstract one, as TLA+ refinement: every run, its hidden steps (and every message
+  the abstract protocol does not name) removed as stutters and its messages renamed, is a run of the
+  abstract protocol. One simulation over both models; when it fails, the concrete path to the step
+  the abstract protocol cannot match and what it allows there. Safety only: liveness is a formula
+  under fairness.
 - `session_ctl {lean, formula}`: a CTL formula over one session, decided on the protocol's state
   graph by the same checker as check_ctl, with a witness or counterexample path. The formula may be
   JSON or an s-expression string such as `(AG (implies (on Order) (AF (on Confirmed))))`, with

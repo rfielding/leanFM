@@ -347,7 +347,8 @@ def toolDefinitions : Array Json := #[
       ("formula", anyJson "CTL formula over on(label), stop and secret({from?, to?, field?}), as JSON or as an s-expression string such as \"(AG (implies (on Ping) (AX (or (on Pong) (on SlowPong)))))\" whose shared parts may be labelled #1= and reused as #1#; omit it for properties suggested from the protocol, each decided"),
       ("allowing", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional: assumptions to drop, such as [\"(crashed Bank)\", \"(lost Charge)\"]; the formula is decided over the model with those crash and loss steps added, where (crashed R) and (lost M) are atoms")]),
       ("assuming", Json.mkObj [("type", "string"), ("description", "optional, with allowing: an assumption over (down R) atoms, an always or never such as \"(never (and (down SupA) (down SupB)))\"; only crash steps it allows are added, and every R it names must be in allowing")]),
-      ("faithful", anyJson "\"rules\" for the protocol's typestates and its faithful CTL (one rule per typestate: each next typestate possible, nothing else); {task: inline draft} or {lean: another protocol text} to decide whether that model is faithful to this protocol (one bisimulation check)")] []),
+      ("faithful", anyJson "\"rules\" for the protocol's typestates and its faithful CTL (one rule per typestate: each next typestate possible, nothing else); {task: inline draft} or {lean: another protocol text} to decide whether that model is faithful to this protocol (one bisimulation check)"),
+      ("refines", anyJson "{lean: an abstract protocol text, protocolName?, hide?: [messages], rename?: {concrete: abstract}}: whether every run of this protocol, its hidden steps (and messages the abstract protocol does not name) removed as stutters, is a run of the abstract one (one simulation; safety refinement)")] []),
   tool "session_instances" "Find deadlocks and races between instances of a system"
     "Explore the text's last system block (system Name { instance db : Db serial; accept Order (fresh Client, db); }) with 1 to 4 instances of each accept interleaved: each instance has its own session id and fresh actors (Role/s1, Role/s2, ...) and shares only the instances it was given; a serial instance serves one session at a time. Returns ok, deadlock (each deadlock with the steps that reach it and what each instance waits for, nearest first), isolation (a step of one instance involving another's actor) or disproved, with the number of states and each formula's verdict and path. perInstance formulas are checked for every instance ({\"on\": \"Label\"} is that instance's Label, \"stop\" that it has finished); properties formulas are about the system (any instance's Label; terminal when every instance can end)."
     (schema [("lean", stringSchema "LeanFM protocol text with protocols and a system block"), ("proto", stringSchema "optional: the text of the proto3 file that declares the message types"),
@@ -822,7 +823,8 @@ def ctlCached (args : Json) : IO (Except String Json) := do
   let key := LeanFM.ModelCache.keyOf args
   -- an answer suggesting properties depends only on the arguments: kept, and answered again
   -- (selfhost.mcp.model-token)
-  let suggesting := (args.getObjVal? "formula").toOption.isNone && (args.getObjVal? "faithful").toOption.isNone
+  let suggesting := (args.getObjVal? "formula").toOption.isNone && (args.getObjVal? "faithful").toOption.isNone &&
+    (args.getObjVal? "refines").toOption.isNone
   if suggesting then
     if let some (_, j) := (← keptSuggestions.get).find? (·.1 == key) then
       return .ok (logicResult "session_ctl" (.ok (j.setObjVal! "cache" (Json.str "kept"))))

@@ -371,6 +371,25 @@ def ctlLobby (φ : String) : String :=
   | .ok j => has ((j.getObjValD "evidence").compress) "no step of this model takes"
   | .error e => has e "no step of this model takes" || has e "Ghost"
 
+-- refines (selfhost.session.refines): a write handler that logs before answering refines request
+-- and reply, its log steps hidden; one that answers early does not, unless the early answer is the reply
+def kvAbs := "protocol Kv (C, S) {\n  loop Serve {\n    choice {\n      Put from C to S;\n      PutOk from S to C;\n      continue Serve;\n    } or {\n      Bye from C to S;\n    }\n  }\n}"
+def kvLog := "protocol KvLog (C, S, L) {\n  loop Serve {\n    choice {\n      Put from C to S;\n      Append from S to L;\n      Appended from L to S;\n      PutOk from S to C;\n      continue Serve;\n    } or {\n      Bye from C to S;\n    }\n  }\n}"
+def kvEarly := "protocol KvEarly (C, S, L) {\n  loop Serve {\n    choice {\n      Put from C to S;\n      Ack from S to C;\n      Append from S to L;\n      Appended from L to S;\n      continue Serve;\n    } or {\n      Bye from C to S;\n    }\n  }\n}"
+def refines (c : String) (extra : List (String × Json) := []) : Except String Json :=
+  LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str c), ("refines", Json.mkObj ([("lean", Json.str kvAbs)] ++ extra))])
+def refVerdict (r : Except String Json) : String := match r with
+  | .ok j => (j.getObjValAs? String "verdict").toOption.getD "" | .error e => e
+#guard refVerdict (refines kvLog) == "refines"
+#guard refVerdict (refines kvAbs) == "refines"
+#guard match refines kvEarly with
+  | .ok j => (j.getObjValAs? String "verdict").toOption == some "does not refine" &&
+      (j.getObjValAs? String "step").toOption == some "Put" &&
+      has ((j.getObjValAs? String "reading").toOption.getD "") "Ack (hidden)"
+  | .error _ => false
+#guard refVerdict (refines kvEarly [("rename", Json.mkObj [("Ack", Json.str "PutOk")])]) == "refines"
+#guard refVerdict (refines kvEarly [("rename", Json.mkObj [("Ack", Json.str "Nope")])]) == "rename maps to Nope, which is no message of Kv"
+
 end LeanFM.Session.RequirementMapsTests
 
 -- the two block words stay identifiers in a module that imports the library, so a project's own

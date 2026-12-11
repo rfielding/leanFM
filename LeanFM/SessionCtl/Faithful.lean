@@ -265,4 +265,91 @@ def modelOfDraft (draft : Json) (b : Bounds := LeanFM.SessionCtl.sessionBounds) 
   | some m => return LGraph.ofModel m
   | none => throw s!"the model exceeds {b.maxModelNodes} nodes; nothing was decided"
 
+/-- What a refinement check answers (selfhost.session.refines). -/
+structure RefineVerdict where
+  refines : Bool
+  /-- the concrete messages from the start to the step the abstract protocol cannot match -/
+  path : List String := []
+  /-- that step, or empty when the concrete session may end where the abstract may not -/
+  step : String := ""
+  abstractNext : List String := []
+  pairs : Nat := 0
+deriving Inhabited
+
+/-- The checker model of a draft, whole: refines needs whose step each is, to tell a stutter. -/
+def fullModelOfDraft (draft : Json) (b : Bounds := LeanFM.SessionCtl.sessionBounds) : Except String Model := do
+  let t ← parseDraft draft b
+  match buildModel t b with
+  | some m => return m
+  | none => throw s!"the model exceeds {b.maxModelNodes} nodes; nothing was decided"
+
+/-- A node's steps, each with whether it is the stutter of a session that has finished or stalled. -/
+def stepsOf (m : Model) (v : Nat) : Array (Nat × Bool) :=
+  let ss := m.succ[v]?.getD #[]
+  let os := m.owners[v]?.getD #[]
+  (Array.range ss.size).map fun q => (ss[q]!, (os[q]?.getD [""]).isEmpty && ss[q]! == v)
+
+/-- Does the abstract model `a` simulate the concrete model `c`, with `shown` mapping a concrete
+message to the abstract message it is (none: hidden, a stutter)? The greatest relation in which a
+related concrete node that may end has a related abstract node that may end, and each concrete step
+is matched (a hidden one by staying, any other by an abstract step with that message), found by
+removing pairs until none breaks the rule; then, when the starts are not related, the concrete path
+to the first step the abstract cannot match. -/
+def simulates (c a : Model) (shown : String → Option String) (maxPairs : Nat := 200000) : Except String RefineVerdict := do
+  let nc := c.size
+  let na := a.size
+  if nc * na > maxPairs then
+    throw s!"refines needs {nc} by {na} = {nc * na} pairs, past the bound of {maxPairs}; nothing was decided"
+  let ends (m : Model) (v : Nat) := m.task.terminals.contains (m.nodes[v]!).state
+  let msg (m : Model) (v : Nat) := (m.nodes[v]!).message
+  let idx (x y : Nat) := x * na + y
+  let mut r : Array Bool := Array.replicate (nc * na) false
+  for x in [0:nc] do
+    for y in [0:na] do
+      r := r.set! (idx x y) (!ends c x || ends a y)
+  let cSteps := (Array.range nc).map (stepsOf c)
+  let aSteps := (Array.range na).map (stepsOf a)
+  let ok := fun (r : Array Bool) (x y : Nat) => cSteps[x]!.all fun (x', stut) =>
+    stut || match (msg c x').bind shown with
+      | none => r[idx x' y]!
+      | some l => aSteps[y]!.any fun (y', astut) => !astut && msg a y' == some l && r[idx x' y']!
+  let mut changed := true
+  while changed do
+    changed := false
+    for x in [0:nc] do
+      for y in [0:na] do
+        if r[idx x y]! && !ok r x y then
+          r := r.set! (idx x y) false
+          changed := true
+  if r[idx 0 0]! then return { refines := true, pairs := nc * na }
+  -- the walk to the break: follow, from each unrelated pair, the concrete step that breaks it
+  let mut x := 0
+  let mut y := 0
+  let mut path : Array String := #[]
+  let mut seen : Std.HashSet Nat := {}
+  for _ in [0:nc * na + 1] do
+    seen := seen.insert (idx x y)
+    let next := fun (y : Nat) => (aSteps[y]!.filter (!·.2)).toList.filterMap (fun (y', _) => msg a y') |>.eraseDups
+    if ends c x && !ends a y then
+      return { refines := false, path := path.toList, abstractNext := next y, pairs := nc * na }
+    let some (x', _) := cSteps[x]!.find? (fun (x', stut) => !stut && !(match (msg c x').bind shown with
+        | none => r[idx x' y]!
+        | some l => aSteps[y]!.any fun (y', astut) => !astut && msg a y' == some l && r[idx x' y']!))
+      | return { refines := false, path := path.toList, abstractNext := next y, pairs := nc * na }
+    let m' := (msg c x').getD ""
+    match (msg c x').bind shown with
+    | none =>
+      path := path.push s!"{m'} (hidden)"
+      x := x'
+    | some l =>
+      match aSteps[y]!.find? (fun (y', astut) => !astut && msg a y' == some l) with
+      | none => return { refines := false, path := path.toList, step := m', abstractNext := next y, pairs := nc * na }
+      | some (y', _) =>
+        path := path.push m'
+        x := x'
+        y := y'
+    if seen.contains (idx x y) then
+      return { refines := false, path := path.toList, abstractNext := next y, pairs := nc * na }
+  return { refines := false, path := path.toList, pairs := nc * na }
+
 end LeanFM.SessionCtl.Faithful
