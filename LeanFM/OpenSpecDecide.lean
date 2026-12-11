@@ -155,8 +155,10 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
     let some (t, _) ← OpenSpecView.readText r.project f | continue
     let .ok (_, acc) := LeanFM.Session.Text.readText t | continue
     for (sentence, ptr) in (acc.reqMap.getD #[]).toList do
-      if let .formula pn _ := ptr then
-        if let some area := named.lookup pn then
+      if let .formula pn φ := ptr then
+        -- a formula assuming fairness has no OpenSpec words, as an allowing entry has none
+        let fair := let t := φ.trimAscii.toString; t.startsWith "(fairly " || t.startsWith "(stronglyFairly "
+        if let some area := (if fair then none else named.lookup pn) then
           let theirs := (r.main.filter (·.area == area)).map (·.name)
           if !(theirs.any (sameSentence sentence ·)) then
             findings := findings.push s!"{area}: the LeanFM requirement \"{sentence}\" over {pn} ({f}) is restated by no OpenSpec requirement of {area}"

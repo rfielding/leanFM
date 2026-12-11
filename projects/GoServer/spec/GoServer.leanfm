@@ -767,6 +767,10 @@ requirements {
   "No turn is played before the start" => GameP satisfies (precedes (on GameStarted) (or (on BotTurn) (or (on ClockRanOut) (on Passed))));
   "Seats and the seat plan change only before the start" => GameP satisfies (stronglyImplies (on GameStarted) (never (or (on TakeSeat) (or (on LeaveSeat) (on SetSeatPlan)))));
   "Games always finish" => GameP satisfies (stronglyImplies (on GameStarted) (allUnless (not stop) (on Finished)));
+  -- turns may go on forever in the model; a scheduler that finishes a game when finishing keeps
+  -- being possible (strong fairness, as TLA+'s SF) finishes every started game; weak fairness does
+  -- not, since Finished is not possible in the middle of a turn
+  "A started game finishes under a fair scheduler" => GameP satisfies (stronglyFairly (Finished) (stronglyImplies (on GameStarted) (inevitably (on Finished))));
   "A finished game has no more turns" => GameP satisfies (stronglyImplies (on Finished) (allNext (never (or (on BotTurn) (or (on ClockRanOut) (on Passed))))));
   "The challenge can end only with the game started" => Challenge satisfies (always (implies stop (on GameStarted)));
   "A refused request leaves the challenge open" => Challenge satisfies (possibly (and (on RequestRejected) (possibly (on GameStarted))));

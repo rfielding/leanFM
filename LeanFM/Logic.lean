@@ -216,6 +216,10 @@ inductive Formula where
   /-- knowledge without memory (selfhost.logic.knows-that): f holds at every state the role cannot tell
   apart from this one, joined by steps it neither sends nor receives -/
   | knowsThat (role : String) (f : Formula)
+  /-- f over the paths fair to each message of `messages` (selfhost.logic.fairness): weakly, a path
+  that does not stay forever where one of them is possible without taking it; strongly, one on which
+  a message possible infinitely often is taken infinitely often. Only a whole formula. -/
+  | fairly (strong : Bool) (messages : List String) (f : Formula)
   /-- the step just taken was marked breach in the protocol (selfhost.logic.deontic) -/
   | violated
 deriving Repr, Inhabited, BEq
@@ -239,7 +243,7 @@ partial def size : Formula → Nat
   | word _ fs => 1 + (fs.map size).foldl (· + ·) 0
   | transition a bs => 1 + size a + (bs.map size).foldl (· + ·) 0
   | implies a b | stronglyImplies a b | ifEver a b | eu a b | au a b | ew a b | aw a b => 1 + size a + size b
-  | canNext _ f | canAlways _ f | knowsThat _ f => 1 + size f
+  | canNext _ f | canAlways _ f | knowsThat _ f | fairly _ _ f => 1 + size f
   | canUntil _ a b => 1 + size a + size b
   | _ => 1
 
@@ -290,6 +294,7 @@ partial def toJson : Formula → Json
   | canUntil rs a b => Json.mkObj [("can", Json.mkObj [("roles", Json.arr (rs.map Json.str).toArray), ("until", Json.arr #[toJson a, toJson b])])]
   | canAlways rs f => Json.mkObj [("can", Json.mkObj [("roles", Json.arr (rs.map Json.str).toArray), ("always", toJson f)])]
   | knowsThat r f => Json.mkObj [("knowsThat", Json.mkObj [("role", Json.str r), ("that", toJson f)])]
+  | fairly st ms f => Json.mkObj [(if st then "stronglyFairly" else "fairly", Json.mkObj [("messages", Json.arr (ms.map Json.str).toArray), ("formula", toJson f)])]
 
 def isAtomic : Formula → Bool
   | tt | ff | atState _ | after _ | terminal | field .. | predicate _ | derived _ | unsupported _ | knows .. | claimed _ | cut .. | secret .. | whereAtom _ => true
@@ -346,6 +351,8 @@ partial def reading : Formula → String
   | canAlways rs (.not f) => " and ".intercalate rs ++ " can make sure, whatever the others do, that never " ++ paren f
   | canAlways rs f => " and ".intercalate rs ++ " can make sure, whatever the others do, that always " ++ paren f
   | knowsThat r f => r ++ " knows, from what it has seen since its last message, that " ++ paren f
+  | fairly st ms f => (if st then "assuming strong fairness of " ++ " and ".intercalate ms ++ " (whenever it is possible again and again it is eventually taken): "
+      else "assuming weak fairness of " ++ " and ".intercalate ms ++ " (whenever it stays possible it is eventually taken): ") ++ reading f
 partial def paren (f : Formula) : String :=
   if f.isAtomic then reading f else "(" ++ reading f ++ ")"
 end
@@ -405,6 +412,7 @@ partial def symbols : Formula → String
   | canAlways rs (.not f) => "⟨⟨" ++ ",".intercalate rs ++ "⟩⟩never " ++ symbolsArg f
   | canAlways rs f => "⟨⟨" ++ ",".intercalate rs ++ "⟩⟩always " ++ symbolsArg f
   | knowsThat r f => "K_" ++ r ++ " " ++ symbolsArg f
+  | fairly st ms f => (if st then "SF(" else "WF(") ++ ", ".intercalate ms ++ ") " ++ symbolsArg f
 /-- A transition's state written as in the table: a bare name, Name stop, start or start stop. -/
 partial def stateSym (f : Formula) : String :=
   match f with
@@ -491,6 +499,7 @@ partial def mode : Formula → String
   | transition .. | final _ => "always"
   | canNext .. | canUntil .. | canAlways .. => "strategy"
   | knowsThat .. => "knowledge"
+  | fairly _ _ f => mode f
   | _ => "compound"
 
 partial def subformulas (f : Formula) : List Formula :=
@@ -502,7 +511,7 @@ partial def subformulas (f : Formula) : List Formula :=
     | word _ fs => fs.flatMap subformulas
     | transition a bs => subformulas a ++ bs.flatMap subformulas
     | implies a b | stronglyImplies a b | ifEver a b | eu a b | au a b | ew a b | aw a b => subformulas a ++ subformulas b
-    | canNext _ g | canAlways _ g | knowsThat _ g => subformulas g
+    | canNext _ g | canAlways _ g | knowsThat _ g | fairly _ _ g => subformulas g
     | canUntil _ a b => subformulas a ++ subformulas b
     | _ => []
 
@@ -527,6 +536,7 @@ partial def unfold (f : Formula) : Formula :=
   | canNext rs g => canNext rs (unfold g) | canAlways rs g => canAlways rs (unfold g)
   | canUntil rs a b => canUntil rs (unfold a) (unfold b)
   | knowsThat r g => knowsThat r (unfold g)
+  | fairly st ms g => fairly st ms (unfold g)
   | g => g
 
 end Formula
@@ -1205,6 +1215,24 @@ partial def sexprFormula (ts : Array SexprTok) (b : Bounds) (depth : Nat) : Stat
       match xs.toList with
       | [f] => return .knowsThat r f
       | _ => throw "knowsThat takes a role and one formula"
+    | "fairly" | "stronglyFairly" =>
+      -- (fairly (M ...) formula), (stronglyFairly (M ...) formula) (selfhost.logic.fairness)
+      let bad := "fairly takes messages and a formula: (fairly (StartGame) (inevitably (on Finished)))"
+      match ← next () with
+      | some .lp => pure ()
+      | _ => throw bad
+      let mut ms : List String := []
+      let mut more := true
+      while more do
+        match ← next () with
+        | some .rp => more := false
+        | some (.name r) => ms := ms ++ [← checkString "fairly" r]
+        | _ => throw bad
+      if ms.isEmpty then throw "fairly needs at least one message: (fairly (StartGame) ...)"
+      let xs ← args #[]
+      match xs.toList with
+      | [f] => return .fairly (op == "stronglyFairly") ms f
+      | _ => throw bad
     | "can" =>
       -- (can (Role ...) (next|eventually|until|always|never formula...)) (selfhost.logic.atl)
       let canBad := "can takes roles and a goal: (can (Shop Bank) (eventually (on Receipt))); the goal is next, eventually, until, always or never"
@@ -1377,6 +1405,17 @@ partial def parseFormula (j : Json) (depth : Nat := 0) (bnd : Bounds := bounds) 
           if let .obj kvs := arg then
             if kvs.size != 2 then throw bad
           return .knowsThat (← checkString "knowsThat.role" r) (← parseFormula f (depth + 1) bnd)
+        | _, _ => throw bad
+      | "fairly" | "stronglyFairly" =>
+        -- {"fairly": {"messages": [...], "formula": φ}}, and stronglyFairly (selfhost.logic.fairness)
+        let bad := "fairly takes {\"messages\": [M, ...], \"formula\": formula}"
+        match (arg.getObjVal? "messages").toOption, (arg.getObjVal? "formula").toOption with
+        | some (.arr xs), some f =>
+          let ms ← xs.toList.mapM (fun x => match str? x with
+            | some m => checkString "fairly.messages" m
+            | none => .error "fairly.messages are strings")
+          if ms.isEmpty then throw "fairly needs at least one message"
+          return .fairly (op == "stronglyFairly") ms (← parseFormula f (depth + 1) bnd)
         | _, _ => throw bad
       | "can" =>
         -- {"can": {"roles": [...], "eventually": φ}} (selfhost.logic.atl)
@@ -2207,10 +2246,158 @@ def Csr.preds (succ : Array (Array Nat)) : Csr := Id.run do
       fill := fill.modify j (· + 1)
   return { off, tgt }
 
+/-- The Büchi set weak fairness of message `msg` gives (selfhost.logic.fairness): the nodes where
+`msg` is not possible next, or was just taken. A weakly fair path visits it infinitely often. -/
+def fairSet (m : Model) (msg : String) : Array Bool :=
+  m.mapI fun i => (m.nodes[i]!).message == some msg ||
+    !((m.succ[i]?.getD #[]).any fun j => (m.nodes[j]!).message == some msg)
+
+/-- The strongly connected components among `nodes` (those `inS` admits), each with whether it has
+an edge inside (a stutter self-loop counts): one iterative Tarjan pass, linear in the subgraph. -/
+def sccsIn (m : Model) (nodes : Array Nat) (inS : Nat → Bool) : Array (Array Nat × Bool) := Id.run do
+  let n := m.size
+  let unset := n
+  let mut index : Array Nat := Array.replicate n unset
+  let mut low : Array Nat := Array.replicate n 0
+  let mut onStack : Array Bool := Array.replicate n false
+  let mut stack : Array Nat := #[]
+  let mut out : Array (Array Nat × Bool) := #[]
+  let mut counter := 0
+  for root in nodes do
+    if !inS root || index[root]! != unset then continue
+    index := index.set! root counter
+    low := low.set! root counter
+    counter := counter + 1
+    stack := stack.push root
+    onStack := onStack.set! root true
+    let mut call : Array (Nat × Nat) := #[(root, 0)]
+    while !call.isEmpty do
+      let (v, k) := call.back!
+      let ss := m.succ[v]?.getD #[]
+      if k < ss.size then
+        call := call.set! (call.size - 1) (v, k + 1)
+        let w := ss[k]!
+        if inS w then
+          if index[w]! == unset then
+            index := index.set! w counter
+            low := low.set! w counter
+            counter := counter + 1
+            stack := stack.push w
+            onStack := onStack.set! w true
+            call := call.push (w, 0)
+          else if onStack[w]! then
+            low := low.set! v (min low[v]! index[w]!)
+      else
+        call := call.pop
+        if let some (u, _) := call.back? then
+          low := low.set! u (min low[u]! low[v]!)
+        if low[v]! == index[v]! then
+          let mut members : Array Nat := #[]
+          let mut more := true
+          while more do
+            let w := stack.back!
+            stack := stack.pop
+            onStack := onStack.set! w false
+            members := members.push w
+            if w == v then more := false
+          out := out.push (members, members.size > 1 || (m.succ[v]?.getD #[]).contains v)
+  return out
+
+/-- The nodes from which some path stays in `g` forever and is fair (selfhost.logic.fairness): it
+visits each Büchi set of `buchi` infinitely often (weak fairness), and for each pair (possible,
+taken) of `streett` it is possible only finitely often or taken infinitely often (strong fairness).
+A component with an edge inside that meets every Büchi set is fair when, for every pair, it has no
+possible node or has a taken node; otherwise the possible nodes of the failing pairs are removed and
+what is left is split again (Emerson and Lei), so each pair removes nodes at most once per round;
+one backward walk inside `g` then reaches the fair components. -/
+partial def fairFrom (m : Model) (g : Array Bool) (buchi : List (Array Bool)) (streett : List (Array Bool × Array Bool) := []) :
+    Array Bool := Id.run do
+  let n := m.size
+  let inA (a : Array Bool) (i : Nat) := a[i]?.getD false
+  let mut good : Array Bool := Array.replicate n false
+  let mut alive : Array Bool := g
+  let mut work : Array (Array Nat) := #[(Array.range n).filter (inA g ·)]
+  while !work.isEmpty do
+    let part := work.back!
+    work := work.pop
+    let inPart : Std.HashSet Nat := part.foldl (·.insert ·) {}
+    for (c, cyclic) in sccsIn m part (fun i => inPart.contains i && inA alive i) do
+      if !cyclic || !buchi.all (fun b => c.any (inA b ·)) then continue
+      let failing := streett.filter fun (e, t) => c.any (inA e ·) && !c.any (inA t ·)
+      if failing.isEmpty then
+        for w in c do good := good.set! w true
+      else
+        let drop := fun (w : Nat) => failing.any (fun (e, _) => inA e w)
+        for w in c do if drop w then alive := alive.set! w false
+        let rest := c.filter (!drop ·)
+        if !rest.isEmpty then work := work.push rest
+  -- backward inside g from the fair components
+  let mut preds : Array (Array Nat) := Array.replicate n #[]
+  for v in [0:n] do
+    for w in m.succ[v]?.getD #[] do preds := preds.modify w (·.push v)
+  let mut back : Array Nat := (Array.range n).filter (good[·]!)
+  while !back.isEmpty do
+    let j := back.back!
+    back := back.pop
+    for p in preds[j]! do
+      if !good[p]! && inA g p then
+        good := good.set! p true
+        back := back.push p
+  return good
+
+/-- Strong fairness of `msg` as a pair: the nodes where it is possible next, the nodes it just reached. -/
+def fairPair (m : Model) (msg : String) : Array Bool × Array Bool :=
+  (m.mapI fun i => (m.succ[i]?.getD #[]).any fun j => (m.nodes[j]!).message == some msg,
+   m.mapI fun i => (m.nodes[i]!).message == some msg)
+
+/-- Satisfaction sets under weak fairness (`sets`, Büchi) and strong fairness (`pairs`, Streett)
+(selfhost.logic.fairness), by the reference
+evaluator's recursion: EX and EU need a fair continuation at the state reached, EG is fairFrom,
+the universal forms are their duals. Every message must be one the model takes. -/
+partial def satFair (m : Model) (sets : List (Array Bool)) (f : Formula) (pairs : List (Array Bool × Array Bool) := []) : Array Bool :=
+  let fair := fairFrom m (m.all true) sets pairs
+  let andA (a b : Array Bool) := (a.zip b).map fun (x, y) => x && y
+  let notA (a : Array Bool) := a.map (!·)
+  let rec go : Formula → Array Bool
+    | .not g => notA (go g)
+    | .and gs => gs.foldl (fun acc g => andA acc (go g)) (m.all true)
+    | .or gs => gs.foldl (fun acc g => (acc.zip (go g)).map fun (x, y) => x || y) (m.all false)
+    | .implies a b => go (.or [.not a, b])
+    | .stronglyImplies a b => go (.and [.ef a, .ag (.implies a b)])
+    | .ifEver a b => go (.implies a b)
+    | .outcomes gs => go (.and (gs.map .ef ++ [.af (.or gs)]))
+    | g@(.follows ..) | g@(.leadsTo ..) | g@(.precedes ..) | g@(.word ..) => go g.expand
+    | .never g => go (.ag (.not g))
+    | .ex g => let s := andA (go g) fair; m.mapI (m.existsSucc s)
+    | .ax g => go (.not (.ex (.not g)))
+    | .ef g => go (.eu .tt g)
+    | .af g => go (.au .tt g)
+    | .eg g => fairFrom m (go g) sets pairs
+    | .ag g => notA (go (.ef (.not g)))
+    | .eu a b =>
+      let sa := go a; let sb := andA (go b) fair
+      m.lfp fun z => m.mapI fun i => get sb i || (get sa i && m.existsSucc z i)
+    | .au a b => go (.not (.or [.eu (.not b) (.and [.not a, .not b]), .eg (.not b)]))
+    | .ew a b => go (.or [.eu a b, .eg a])
+    | .aw a b => go (.not (.eu (.not b) (.and [.not a, .not b])))
+    | g => satTree m g
+  go f
+
 /-- Evaluate a formula once over the shared DAG: each distinct subformula once, EX in one pass over
 the steps, EU and AU in one backward worklist pass each, every truth set freed once all
 its readers are done, and at most `b.maxTruthBytes` held at once. -/
 def satE (m : Model) (f : Formula) (b : Bounds := bounds) : Except String (Array Bool) := do
+  -- weak fairness (selfhost.logic.fairness): only the whole formula, over messages the model takes
+  if let .fairly strong ms g := f then
+    if g.subformulas.any (fun | .fairly .. => true | _ => false) then
+      throw "fairly is an assumption about the whole check: write it once, around the whole formula"
+    if g.subformulas.any (fun | .canNext .. | .canUntil .. | .canAlways .. | .knowsThat .. => true | _ => false) then
+      throw "fairly is decided over CTL alone: a (can ...) or knowsThat inside it is not checked under fairness"
+    if let some x := ms.find? (fun x => !m.nodes.any (·.message == some x)) then
+      throw s!"fairly names {x}, which no step of this model takes"
+    return if strong then satFair m [] g (ms.map m.fairPair) else satFair m (ms.map m.fairSet) g
+  if f.subformulas.any (fun | .fairly .. => true | _ => false) then
+    throw "fairly is an assumption about the whole check: write it once, around the whole formula"
   let n := m.size
   let d := Dag.ofFormula f
   let (c, root) := Core.ofDag d
@@ -2951,7 +3138,10 @@ def checkCtlOnIn (t : TaskModel) (built : Thunk (Option Model)) (f : Formula) (b
       [("evidence", Json.mkObj [("kind", "none"), ("note", s!"the reachable model exceeds {b.maxModelNodes} nodes; nothing was proved{b.hint "model"}")])])
     | .cut e => (reading, [("evidence", Json.mkObj [("kind", "none"), ("note", e)])])
     | .checked m holds empty never =>
-      let evJson := match evidence m 0 holds f b with
+      -- a path drawn without fairness may itself be unfair, so none is drawn (selfhost.logic.fairness)
+      let evJson := if let .fairly .. := f then
+          Json.mkObj [("kind", "none"), ("note", s!"decided under fairness over all {m.size} reachable nodes; no path is drawn, since a path found without fairness may not be fair")]
+        else match evidence m 0 holds f b with
         | some e => evidenceJson m e
         | none => Json.mkObj [("kind", "exhaustive"), ("note", s!"evaluated over all {m.size} reachable nodes")]
       -- a proof that leans on a condition that never happens says nothing (selfhost.mcp.logic.vacuity)

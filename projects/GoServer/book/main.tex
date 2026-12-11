@@ -520,6 +520,12 @@ started, it cannot end before \texttt{Finished}. As ``every game eventually
 finishes'' it would be false, since a challenge can keep changing its seat plan
 and never start (LeanFM's counterexample loops on \texttt{SetSeatPlan},
 \texttt{SeatPlanSet}).
+Turns may also go on forever in the model. A scheduler that finishes a game
+whenever finishing keeps being possible, which is strong fairness as TLA+'s
+\texttt{SF} states it, finishes every started game: LeanFM proves
+\texttt{(stronglyFairly (Finished) (stronglyImplies (on GameStarted)
+(inevitably (on Finished))))}. Weak fairness is not enough, since
+\texttt{Finished} is not possible in the middle of a turn.
 
 % ---------------------------------------------------------------------------
 \chapter{Implementation}

@@ -1,5 +1,5 @@
 {"readonly LeanFM.MCP.dispatchWith":
- {"reached": 7926,
+ {"reached": 7943,
   "problems": [],
   "exists": true,
   "exceptions":
@@ -14,7 +14,7 @@
    "LeanFM.DiagramRegistry.number: appends one line, a drawing's number and what finds it again, to the project's own .cache/diagrams.jsonl, under an exclusive lock on .cache/diagrams.jsonl.lock (selfhost.mcp.diagrams, the read-only clause's one exception), creating .cache and the lock file when they are missing; it changes no specification, source, test or generated output",
    "LeanFM.Logic.Formula.anyPart: a set of the pointer addresses of the parts already entered, in front of a plain walk over every part (anyPartRef) whose repeats are removed, so the answer is the same; the formula is held for the whole walk, so no address entered is freed and reused, and the walk never enters a part it builds itself; it reads no file, clock or network and changes only how much work is repeated (selfhost.session.ctl-scale)"]},
  "pure LeanFM.Logic.run LeanFM.Reduce.check":
- {"reached": 1611,
+ {"reached": 1628,
   "problems": [],
   "exists": true,
   "exceptions":

@@ -343,6 +343,31 @@ def ctlAssuming (φ ψ : String) : Except String Json :=
 #guard (LeanFM.Logic.Formula.quantifiers true (.ag (.ef .terminal))) == (true, true)
 #guard (LeanFM.Logic.Formula.quantifiers true (.not (.ag (.after "A")))) == (true, false)
 
+-- fairness (selfhost.logic.fairness): a seat plan that may change forever never finishes by default;
+-- strong fairness of StartGame finishes it, weak fairness does not (StartGame is not possible while
+-- the server answers), fairness of the wrong step does not, and no fairness makes an impossible goal
+def lobby := "protocol Lobby (P, S) {\n  loop Plan {\n    choice {\n      SetSeatPlan from P to S;\n      SeatPlanSet from S to P;\n      continue Plan;\n    } or {\n      StartGame from P to S;\n      Finished from S to P;\n    }\n  }\n}"
+#guard verdictOf (ctlAllowing "(inevitably (on Finished))" [] lobby) == "allowing names at least one drop: (crashed R) or (lost M)"
+def ctlLobby (φ : String) : String :=
+  verdictOf (LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str lobby), ("formula", Json.str φ)]))
+#guard ctlLobby "(inevitably (on Finished))" == "disproved"
+#guard ctlLobby "(stronglyFairly (StartGame) (inevitably (on Finished)))" == "proved"
+#guard ctlLobby "(stronglyFairly (StartGame) (always (implies (on SetSeatPlan) (inevitably (on Finished)))))" == "proved"
+#guard ctlLobby "(fairly (StartGame) (inevitably (on Finished)))" == "disproved"
+#guard ctlLobby "(stronglyFairly (SetSeatPlan) (inevitably (on Finished)))" == "disproved"
+#guard ctlLobby "(stronglyFairly (StartGame) (someAlways (not (on Finished))))" == "disproved"
+#guard ctlLobby "(stronglyFairly (StartGame) (possibly (on SetSeatPlan)))" == "proved"
+-- negative: no path is drawn, and fairly is refused inside a formula or over a message never taken
+#guard match LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str lobby), ("formula", Json.str "(stronglyFairly (StartGame) (inevitably (on Finished)))")]) with
+  | .ok j => has ((j.getObjValD "evidence").compress) "no path is drawn" && has ((j.getObjValAs? String "reading").toOption.getD "") "strong fairness of StartGame"
+  | .error _ => false
+#guard match LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str lobby), ("formula", Json.str "(always (fairly (StartGame) (inevitably (on Finished))))")]) with
+  | .ok j => ctlLobby "(always (fairly (StartGame) (inevitably (on Finished))))" != "proved" && has ((j.getObjValD "evidence").compress) "around the whole formula"
+  | .error e => has e "around the whole formula"
+#guard match LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str lobby), ("formula", Json.str "(fairly (Ghost) (inevitably (on Finished)))")]) with
+  | .ok j => has ((j.getObjValD "evidence").compress) "no step of this model takes"
+  | .error e => has e "no step of this model takes" || has e "Ghost"
+
 end LeanFM.Session.RequirementMapsTests
 
 -- the two block words stay identifiers in a module that imports the library, so a project's own
@@ -354,3 +379,4 @@ namespace Project.Implementation
 def implementation : Nat := 2
 end Project.Implementation
 #guard Project.Requirements.requirements + Project.Implementation.implementation == 3
+
