@@ -2310,11 +2310,11 @@ A component with an edge inside that meets every Büchi set is fair when, for ev
 possible node or has a taken node; otherwise the possible nodes of the failing pairs are removed and
 what is left is split again (Emerson and Lei), so each pair removes nodes at most once per round;
 one backward walk inside `g` then reaches the fair components. -/
-partial def fairFrom (m : Model) (g : Array Bool) (buchi : List (Array Bool)) (streett : List (Array Bool × Array Bool) := []) :
-    Array Bool := Id.run do
+partial def fairCores (m : Model) (g : Array Bool) (buchi : List (Array Bool)) (streett : List (Array Bool × Array Bool) := []) :
+    Array (Array Nat) := Id.run do
   let n := m.size
   let inA (a : Array Bool) (i : Nat) := a[i]?.getD false
-  let mut good : Array Bool := Array.replicate n false
+  let mut cores : Array (Array Nat) := #[]
   let mut alive : Array Bool := g
   let mut work : Array (Array Nat) := #[(Array.range n).filter (inA g ·)]
   while !work.isEmpty do
@@ -2325,12 +2325,23 @@ partial def fairFrom (m : Model) (g : Array Bool) (buchi : List (Array Bool)) (s
       if !cyclic || !buchi.all (fun b => c.any (inA b ·)) then continue
       let failing := streett.filter fun (e, t) => c.any (inA e ·) && !c.any (inA t ·)
       if failing.isEmpty then
-        for w in c do good := good.set! w true
+        cores := cores.push c
       else
         let drop := fun (w : Nat) => failing.any (fun (e, _) => inA e w)
         for w in c do if drop w then alive := alive.set! w false
         let rest := c.filter (!drop ·)
         if !rest.isEmpty then work := work.push rest
+  return cores
+
+/-- The nodes from which a fair path stays in `g` (selfhost.logic.fairness): one backward walk
+inside `g` from the fair components fairCores finds. -/
+def fairFrom (m : Model) (g : Array Bool) (buchi : List (Array Bool)) (streett : List (Array Bool × Array Bool) := []) :
+    Array Bool := Id.run do
+  let n := m.size
+  let inA (a : Array Bool) (i : Nat) := a[i]?.getD false
+  let mut good : Array Bool := Array.replicate n false
+  for c in fairCores m g buchi streett do
+    for w in c do good := good.set! w true
   -- backward inside g from the fair components
   let mut preds : Array (Array Nat) := Array.replicate n #[]
   for v in [0:n] do
@@ -2618,6 +2629,46 @@ def lasso (m : Model) (start : Nat) (region : Array Bool) : Option (List Nat × 
       | none => path := path.push j; cur := j
   return none
 
+/-- A fair lasso from `start` inside `g` (selfhost.logic.fairness): a shortest prefix through `g`
+to a fair component, then a closed walk inside it through one node of each Büchi set and, for each
+pair whose message is possible there, one node it reached; the path and the index its last step
+returns to, as lasso gives them. -/
+def fairLasso (m : Model) (start : Nat) (g : Array Bool) (buchi : List (Array Bool)) (streett : List (Array Bool × Array Bool) := []) :
+    Option (List Nat × Nat) := Id.run do
+  let inA (a : Array Bool) (i : Nat) := a[i]?.getD false
+  let cores := fairCores m g buchi streett
+  let mut coreOf : Std.HashMap Nat Nat := {}
+  for k in [0:cores.size] do
+    for w in cores[k]! do coreOf := coreOf.insert w k
+  let some pre := m.bfs start (inA g) (coreOf.contains ·) | return none
+  let c := pre.getLastD start
+  let comp := cores[coreOf.getD c 0]!
+  let inComp : Std.HashSet Nat := comp.foldl (·.insert ·) {}
+  let required : List Nat := buchi.filterMap (fun b => comp.find? (inA b ·)) ++
+    streett.filterMap (fun (e, t) => if comp.any (inA e ·) then comp.find? (inA t ·) else none)
+  -- the walk: c through each required node and back to c, at least one step
+  let mut walk : Array Nat := #[c]
+  let mut cur := c
+  for r in required do
+    if r != cur then
+      let some seg := m.bfs cur (inComp.contains ·) (· == r) | return none
+      walk := walk ++ (seg.drop 1).toArray
+      cur := r
+  let back : List Nat ← if cur != c then
+      match m.bfs cur (inComp.contains ·) (· == c) with
+      | some seg => pure (seg.drop 1)
+      | none => return none
+    else
+      match (m.succ[c]?.getD #[]).find? (inComp.contains ·) with
+      | none => return none
+      | some s => if s == c then pure [c] else
+          match m.bfs s (inComp.contains ·) (· == c) with
+          | some seg => pure (s :: seg.drop 1)
+          | none => return none
+  -- the cycle without its closing c: the path ends where its last step returns to c
+  let cycle := walk.toList ++ back.dropLast
+  return some (pre.dropLast ++ cycle, pre.length - 1)
+
 /-- Node i's steps with their senders. -/
 def steps (m : Model) (i : Nat) : Array (Nat × List String) :=
   let os := m.owners[i]?.getD #[]
@@ -2750,21 +2801,33 @@ def extend (e : Evidence) (more : Option Evidence) : Evidence :=
 
 open Model in
 /-- `holds = true`: explain why `f` holds at node `i`; `false`: why it fails. -/
-partial def evidence (m : Model) (i : Nat) (holds : Bool) (f : Formula) (bd : Bounds := bounds) : Option Evidence :=
-  let sat := fun g => Model.sat m g bd
+partial def evidence (m : Model) (i : Nat) (holds : Bool) (f : Formula) (bd : Bounds := bounds)
+    (fair : Option (List (Array Bool) × List (Array Bool × Array Bool)) := none) : Option Evidence :=
+  -- under fairness (selfhost.logic.fairness) every path drawn is fair: it ends where a fair path
+  -- goes on, and a loop is a fair lasso
+  let sat := fun g => match fair with
+    | some (bs, ps) => Model.satFair m bs g ps
+    | none => Model.sat m g bd
+  let fairAll : Array Bool := match fair with
+    | some (bs, ps) => Model.fairFrom m (m.all true) bs ps
+    | none => m.all true
+  let goalOf := fun (goal : Formula) (v : Nat) => get (sat goal) v && get fairAll v
   let reach := fun (goal : Formula) (kind : String) =>
-    (m.bfs i (fun _ => true) (get (sat goal))).map fun p => { kind, path := p }
+    (m.bfs i (fun _ => true) (goalOf goal)).map fun p => { kind, path := p }
   let reachThrough := fun (a b : Formula) (kind : String) =>
-    (m.bfs i (get (sat a)) (get (sat b))).map fun p => { kind, path := p }
+    (m.bfs i (get (sat a)) (goalOf b)).map fun p => { kind, path := p }
   let loop := fun (region : Formula) (kind : String) =>
-    (m.lasso i (sat (.eg region))).map fun (p, k) => { kind, path := p, loopStart := some k }
+    let found := match fair with
+      | some (bs, ps) => m.fairLasso i (sat region) bs ps
+      | none => m.lasso i (sat (.eg region))
+    found.map fun (p, k) => { kind, path := p, loopStart := some k }
   let step := fun (goal : Formula) (kind : String) =>
-    ((m.succ[i]?.getD #[]).find? (get (sat goal))).map fun j => { kind, path := [i, j] }
+    ((m.succ[i]?.getD #[]).find? (goalOf goal)).map fun j => { kind, path := [i, j] }
   let ordLt := fun (ord : Array (Option Nat)) (a b : Nat) => match ord[a]?.join, ord[b]?.join with
     | some x, some y => x < y | _, _ => false
   let inOrd := fun (ord : Array (Option Nat)) (a : Nat) => (ord[a]?.join).isSome
   match holds, f with
-  | _, .not g => evidence (bd := bd) m i (!holds) g
+  | _, .not g => evidence (bd := bd) (fair := fair) m i (!holds) g
   -- (can ...) (selfhost.logic.atl): proved with the coalition's strategy, disproved with the run the
   -- others can force whatever the coalition does
   | false, .knowsThat r g =>
@@ -2824,12 +2887,12 @@ partial def evidence (m : Model) (i : Nat) (holds : Bool) (f : Formula) (bd : Bo
   | true, .eg g => loop g "witness"
   | true, .ew a b => if get (sat (.eu a b)) i then reachThrough a b "witness" else loop a "witness"
   | true, .stronglyImplies a _ => reach a "witness"
-  | true, .or fs => (fs.find? (fun g => get (sat g) i)).bind (evidence (bd := bd) m i true)
-  | true, .implies a b | true, .ifEver a b => if get (sat b) i then evidence (bd := bd) m i true b else evidence (bd := bd) m i false a
+  | true, .or fs => (fs.find? (fun g => get (sat g) i)).bind (evidence (bd := bd) (fair := fair) m i true)
+  | true, .implies a b | true, .ifEver a b => if get (sat b) i then evidence (bd := bd) (fair := fair) m i true b else evidence (bd := bd) (fair := fair) m i false a
   -- reach the state where g fails (or, for never, holds), then show why with g's own evidence
   -- from there, so a nested AG(p -> AG q) ends at the step that breaks q, not at p
-  | false, .ag g => (reach (.not g) "counterexample").map fun e => extend e (evidence (bd := bd) m (e.path.getLastD i) false g)
-  | false, .never g => (reach g "counterexample").map fun e => extend e (evidence (bd := bd) m (e.path.getLastD i) true g)
+  | false, .ag g => (reach (.not g) "counterexample").map fun e => extend e (evidence (bd := bd) (fair := fair) m (e.path.getLastD i) false g)
+  | false, .never g => (reach g "counterexample").map fun e => extend e (evidence (bd := bd) (fair := fair) m (e.path.getLastD i) true g)
   | false, .ax g => step (.not g) "counterexample"
   | false, .af g => loop (.not g) "counterexample"
   | false, .au a b =>
@@ -2842,14 +2905,14 @@ partial def evidence (m : Model) (i : Nat) (holds : Bool) (f : Formula) (bd : Bo
       some { kind := "vacuous", path := [i], note := "the antecedent is unreachable, so the claim would hold vacuously; stronglyImplies rejects that" }
     -- reach the state where a holds and b fails, then show why b fails from there (for leadsTo, the
     -- run on which b never comes), as the AG case does
-    else (reach (.and [a, .not b]) "counterexample").map fun e => extend e (evidence (bd := bd) m (e.path.getLastD i) false b)
+    else (reach (.and [a, .not b]) "counterexample").map fun e => extend e (evidence (bd := bd) (fair := fair) m (e.path.getLastD i) false b)
   | false, .outcomes fs =>
     match fs.find? (fun g => !get (sat (.ef g)) i) with
     | some g => some { kind := "unreachable", path := [i], note := s!"the outcome {g.symbols} can never happen" }
-    | none => evidence (bd := bd) m i false (.af (.or fs))
-  | false, .and fs => (fs.find? (fun g => !get (sat g) i)).bind (evidence (bd := bd) m i false)
-  | h, f@(.follows ..) | h, f@(.leadsTo ..) | h, f@(.precedes ..) | h, f@(.word ..) | h, f@(.transition ..) | h, f@(.final _) => evidence (bd := bd) m i h f.expand
-  | false, .implies a b | false, .ifEver a b => (evidence (bd := bd) m i true a).orElse fun _ => evidence (bd := bd) m i false b
+    | none => evidence (bd := bd) (fair := fair) m i false (.af (.or fs))
+  | false, .and fs => (fs.find? (fun g => !get (sat g) i)).bind (evidence (bd := bd) (fair := fair) m i false)
+  | h, f@(.follows ..) | h, f@(.leadsTo ..) | h, f@(.precedes ..) | h, f@(.word ..) | h, f@(.transition ..) | h, f@(.final _) => evidence (bd := bd) (fair := fair) m i h f.expand
+  | false, .implies a b | false, .ifEver a b => (evidence (bd := bd) (fair := fair) m i true a).orElse fun _ => evidence (bd := bd) (fair := fair) m i false b
   | _, _ => none
 
 def nodeJson (m : Model) (i : Nat) : Json :=
@@ -3138,9 +3201,12 @@ def checkCtlOnIn (t : TaskModel) (built : Thunk (Option Model)) (f : Formula) (b
       [("evidence", Json.mkObj [("kind", "none"), ("note", s!"the reachable model exceeds {b.maxModelNodes} nodes; nothing was proved{b.hint "model"}")])])
     | .cut e => (reading, [("evidence", Json.mkObj [("kind", "none"), ("note", e)])])
     | .checked m holds empty never =>
-      -- a path drawn without fairness may itself be unfair, so none is drawn (selfhost.logic.fairness)
-      let evJson := if let .fairly .. := f then
-          Json.mkObj [("kind", "none"), ("note", s!"decided under fairness over all {m.size} reachable nodes; no path is drawn, since a path found without fairness may not be fair")]
+      -- under fairness the path drawn is itself fair (selfhost.logic.fairness)
+      let evJson := if let .fairly strong ms g := f then
+          let sets := if strong then ([], ms.map m.fairPair) else (ms.map m.fairSet, [])
+          match evidence m 0 holds g b (fair := some sets) with
+          | some e => (evidenceJson m e).setObjVal! "note" (Json.str "a fair path: on it every message the formula assumes fair is taken as often as fairness asks")
+          | none => Json.mkObj [("kind", "exhaustive"), ("note", s!"decided under fairness over all {m.size} reachable nodes")]
         else match evidence m 0 holds f b with
         | some e => evidenceJson m e
         | none => Json.mkObj [("kind", "exhaustive"), ("note", s!"evaluated over all {m.size} reachable nodes")]

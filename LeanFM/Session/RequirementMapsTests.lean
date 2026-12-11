@@ -357,9 +357,12 @@ def ctlLobby (φ : String) : String :=
 #guard ctlLobby "(stronglyFairly (SetSeatPlan) (inevitably (on Finished)))" == "disproved"
 #guard ctlLobby "(stronglyFairly (StartGame) (someAlways (not (on Finished))))" == "disproved"
 #guard ctlLobby "(stronglyFairly (StartGame) (possibly (on SetSeatPlan)))" == "proved"
--- negative: no path is drawn, and fairly is refused inside a formula or over a message never taken
-#guard match LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str lobby), ("formula", Json.str "(stronglyFairly (StartGame) (inevitably (on Finished)))")]) with
-  | .ok j => has ((j.getObjValD "evidence").compress) "no path is drawn" && has ((j.getObjValAs? String "reading").toOption.getD "") "strong fairness of StartGame"
+-- a counterexample under fairness is a fair lasso: with SetSeatPlan fair, the plan changes forever,
+-- SetSeatPlan taken on the loop; fairly is refused inside a formula or over a message never taken
+#guard match LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str lobby), ("formula", Json.str "(stronglyFairly (SetSeatPlan) (inevitably (on Finished)))")]) with
+  | .ok j => let ev := (j.getObjValD "evidence").compress
+      has ev "a fair path" && has ev "loopsBackTo" && has ev "SetSeatPlan" && !has ev "Finished" &&
+      has ((j.getObjValAs? String "reading").toOption.getD "") "strong fairness of SetSeatPlan"
   | .error _ => false
 #guard match LeanFM.SessionTools.ctl (Json.mkObj [("lean", Json.str lobby), ("formula", Json.str "(always (fairly (StartGame) (inevitably (on Finished))))")]) with
   | .ok j => ctlLobby "(always (fairly (StartGame) (inevitably (on Finished))))" != "proved" && has ((j.getObjValD "evidence").compress) "around the whole formula"
