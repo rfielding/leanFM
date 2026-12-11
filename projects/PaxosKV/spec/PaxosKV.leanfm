@@ -6,9 +6,8 @@
    Every entry without allowing holds under LeanFM's default assumptions: no message is lost and
    no replica crashes; message order is the protocol's, its threads interleaving freely. The replicas' UDP channels do lose and reorder messages (spec/Session.lean,
    handles), and a replica may crash. An entry with allowing drops the no-crash assumption for one
-   role (selfhost.mcp.logic.assumptions-dropped); a loss is not decided in this file, whose
-   protocols run as several threads, so the claims about messages lost,
-   a total shutdown and the order of committed slots are sorry. -/
+   role, or the no-loss assumption for named messages (selfhost.mcp.logic.assumptions-dropped);
+   the claims about a total shutdown and the order of committed slots are sorry. -/
 
 structure PutRequest where
   requestId : String
@@ -53,10 +52,10 @@ protocol QuorumWrite (Browser, Web, Kv0, Kv1, Kv2) {
     Fsync at Kv0;
   } and {
     a1: Accept from Kv0 to Kv1 cause prop;
-        DurableAccepted from Kv1 to Kv0 cause a1;
+    d1: DurableAccepted from Kv1 to Kv0 cause a1;
   } and {
     a2: Accept from Kv0 to Kv2 cause prop;
-        DurableAccepted from Kv2 to Kv0 cause a2;
+    d2: DurableAccepted from Kv2 to Kv0 cause a2;
   }
   res: PutResult from Kv0 to Web cause prop where res.requestId = prop.requestId;
        PutResponse from Web to Browser cause res;
@@ -87,7 +86,7 @@ protocol Recovery (Web, Kv, Peer) {
 -- These requirements, by their sentences (openspec_check checks it), are restated in OpenSpec in openspec/specs/quorum-write, takeover and recovery, each scenario decided over the protocol
 -- its area is named for (openspec_check), and in EARS in .kiro/specs (make ears); the workflow runs
 -- OpenSpec, EARS, then this file. What only a protocol can say stays here alone: following QuorumWrite and Takeover,
--- and the entries that allow a crash, which OpenSpec and EARS have no words for.
+-- and the entries that allow a crash or a loss, which OpenSpec and EARS have no words for.
 requirements {
   "A write follows QuorumWrite" => QuorumWrite;
   "No success before a durable acceptance" => QuorumWrite satisfies (precedes (or (on DurableAccepted) (on Fsync)) (on PutResult));
@@ -102,11 +101,15 @@ requirements {
   -- new session with the old replicas swapped, so neither is claimed here
   "A write is answered when Kv1 crashes" => QuorumWrite satisfies (stronglyImplies (on PutRequest) (inevitably (on PutResponse))) allowing (crashed Kv1);
   "A write is answered when Kv2 crashes" => QuorumWrite satisfies (stronglyImplies (on PutRequest) (inevitably (on PutResponse))) allowing (crashed Kv2);
+  -- a loss stalls only the branch it was in: one follower's Accept or its answer lost leaves two of
+  -- three, so the write is still answered; with both followers' messages lost it is not, so that is
+  -- not claimed
+  "A write is answered when Kv1's accept or its answer is lost" => QuorumWrite satisfies (stronglyImplies (on PutRequest) (inevitably (on PutResponse))) allowing (lost a1) (lost d1);
+  "A write is answered when Kv2's accept or its answer is lost" => QuorumWrite satisfies (stronglyImplies (on PutRequest) (inevitably (on PutResponse))) allowing (lost a2) (lost d2);
   "A takeover finishes when OldB crashes" => Takeover satisfies (inevitably (on DurableAccepted)) allowing (crashed OldB);
   "Recovery precedes availability" => Recovery satisfies (precedes (on RecoverAcceptedLog) (on Available));
   "A restarted replica becomes available" => Recovery satisfies (stronglyImplies (on Restarted) (inevitably (on Available)));
   "Possibly one replica unavailable" => Recovery satisfies (possibly (on Unavailable));
   "Last committed slot wins" => sorry;
   "A write acknowledged before a total shutdown survives it" => sorry;
-  "A write is answered when replica messages may be lost or reordered" => sorry;
 }

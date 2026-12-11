@@ -112,7 +112,7 @@ the same committed map; the later slot for \texttt{color} wins.}
 \chapter{Requirements in CTL}
 \texttt{spec/PaxosKV.leanfm} writes the write, takeover and recovery paths
 as protocol text and lists the requirements over them that convert to CTL.
-LeanFM decides each one: fourteen are proved and three are \texttt{sorry}.
+LeanFM decides each one: sixteen are proved and two are \texttt{sorry}.
 Eleven hold under LeanFM's default assumptions: no message is lost and no
 replica crashes. Message order is not assumed; the protocol constrains it
 and every interleaving of its threads is a run. Three drop the no-crash
@@ -121,8 +121,11 @@ still answered when \texttt{Kv1} or \texttt{Kv2} crashes, since two of
 three remain, and a takeover still finishes when \texttt{OldB} crashes.
 The leader's crash leaves its write unanswered, and a takeover whose
 \texttt{OldA} crashes is retried as a new session, so neither is claimed.
-A lost message is not decided in this file: its protocols run as several
-threads, and a loss would cut threads that go on.
+Two drop the no-loss assumption for named messages
+(\texttt{allowing (lost a1) (lost d1)}): when one follower's
+\texttt{Accept} or its answer is lost, that branch stalls, the other two
+acceptances still make a quorum, and the write is answered. With both
+followers' messages lost it is not, so that is not claimed.
 
 Where a requirement has the shape ``whenever $p$, then $q$'', it is written
 as strong implication, \texttt{(stronglyImplies p q)}: $p$ can happen, and

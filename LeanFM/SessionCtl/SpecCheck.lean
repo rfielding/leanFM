@@ -157,27 +157,34 @@ def withCrash (allowed : List String → Bool) (draft : Json) (r : String) : Jso
     |>.setObjVal! "terminals" (Json.arr (strs "terminals" ++ downs (strs "terminals")))
     |>.setObjVal! "transitions" (Json.arr (ts ++ crashes ++ copies))
 
-/-- The draft with the steps an entry's allowing adds (selfhost.mcp.logic.assumptions-dropped): each
-crashed role down from wherever it may crash (withCrash, composed: one copy per set of roles down),
-and for each lost message M a step `lost M` from every state with a step M into a cut state of its
-own, which is no terminal (stop does not hold there) and has no step but its stutter. `allowed` says
-which sets of roles may be down together (an entry's assuming); a crash into any other set is left out. -/
-def withDrops (draft : Json) (crashed lost : List String) (allowed : List String → Bool := fun _ => true) : Json := Id.run do
-  let draft := crashed.foldl (withCrash allowed) draft
-  let ts : Array Json := match draft.getObjVal? "transitions" with | .ok (.arr a) => a | _ => #[]
-  let str (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
-  let mut added : Array Json := #[]
-  let mut cuts : Array String := #[]
-  for m in lost do
-    let cut := s!"cut:lost {m}"
-    cuts := cuts.push cut
-    let srcs := ((ts.filter (str · "message" == m)).map (str · "src")).toList.eraseDups
-    for x in srcs do
-      added := added.push (Json.mkObj [("src", Json.str x), ("dst", Json.str cut), ("message", Json.str s!"lost {m}"),
-        ("from", Json.str LeanFM.Logic.Model.environment)])
-  let states : Array Json := match draft.getObjVal? "states" with | .ok (.arr a) => a | _ => #[]
-  return draft.setObjVal! "states" (Json.arr (states ++ cuts.map Json.str))
-    |>.setObjVal! "transitions" (Json.arr (ts ++ added))
+/-- The protocol with each message of `lost` able to be lost (selfhost.mcp.logic.assumptions-dropped):
+`lost` names labels (every message with that label) or a message's own name (its `a1:`, that one
+alone). Every such M becomes a choice nobody makes, M with what follows it, or the environment's step
+`lost M` followed by `join 1 of` no branches, which has no step and never finishes. So the thread M
+was in stalls there, and nothing else changes: a parallel or join block's other branches go on, and
+a join may still finish on its other branches. -/
+partial def _root_.LeanFM.Session.Global.losing (lost : List String) : Global String → Global String
+  | .msg i k =>
+    let k := k.losing lost
+    if lost.contains i.label || i.id.any lost.contains then
+      .choice [.msg i k, .act LeanFM.Logic.Model.environment s!"lost {i.label}" (.join 1 [] .done)] .done
+    else .msg i k
+  | .act r l k => .act r l (k.losing lost)
+  | .choice bs k => .choice (bs.map (·.losing lost)) (k.losing lost)
+  | .par bs k => .par (bs.map (·.losing lost)) (k.losing lost)
+  | .join n bs k => .join n (bs.map (·.losing lost)) (k.losing lost)
+  | .loop n b => .loop n (b.losing lost)
+  | .var n => .var n
+  | .sessions b k => .sessions (b.losing lost) (k.losing lost)
+  | .box n b k => .box n (b.losing lost) (k.losing lost)
+  | .done => .done
+
+/-- The draft with the crash steps an entry's allowing adds (selfhost.mcp.logic.assumptions-dropped):
+each crashed role down from wherever it may crash (withCrash, composed: one copy per set of roles
+down). `allowed` says which sets of roles may be down together (an entry's assuming); a crash into
+any other set is left out. Lost messages are in the protocol before its draft is made (Global.losing). -/
+def withDrops (draft : Json) (crashed : List String) (allowed : List String → Bool := fun _ => true) : Json :=
+  crashed.foldl (withCrash allowed) draft
 
 def checkDraft (name : String) (draft formula : Json) (b : LeanFM.Logic.Bounds := sessionBounds) : Except String Json :=
   checkDraftWith name (LeanFM.Logic.checkCtl {} (Json.mkObj [("task", draft), ("formula", formula)]) b)

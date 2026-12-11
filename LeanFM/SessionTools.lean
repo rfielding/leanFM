@@ -2339,10 +2339,12 @@ def ctlDropping (args : Json) (crashed lost : List String) (assume : String := "
   let wheresOf := conjunctsAt (conjunctTable p)
   let b := SessionCtl.sessionBoundsOf args
   -- a formula one thread owns is decided over that thread's machine, the crash steps added there
-  let owner := SessionCtl.Threads.ownerOfDropping (SessionCtl.Threads.threads p.name p.global) formula crashed b
+  -- not when a message may be lost: a thread's own machine shows a block of other threads as one
+  -- step, so a loss inside it, which may keep the block from finishing, would not be seen
+  let owner := if lost.isEmpty then SessionCtl.Threads.ownerOfDropping (SessionCtl.Threads.threads p.name p.global) formula crashed b else none
   let (name, g) := match owner with | some th => (th.name, th.body) | none => (p.name, p.global)
-  let (d, n) ← g.draft name secretsOf b.maxDraftStates wheresOf
-  let answer ← SessionCtl.checkFormulaOn name (SessionCtl.withDrops d crashed lost allowed) n formula b
+  let (d, n) ← (g.losing lost).draft name secretsOf b.maxDraftStates wheresOf
+  let answer ← SessionCtl.checkFormulaOn name (SessionCtl.withDrops d crashed allowed) n formula b
   let answer := match owner with
     | some th => answer.setObjVal! "thread" (Json.str th.name)
     | none => answer
@@ -2371,13 +2373,11 @@ def dropsOf (p : Protocol) (args : Json) : Except String (Option (List String ×
         if !p.roles.contains r then throw s!"allowing {t}: {r} is not a role of {p.name} (its roles are {", ".intercalate p.roles})"
         crashed := crashed ++ [r]
       | some (_, m) =>
-        if !p.global.labels.contains m then throw s!"allowing {t}: {p.name} has no message {m}"
+        if !p.global.labels.contains m && !(p.global.messages.any (·.id == some m)) then
+          throw s!"allowing {t}: {p.name} has no message {m} (a label, or a message's name such as a1)"
         lost := lost ++ [m]
       | none => throw s!"allowing {t}: write (crashed R) for a role R or (lost M) for a message M"
     if crashed.isEmpty && lost.isEmpty then throw "allowing names at least one drop: (crashed R) or (lost M)"
-    let threads := (SessionCtl.Threads.threads p.name p.global).length
-    if !lost.isEmpty && threads > 1 then
-      throw s!"allowing (lost ...) in a protocol of {threads} threads is not decided: cutting every thread at the loss would remove the runs in which the other threads go on"
     return some (crashed.eraseDups, lost.eraseDups)
   | .ok _ => throw "allowing is a list of strings such as \"(crashed Bank)\""
 

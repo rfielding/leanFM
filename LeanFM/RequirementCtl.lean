@@ -90,8 +90,9 @@ def checkAllowing (text n φ : String) (drops : List String) (assume : String :=
     let ds := drops.filterMap Text.Pointer.dropOf
     let crashed := ds.filterMap fun (k, x) => if k == "crashed" then some x else none
     let lost := ds.filterMap fun (k, x) => if k == "lost" then some x else none
-    let labels := p.global.labels
-    match crashed.find? (!p.roles.contains ·), lost.find? (!labels.contains ·) with
+    -- a lost message is a label or one message's own name (its a1:)
+    let names := p.global.labels ++ p.global.messages.filterMap (·.id)
+    match crashed.find? (!p.roles.contains ·), lost.find? (!names.contains ·) with
     | some r, _ => failed s!"allowing (crashed {r}): {r} is not a role of {n} (its roles are {", ".intercalate p.roles})"
     | _, some m => failed s!"allowing (lost {m}): {n} has no message {m}"
     | none, none =>
@@ -115,12 +116,7 @@ def checkAllowing (text n φ : String) (drops : List String) (assume : String :=
           | .holds => { verdict := "proved", met := true, ctl := some compiled, reading := s!"{sentence}{said}; it holds with what it allows too: every part it rests on is proved by a run, and every run of the default model is still a run" }
           | .fails => { verdict := "disproved", failing := true, ctl := some compiled, reading := s!"{sentence}{said}; it fails with what it allows too: its default counterexample is still a run" }
           | .open_ g => { verdict := "sorry", usesSorry := true, ctl := some compiled, reading := s!"sorry, needs an assumption LeanFM cannot drop yet ({" ".intercalate drops}): {g.reading} is not decided by the default model{(why.map (s!" ({·})")).getD ""}; by default, {said}" }
-      -- decided over the model with the dropped steps added (selfhost.mcp.logic.assumptions-dropped),
-      -- except a loss in a protocol of several threads, where cutting every thread would remove runs
-      let threads := (LeanFM.SessionCtl.Threads.threads p.name p.global).length
-      if !lost.isEmpty && threads > 1 then
-        carried (some s!"a loss in a protocol of {threads} threads would cut threads that go on")
-      else
+      -- decided over the model with the dropped steps added (selfhost.mcp.logic.assumptions-dropped)
       match LeanFM.SessionTools.ctlDropping (Json.mkObj [("lean", Json.str t), ("formula", Json.str φ)]) crashed lost assume with
       | .ok a =>
         let v := get a "verdict"
@@ -157,7 +153,8 @@ def checkAllows (text n : String) (drops : List String) (assume : String) : Chec
     let ds := drops.filterMap Text.Pointer.dropOf
     let crashed := ds.filterMap fun (k, x) => if k == "crashed" then some x else none
     let lost := ds.filterMap fun (k, x) => if k == "lost" then some x else none
-    match crashed.find? (!p.roles.contains ·), lost.find? (!p.global.labels.contains ·) with
+    let names := p.global.labels ++ p.global.messages.filterMap (·.id)
+    match crashed.find? (!p.roles.contains ·), lost.find? (!names.contains ·) with
     | some r, _ => failed s!"allows (crashed {r}): {r} is not a role of {n} (its roles are {", ".intercalate p.roles})"
     | _, some m => failed s!"allows (lost {m}): {n} has no message {m}"
     | none, none =>

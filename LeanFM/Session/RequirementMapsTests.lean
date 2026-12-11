@@ -241,11 +241,26 @@ def answered := "(always (implies (on Pay) (inevitably (or (on Receipt) (on Paym
 -- and the shop and the bank together cannot make sure of a receipt once the bank may crash
 #guard (allowing "(can (Shop Bank) (eventually (on Receipt)))" ["(crashed Bank)"]).verdict == "disproved"
 #guard (checkPointer (withMap "") (.formula "PlaceOrder" "(can (Shop Bank) (eventually (on Receipt)))")).verdict == "proved"
--- a loss in a protocol of several threads keeps the carry: cutting every thread would remove runs
+-- a loss stalls only its own thread: after Answer is lost the parallel block can never finish, yet
+-- the other branch still runs, and a join 1 of finishes on its other branch
 def both := "protocol Both (A, B, C) {\n  parallel {\n    q: Ask from A to B;\n    Answer from B to A cause q;\n  } and {\n    r: Ask2 from A to C;\n    Answer2 from C to A cause r;\n  }\n}"
-#guard let c := checkPointer both (.allowing "Both" "(always (possibly stop))" ["(lost Answer)"] "")
-  c.verdict == "sorry" && has c.reading "would cut threads that go on"
+def either := "protocol Either (A, B, C) {\n  join 1 of {\n    q: Ask from A to B;\n    Answer from B to A cause q;\n  } and {\n    r: Ask2 from A to C;\n    Answer2 from C to A cause r;\n  }\n  Done from A to B;\n}"
+#guard (checkPointer both (.allowing "Both" "(always (possibly stop))" ["(lost Answer)"] "")).verdict == "disproved"
 #guard (checkPointer both (.allowing "Both" "(possibly (on Answer2))" ["(lost Answer)"] "")).verdict == "proved"
+#guard (checkPointer both (.allowing "Both" "(possibly (and (lost Answer) (possibly (on Answer2))))" ["(lost Answer)"] "")).verdict == "proved"
+#guard (checkPointer both (.allowing "Both" "(never (and (lost Answer) (possibly (on Answer))))" ["(lost Answer)"] "")).verdict == "proved"
+#guard (checkPointer either (.allowing "Either" "(inevitably (on Done))" ["(lost Answer)"] "")).verdict == "proved"
+#guard (checkPointer either (.allowing "Either" "(inevitably (on Done))" ["(lost Answer)", "(lost Answer2)"] "")).verdict == "disproved"
+-- negative: a loss inside a join is seen by a formula about the messages around the join, which a
+-- thread's own machine (the join as one step) would hide: with both answers lost, Done never comes
+def eitherWrapped := "protocol Wrapped (A, B, C) {\n  s: Start from C to A;\n  join 1 of {\n    q: Ask from A to B;\n    Answer from B to A cause q;\n  } and {\n    r: Ask2 from A to C;\n    Answer2 from C to A cause r;\n  }\n  Done from A to C cause s;\n}"
+#guard (checkPointer eitherWrapped (.allowing "Wrapped" "(stronglyImplies (on Start) (inevitably (on Done)))" ["(lost Answer)", "(lost Answer2)"] "")).verdict == "disproved"
+#guard (checkPointer eitherWrapped (.allowing "Wrapped" "(stronglyImplies (on Start) (inevitably (on Done)))" ["(lost Answer)"] "")).verdict == "proved"
+-- one message by its own name: losing q alone leaves the other branch, losing every Ask does not
+#guard (checkPointer eitherWrapped (.allowing "Wrapped" "(stronglyImplies (on Start) (inevitably (on Done)))" ["(lost q)", "(lost r)"] "")).verdict == "disproved"
+#guard (checkPointer eitherWrapped (.allowing "Wrapped" "(stronglyImplies (on Start) (inevitably (on Done)))" ["(lost q)"] "")).verdict == "proved"
+#guard (checkPointer eitherWrapped (.allowing "Wrapped" "(possibly (lost Ask))" ["(lost q)"] "")).verdict == "proved"
+#guard has (checkPointer eitherWrapped (.allowing "Wrapped" "(possibly stop)" ["(lost z9)"] "")).reading "has no message z9"
 -- a Kubernetes-style app: Web and Db heartbeat to SupA, and two supervisors keep each other alive; a
 -- watcher's timeout branch is its plan, and a formula one thread owns is decided on that thread's machine
 -- the file with its requirement list, and its protocol alone (the text before the list)
@@ -306,10 +321,10 @@ def verdictOf (r : Except String Json) : String := match r with | .ok j => (j.ge
 #guard verdictOf (ctlAllowing "(always (implies (on Pay) (inevitably (or (on Receipt) (on PaymentDeclined)))))" ["(crashed Bank)"]) == "disproved"
 #guard match ctlAllowing "(possibly (lost Charge))" ["(lost Charge)"] with
   | .ok j => (j.getObjValAs? String "reading").toOption.getD "" |>.startsWith "Assuming no role crashes; Charge may be lost: " | .error _ => false
--- negative: the same refusals as an entry's, and a loss across threads is refused, naming why
+-- negative: the same refusals as an entry's; a loss across threads is decided, not refused
 #guard has (verdictOf (ctlAllowing "(possibly stop)" ["(crashed Auditor)"])) "Auditor is not a role of PlaceOrder"
 #guard has (verdictOf (ctlAllowing "(possibly stop)" ["(sleeps Bank)"])) "write (crashed R)"
-#guard has (verdictOf (ctlAllowing "(possibly stop)" ["(lost Answer)"] both)) "would remove the runs"
+#guard verdictOf (ctlAllowing "(possibly (on Answer2))" ["(lost Answer)"] both) == "proved"
 #guard has (verdictOf (ctlAllowing "(possibly stop)" [])) "at least one drop"
 -- session_ctl takes the same assumption: with it, both supervisors are never down together
 def ctlAssuming (φ ψ : String) : Except String Json :=
