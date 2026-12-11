@@ -139,4 +139,14 @@ def jsonForm (types : String) : Except String Json :=
 #guard has (reason (jsonForm "[]")) "Ask has no field n"
 #guard has (reason (jsonForm "[{\"name\": \"Ask\", \"fields\": [\"n : Nat\\nprotocol Q (A) { }\"]}]")) "a field is written"
 
+/-! An event (a step at one role) carries the structure of its name, the record of that local step;
+an event no structure names carries no fields -/
+def fsyncEnv := (Text.parse "structure Fsync where slot : Nat\nprotocol W (A, B) { Ask from A to B; Fsync at B; Mark at B; }").toOption.get!.types
+#guard (Types.checkFields fsyncEnv "Fsync" true [("slot", .str "3")]).isOk
+#guard match Types.checkFields fsyncEnv "Fsync" true [("slot", .str "x")] with | .error e => has e "Fsync.slot" | .ok _ => false
+#guard match Types.checkFields fsyncEnv "Fsync" true [("disk", .str "a")] with | .error _ => true | .ok _ => false
+#guard match Types.checkFields fsyncEnv "Mark" true [("slot", .str "3")] with
+  | .error e => e == "Mark is an event no structure names, and such an event carries no fields" | .ok _ => false
+#guard (Types.checkFields fsyncEnv "Mark" true []).isOk
+
 end LeanFM.Session.TypesTests

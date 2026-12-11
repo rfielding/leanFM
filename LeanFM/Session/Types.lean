@@ -30,7 +30,8 @@ structures or two fields with one name, a field name that is a keyword of Lean, 
 TypeScript or protobuf, a `List` or `Option` of a `List` or `Option`, and more than 256 structures or
 64 fields in one are errors. A condition that reads a field whose name ends in `_secr` is refused,
 because the fields conditions read are logged; a logged event that carries a `_secr` field, or a
-field its message does not declare, is refused.
+field its message does not declare, is refused. An event (a step at one role) carries the structure
+of its name like a message, and no fields when no structure has its name.
 -/
 
 namespace LeanFM.Session.Types
@@ -426,7 +427,9 @@ def constraintProblem (env : Env) (label : String) (fields : List (String × Val
 /-- A logged event's fields against its message's structure. -/
 def checkFields (env : Env) (label : String) (isAct : Bool) (fields : List (String × Value)) : Except String Unit := do
   if fields.isEmpty then return
-  if isAct then throw s!"{label} is an event, and events carry no fields"
+  -- an event carries the structure of its name, the record of its local step, or nothing
+  if isAct && (find env label).isNone then
+    throw s!"{label} is an event no structure names, and such an event carries no fields"
   for (k, v) in fields do
     let path := k.splitOn "."
     -- a raw body's length, when its structure's constraints read it (selfhost.session.wire-constraints)

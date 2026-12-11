@@ -42,6 +42,9 @@ log-check:
 	$(MAKE) -C source events
 	cd $(LEANFM) && python3 scripts/log_conform.py --spec $(CURDIR)/spec/PaxosKV.leanfm \
 	  --log $(CURDIR)/.cache/events.log --protocol QuorumWrite --protocol Recovery --protocol Takeover
+# each logged step of the Go leader is a step of spec/WriteRefines.lean's model, each answer its store
+	lake build -q spec.WriteTrace
+	lake env lean --run spec/WriteTrace.lean .cache/events.log
 
 # Needs a running app (`make run` in another terminal).
 browser-check:

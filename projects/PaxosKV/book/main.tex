@@ -150,8 +150,27 @@ key-value store, and that every answered slot has two durable acceptances.
 A leader that answers before two acceptances still writes the same store,
 so the store cannot tell the difference; the invariant can, and the file
 proves that such a leader reaches a slot answered with one acceptance. The
-proof is about a model of the handler: the Go code is held to
-\texttt{QuorumWrite} by its logs, not by this proof.
+proof is about a model of the handler.
+
+\texttt{spec/WriteTrace.lean} judges the Go code against the model, one run
+at a time. The Go leader logs each of its model steps: \texttt{Assign}, when
+it gives a write a slot, logged while it holds the lock that hands out
+slots; \texttt{Fsync} and \texttt{DurableAccepted}, each with its slot; and
+\texttt{PutResult}, with the committed prefix it answers and a digest of the
+listing it answers. \texttt{make log-check} replays those steps from the
+model's start. A step the model does not allow stops the check and names
+the event: an answer before two durable acceptances, a fourth acceptance of
+a slot, a slot assigned out of order, or a listing whose digest is not the
+model's store. Lean proves that a run the replay accepts is a run of the
+model, so everything proved of the model's reachable states holds of it.
+The logged run has 28 writes, 24 of them concurrent over five keys, and all
+140 of its model steps are accepted.
+
+This is a test of each logged run, not a proof about every run of the Go
+code, which would need a semantics of Go that Lean does not have. A digest
+that agrees is evidence the listings are equal, not a proof. The model
+covers one leader's ballot: a takeover ends the part of the run it checks,
+and the check says where.
 
 Where a requirement has the shape ``whenever $p$, then $q$'', it is written
 as strong implication, \texttt{(stronglyImplies p q)}: $p$ can happen, and

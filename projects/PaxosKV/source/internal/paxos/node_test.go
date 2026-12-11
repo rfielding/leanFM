@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"leanfm/paxoskv/internal/protocol"
 	"leanfm/paxoskv/internal/trace"
@@ -322,6 +323,19 @@ func TestWriteLogForQuorumWrite(t *testing.T) {
 			time.Sleep(10 * time.Millisecond) // the replicas are still starting
 		}
 	}
+	// then concurrent writes over a few keys, so the log shows slots assigned, accepted and answered
+	// out of step with each other, as spec/WriteTrace.lean replays them against the model
+	var wg sync.WaitGroup
+	for i := 4; i < 28; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if _, e := ClientPut(call, addrs, web, "s", fmt.Sprintf("w%d", i), fmt.Sprintf("k%d", i%5), fmt.Sprintf("v%d", i)); e != nil {
+				t.Error(e)
+			}
+		}(i)
+	}
+	wg.Wait()
 	time.Sleep(100 * time.Millisecond) // the late acceptances
 	// kv-2 restarts: it reopens its log, recovers from a peer, and is Available (Recovery)
 	stopped := nodes[2]
@@ -346,7 +360,7 @@ func TestWriteLogForQuorumWrite(t *testing.T) {
 		}
 	}
 	data, _ := os.ReadFile(out)
-	for _, label := range []string{"PutRequest", "Propose", "Fsync", "Accept", "DurableAccepted", "PutResult", "PutResponse", "Unavailable", "Restarted", "RecoverAcceptedLog", "Available"} {
+	for _, label := range []string{"PutRequest", "Propose", "Assign", "Fsync", "Accept", "DurableAccepted", "PutResult", "PutResponse", "Unavailable", "Restarted", "RecoverAcceptedLog", "Available"} {
 		if !strings.Contains(string(data), `"label":"`+label+`"`) {
 			t.Fatalf("no %s event in the log", label)
 		}
@@ -531,5 +545,20 @@ func TestTakeoverGoesOnWithOldADown(t *testing.T) {
 		if n > 1 {
 			t.Fatalf("session %s sent %d Accepts", s, n)
 		}
+	}
+}
+
+// Digest agrees with spec/WriteTrace.lean's digest on the values its #guard lines check.
+func TestDigestMatchesTheModel(t *testing.T) {
+	if d := Digest(map[string]string{}); d != "cbf29ce484222325" {
+		t.Fatalf("empty listing: %s", d)
+	}
+	h := fnv.New64a()
+	h.Write([]byte("1:k1:v"))
+	if d, want := Digest(map[string]string{"k": "v"}), fmt.Sprintf("%016x", h.Sum64()); d != want {
+		t.Fatalf("one entry: %s, want %s", d, want)
+	}
+	if Digest(map[string]string{"b": "2", "a": "3"}) == Digest(map[string]string{"a": "2", "b": "3"}) {
+		t.Fatal("the digest ignores which key holds which value")
 	}
 }

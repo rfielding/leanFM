@@ -11,11 +11,11 @@ leader is a write to the store or leaves it as it is.
 The leader's state is its log of proposed writes, the durable acceptances each slot has, and how
 many slots it has answered. Its three steps are the protocol's messages:
 
-* `propose k v` is `Propose`: a write goes into the next slot, with the leader's own fsync as its
-  first acceptance (`Fsync`).
-* `accept i` is a follower's `DurableAccepted` for slot `i`; there are three replicas, so a slot
-  has at most three.
-* `answer` is `PutResult`: the next slot is answered once two replicas hold it durably.
+* `propose k v` is `Assign`: the leader gives a write the next slot, with no acceptance yet.
+* `accept i` is a durable acceptance of slot `i`: the leader's own `Fsync` or a follower's
+  `DurableAccepted`. There are three replicas, so a slot has at most three.
+* `answer` commits the next slot of the answered prefix once two replicas hold it durably;
+  `PutResult` reports how far that prefix has come.
 
 The store the browser sees is what the answered slots write, in slot order. Proposing and
 accepting leave it as it is (stutters); answering writes one key. The invariant carries the
@@ -23,8 +23,9 @@ durability claim: every answered slot has two durable acceptances. A leader that
 waiting for them still writes the same store, which is why the invariant, not the store, is where
 it fails, as `early_breaks_quorum` shows.
 
-This is a model of the handler, proved by Lean's kernel; the Go code is held to `QuorumWrite` by
-`make log-check`, not by this proof.
+This is a model of the handler, proved by Lean's kernel. `spec/WriteTrace.lean` judges the Go
+code against it: each logged step of a run must be a step of this model, and each answer's store
+must be the store this model's mapping gives.
 -/
 
 namespace PaxosKV.WriteRefines
@@ -53,7 +54,7 @@ structure Leader where
 /-- The leader's steps, one per message of `QuorumWrite` it takes part in. -/
 inductive Step : Leader → Leader → Prop
   | propose (l : Leader) (k : Key) (v : Val) :
-      Step l { l with log := l.log ++ [(k, v)], acks := fun i => if i = l.log.length then 1 else l.acks i }
+      Step l { l with log := l.log ++ [(k, v)], acks := fun i => if i = l.log.length then 0 else l.acks i }
   | accept (l : Leader) (i : Nat) : i < l.log.length → l.acks i < 3 →
       Step l { l with acks := fun j => if j = i then l.acks i + 1 else l.acks j }
   | answer (l : Leader) : l.answered < l.log.length → 2 ≤ l.acks l.answered →
@@ -135,7 +136,7 @@ theorem answered_is_durable {l : Leader} (h : leader.Reachable l) :
 
 The same steps, but answering does not wait for two acceptances. It still writes the same store,
 so the store alone cannot tell; the quorum invariant can: proposing one write and answering it
-reaches a state whose answered slot has one acceptance, the leader's own. -/
+reaches a state whose answered slot has no acceptance. -/
 
 /-- The early leader's steps: `answer` without the quorum guard. -/
 inductive EarlyStep : Leader → Leader → Prop

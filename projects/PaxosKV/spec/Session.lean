@@ -46,17 +46,30 @@ structure Promise where
 structure Accept where
   ballot : Nat
   value : String
+  slot : Nat
   deriving TypeName
-structure DurableAccepted where ballot : Nat deriving TypeName
+structure DurableAccepted where
+  ballot : Nat
+  slot : Nat
+  deriving TypeName
 structure PutResult where
   requestId : String
   success : Bool
+  slot : Nat
+  committed : Nat
+  store : String
   deriving TypeName
 structure PutResponse where
   requestId : String
   success : Bool
   deriving TypeName
-structure Fsync           where deriving TypeName
+structure Assign where
+  slot : Nat
+  key : String
+  value : String
+  ballot : Nat
+  deriving TypeName
+structure Fsync where slot : Nat deriving TypeName
 
 /-! ## The write, as the stable leader `kv0` runs it
 
@@ -67,6 +80,7 @@ fsync, an event at `kv0` alone. -/
 protocol QuorumWrite (Browser, Web, Kv0, Kv1, Kv2) {
   put:  PutRequest from Browser to Web;
   prop: Propose from Web to Kv0 cause put where prop.requestId = put.requestId;
+        Assign at Kv0;
   join 2 of {
     Fsync at Kv0;
   } and {

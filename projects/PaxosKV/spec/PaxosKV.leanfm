@@ -30,13 +30,31 @@ structure Promise where
 structure Accept where
   ballot : Nat
   value : String
+  slot : Nat
 
 structure DurableAccepted where
   ballot : Nat
+  slot : Nat
 
 structure PutResult where
   requestId : String
   success : Bool
+  slot : Nat
+  committed : Nat
+  store : String
+
+/- The leader's own steps, logged for spec/WriteTrace.lean, which judges each against the model of
+   spec/WriteRefines.lean: Assign gives a write its slot, Fsync is the leader's own durable
+   acceptance of it. PutResult's committed is the committed prefix it answers and store a digest of
+   the listing that prefix builds. -/
+structure Assign where
+  slot : Nat
+  key : String
+  value : String
+  ballot : Nat
+
+structure Fsync where
+  slot : Nat
 
 structure PutResponse where
   requestId : String
@@ -55,6 +73,7 @@ protocol Write (Browser, Web) {
 protocol QuorumWrite (Browser, Web, Kv0, Kv1, Kv2) {
   put:  PutRequest from Browser to Web;
   prop: Propose from Web to Kv0 cause put where prop.requestId = put.requestId;
+        Assign at Kv0;
   join 2 of {
     Fsync at Kv0;
   } and {

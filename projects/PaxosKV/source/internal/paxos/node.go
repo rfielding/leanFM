@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"math/rand"
 	"net"
 	"sort"
@@ -313,7 +314,7 @@ func (n *Node) replicate(b Ballot, slot uint64, v Value, w *writeTrace) error {
 	go func() {
 		ok, e := n.Store.Accept(slot, b, v)
 		if ok && e == nil {
-			w.emit(trace.Event{Label: "Fsync", At: "Kv0", Act: true})
+			w.emit(trace.Event{Label: "Fsync", At: "Kv0", Act: true, Fields: map[string]any{"slot": strconv.FormatUint(slot, 10)}})
 		}
 		acks <- ack{ok: ok && e == nil}
 	}()
@@ -323,10 +324,10 @@ func (n *Node) replicate(b Ballot, slot uint64, v Value, w *writeTrace) error {
 			var acceptID string
 			// the late acceptance must still reach the peer after the write is answered
 			r, e := call(context.Background(), n.Peers[id], req, func(*protocol.Envelope) {
-				acceptID = w.emit(trace.Event{Label: "Accept", From: "Kv0", To: w.role(id), Cause: w.cause(), Fields: map[string]any{"ballot": strconv.FormatUint(b.Counter, 10), "value": v.Value}})
+				acceptID = w.emit(trace.Event{Label: "Accept", From: "Kv0", To: w.role(id), Cause: w.cause(), Fields: map[string]any{"ballot": strconv.FormatUint(b.Counter, 10), "value": v.Value, "slot": strconv.FormatUint(slot, 10)}})
 			})
 			if e == nil && r.Success {
-				w.emit(trace.Event{Label: "DurableAccepted", From: w.role(id), To: "Kv0", Cause: acceptID, Fields: map[string]any{"ballot": strconv.FormatUint(b.Counter, 10)}})
+				w.emit(trace.Event{Label: "DurableAccepted", From: w.role(id), To: "Kv0", Cause: acceptID, Fields: map[string]any{"ballot": strconv.FormatUint(b.Counter, 10), "slot": strconv.FormatUint(slot, 10)}})
 			}
 			acks <- ack{ok: e == nil && r.Success, promised: ballot(r)}
 		}(id)
@@ -520,7 +521,9 @@ func highestAccepted(slots []protocol.SlotState) uint64 {
 }
 
 // slot assigns the next slot under ballot b, unless this replica no longer leads with it.
-func (n *Node) slot(b Ballot) (uint64, bool) {
+// slot gives v the next slot under ballot b, and logs it as Assign while holding the lock, so the
+// log's Assign events are in slot order, as spec/WriteTrace.lean replays them.
+func (n *Node) slot(b Ballot, v Value, w *writeTrace) (uint64, bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if !n.leading || !n.ballot.Equal(b) {
@@ -528,7 +531,24 @@ func (n *Node) slot(b Ballot) (uint64, bool) {
 	}
 	s := n.next
 	n.next++
+	w.emit(trace.Event{Label: "Assign", At: "Kv0", Act: true, Fields: map[string]any{
+		"slot": strconv.FormatUint(s, 10), "key": v.Key, "value": v.Value, "ballot": strconv.FormatUint(b.Counter, 10)}})
 	return s, true
+}
+
+// Digest is the listing's digest spec/WriteTrace.lean computes: FNV-1a 64 over the entries sorted by
+// key, each as the key's byte length, a colon, the key, the value's byte length, a colon, the value.
+func Digest(m map[string]string) string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	h := fnv.New64a()
+	for _, k := range keys {
+		fmt.Fprintf(h, "%d:%s%d:%s", len(k), k, len(m[k]), m[k])
+	}
+	return fmt.Sprintf("%016x", h.Sum64())
 }
 
 func (n *Node) roles() map[string]string {
@@ -559,47 +579,49 @@ func (n *Node) Put(ctx context.Context, requestID, key, value, propose string) (
 			return nil, 0, "", e
 		}
 		if done, found := n.Store.FindCommittedRequest(requestID); found {
-			m, e := n.applied(ctx, done) // a retried request: its write is already chosen
+			m, _, e := n.applied(ctx, done) // a retried request: its write is already chosen
 			return m, done, "", e
 		}
 		entries, _ := n.Store.Entries()
 		if _, exists := entries[key]; !exists && len(entries) >= 10000 {
 			return nil, 0, "", errors.New("database key capacity reached")
 		}
-		slot, ok := n.slot(b)
+		v := Value{Key: key, Value: value, RequestID: requestID}
+		slot, ok := n.slot(b, v, w)
 		if !ok {
 			continue
 		}
-		v := Value{Key: key, Value: value, RequestID: requestID}
 		if e = n.replicate(b, slot, v, w); e != nil {
 			n.resign(b) // the next attempt's takeover fills this slot
 			last = e
 			continue
 		}
-		m, e := n.applied(ctx, slot)
+		m, last, e := n.applied(ctx, slot)
 		if e != nil {
 			return nil, 0, "", e
 		}
-		res := w.emit(trace.Event{Label: "PutResult", From: "Kv0", To: "Web", Cause: propose, Fields: map[string]any{"requestId": requestID, "success": true}})
+		res := w.emit(trace.Event{Label: "PutResult", From: "Kv0", To: "Web", Cause: propose, Fields: map[string]any{
+			"requestId": requestID, "success": true, "slot": strconv.FormatUint(slot, 10),
+			"committed": strconv.FormatUint(last, 10), "store": Digest(m)}})
 		return m, slot, res, nil
 	}
 	return nil, 0, "", fmt.Errorf("write failed: %w", last)
 }
 
-// applied waits until the committed prefix reaches slot and answers its listing, so a write's answer
-// lists its own write. A lower slot still in flight commits or fails within its call's deadline; when
+// applied waits until the committed prefix reaches slot and answers its listing and the prefix's last
+// slot, so a write's answer lists its own write. A lower slot still in flight commits or fails within its call's deadline; when
 // it fails this replica resigns, and taking over again fills it.
-func (n *Node) applied(ctx context.Context, slot uint64) (map[string]string, error) {
+func (n *Node) applied(ctx context.Context, slot uint64) (map[string]string, uint64, error) {
 	for {
 		m, last := n.Store.Entries()
 		if last >= slot {
-			return m, nil
+			return m, last, nil
 		}
 		if ctx.Err() != nil {
-			return nil, fmt.Errorf("slot %d committed, but a lower slot is not yet: %w", slot, ctx.Err())
+			return nil, 0, fmt.Errorf("slot %d committed, but a lower slot is not yet: %w", slot, ctx.Err())
 		}
 		if _, e := n.lead(); e != nil {
-			return nil, e
+			return nil, 0, e
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
