@@ -18,10 +18,12 @@ DEP_dot_brew := graphviz
 
 # Canonical LeanFM project check: compiles spec/Requirements.lean and
 # spec/Implementation.lean in the sandbox, validates both and the proto,
-# and derives spec/tasks.json.
+# derives spec/tasks.json, and builds spec/WriteRefines.lean, the refinement proof.
 spec-check:
 	cd $(LEANFM) && python3 scripts/spec_check.py $(CURDIR) \
 	  Project.Requirements.requirements Project.Implementation.implementation
+# the leader's write handler refines a key-value store: the proof is checked by building it
+	lake build -q spec.WriteRefines
 
 # Diagrams and SVGs derived from the requirements, written to renders/.
 views: need-views

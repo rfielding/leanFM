@@ -138,6 +138,21 @@ result are hidden. LeanFM decides it over the product of the two protocols'
 states. This is safety only: that the answer does come is the separate
 requirement ``Every write is answered''.
 
+The refinement above is over messages. \texttt{spec/WriteRefines.lean} goes
+one level down, to the leader's state, as a TLA+ refinement mapping does.
+The leader holds a log of proposed writes, the durable acceptances of each
+slot, and how many slots it has answered. Its steps are \texttt{Propose},
+a \texttt{DurableAccepted} and \texttt{PutResult}. The store the browser
+sees is what the answered slots write, in slot order: proposing and
+accepting leave it as it is, and answering writes one key. Lean's kernel
+checks that every behavior of the leader, read this way, is a behavior of a
+key-value store, and that every answered slot has two durable acceptances.
+A leader that answers before two acceptances still writes the same store,
+so the store cannot tell the difference; the invariant can, and the file
+proves that such a leader reaches a slot answered with one acceptance. The
+proof is about a model of the handler: the Go code is held to
+\texttt{QuorumWrite} by its logs, not by this proof.
+
 Where a requirement has the shape ``whenever $p$, then $q$'', it is written
 as strong implication, \texttt{(stronglyImplies p q)}: $p$ can happen, and
 every time it does, $q$ follows. A plain implication would also pass if $p$

@@ -13,6 +13,7 @@ import LeanFM.Characterization
 import LeanFM.UiModel
 import LeanFM.Artifacts
 import LeanFM.Logic
+import LeanFM.Refinement
 import LeanFM.Overlay
 import LeanFM.LLMGenerated.Requirements
 import LeanFM.LLMGenerated.RenderSpec
