@@ -186,22 +186,23 @@ except ours, at the play point. Each player's losses grow by exactly the stones 
 left the board.
 
 \begin{lstlisting}[language=Lean]
--- from projects/GoServer/spec/BoardChecks.lean
-#guard checkLaws 2 2 == (200, 0)
-#guard checkLaws 2 3 == (624, 0)
-#guard checkLaws 2 4 == (1424, 0)
-#guard checkLaws 3 2 == (89926, 0)
+-- from projects/GoServer/spec/EngineProofs.lean
+theorem move_laws_hold : MoveLawsHold := by
 \end{lstlisting}
 
-\noindent Each line checks every valid position, player to move and legal stone of a board size and
-number of players, and counts the cases, so zero failures is not zero cases. This is exhaustive
-testing by evaluation, so its standing is tested, not proved. Beyond these sizes the five facts are
-the conjecture \texttt{MoveLawsHold}, stated and assumed by no theorem. Proving them means loop
-invariants for the search, which is the next proof to write.
+\noindent \texttt{MoveLawsHold} states the five facts for the engine's search, on
+every well-formed position: the board has its border intact and there is one
+loss count per player. The theorem proves them for every board size and number
+of players, with no search over boards. Two files carry the proof.
+\texttt{spec/BoardProofs.lean} proves the rules' own laws. A group is exactly the
+stones of its colour joined through neighbours. Another player's stones are
+captured, judged before anything is removed, and the mover's only when nothing
+was captured. \texttt{spec/EngineProofs.lean} proves the search gives the same
+position as \texttt{play}, by loop invariants for the scratch board.
 
-The checks run in about fifteen seconds, because each search visits each stone of its group once.
-That is the preface's two costs at the smallest scale: how a specification is written decides what
-can be checked.
+The well-formedness is needed. A board stored with a stone on its border lets a
+move capture that stone, and the border changes. Lean finds the case as soon as
+the proof needs the border to hold only border.
 
 \section{Exploring the handler, as TLC does}
 

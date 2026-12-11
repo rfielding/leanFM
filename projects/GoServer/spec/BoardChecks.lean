@@ -165,7 +165,7 @@ the engine's `place`:
 spec/EngineProofs.lean proves them for every board size and number of players (`move_laws_hold`),
 from `place_eq_play` (the engine is the rules) and spec/BoardProofs.lean's laws of `play`. The
 well-formedness is needed: a stone stored on the border is captured like any other, and the border
-changes. The counts below run the laws on every case of small boards, as quick tests. -/
+changes. -/
 
 /-- The playable points, as (column, row) on the stored board. -/
 def points (n : Nat) : List (Nat × Nat) :=
@@ -200,33 +200,6 @@ def MoveLawsHold : Prop :=
   ∀ (n k : Nat) (s : State n k) (x y : Fin n),
     s.board = tabulate n (fun p => get s.board p.1 p.2) → s.losses.size = k →
     valid n s.board = true → legal s (.place x y) → lawsHold s (x.val + 1) (y.val + 1) = true
-
-/-- Every board of side `n` for `k` players. -/
-def boards (n k : Nat) : List (Board k) :=
-  let vals : List (Cell k) := .empty :: (List.finRange k).map .stone
-  (points n).foldl (fun acc (x, y) => acc.flatMap fun b => vals.map fun v => put b x y v)
-    [emptyBoard n k]
-
-/-- Over every (position, mover, point) case of side `n` and `k` players: how many there are, and
-how many fail `ok`. -/
-def countCases (n k : Nat) (ok : State n k → Nat → Nat → Bool) : Nat × Nat :=
-  (boards n k).foldl (fun acc b =>
-    if !valid n b then acc else
-    (List.finRange k).foldl (fun acc t =>
-      let s : State n k := { board := b, losses := Array.replicate k 0, toMove := t,
-                             passed := Array.replicate k false }
-      (points n).foldl (fun (cases, breaks) (x, y) =>
-        if get b x y != .empty then (cases, breaks)
-        else (cases + 1, if ok s x y then breaks else breaks + 1)) acc) acc) (0, 0)
-
-/-- The cases, and how many break a law. -/
-def checkLaws (n k : Nat) : Nat × Nat := countCases n k lawsHold
-
--- Every valid position, mover and legal placement of each size: many cases, no law broken.
-#guard checkLaws 2 2 == (200, 0)
-#guard checkLaws 2 3 == (624, 0)
-#guard checkLaws 2 4 == (1424, 0)
-#guard checkLaws 3 2 == (89926, 0)
 
 /-- The specification refines itself, read through the identity. -/
 theorem play_refines : Refines (n := n) (k := k) id (start n k) play legal :=

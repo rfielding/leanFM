@@ -84,7 +84,7 @@
 <title>LeanFM.Logic</title>
 <path fill="#bfdbfe" stroke="#000000" stroke-width="1.4" d="M608.5,-170C608.5,-170 524.5,-170 524.5,-170 518.5,-170 512.5,-164 512.5,-158 512.5,-158 512.5,-140 512.5,-140 512.5,-134 518.5,-128 524.5,-128 524.5,-128 608.5,-128 608.5,-128 614.5,-128 620.5,-134 620.5,-140 620.5,-140 620.5,-158 620.5,-158 620.5,-164 614.5,-170 608.5,-170"/>
 <text text-anchor="middle" x="566.5" y="-154" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">Logic</text>
-<text text-anchor="middle" x="566.5" y="-137" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈4000 lines</text>
+<text text-anchor="middle" x="566.5" y="-137" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈4300 lines</text>
 </g>
 <!-- LeanFM.Logic&#45;&gt;LeanFM.Artifacts -->
 <g id="edge16" class="edge">
@@ -235,7 +235,7 @@
 <title>LeanFM.SessionCtl</title>
 <path fill="#bfdbfe" stroke="#000000" stroke-width="1.4" d="M590.5,-362C590.5,-362 506.5,-362 506.5,-362 500.5,-362 494.5,-356 494.5,-350 494.5,-350 494.5,-332 494.5,-332 494.5,-326 500.5,-320 506.5,-320 506.5,-320 590.5,-320 590.5,-320 596.5,-320 602.5,-326 602.5,-332 602.5,-332 602.5,-350 602.5,-350 602.5,-356 596.5,-362 590.5,-362"/>
 <text text-anchor="middle" x="548.5" y="-346" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">SessionCtl</text>
-<text text-anchor="middle" x="548.5" y="-329" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈1200 lines</text>
+<text text-anchor="middle" x="548.5" y="-329" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈1300 lines</text>
 </g>
 <!-- LeanFM.SessionCtl&#45;&gt;LeanFM.Logic -->
 <g id="edge40" class="edge">
@@ -360,7 +360,7 @@
 <title>LeanFM.SessionTools</title>
 <path fill="#bfdbfe" stroke="#000000" stroke-width="1.4" d="M374.5,-618C374.5,-618 288.5,-618 288.5,-618 282.5,-618 276.5,-612 276.5,-606 276.5,-606 276.5,-588 276.5,-588 276.5,-582 282.5,-576 288.5,-576 288.5,-576 374.5,-576 374.5,-576 380.5,-576 386.5,-582 386.5,-588 386.5,-588 386.5,-606 386.5,-606 386.5,-612 380.5,-618 374.5,-618"/>
 <text text-anchor="middle" x="331.5" y="-602" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">SessionTools</text>
-<text text-anchor="middle" x="331.5" y="-585" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈4800 lines</text>
+<text text-anchor="middle" x="331.5" y="-585" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#000000">≈5100 lines</text>
 </g>
 <!-- LeanFM.SessionTools&#45;&gt;LeanFM.Session.SkeletonTs -->
 <g id="edge43" class="edge">

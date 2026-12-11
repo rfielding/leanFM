@@ -21,23 +21,23 @@ subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#
   "LeanFM.ServerLogs" [label="ServerLogs
 ≈400 lines", fillcolor="#bbf7d0"];
   "LeanFM.Session" [label="Session
-≈16000 lines", fillcolor="#bfdbfe"];
+≈16200 lines", fillcolor="#bfdbfe"];
   "LeanFM.StreamStats" [label="StreamStats
 ≈300 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.Logic" [label="Logic
-≈4000 lines", fillcolor="#bfdbfe"];
+≈4300 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_4 { rank=same; "level 4" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.LLMGenerated" [label="LLMGenerated
 ≈2600 lines", fillcolor="#fde68a"];
   "LeanFM.SessionCtl" [label="SessionCtl
-≈1200 lines", fillcolor="#bfdbfe"];
+≈1300 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-≈4800 lines", fillcolor="#bfdbfe"];
+≈5100 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_6 { rank=same; "level 6" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.RequirementCtl" [label="RequirementCtl
