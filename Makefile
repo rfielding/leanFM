@@ -126,7 +126,7 @@ stop:
 
 # The long tier (clause selfhost.build.changed-tests): CI runs its steps on every push with
 # make check-steps, which skips only the tool check, since CI installs just what the steps use.
-CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams skeleton-check mdp-example-check paxos-check goserver-check projects-spec-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
+CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams skeleton-check mdp-example-check paxos-check goserver-check projects-spec-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check python-session-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
 check: needs-check $(CHECK_STEPS)
 .PHONY: check-steps
 check-steps: $(CHECK_STEPS)
@@ -549,6 +549,12 @@ clean:
 .PHONY: sandbox-check
 sandbox-check:
 	python3 scripts/sandbox_check.py
+
+# The session-type language compiled to CTL in one standard-library Python file, against the
+# verdicts recorded from session_ctl (clause selfhost.session.python).
+.PHONY: python-session-check
+python-session-check:
+	python3 -I python/session_ctl.py --self-test
 
 # A second CTL checker of the six constructors, in Python, against LeanFM.CTL.label
 # (clause selfhost.mcp.logic.checker).

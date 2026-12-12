@@ -270,6 +270,19 @@ selected event as JSON.*
 The full list, with every argument, is generated into the book's chapter *Asking LeanFM* from the
 server's own tool list.
 
+### The language in Python
+
+`python/session_ctl.py` is a second implementation of the session-type language. It is one file
+that uses only Python's standard library, and it needs no Lean. It reads a protocol text and
+compiles one session to CTL: the state graph, the checker model, and one transition rule per
+typestate. It decides formulas as `session_ctl` does.
+
+```sh
+python3 -I python/session_ctl.py compile examples/sessions/PlaceOrder.leanfm
+python3 -I python/session_ctl.py check examples/sessions/PlaceOrder.leanfm "(never (on SoldOut))"
+python3 -I python/session_ctl.py --self-test    # the verdicts recorded from session_ctl
+```
+
 ---
 
 ## Videos

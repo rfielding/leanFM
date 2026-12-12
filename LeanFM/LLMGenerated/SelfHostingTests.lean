@@ -11,7 +11,7 @@ open LeanFM.LLMGenerated.SelfHosting
 example : errors = [] := by native_decide
 example : spec.tasks.length = 2 := by native_decide
 example : spec.messages.length = 14 := by native_decide
-example : clauses.length = 239 := by native_decide
+example : clauses.length = 240 := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.logic.fairness" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.session.refines" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.logic.refinement-mapping" = true := by native_decide
@@ -42,7 +42,7 @@ example : LeanFM.LLMGenerated.McpLogicImplementation.errors = [] := by native_de
 -- every logic clause is implemented, knows, protocol, reassembly and the view included
 example : (clauses.filter (fun c => c.id.startsWith "selfhost.mcp.logic." && c.status == "implemented")).length = 25 := by native_decide
 -- the session-type library is specified, and every clause has a decision and a test
-example : (clauses.filter (fun c => c.id.startsWith "selfhost.session.")).length = 102 := by native_decide
+example : (clauses.filter (fun c => c.id.startsWith "selfhost.session.")).length = 103 := by native_decide
 example : LeanFM.LLMGenerated.SessionImplementation.errors = [] := by native_decide
 -- the session tools, their view and its navigator are specified and implemented
 example : (clauses.filter (fun c => c.id.startsWith "selfhost.mcp.session." && c.status == "implemented")).length = 5 := by native_decide
