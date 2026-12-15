@@ -1,5 +1,5 @@
 \begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize,breaklines=true]
-PlaceOrder: 12 properties suggested from the protocol, 10 proved; pass one as formula to decide it with its path
+PlaceOrder: 12 properties suggested from the protocol, 9 proved; pass one as formula to decide it with its path
 
 proved: Every session can still end from every state it reaches (no trap)
   always possibly stop
@@ -15,6 +15,9 @@ proved: Every session starts with CreateOrder
 
 disproved: No secret is ever sent
   always ¬secret
+
+disproved: No secret is ever sent to a role its sender has not verified
+  always ¬(secret ∧ ¬identified(receiver))
 
 proved: No secret ever reaches Client
   always ¬secret →Client
@@ -33,7 +36,4 @@ proved: Every Pay is answered (Receipt or PaymentDeclined) before the session en
 
 proved: Pay can happen, and every Pay is eventually answered
   Pay ⇒ inevitably (Receipt ∨ PaymentDeclined)
-
-proved: No Receipt or PaymentDeclined before a Pay
-  ¬(¬Pay someUntil (Receipt ∨ PaymentDeclined))
 \end{lstlisting}

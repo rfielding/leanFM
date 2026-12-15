@@ -53,6 +53,10 @@ def _root_.LeanFM.Session.Global.suggest (g : Global String) (roles : List Strin
     if carrying.isEmpty then [] else
       let receivers := (carrying.map (·.dst)).eraseDups
       ("No secret is ever sent", one "AG" (one "not" (secret []))) ::
+        -- the guarantee that no secret goes to a role its sender has not verified (selfhost.session.tls)
+        ("No secret is ever sent to a role its sender has not verified",
+          one "AG" (one "not" (Json.mkObj [("and", Json.arr #[secret [],
+            one "not" (Json.mkObj [("identified", Json.str "receiver")])])]))) ::
         ((roles.filter (!receivers.contains ·)).map fun r =>
           (s!"No secret ever reaches {r}", one "AG" (one "not" (secret [("to", r)]))))
   -- calls: one set per request label, its responses being every label that answers it

@@ -97,7 +97,7 @@
 <title>LeanFM.Session</title>
 <path fill="#172554" stroke="#e5e7eb" stroke-width="1.4" d="M635.5,-170C635.5,-170 541.5,-170 541.5,-170 535.5,-170 529.5,-164 529.5,-158 529.5,-158 529.5,-140 529.5,-140 529.5,-134 535.5,-128 541.5,-128 541.5,-128 635.5,-128 635.5,-128 641.5,-128 647.5,-134 647.5,-140 647.5,-140 647.5,-158 647.5,-158 647.5,-164 641.5,-170 635.5,-170"/>
 <text text-anchor="middle" x="588.5" y="-154" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">Session</text>
-<text text-anchor="middle" x="588.5" y="-137" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈16200 lines</text>
+<text text-anchor="middle" x="588.5" y="-137" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈16300 lines</text>
 </g>
 <!-- LeanFM.Session&#45;&gt;LeanFM.Artifacts -->
 <g id="edge25" class="edge">
@@ -135,7 +135,7 @@
 <title>LeanFM.Logic</title>
 <path fill="#172554" stroke="#e5e7eb" stroke-width="1.4" d="M630.5,-234C630.5,-234 546.5,-234 546.5,-234 540.5,-234 534.5,-228 534.5,-222 534.5,-222 534.5,-204 534.5,-204 534.5,-198 540.5,-192 546.5,-192 546.5,-192 630.5,-192 630.5,-192 636.5,-192 642.5,-198 642.5,-204 642.5,-204 642.5,-222 642.5,-222 642.5,-228 636.5,-234 630.5,-234"/>
 <text text-anchor="middle" x="588.5" y="-218" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">Logic</text>
-<text text-anchor="middle" x="588.5" y="-201" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈4300 lines</text>
+<text text-anchor="middle" x="588.5" y="-201" font-family="Helvetica,sans-Serif" font-size="15.00" fill="#e5e7eb">≈4400 lines</text>
 </g>
 <!-- LeanFM.Logic&#45;&gt;LeanFM.Session -->
 <g id="edge15" class="edge">

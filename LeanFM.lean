@@ -38,6 +38,7 @@ import LeanFM.SessionCtl.FaithfulTests
 import LeanFM.SessionCtl.InstanceTests
 import LeanFM.Session.DeploymentTests
 import LeanFM.Session.RealizableTests
+import LeanFM.Session.TlsTests
 import LeanFM.SessionCtl.GroupTests
 import LeanFM.Session.VersionTests
 import LeanFM.Session.ExploreTests

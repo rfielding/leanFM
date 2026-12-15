@@ -238,8 +238,10 @@ def stmt : Parser := { fn := stmtFn, info := (alternatives skip).info }
 
 /-! ## Protocols, requirements, structures, files -/
 
-/-- A role, with its inbox size where the protocol gives one: `Api[8]` (selfhost.session.buffers). -/
-def protocolRole : Parser := node `LeanFM.Session.Grammar.protocolRole (identP >> optionalP ("[" >> numLitP >> "]"))
+/-- A role, with its inbox size where the protocol gives one: `Api[8]` (selfhost.session.buffers), and
+the TLS it demands of whoever connects: `Api tls` or `Api mtls` (selfhost.session.tls). -/
+def protocolRole : Parser := node `LeanFM.Session.Grammar.protocolRole
+  (identP >> optionalP ("[" >> numLitP >> "]") >> optionalP (W "tls" <|> W "mtls"))
 
 def protocolBody : Parser := node `LeanFM.Session.Grammar.protocolBody
   ("protocol " >> identP >> "(" >> sepByP protocolRole "," >> ")" >> optionalP (W "version" >> numLitP) >>

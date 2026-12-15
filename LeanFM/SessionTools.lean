@@ -323,9 +323,9 @@ partial def stmt (roles : List String) (j : Json) : W Stmt := do
   return .event "?" ""
 end
 
-def write (name : String) (roles : List String) (steps : List Json) : String :=
+def write (name : String) (roles : List String) (steps : List Json) (transport : List (String × String) := []) : String :=
   let (body, defs) := (stmts roles steps).run []
-  LeanFM.Session.Text.write (defs ++ [{ name, roles, body }])
+  LeanFM.Session.Text.write (defs ++ [{ name, roles, body, transport }])
 
 end ToText
 
@@ -462,8 +462,8 @@ def parseProtocol (args0 : Json) : Except String Protocol := do
     | .error _ => throw "lean is required: LeanFM protocol text such as protocol PingPong (A, B) { p: Ping from A to B; Pong from B to A cause p; }; read leanfm://language/session-reference"
   if p.getStr?.isOk then
     throw "protocol is the JSON form {name?, roles, steps, types?}; put LeanFM protocol text in lean instead"
-  let extra := (keysOf p).filter (!["name", "roles", "steps", "types"].contains ·)
-  if !extra.isEmpty then throw s!"protocol has unknown keys {extra}; allowed: name, roles, steps, types"
+  let extra := (keysOf p).filter (!["name", "roles", "steps", "types", "transport"].contains ·)
+  if !extra.isEmpty then throw s!"protocol has unknown keys {extra}; allowed: name, roles, steps, types, transport"
   let typesText ← jsonTypesText (p.getObjValD "types")
   let name := (p.getObjValAs? String "name").toOption.getD "Protocol"
   let lim := Text.limitsOf args
@@ -481,9 +481,19 @@ def parseProtocol (args0 : Json) : Except String Protocol := do
   let js ← match p.getObjVal? "steps" with
     | .ok (.arr a) => pure a.toList
     | _ => throw "steps must be an array of steps"
+  -- the TLS each role demands (selfhost.session.tls): {Role: tls or mtls}
+  let transport ← match p.getObjVal? "transport" with
+    | .ok (.obj kvs) => kvs.toList.mapM fun (r, v) => do
+      if !roles.contains r then throw s!"transport names {r}, which is not one of the roles"
+      match v.getStr? with
+      | .ok w => if w == "tls" || w == "mtls" then pure (r, w) else throw s!"transport of {r} is tls or mtls, not {w.take 40}"
+      | .error _ => throw s!"transport of {r} is the string tls or mtls"
+    | .ok _ => throw "transport is an object {Role: \"tls\" or \"mtls\"}"
+    | .error _ => pure []
   let (global, count) ← (steps { roles, lim } js).run 0
+  let global := Global.withTransport transport global
   -- the echoed text is a whole Lean file (selfhost.session.lean-syntax)
-  let text := Text.header ++ typesText ++ ToText.write name roles js
+  let text := Text.header ++ typesText ++ ToText.write name roles js transport
   let parsed ← Text.parse text (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes") (lim := Text.limitsOf args)
   return { name, roles, global, steps := count, lean := text, generative := ← generativeLayer parsed.body roles args, types := parsed.types, keys := parsed.keys, linkTargets := parsed.linkTargets, parentLinks := parsed.parentLinks, identityNotes := parsed.identityNotes }
 
@@ -3908,6 +3918,16 @@ A role may carry its inbox size, `protocol Shop (Client, Api[8], Bank[2])`: a FI
 nothing, 0 to 64 messages, 0 (a rendezvous) when no size is given. Only `session_realizable` reads
 sizes: it checks what a deployment of independent roles with those inboxes can do against the
 protocol, and reports an order the protocol does not allow or a deadlock.
+
+A role that accepts messages may demand TLS: `protocol Login (Client, Server tls, Db mtls)`. Over
+`tls`, whoever connects has verified the role; over `mtls`, the role has verified whoever connects as
+well. A role with neither is verified by nobody, the default. A message travels on a connection its
+sender opens, except a reply (its cause is a message from its receiver to its sender), which travels
+back on that message's connection. The atoms `(identified receiver)` and `(identified sender)` say,
+just after a message, whether its sender has verified its receiver and its receiver its sender. Has a
+secret ever gone to a role its sender has not verified? `(possibly (and (secret) (not (identified
+receiver))))`; the guarantee that none does is `(never (and (secret) (not (identified receiver))))`.
+In the JSON form, `\"transport\": {\"Server\": \"tls\"}`.
 
 Write several protocols in one text to include one in another; the last protocol is the one
 checked. Names are Lean identifiers (`«two words»` works). `--` and `/- -/` comments are allowed.

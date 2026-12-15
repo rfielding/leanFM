@@ -210,6 +210,8 @@ def read_protocol(r):
             r.sym("[")
             r.number()
             r.sym("]")
+        if r.is_word("tls") or r.is_word("mtls"):  # the TLS it demands: read by (identified ...) only
+            r.take()
         if r.is_sym(","):
             r.sym(",")
     r.sym(")")
@@ -872,12 +874,12 @@ BINARY = {"implies", "stronglyImplies", "ifEver", "leadsTo", "precedes", "weakly
           "EU", "AU", "EW", "AW"}
 REFUSED = {"at", "where", "claimed", "crashed", "lost", "down", "secret", "knowsThat", "fairly",
            "stronglyFairly", "can", "permitted", "forbidden", "obliged", "derives", "field",
-           "predicate", "derived", "knows"}
+           "predicate", "derived", "knows", "identified"}
 
 
 def refuse_op(op):
     if op in REFUSED:
-        raise Refused(f"{op} is outside the observable fragment this implementation reads")
+        raise Refused(f"{op} is not among the operators this implementation reads")
     if op in ("after", "terminal"):
         raise Refused(f"{op} is a retired word: write on, or stop")
     raise Refused(f"unknown operator {op!r}")
@@ -1524,6 +1526,7 @@ def refusals():
     text = "protocol P (A, B) { q: Ask from A to B; Answer from B to A cause q; }"
     out = []
     for f, word in [("(knowsThat A (on Ask))", "knowsThat"), ('{"secret": {}}', "secret"),
+                    ("(identified receiver)", "identified"),
                     ("(at s0)", "at"), ("(after Ask)", "after")]:
         try:
             check_text(text, f)

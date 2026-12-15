@@ -75,6 +75,11 @@ structure Interaction (R : Type) where
   /-- handled by (selfhost.session.handler-binding): the Lean function the receiving role handles
   this message with; the protocol's elaboration checks its type, and no rule of the protocol reads it -/
   handler : Option String := none
+  /-- the sender has verified the receiver's identity on the connection this message travels on
+  (selfhost.session.tls): set by Global.withTransport from the TLS the roles demand -/
+  verifiedReceiver : Bool := false
+  /-- the receiver has verified the sender's identity on that connection (selfhost.session.tls) -/
+  verifiedSender : Bool := false
   deriving Repr
 
 inductive Global (R : Type) where
@@ -618,6 +623,50 @@ partial def toGrammarExpr [ToString R] (task : String) : Global R → GrammarExp
   | .box _ b k => toGrammarExpr task (andThen b k)
   | .var _ => .empty
   | .done => .empty
+
+/-! ## Who has verified whom (selfhost.session.tls) -/
+
+/-- Every message id with its sender and receiver, in the order written. -/
+partial def idEnds : Global String → List (String × String × String)
+  | .msg i k => (match i.id with | some x => [(x, i.src, i.dst)] | none => []) ++ idEnds k
+  | .act _ _ k => idEnds k
+  | .choice bs k | .par bs k | .join _ bs k => bs.flatMap idEnds ++ idEnds k
+  | .loop _ b => idEnds b
+  | .sessions b k | .box _ b k => idEnds b ++ idEnds k
+  | .var _ | .done => []
+
+/-- Each message marked with who has verified whom, from the TLS each role demands (`tls` or
+`mtls`; none when it is not listed). A message travels on a connection its sender opens to its
+receiver, except a reply: one whose cause names a message from its receiver to its sender travels
+back on that message's connection. On a connection the opener has verified the acceptor when the
+acceptor demands tls or mtls, and the acceptor has verified the opener when it demands mtls. -/
+partial def withTransport (transport : List (String × String)) (g : Global String) : Global String :=
+  let ends := idEnds g
+  let demands (r : String) : String := (transport.lookup r).getD ""
+  let mark (i : Interaction String) : Interaction String :=
+    let reply : Bool := match i.cause with
+      | some c => match ends.find? (·.1 == c) with
+        | some (_, a, b) => a == i.dst && b == i.src
+        | none => false
+      | none => false
+    -- the opener and the acceptor of the connection this message travels on
+    let acceptor : String := if reply then i.src else i.dst
+    let openerSees : Bool := demands acceptor == "tls" || demands acceptor == "mtls"
+    let acceptorSees : Bool := demands acceptor == "mtls"
+    let senderSees : Bool := if reply then acceptorSees else openerSees
+    let receiverSees : Bool := if reply then openerSees else acceptorSees
+    { i with verifiedReceiver := senderSees, verifiedSender := receiverSees }
+  let rec go : Global String → Global String
+    | .msg i k => .msg (mark i) (go k)
+    | .act r l k => .act r l (go k)
+    | .choice bs k => .choice (bs.map go) (go k)
+    | .par bs k => .par (bs.map go) (go k)
+    | .join n bs k => .join n (bs.map go) (go k)
+    | .loop n b => .loop n (go b)
+    | .sessions b k => .sessions (go b) (go k)
+    | .box n b k => .box n (go b) (go k)
+    | other => other
+  if transport.isEmpty then g else go g
 
 end Global
 end LeanFM.Session

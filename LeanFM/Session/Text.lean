@@ -83,6 +83,9 @@ structure Def where
   givens : List String := []
   /-- inbox sizes, `Api[8]`; a role not listed has size 0 (selfhost.session.buffers) -/
   buffers : List (String × Nat) := []
+  /-- the TLS each role demands of whoever connects, `tls` or `mtls`; a role not listed demands
+  none (selfhost.session.tls) -/
+  transport : List (String × String) := []
   /-- the body as written, bounded loops not expanded: for drawing only (selfhost.session.rec.bounded) -/
   folded : List Stmt := []
   deriving Inhabited
@@ -977,6 +980,12 @@ def protocolDef (body : Syntax) : R Def := do
       if k > 64 then failAt n "an inbox holds 0 to 64 messages"
       bufs := bufs ++ [(← name d[0] "a role", k)]
     | _ => pure ()
+  -- the TLS a role demands (selfhost.session.tls): the grammar admits only tls and mtls
+  let mut transport : List (String × String) := []
+  for d in decls do
+    match d[2].getArgs with
+    | #[w] => transport := transport ++ [(← name d[0] "a role", if w.isAtom then w.getAtomVal else w.getId.toString)]
+    | _ => pure ()
   if rs.isEmpty then failAt body "a protocol needs at least one role"
   if rs.length > (← get).lim.maxRoles then failAt body s!"a protocol has at most {(← get).lim.maxRoles} roles; {CallLimits.raise "protocolRoles" (← get).lim.maxRoles}"
   if rs.eraseDups.length != rs.length then failAt body "role names must be distinct"
@@ -997,7 +1006,7 @@ def protocolDef (body : Syntax) : R Def := do
   let gs := groupNames b
   if let some g := gs.find? (fun g => (gs.filter (· == g)).length > 1) then
     failAt body s!"protocol {pname} has two groups named {g}; name each group once"
-  return { name := pname, roles := rs, body := unroll b, version, givens := gv, buffers := bufs, folded := b }
+  return { name := pname, roles := rs, body := unroll b, version, givens := gv, buffers := bufs, transport, folded := b }
 
 /-- A word the grammar matched with `W`: an atom, or an identifier when the word is not reserved. -/
 def word (stx : Lean.Syntax) : String := if stx.isAtom then stx.getAtomVal else stx.getId.toString
@@ -1478,6 +1487,8 @@ structure Parsed where
   parentLinks : List (String × String) := []
   /-- the main protocol's inbox sizes (selfhost.session.buffers) -/
   buffers : List (String × Nat) := []
+  /-- the TLS each role of the main protocol demands (selfhost.session.tls) -/
+  transport : List (String × String) := []
   /-- sessions bodies whose copies cannot be told apart, each with its fix (selfhost.session.identity.scopes) -/
   identityNotes : List String := []
   /-- the labels of every protocol in the text, the main one's and the earlier ones' -/
@@ -1858,10 +1869,10 @@ def parse (text : String) (types : Option Types.Env := none) (mainName : Option 
       let gi <- if i + 1 == defs.length then pure g else builtAt i
       pure (defs[i]!.version, defs[i]!.roles, gi)
     return some (nm, vs)
-  return { name := main.name, roles := main.roles, global := withEchoes env g, steps := n, body := main.body,
+  return { name := main.name, roles := main.roles, global := Global.withTransport main.transport (withEchoes env g), steps := n, body := main.body,
            requires := st.requires.toList, types := env, keys := st.keys.toList, linkTargets := targets, parentLinks, identityNotes,
            allLabels := dedupe (defs.flatMap fun d => labelsOf d.body), systems := st.systems.toList,
-           version := main.version, versioned, buffers := main.buffers,
+           version := main.version, versioned, buffers := main.buffers, transport := main.transport,
            display := if hasBounded main.folded then ((build ctx (foldForDrawing main.folded)).run' 0).toOption else none }
 
 /-! ## Writing -/
@@ -1979,7 +1990,8 @@ partial def writeStmt (ind : String) : Stmt → List String
 end
 
 def Def.write (d : Def) : String :=
-  "\n".intercalate (s!"protocol {showIdent d.name} ({", ".intercalate (d.roles.map showIdent)}){if d.version == 0 then "" else s!" version {d.version}"}{if d.givens.isEmpty then "" else " given " ++ " ".intercalate (d.givens.map showIdent)} \{" ::
+  let role (r : String) : String := showIdent r ++ ((d.transport.lookup r).map (" " ++ ·)).getD ""
+  "\n".intercalate (s!"protocol {showIdent d.name} ({", ".intercalate (d.roles.map role)}){if d.version == 0 then "" else s!" version {d.version}"}{if d.givens.isEmpty then "" else " given " ++ " ".intercalate (d.givens.map showIdent)} \{" ::
     writeStmts "  " d.body ++ ["}"])
 
 /-- Protocol text for definitions, earlier ones first. -/

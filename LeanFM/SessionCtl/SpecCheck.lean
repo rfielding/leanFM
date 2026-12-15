@@ -98,7 +98,10 @@ def _root_.LeanFM.Session.StateGraph.draft (graph : StateGraph) (name : String) 
       (if secrets.isEmpty then [] else [("secrets", Json.arr (secrets.map Json.str).toArray)]) ++
       (if wheres.isEmpty then [] else [("wheres", Json.arr (wheres.map Json.str).toArray)]) ++
       -- a breach message (selfhost.logic.deontic): the atom violated holds after it
-      (if n.breach then [("breach", Json.bool true)] else []))
+      (if n.breach then [("breach", Json.bool true)] else []) ++
+      -- who has verified whom (selfhost.session.tls): the atom identified holds after it
+      (let who := (if n.verifiedReceiver then ["receiver"] else []) ++ (if n.verifiedSender then ["sender"] else [])
+       if who.isEmpty || n.isAct then [] else [("identified", Json.arr (who.map Json.str).toArray)]))
   Json.mkObj [("id", Json.str name), ("states", Json.arr (graph.states.map Json.str).toArray),
     ("initial", "s0"), ("terminals", Json.arr (graph.terminals.map Json.str).toArray),
     ("transitions", Json.arr (graph.edges.map transition).toArray)]

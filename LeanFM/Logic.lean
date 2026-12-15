@@ -169,6 +169,9 @@ inductive Formula where
   /-- the message just delivered keeps this where conjunct, among its restrictions in their one form
   (selfhost.logic.where-atom) -/
   | whereAtom (conjunct : String)
+  /-- the step just taken was a message whose sender has verified its receiver (`receiver`), or whose
+  receiver has verified its sender (`sender`), by the TLS the roles demand (selfhost.session.tls) -/
+  | identified (which : String)
   | not (f : Formula)
   | and (fs : List Formula)
   | or (fs : List Formula)
@@ -267,6 +270,7 @@ partial def toJson : Formula → Json
   | cut k n => Json.mkObj [(k, Json.str n)]
   | secret a b f => Json.mkObj [("secret", Json.mkObj ((a.toList.map (("from", Json.str ·))) ++ (b.toList.map (("to", Json.str ·))) ++ (f.toList.map (("field", Json.str ·)))))]
   | whereAtom c => Json.mkObj [("where", Json.str c)]
+  | identified w => Json.mkObj [("identified", Json.str w)]
   | not f => Json.mkObj [("not", toJson f)]
   | and fs => Json.mkObj [("and", Json.arr (fs.map toJson).toArray)]
   | or fs => Json.mkObj [("or", Json.arr (fs.map toJson).toArray)]
@@ -297,7 +301,7 @@ partial def toJson : Formula → Json
   | fairly st ms f => Json.mkObj [(if st then "stronglyFairly" else "fairly", Json.mkObj [("messages", Json.arr (ms.map Json.str).toArray), ("formula", toJson f)])]
 
 def isAtomic : Formula → Bool
-  | tt | ff | atState _ | after _ | terminal | field .. | predicate _ | derived _ | unsupported _ | knows .. | claimed _ | cut .. | secret .. | whereAtom _ => true
+  | tt | ff | atState _ | after _ | terminal | field .. | predicate _ | derived _ | unsupported _ | knows .. | claimed _ | cut .. | secret .. | whereAtom _ | identified _ => true
   | _ => false
 
 mutual
@@ -323,6 +327,8 @@ partial def reading : Formula → String
   | secret a b f => "a secret" ++ (match f with | some x => " " ++ x | none => "") ++ " was just sent" ++
       (match a with | some x => " by " ++ x | none => "") ++ (match b with | some x => " to " ++ x | none => "")
   | whereAtom c => "the message just delivered keeps " ++ c
+  | identified w => if w == "sender" then "the message just delivered came from a sender its receiver has verified"
+      else "the message just delivered went to a receiver its sender has verified"
   | not f => "it is not the case that " ++ paren f
   | and fs => " and ".intercalate (fs.map paren)
   | or fs => " or ".intercalate (fs.map paren)
@@ -382,6 +388,7 @@ partial def symbols : Formula → String
   | secret a b f => "secret" ++ (match f with | some x => "(" ++ x ++ ")" | none => "") ++
       (if a.isNone && b.isNone then "" else " " ++ a.getD "" ++ "→" ++ b.getD "")
   | whereAtom c => "where(" ++ c ++ ")"
+  | identified w => "identified(" ++ w ++ ")"
   | not f => "¬" ++ symbolsArg f
   | and fs => " ∧ ".intercalate (fs.map symbolsArg)
   | or fs => " ∨ ".intercalate (fs.map symbolsArg)
@@ -747,6 +754,7 @@ def atomText : Formula → String
   | .secret a b f => "(secret" ++ (a.map (" from " ++ nameText ·)).getD "" ++ (b.map (" to " ++ nameText ·)).getD "" ++
       (f.map (" field " ++ nameText ·)).getD "" ++ ")"
   | .whereAtom c => s!"(where {nameText c})"
+  | .identified w => s!"(identified {w})"
   | .unsupported op => s!"({op} stop)"
   | f => nameText (reprStr f)
 
@@ -1295,6 +1303,10 @@ partial def sexprFormula (ts : Array SexprTok) (b : Bounds) (depth : Nat) : Stat
     | "after" => throw Dag.retiredAfter
     | "at" => return .atState (← nameArg ())
     | "where" => return .whereAtom (← nameArg ())
+    | "identified" =>
+      let w ← nameArg ()
+      if w == "receiver" || w == "sender" then return .identified w
+      throw s!"identified takes receiver or sender, not {(w.take 40).toString}: (identified receiver)"
     | "claimed" => return .claimed (← nameArg ())
     | "crashed" => return .cut "crashed" (← nameArg ())
     | "lost" => return .cut "lost" (← nameArg ())
@@ -1486,6 +1498,12 @@ partial def parseFormula (j : Json) (depth : Nat := 0) (bnd : Bounds := bounds) 
               | none => throw s!"secret.{k} is a string"
           return .secret (← opt "from") (← opt "to") (← opt "field")
         | _ => throw "secret takes an object {from?, to?, field?}; {} means any secret"
+      | "identified" =>
+        match str? arg with
+        | some w =>
+          if w == "receiver" || w == "sender" then return .identified w
+          throw s!"identified takes \"receiver\" or \"sender\", not {w.take 40}"
+        | none => throw "identified takes \"receiver\" or \"sender\": {\"identified\": \"receiver\"}"
       | "where" =>
         match str? arg with
         | some c => return .whereAtom (← checkString "where" c)
@@ -1570,6 +1588,9 @@ structure Transition where
   wheres : List String := []
   /-- marked breach in the protocol, for the `violated` atom (selfhost.logic.deontic) -/
   breach : Bool := false
+  /-- who has verified whom on its connection, `receiver` and `sender`, for the `identified` atom
+  (selfhost.session.tls) -/
+  identified : List String := []
 deriving Repr, Inhabited
 
 structure TaskModel where
@@ -1638,7 +1659,13 @@ def parseDraft (j : Json) (b : Bounds := bounds) : Except String TaskModel := do
         let tr : Transition := { src := ← g "src", dst := ← g "dst", message := ← g "message"
                                , sender := opt "from", receiver := opt "to", term, claim, secrets
                                , wheres
-                               , breach := (t.getObjValAs? Bool "breach").toOption.getD false }
+                               , breach := (t.getObjValAs? Bool "breach").toOption.getD false
+                               , identified := ← match (t.getObjVal? "identified").toOption with
+                                   | some j => do
+                                     let ws ← strings j "transition.identified" 2
+                                     if ws.all (fun w => w == "receiver" || w == "sender") then pure ws
+                                     else throw "transition.identified lists receiver and sender only"
+                                   | none => pure [] }
         return tr
     | some _ => throw "transitions is an array"
     | none => pure []
@@ -1765,6 +1792,8 @@ structure Node where
   wheres : List String := []
   /-- the step that reached this node was a breach (selfhost.logic.deontic) -/
   breach : Bool := false
+  /-- who had verified whom on the step that reached this node (selfhost.session.tls) -/
+  identified : List String := []
 deriving Repr, BEq, Inhabited
 
 def canonTerms (K : List LeanFM.Session.Knowledge.Msg) : List LeanFM.Session.Knowledge.Msg :=
@@ -1798,7 +1827,7 @@ def nodeKey (n : Node) : String :=
   -- most models track no knowledge and no claims: then a node is its state and last message
   -- the where conjuncts a step kept join the cheap key, so protocols with where clauses stay fast
   if n.knowledge.all (·.isEmpty) && n.claims.isEmpty && n.secrets.isEmpty then
-    s!"{n.knowledge.length}\u0001{n.state}\u0001{n.message.getD "\u0002"}\u0001{"\u0003".intercalate n.wheres}{if n.breach then "\u0004" else ""}"
+    s!"{n.knowledge.length}\u0001{n.state}\u0001{n.message.getD "\u0002"}\u0001{"\u0003".intercalate n.wheres}{if n.breach then "\u0004" else ""}\u0005{",".intercalate n.identified}"
   else reprStr n
 
 /-- Breadth-first construction; `none` when the node bound is exceeded. Transitions are indexed by
@@ -1840,7 +1869,7 @@ def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.ru
         let m : Node := { state := tr.dst, message := some tr.message, knowledge := t.learnOn tr n.knowledge, claims
                         , sender := if tr.secrets.isEmpty then none else tr.sender
                         , receiver := if tr.secrets.isEmpty then none else tr.receiver, secrets := tr.secrets
-                        , wheres := tr.wheres, breach := tr.breach }
+                        , wheres := tr.wheres, breach := tr.breach, identified := tr.identified }
         let k := nodeKey m
         match index.get? k with
         | some j =>
@@ -1987,6 +2016,7 @@ partial def satTree (m : Model) : Formula → Array Bool
       !n.secrets.isEmpty && (a.all (n.sender == some ·)) && (b.all (n.receiver == some ·)) &&
       (f.all fun x => n.secrets.any (secretPathNames x))
   | .whereAtom c => let k := normConjunct c; m.nodes.map (·.wheres.contains k)
+  | .identified w => m.nodes.map (·.identified.contains w)
   | .knows a v =>
     match m.task.knowers.findIdx? (·.1 == a) with
     | some k => m.nodes.map fun n => LeanFM.Session.Knowledge.knows (n.knowledge[k]?.getD []) v
@@ -3522,6 +3552,7 @@ def classifyAtomBody (cat : Catalog) (task : Option TaskModel) : Formula → Jso
     Json.mkObj [("atom", "claimed " ++ c), ("class", if ok then "observable" else "unknown name"),
       ("reason", if ok then "a claim made by a transition on the path" else "no transition of the task makes this claim")]
   | .secret .. => Json.mkObj [("atom", "secret"), ("class", "observable"), ("reason", "a secret field (named _secr) on the message just delivered")]
+  | .identified w => Json.mkObj [("atom", "identified " ++ w), ("class", "observable"), ("reason", "the TLS the roles demand, seen at the handshake of the connection the message just delivered travelled on")]
   | .whereAtom c => Json.mkObj [("atom", "where " ++ c), ("class", "observable"), ("reason", "a where conjunct the message just delivered keeps, in the protocol it was sent under")]
   | .knows a v =>
     let declared := task.map (·.knowers.any (·.1 == a)) |>.getD false
@@ -4227,6 +4258,7 @@ def reference : String := String.intercalate "\n"
   , "| `{\"AG\": f}` `{\"AF\": f}` `{\"EG\": f}` `{\"EF\": f}` `{\"AX\": f}` `{\"EX\": f}` | CTL unary |"
   , "| `{\"AU\": [a, b]}` `{\"EU\": [a, b]}` | a until b, and b happens |"
   , "| `{\"AW\": [a, b]}` `{\"EW\": [a, b]}` | a unless b, b need not happen |"
+  , "| `{\"identified\": \"receiver\"}` `{\"identified\": \"sender\"}` (`(identified receiver)`) | the message just delivered went to a receiver its sender has verified, or came from a sender its receiver has verified, by the TLS the protocol's roles demand (`Api tls`, `Api mtls`); a secret to an unverified role: `(possibly (and (secret) (not (identified receiver))))` |"
   , "| `\"violated\"` (bare `violated` in an s-expression) | the step just taken was marked breach in the protocol (a message written with breach before its semicolon) |"
   , "| `{\"permitted\": f}` `{\"forbidden\": f}` `{\"obliged\": f}` | over breach messages, read as the CTL they mean: permitted f is not violated EU (f and not violated), some run reaches f with no breach on the way (a possibility); forbidden f is its negation (a guarantee); obliged f is not stop AW (f or violated), f or a breach before the conversation stops (weak: a conversation that never stops is no failure) |"
   , "| `{\"knowsThat\": {\"role\": R, \"that\": f}}` | f holds at every state R cannot tell apart from this one: states joined by runs of steps R neither sends nor receives; knowledge without memory, so proved is knowledge R has, disproved may only mean R cannot be sure from what it saw since its last message; decided with one union-find pass per role; refused on a recorded run |"
