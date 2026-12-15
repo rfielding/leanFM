@@ -815,23 +815,30 @@ def projectViewTests : IO Unit := do
 (a refused sign-in retried and a loop entered again run the rest once); compiled here, as a #guard
 in SessionToolsTests took 23 s. -/
 def goServerLogsTests : IO Unit := do
-  let answers := ((List.range 6).map (· + 1)).map fun (seed : Nat) =>
-    let events := ((LeanFM.SessionTools.simulate (Json.mkObj [("example", "goserver"), ("instances", toJson (3 : Nat)),
-      ("seed", toJson seed)])).toOption.map (·.getObjValD "events")).getD Json.null
-    -- three people's logs outgrow the default argument limit, raised for this call (a limit is a warning)
-    match LeanFM.SessionTools.conform (Json.mkObj [("example", "goserver"), ("events", events),
-        ("limits", Json.mkObj [("argumentBytes", toJson (1048576 : Nat))])]) with
-    | .ok j =>
-      let v := (j.getObjValAs? String "verdict").toOption.getD "?"
-      let issues := ((j.getObjValD "issues").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)
-      -- the protocol lets a person join a game before anyone has made one (GameJoined has no
-      -- condition), so a run can name a gameId no session minted: the one problem allowed here
-      if v == "violates" && !issues.isEmpty && issues.all (fun i => (i.splitOn "but no live session minted gameId=").length == 2)
-      then "joined an unmade game" else v
-    | .error e => e
-  unless answers.all (fun a => a == "conforms" || a == "joined an unmade game") && answers.count "conforms" ≥ 5 do
-    throw (IO.userError s!"GoServer's simulated logs conform: expected every seed to conform but for joining an unmade game, got {answers}")
-  IO.println s!"ok: GoServer's simulated logs of three people conform ({answers.count "conforms"} of 6 seeds; the rest join a game no one made, which the protocol allows)"
+  let goEvents := fun (seed : Nat) => ((LeanFM.SessionTools.simulate (Json.mkObj [("example", "goserver"),
+    ("instances", toJson (3 : Nat)), ("seed", toJson seed)])).toOption.map (·.getObjValD "events")).getD Json.null
+  -- three people's logs outgrow the default argument limit, raised for this call (a limit is a warning)
+  let check := fun (events : Json) => match LeanFM.SessionTools.conform (Json.mkObj [("example", "goserver"),
+      ("events", events), ("limits", Json.mkObj [("argumentBytes", toJson (1048576 : Nat))])]) with
+    | .ok j => ((j.getObjValAs? String "verdict").toOption.getD "?", (j.getObjValD "issues").compress)
+    | .error e => (e, "")
+  let runs := ((List.range 6).map (· + 1)).map goEvents
+  let answers := runs.map fun r => (check r).1
+  let withFields := runs.filter fun r => r.compress.contains "\"fields\":{"
+  unless answers.all (· == "conforms") && withFields.length ≥ 3 do
+    throw (IO.userError s!"GoServer's simulated logs conform: expected all 6 to conform, at least 3 with contents; got {answers}, {withFields.length} with contents")
+  IO.println s!"ok: GoServer's simulated logs of three people conform (6 seeds, {withFields.length} with example contents)"
+  -- negative: JoinGame names an existing game (a Link), so a log joining a game no one made is refused
+  let joined := withFields.find? fun r => r.compress.contains "\"label\":\"JoinGame\""
+  let some run := joined | throw (IO.userError "no simulated GoServer run with contents joins a game")
+  let evs := (run.getArr?.toOption.getD #[]).map fun e =>
+    if (e.getObjValAs? String "label").toOption == some "JoinGame" then
+      e.setObjVal! "fields" ((e.getObjValD "fields").setObjVal! "gameId" (Json.str "no-such-game"))
+    else e
+  let (v, issues) := check (Json.arr evs)
+  unless v == "violates" && issues.contains "JoinGame" && issues.contains "gameId=no-such-game" do
+    throw (IO.userError s!"a GoServer log joining a game no one made: expected it refused naming JoinGame, got {v} {issues.take 300}")
+  IO.println "ok: a GoServer log whose JoinGame names a game no one made is refused"
 
 open LeanFM.SessionCtl.FaithfulTests in
 /-- The faithful checks of LeanFM's own protocol that are too slow as #guards (selfhost.session.faithful),

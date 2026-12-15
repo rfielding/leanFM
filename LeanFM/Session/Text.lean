@@ -933,9 +933,9 @@ def structureDecl (doc : Option Syntax) (stx : Syntax) : R Types.Message := do
       constraints := constraints.push { name := cname, text, checkable }
       continue
     let tn ← name ft[0] "a type, such as Nat, String or a structure's name"
-    -- marks and placement (selfhost.session.identity.marks): Fresh T, Link T, Header T,
+    -- marks and placement (selfhost.session.identity.marks): Fresh T, Link T, Ref T, Header T,
     -- PathParam T, QueryParam T, and a placement over a mark, Header (Link T)
-    let wrappers := ["List", "Array", "Option", "Fresh", "Link", "Echo", "Header", "PathParam", "QueryParam"]
+    let wrappers := ["List", "Array", "Option", "Fresh", "Link", "Ref", "Echo", "Header", "PathParam", "QueryParam"]
     let (ty, mark, place) ← if ft[2].isIdent then do
         let mk ← name ft[1] "Fresh or Link"
         let inner ← name ft[2] s!"the type {mk} holds"

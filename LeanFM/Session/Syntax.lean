@@ -11,6 +11,9 @@ import LeanFM.Session.Deployment
 abbrev Fresh (α : Type) := α
 /-- A field naming a session minted earlier, by a `Fresh` field of its name and type. -/
 abbrev Link (α : Type) := α
+/-- A field naming an id that a live session minted, by a `Fresh` field of its name and type,
+without taking part in that session (selfhost.session.identity.ref). -/
+abbrev Ref (α : Type) := α
 /-- A field repeating the field of its name in the message this one answers, its cause
 (selfhost.session.identity.echo): a condition, not identity. -/
 abbrev Echo (α : Type) := α

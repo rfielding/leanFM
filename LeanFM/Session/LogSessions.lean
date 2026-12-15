@@ -134,6 +134,15 @@ def derive (evs : Array LogEvent) (keys : List Key) (starts : List String) (name
             problems := problems.push s!"event {e.id} ({e.label}) carries the Link {x.target}={v}, but no live session minted {x.target}={v}: it was never minted, or its session has ended and freed it"
           else parentRefs := parentRefs.push (i, j, x.field, v)
         | none => problems := problems.push s!"event {e.id} ({e.label}) carries the Link {x.target}={v}, but no live session minted {x.target}={v}: it was never minted, or its session has ended and freed it"
+    -- a Ref names an id a live session minted and takes no part in it: checked, never joined
+    -- (selfhost.session.identity.ref)
+    for (f, v) in valuesOf .ref do
+      grown := grown.set! i true
+      match live.lookup (f, v) with
+      | some j =>
+        if terminated (sessionBefore parent j) then
+          problems := problems.push s!"event {e.id} ({e.label}) carries the Ref {f}={v}, but no live session minted {f}={v}: it was never minted, or its session has ended and freed it"
+      | none => problems := problems.push s!"event {e.id} ({e.label}) carries the Ref {f}={v}, but no live session minted {f}={v}: it was never minted, or its session has ended and freed it"
     -- a Link joins the live session that minted its value; two different sessions are a join;
     -- a session that has terminated has freed its value, so it no longer names it
     let mut roots : List (Nat × String × String) := []

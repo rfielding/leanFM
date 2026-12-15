@@ -94,11 +94,11 @@ def scalar (t : String) : Option Ty :=
 
 /-- A trailing comment on a field's line read as its identity mark and placement, as LeanFM writes
 them (`string session_id = 1; // fresh, header`; selfhost.session.identity.marks): only the words
-fresh, link or echo and header, path or query, comma separated. Any other comment is only a comment
+fresh, link, ref or echo and header, path or query, comma separated. Any other comment is only a comment
 (none); two marks or two placements are refused. -/
 def markComment (d : String) : Except String (Option (Mark × Place)) := do
   let words := (d.splitOn ",").map (·.trimAscii.toString)
-  let markW (w : String) : Option Mark := match w with | "fresh" => some .fresh | "link" => some .link | "echo" => some .echo | _ => none
+  let markW (w : String) : Option Mark := match w with | "fresh" => some .fresh | "link" => some .link | "ref" => some .ref | "echo" => some .echo | _ => none
   let placeW (w : String) : Option Place := match w with | "header" => some .header | "path" => some .path | "query" => some .query | _ => none
   if words.isEmpty || words.any (fun w => (markW w).isNone && (placeW w).isNone) then return none
   let marks := words.filterMap markW

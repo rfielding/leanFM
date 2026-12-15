@@ -45,9 +45,12 @@ inductive Ty where
   deriving BEq, Repr, Inhabited
 
 /-- A field's part in session identity (selfhost.session.identity.marks): `Fresh T` is minted by the
-message that carries it and names a new session; `Link T` names a session minted earlier. -/
+message that carries it and names a new session; `Link T` names a session minted earlier and takes part in it; `Ref T` names an id a live session
+minted and takes no part in it (selfhost.session.identity.ref). -/
 inductive Mark where
   | plain | fresh | link
+  /-- names an id a live session minted, without taking part in it (selfhost.session.identity.ref) -/
+  | ref
   /-- repeats the field of its name in the message this one answers (selfhost.session.identity.echo) -/
   | echo
   deriving BEq, Repr, Inhabited, DecidableEq
@@ -59,7 +62,7 @@ inductive Place where
   deriving BEq, Repr, Inhabited, DecidableEq
 
 def Mark.wrapper : Mark → Option String
-  | .plain => none | .fresh => some "Fresh" | .link => some "Link" | .echo => some "Echo"
+  | .plain => none | .fresh => some "Fresh" | .link => some "Link" | .ref => some "Ref" | .echo => some "Echo"
 
 def Place.wrapper : Place → Option String
   | .body => none | .header => some "Header" | .path => some "PathParam" | .query => some "QueryParam"
@@ -68,11 +71,11 @@ def Place.name : Place → String
   | .body => "body" | .header => "header" | .path => "path" | .query => "query"
 
 def Mark.name : Mark → String
-  | .plain => "plain" | .fresh => "fresh" | .link => "link" | .echo => "echo"
+  | .plain => "plain" | .fresh => "fresh" | .link => "link" | .ref => "ref" | .echo => "echo"
 
 /-- The wrapper names a field type may carry, and what each means. -/
 def markOf (w : String) : Option Mark :=
-  match w with | "Fresh" => some .fresh | "Link" => some .link | "Echo" => some .echo | _ => none
+  match w with | "Fresh" => some .fresh | "Link" => some .link | "Ref" => some .ref | "Echo" => some .echo | _ => none
 def placeOf (w : String) : Option Place :=
   match w with | "Header" => some .header | "PathParam" => some .path | "QueryParam" => some .query | _ => none
 
@@ -231,12 +234,12 @@ def check (env : Env) (givens : List String := []) : Except String Unit := do
       if f.mark != .plain || f.place != .body then
         match f.ty with
         | .nat | .int | .str | .bool => pure ()
-        | _ => throw s!"{m.name}.{f.name}: {f.render} marks a {f.ty.render}; a Fresh, Link, Echo, Header, PathParam or QueryParam field holds one plain value (Nat, Int, String or Bool)"
+        | _ => throw s!"{m.name}.{f.name}: {f.render} marks a {f.ty.render}; a Fresh, Link, Ref, Echo, Header, PathParam or QueryParam field holds one plain value (Nat, Int, String or Bool)"
   -- a Link names a session some message mints: a Fresh field of its name and type must exist
   for m in env do
     for f in m.fields do
-      if f.mark == .link && !givens.contains f.name && !(env.any fun m2 => m2.fields.any fun g => g.mark == .fresh && g.name == f.name && g.ty == f.ty) then
-        throw s!"{m.name}.{f.name}: Link {f.ty.render} names a session no message mints; declare {f.name} : Fresh {f.ty.render} on the message that starts it"
+      if (f.mark == .link || f.mark == .ref) && !givens.contains f.name && !(env.any fun m2 => m2.fields.any fun g => g.mark == .fresh && g.name == f.name && g.ty == f.ty) then
+        throw s!"{m.name}.{f.name}: {if f.mark == .ref then "Ref" else "Link"} {f.ty.render} names a session no message mints; declare {f.name} : Fresh {f.ty.render} on the message that starts it"
   discard <| ordered env
 
 /-! ## Conditions -/

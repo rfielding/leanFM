@@ -38,7 +38,8 @@ structure GamesListed where
 
 structure JoinGame where
   sessionId : Link String
-  gameId : String
+  -- the game joined is one that exists: an id a live game minted, the join staying in the person's session
+  gameId : Ref String
   requestId : Nat
   deriving TypeName
 
@@ -745,8 +746,8 @@ protocol SeatP (Person, Server, Watcher) given sessionId gameId {
 carries (a refused sign-in, a wrong password, a claimed name or a throttled name, is retried); then
 enters a room (a rejected entry is retried). Listing the room's games runs beside everything else, as the
 browser polls it. In the room they create rooms and chat;
-start a game, which runs as a session of its own beside the lobby; or pick a game (its id only a
-reference), open its move notices, and take part in it, also beside the lobby; or sign out, which ends
+start a game, which runs as a session of its own beside the lobby; or pick a game (one that exists:
+its id a live game minted), open its move notices, and take part in it, also beside the lobby; or sign out, which ends
 their session. -/
 protocol GoServer (Person, Server, Bot, Watcher) {
   accept {

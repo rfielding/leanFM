@@ -376,7 +376,7 @@ def implementationBody : Parser := node `LeanFM.Session.Grammar.implementationBo
 /-- `require per q { ... }` as a Lean command. -/
 @[command_parser] def requireCmd : Parser := leading_parser requireBody
 
-/-- A field's type: a name; `List`, `Array` or `Option` of one plain name; `Fresh` or `Link` of one
+/-- A field's type: a name; `List`, `Array` or `Option` of one plain name; `Fresh`, `Link` or `Ref` of one
 plain name (selfhost.session.identity.marks); or `Header`, `PathParam` or `QueryParam` of one plain
 name or of a parenthesized mark, `Header (Link String)`. The node holds up to three names, the
 parentheses dropped: `[Header, Link, String]`, `[Link, String, -]`, `[String, -, -]`. -/
@@ -386,11 +386,11 @@ def fieldTypeFn : ParserFn := fun c s =>
   if s.hasError then s else
   let n := s.stxStack.back.getId.toString
   let noParen (s : ParserState) : ParserState :=
-    if n == "Fresh" || n == "Link" || n == "Echo" then
+    if n == "Fresh" || n == "Link" || n == "Ref" || n == "Echo" then
       s.mkUnexpectedError s!"'('; {n} holds one plain type, such as {n} String (a placement wraps a mark: Header ({n} String))"
     else s.mkUnexpectedError s!"'('; {n} holds one plain type, such as {n} Nat (protobuf has no {n} of a List or Option)"
   match n with
-  | "List" | "Array" | "Option" | "Fresh" | "Link" | "Echo" =>
+  | "List" | "Array" | "Option" | "Fresh" | "Link" | "Ref" | "Echo" =>
     let s := whitespace c s
     if String.Pos.Raw.get c.inputString s.pos == '(' then noParen s
     else

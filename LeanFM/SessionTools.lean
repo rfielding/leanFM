@@ -1293,8 +1293,8 @@ def simFields (p : Protocol) (seed : Nat) (evs : Array (Event String)) :
   -- its own session or the nearest session that started it, never another person's
   -- (selfhost.session.identity.marks, selfhost.session.identity.scopes)
   let mut minted : List ((Nat × String) × Json) := []
-  -- every field value a session's messages carried, by session and name: a reference (a game picked
-  -- from a listing) is read where it was named
+  -- every Link and Ref value a session's messages carried, by session and name: a game joined is
+  -- read where it was named
   let mut seen : List ((Nat × String) × Json) := []
   let parents : List (Nat × Nat) := (evs.toList.filterMap fun e => e.parent.map (e.session, ·)).eraseDups
   let inScope := fun (minted : List ((Nat × String) × Json)) (session : Nat) (name : String) => Id.run do
@@ -1313,6 +1313,14 @@ def simFields (p : Protocol) (seed : Nat) (evs : Array (Event String)) :
     let mut fs : List (String × Json) := []
     for f in decl do
       let target := (p.linkTargets.lookup (e.label, f.name)).getD f.name
+      -- a Link names what a session minted: with nothing minted to name, the run has no contents
+      -- its protocol would accept (a game joined before any exists), so the stream keeps none
+      if f.mark == .link && (minted.find? (·.1.2 == target)).isNone && (inScope seen e.session target).isNone then
+        return none
+      -- a Ref names something that exists: with nothing minted, a run names what is not there
+      -- (a game joined before any is made), so the stream keeps no contents (selfhost.session.identity.ref)
+      if f.mark == .ref && (minted.find? (·.1.2 == f.name)).isNone then
+        return none
       let v : Json := if f.mark == .fresh then
           Json.str (if f.name == "sessionId" then s!"sess-{e.session + 1}" else s!"{f.name}-{e.id}")
         -- a Link reads its own scope first: what its session or the nearest one that started it minted,
@@ -1320,8 +1328,7 @@ def simFields (p : Protocol) (seed : Nat) (evs : Array (Event String)) :
         else if f.mark == .link && (inScope minted e.session target).isSome then (inScope minted e.session target).get!
         else if f.mark == .link && (inScope seen e.session target).isSome then (inScope seen e.session target).get!
         else if f.mark == .link && (minted.find? (·.1.2 == target)).isSome then (minted.find? (·.1.2 == target)).get!.2
-        -- a plain field named like a minted one is a reference to something that exists: the latest
-        else if f.mark != .fresh && f.name != "sessionId" && (minted.find? (·.1.2 == f.name)).isSome then (minted.find? (·.1.2 == f.name)).get!.2
+        else if f.mark == .ref then (minted.find? (·.1.2 == f.name)).get!.2
         else match f.ty with
         | .str => if f.name == "sessionId" then (inScope minted e.session "sessionId").getD (Json.str (simSessionId seed e.session))
                   else Json.str s!"{f.name}-{e.session % 3 + 1}"
@@ -1331,7 +1338,8 @@ def simFields (p : Protocol) (seed : Nat) (evs : Array (Event String)) :
         | t => Session.Types.Ty.example p.types 4 t
       fs := fs ++ [(f.name, v)]
       if f.mark == .fresh then minted := ((e.session, f.name), v) :: minted.filter (·.1 != (e.session, f.name))
-      seen := ((e.session, f.name), v) :: seen.filter (·.1 != (e.session, f.name))
+      -- only a marked field names something; an unmarked one holds a placeholder
+      if f.mark == .link || f.mark == .ref then seen := ((e.session, f.name), v) :: seen.filter (·.1 != (e.session, f.name))
     if decl.any (·.name == "requestId") then req := req + 1
     -- the same label, roles and id can appear in several places with different clauses (GoServer
     -- rejects many requests with `x: RequestRejected`), so the message it answers picks the place

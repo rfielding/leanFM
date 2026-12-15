@@ -520,11 +520,13 @@ func TestSessionTypeRunsGamesAsSessions(t *testing.T) {
 	if !regexp.MustCompile(`structure GameCreated where\n(?:  .*\n)*?  gameId : Fresh String`).MatchString(text) {
 		t.Fatal("GameCreated must mint gameId (Fresh String)")
 	}
-	// a picked game is only a reference: JoinGame and GameJoined carry gameId unmarked
-	for _, m := range []string{"JoinGame", "GameJoined"} {
-		if !regexp.MustCompile(`structure ` + m + ` where\n(?:  .*\n)*?  gameId : String\n`).MatchString(text) {
-			t.Fatalf("%s must carry gameId as a plain reference", m)
-		}
+	// a joined game must exist and the join stays the person's: JoinGame names it by Ref, and
+	// GameJoined carries it unmarked
+	if !regexp.MustCompile(`structure JoinGame where\n(?:  .*\n)*?  gameId : Ref String\n`).MatchString(text) {
+		t.Fatal("JoinGame must name an existing game (gameId : Ref String)")
+	}
+	if !regexp.MustCompile(`structure GameJoined where\n(?:  .*\n)*?  gameId : String\n`).MatchString(text) {
+		t.Fatal("GameJoined must carry gameId as a plain value")
 	}
 	// negative: the turns carry only the game's id, so they never land in a person's session
 	for _, m := range []string{"BotTurn", "BotMoveChosen"} {
