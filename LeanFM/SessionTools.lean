@@ -3250,8 +3250,12 @@ def explore (args : Json) : Except String Json := do
     -- the crash view, when roles may crash (selfhost.mcp.protocol-view.crash)
     let crash ← crashViewOf args p
     let cv := (crash.map (·.1)).getD {}
-    let svg := if used.isEmpty then "" else
-      (n.part.diagramModel roles n.label (keys := p.keys) (footer := (crash.map (·.2.2)).getD []) (crash := cv)).svg (themeOf args)
+    -- frames the view folds, by the order of their tabs (selfhost.mcp.protocol-view.fold)
+    let folded : List Nat := match args.getObjVal? "foldedFrames" with
+      | .ok (.arr xs) => xs.toList.filterMap fun x => (fromJson? x : Except String Nat).toOption
+      | _ => []
+    let model := n.part.diagramModel roles n.label (keys := p.keys) (footer := (crash.map (·.2.2)).getD []) (crash := cv) (folded := folded)
+    let svg := if used.isEmpty then "" else model.svg (themeOf args)
     let lines := match n.first, n.last with
       | some f, some l => s!" (lines {f} to {l})"
       | _, _ => ""
@@ -3265,6 +3269,9 @@ def explore (args : Json) : Except String Json := do
           else s!"{n.label}: {msgs} message{if msgs == 1 then "" else "s"} across {roles.length} lifeline{if roles.length == 1 then "" else "s"}{lines}")
       , ("name", p.name), ("roles", Json.arr (roles.map Json.str).toArray)
       , ("first", toJson n.first), ("last", toJson n.last), ("svg", Json.str svg)
+      , ("width", toJson model.width), ("height", toJson model.height)
+      , ("tabs", Json.arr (if used.isEmpty then #[] else model.tabs.mapIdx fun i (x, y, w, h) =>
+          Json.mkObj [("x", toJson x), ("y", toJson y), ("w", toJson w), ("h", toJson h), ("folded", toJson (folded.contains i))]))
       , ("crash", match crash with | some (_, j, _) => j | none => Json.null) ]
   match focused with
   | some (q, d) =>

@@ -214,6 +214,14 @@ structure St (R : Type) where
   scopeInfo : Array (Nat × Nat × Nat) := #[]
   frames : Nat := 0
   frameEnds : Array (Nat × Nat) := #[]
+  /-- The frames the view folds, by the order their tabs are drawn (selfhost.mcp.protocol-view.fold):
+  each keeps its tab and draws nothing inside. -/
+  foldedTabs : List Nat := []
+  /-- Each tab drawn: x, y, width, height, in drawing order, so the view can find the one clicked. -/
+  tabRects : Array (Nat × Nat × Nat × Nat) := #[]
+  /-- For each open frame, innermost first: what to restore at its bottom when it is folded (the
+  shapes, rows and groups drawn and the activation bars before its tab). -/
+  foldStack : List (Option (Nat × Nat × Nat × Nat × List (String × R × Nat × Nat × Nat))) := []
 
 abbrev M (R : Type) := StateM (St R)
 
@@ -226,6 +234,31 @@ partial def ownIds : Global R → List String
   | .sessions _ k => ownIds k
   | .box _ b k => ownIds b ++ ownIds k
   | .var _ | .done => []
+
+/-- Whether `continue n` occurs in a global type. -/
+partial def continues (n : String) : Global R → Bool
+  | .var m => m == n
+  | .msg _ k | .act _ _ k => continues n k
+  | .choice bs k | .par bs k | .join _ bs k => bs.any (continues n) || continues n k
+  | .loop _ b => continues n b
+  | .sessions b k | .box _ b k => continues n b || continues n k
+  | .done => false
+
+/-- A loop's body split where it leaves the loop: what the text writes after the loop is carried
+in the body, at the end of its last steps, and never continues it. The body up to there, and what
+follows the loop, drawn after its frame (selfhost.session.explorer). -/
+partial def exitSplit (n : String) (g : Global R) : Option (Global R × Global R) :=
+  match g with
+  | .done | .var _ => none
+  | _ => if !continues n g then some (.done, g) else match g with
+    | .msg i k => (exitSplit n k).map fun (a, r) => (.msg i a, r)
+    | .act x l k => (exitSplit n k).map fun (a, r) => (.act x l a, r)
+    | .choice bs k => (exitSplit n k).map fun (a, r) => (.choice bs a, r)
+    | .par bs k => (exitSplit n k).map fun (a, r) => (.par bs a, r)
+    | .join m bs k => (exitSplit n k).map fun (a, r) => (.join m bs a, r)
+    | .sessions b k => (exitSplit n k).map fun (a, r) => (.sessions b a, r)
+    | .box m b k => (exitSplit n k).map fun (a, r) => (.box m b a, r)
+    | _ => none
 
 def minColW : Nat := 180
 def maxColW : Nat := 420
@@ -280,16 +313,35 @@ def frameTop (n d : Nat) (op caption : String) : M R Nat := do
   let (x0, _) ← edges n d
   -- the tab names the frame with the language's own keyword, not UML's (selfhost.session.keywords)
   let shown := match op with | "alt" => "choice" | "par" => "parallel" | "ref" => "include" | o => o
+  let st ← get
+  let folded := st.foldedTabs.contains st.tabRects.size
+  let shown := if folded then "▸ " ++ shown else shown
   let w := 10 + 8 * shown.length
+  set { st with tabRects := st.tabRects.push (x0, y, w, 18) }
   emit (.path "" s!"M{x0} {y} h{w} v12 l-6 6 h-{w - 6} z" .bg .frame "" false)
   emit (text (x0 + 5) (y + 13) shown "start" .frame 11 (bold := true))
   if caption != "" then
     emit (text (x0 + w + 8) (y + 13) s!"[{caption}]" "start" .frame 11)
+  -- what folding takes back starts after the tab and caption
+  modify fun st => { st with foldStack := (if folded then some (st.tabRects.size, st.out.size, st.rows.size, st.groups.size, st.bars) else none) :: st.foldStack }
   adv 8
   modify fun st => { st with fresh := true }
   return y
 
 def frameBottom (n d top : Nat) (kind : String) : M R Unit := do
+  let st ← get
+  match st.foldStack with
+  | some (t, o, r, g, b) :: rest =>
+    -- a folded frame: what was drawn inside is taken back, and one line says so; the tabs inside keep
+    -- their numbers and are not drawn, so they take no clicks
+    let hidden := (List.range (st.tabRects.size - t)).foldl (fun a j => a.set! (t + j) (0, 0, 0, 0)) st.tabRects
+    set { st with out := st.out.extract 0 o, rows := st.rows.extract 0 r, groups := st.groups.extract 0 g, bars := b, tabRects := hidden,
+                  foldStack := rest, y := top + 18, fresh := false }
+    let (x0, _) ← edges n d
+    emit (text (x0 + 12) (top + 34) "… folded; click its tab to open" "start" .muted 11 (cls := "foldnote"))
+    adv 22
+  | _ :: rest => set { st with foldStack := rest }
+  | [] => pure ()
   adv 12
   let y ← getY
   let (x0, x1) ← edges n d
@@ -493,13 +545,16 @@ partial def draw [DecidableEq R] [ToString R] (roles : List R) (d : Nat) :
       -- what follows a join of fewer than all runs beside the branches still going
       if need < bs.length then concurrently (draw roles d k) else draw roles d k
   | .loop name body => do
+      -- what follows the loop is drawn after its frame, not inside it
+      let (inner, after) := if continues name body then (exitSplit name body).getD (body, .done) else (body, .done)
       let top ← frameTop roles.length d "loop" name
       let fid ← newFrame
       let saved ← enterScope fid
-      draw roles (d + 1) body
+      draw roles (d + 1) inner
       leaveScope saved
       frameBottom roles.length d top "loop"
       closeFrame fid
+      draw roles d after
   | .sessions body k => do
       -- a keyed block is one session per value of its key: one sign-in per state
       let ids := ownIds body
@@ -643,15 +698,17 @@ structure DiagramModel where
   steps  : Array Diagram.Row := #[]
   calls  : Array Diagram.Fold := #[]
   groups : Array Diagram.Group := #[]
+  /-- Each frame's tab, x, y, width, height, in drawing order: the view folds a frame by its index. -/
+  tabs   : Array (Nat × Nat × Nat × Nat) := #[]
   deriving Repr
 
 /-- The shapes of a sequence diagram of `g` with one lifeline per role in `roles`, in that order. -/
 def Global.diagramModel [DecidableEq R] [ToString R] (g : Global R) (roles : List R)
     (title : String := "") (notes : Array String := #[]) (footer : List String := []) (keys : List (String × String) := [])
-    (crash : Diagram.CrashView := {}) : DiagramModel :=
+    (crash : Diagram.CrashView := {}) (folded : List Nat := []) : DiagramModel :=
   let widestNote := notes.foldl (fun m n => max m n.length) 0
   let cw := max (Diagram.columnWidth g) (min Diagram.maxColW (7 * widestNote + 36))
-  let ((), st) := (Diagram.draw roles 0 g).run { colW := cw, notes, keys, crash }
+  let ((), st) := (Diagram.draw roles 0 g).run { colW := cw, notes, keys, crash, foldedTabs := folded }
   let bottom := st.y + 30
   let width := Diagram.margin * 2 + cw * (roles.length - 1)
   let height := bottom + 40
@@ -681,7 +738,7 @@ def Global.diagramModel [DecidableEq R] [ToString R] (g : Global R) (roles : Lis
   { width, height := height + footer.length * 20 + (if footer.isEmpty then 0 else 16),
     shapes := (titleEl ++ heads ++ bars).toArray ++ st.out ++ legend.toArray,
     colW := cw, lanes := roles.map fun r => (toString r, Diagram.xAt cw roles r),
-    steps := st.rows, calls := Diagram.callsOf st.rows st.scopeInfo st.frameEnds, groups := st.groups }
+    steps := st.rows, calls := Diagram.callsOf st.rows st.scopeInfo st.frameEnds, groups := st.groups, tabs := st.tabRects }
 
 /-- The model written out as SVG text in a theme. -/
 def DiagramModel.svg (m : DiagramModel) (t : DiagramTheme := .dark) : String :=

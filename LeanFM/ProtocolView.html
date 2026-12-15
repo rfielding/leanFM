@@ -367,7 +367,10 @@ const drawings = new Map();
 let sourceKind = "possible", seed = 1, asked = 0, runEvents = [], evAt = -1;
 // the roles drawn as crashed (selfhost.mcp.protocol-view.crash): LeanFM answers the sets it allows
 let downSet = [], crashSets = [];
-function keyOf(id) { return sourceKind + ":" + seed + ":" + theme + ":" + downSet.join(",") + ":" + (viewKind === "typestate" ? "t:" + (viewRole || "") : "i") + ":" + id; }
+// the frames folded in each part's drawing, by the order of their tabs (selfhost.mcp.protocol-view.fold)
+const frameFolds = new Map();
+function framesOf(id) { return [...(frameFolds.get(id) || [])].sort((a, b) => a - b); }
+function keyOf(id) { return framesOf(id).join(".") + ":" + sourceKind + ":" + seed + ":" + theme + ":" + downSet.join(",") + ":" + (viewKind === "typestate" ? "t:" + (viewRole || "") : "i") + ":" + id; }
 // ---- two readings of a part: the interaction (sequence diagram) or one role's typestate
 // (selfhost.mcp.protocol-view.typestate); the choice and the role stay as the selection moves ----
 let viewKind = "interaction", viewRole = null;
@@ -653,6 +656,22 @@ function showDrawing(d) {
     // readable and + and - scale it (selfhost.mcp.protocol-view)
     const scroll = el("div", "dscroll"); scroll.tabIndex = 0; scroll.setAttribute("aria-label", "Sequence diagram, scrolls sideways");
     scroll.appendChild(img); parts.push(scroll);
+    // a click on a frame's tab folds the frame to its tab, or opens it again
+    const tabs = Array.isArray(d.tabs) ? d.tabs : [];
+    const tabAt = (e) => {
+      const r = img.getBoundingClientRect(), W = Number(d.width) || img.naturalWidth, H = Number(d.height) || img.naturalHeight;
+      const x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height;
+      return tabs.findIndex((t) => t.w > 0 && x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h);
+    };
+    img.addEventListener("mousemove", (e) => { img.style.cursor = tabAt(e) >= 0 ? "pointer" : ""; });
+    img.addEventListener("click", (e) => {
+      const i = tabAt(e);
+      if (i < 0) return;
+      const id = selected, set = new Set(frameFolds.get(id) || []);
+      if (set.has(i)) set.delete(i); else set.add(i);
+      frameFolds.set(id, set);
+      select(id);
+    });
   }
   // the machine the message's handler yields, from the project's report (selfhost.mcp.protocol-view.handler-machine)
   if (d.machine && typeof d.machine === "object") parts.push(machinePanel(d.machine));
@@ -681,6 +700,7 @@ async function select(id, redraw) {
   const key = keyOf(id);
   if (!redraw && drawings.has(key)) { showDrawing(drawings.get(key)); return; }
   const args = Object.assign({}, source, { node: id, theme, outline: false, source: sourceKind });
+  if (framesOf(id).length) args.foldedFrames = framesOf(id);
   if (downSet.length) args.down = downSet;
   if (viewKind === "typestate" && viewRole) args.role = viewRole;
   if (sourceKind === "simulated") args.seed = seed;

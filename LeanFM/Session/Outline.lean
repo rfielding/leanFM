@@ -160,7 +160,18 @@ def add (n : Node) : M (Option Nat) := do
     set { s with omitted := s.omitted + 1 }
     return none
   let id := s.nodes.size
-  set { s with nodes := s.nodes.push { n with id } }
+  -- a step written after a block's closing brace follows the block, beside it, though the global
+  -- type carries it inside (what follows a loop is its exit's continuation; selfhost.session.explorer)
+  let mut p := n.parent
+  if let some f := n.first then
+    for _ in [0:s.nodes.size] do
+      match p.bind (s.nodes[·]?) with
+      | some q =>
+        let ends := match q.last with | some e => e < f | none => false
+        if q.protocol == n.protocol && q.kind != "protocol" && q.kind != "definition" && ends then p := q.parent
+        else break
+      | none => break
+  set { s with nodes := s.nodes.push { n with id, parent := p } }
   return some id
 
 def setCursor (d : String) (n : Nat) : M Unit :=
@@ -217,6 +228,57 @@ def blockLines (ds : List Def) (lines : Array String) (inDef : String) (at_ : Op
     (some e, if rs.length == n then rs else List.replicate n (none, none))
   | _, _ => (none, List.replicate n (none, none))
 
+/-- The continuations inside a global type: where what follows a block can be carried. -/
+partial def tails : Global String → List (Global String)
+  | .msg _ k | .act _ _ k => k :: tails k
+  | .choice bs k | .par bs k | .join _ bs k => bs.flatMap tails ++ (k :: tails k)
+  | .loop _ b => tails b
+  | .sessions b k | .box _ b k => tails b ++ (k :: tails k)
+  | _ => []
+
+/-- What a step starts with, to match an outline node to the continuation it came from. -/
+def headKey : Global String → String
+  | .msg i _ => s!"msg {i.label}" | .act _ l _ => s!"act {l}" | .choice .. => "choice"
+  | .par .. => "par" | .join .. => "join" | .loop n _ => s!"loop {n}" | .var n => s!"var {n}"
+  | .sessions .. => "sessions" | .box n _ _ => s!"box {n}" | .done => "done"
+
+partial def mentions (n : String) : Global String → Bool
+  | .var m => m == n
+  | .msg _ k | .act _ _ k => mentions n k
+  | .choice bs k | .par bs k | .join _ bs k => bs.any (mentions n) || mentions n k
+  | .loop _ b => mentions n b
+  | .sessions b k | .box _ b k => mentions n b || mentions n k
+  | .done => false
+
+/-- `g` with its `j`th continuation (in the order `tails` lists them) replaced by the end. -/
+partial def cutNth (j : Nat) (g : Global String) : StateM Nat (Global String) := do
+  let cont (k : Global String) : StateM Nat (Global String) := do
+    let i ← get
+    set (i + 1)
+    if i == j then
+      modify (· + (tails k).length)
+      return .done
+    cutNth j k
+  match g with
+  | .msg i r => return .msg i (← cont r)
+  | .act a l r => return .act a l (← cont r)
+  | .choice bs r => do let bs ← bs.mapM (cutNth j); return .choice bs (← cont r)
+  | .par bs r => do let bs ← bs.mapM (cutNth j); return .par bs (← cont r)
+  | .join m bs r => do let bs ← bs.mapM (cutNth j); return .join m bs (← cont r)
+  | .loop n b => return .loop n (← cutNth j b)
+  | .sessions b r => do let b ← cutNth j b; return .sessions b (← cont r)
+  | .box n b r => do let b ← cutNth j b; return .box n b (← cont r)
+  | other => return other
+
+/-- Whether node `x` is `c` or below it. -/
+def under (nodes : Array Node) (x c : Nat) : Bool := Id.run do
+  let mut cur := some x
+  for _ in [0:nodes.size + 1] do
+    match cur with
+    | some i => if i == c then return true else cur := (nodes[i]?).bind (·.parent)
+    | none => return false
+  return false
+
 /-- The nodes of a global type under `parent`, in order, with the lines they come from in `inDef`. -/
 partial def walk (ds : List Def) (lines : Array String) (parent : Nat) (inDef : String) : Global String → M Unit
   | .done => pure ()
@@ -268,6 +330,12 @@ partial def walk (ds : List Def) (lines : Array String) (parent : Nat) (inDef : 
     let (e, _) := blockLines ds lines inDef line 1
     let some c ← add { id := 0, parent := some parent, kind := "rec", label := s!"loop {n}", protocol := inDef, first := line, last := e, part := .loop n b } | pure ()
     walk ds lines c inDef b
+    -- what the text writes after the loop sits beside it (add lifts it out); the loop's own part
+    -- is drawn without it
+    let ns := (← get).nodes
+    if let some x := (ns.toList.drop (c + 1)).find? (fun x => !under ns x.id c) then
+      if let some j := (tails b).findIdx? fun k => headKey k == headKey x.part && !mentions n k then
+        modify fun s => { s with nodes := s.nodes.modify c fun nd => { nd with part := .loop n ((cutNth j b).run' 0) } }
   | .var n => do
     let _ ← add { id := 0, parent := some parent, kind := "continue", label := s!"continue {n}", protocol := inDef, part := .var n }
   | .sessions b k => do

@@ -23,7 +23,9 @@ subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Session.Conform" [label="Conform
 ≈600 lines", fillcolor="#bfdbfe"];
   "LeanFM.Session.Diagram" [label="Diagram
-≈700 lines", fillcolor="#bfdbfe"];
+≈800 lines", fillcolor="#bfdbfe"];
+  "LeanFM.Session.Outline" [label="Outline
+≈500 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.Session.Skeleton" [label="Skeleton
@@ -100,6 +102,7 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
 "LeanFM.Session.Generative" -> "LeanFM.Session.Conform";
 "LeanFM.Session.Generative" -> "LeanFM.Session.Text";
 "LeanFM.Session.Global" -> "LeanFM.Artifacts";
+"LeanFM.Session.Outline" -> "LeanFM.Session.Global";
 "LeanFM.Session.Skeleton" -> "LeanFM.Session.Global" [style=dashed];
 "LeanFM.Session.Skeleton" -> "LeanFM.Session.Types";
 "LeanFM.Session.SkeletonTs" -> "LeanFM.Session.Skeleton";
@@ -113,6 +116,7 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
 "LeanFM.SessionCtl" -> "LeanFM.Logic";
 "LeanFM.SessionCtl" -> "LeanFM.Session.Conform";
 "LeanFM.SessionCtl" -> "LeanFM.Session.Text";
+"LeanFM.SessionTools" -> "LeanFM.Session.Outline";
 "LeanFM.SessionTools" -> "LeanFM.Session.SkeletonTs";
 "LeanFM.SessionTools" -> "LeanFM.Session.Sla";
 "LeanFM.SessionTools" -> "LeanFM.SessionCtl";

@@ -40,6 +40,7 @@ import LeanFM.Session.DeploymentTests
 import LeanFM.Session.RealizableTests
 import LeanFM.Session.TlsTests
 import LeanFM.Session.RefTests
+import LeanFM.Session.LoopAfterTests
 import LeanFM.SessionCtl.GroupTests
 import LeanFM.Session.VersionTests
 import LeanFM.Session.ExploreTests
