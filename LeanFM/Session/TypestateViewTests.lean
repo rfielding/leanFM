@@ -66,7 +66,7 @@ compiled, as a #guard took 24 s. -/
 def goPersonDrawn : Bool :=
   let person := tsOf goText "Person"
   let svg := str person "svg"
-  (str person "reading").startsWith "GoServer as Person: 40 states and 78 transitions" &&
+  (str person "reading").startsWith "GoServer as Person: 41 states and 80 transitions" &&
   count svg "rx=\"11\"" > 10 &&
   svg.contains "text-anchor=\"end\"" &&
   ((yOf svg "each session") ++ (yOf svg "then")).eraseDups.length ≥ 6

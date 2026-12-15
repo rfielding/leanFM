@@ -273,7 +273,7 @@ partial def walk (ds : List Def) (lines : Array String) (parent : Nat) (inDef : 
   | .sessions b k => do
     let at_ ← find ds lines inDef "sessions"
     let (e, _) := blockLines ds lines inDef at_ 1
-    if let some c ← add { id := 0, parent := some parent, kind := "sessions", label := "sessions: any number at once", protocol := inDef, first := at_, last := e, part := .sessions b .done } then
+    if let some c ← add { id := 0, parent := some parent, kind := "sessions", label := "accept: any number at once", protocol := inDef, first := at_, last := e, part := .sessions b .done } then
       walk ds lines c inDef b
     if let some e := e then setCursor inDef (e + 1)
     walk ds lines parent inDef k

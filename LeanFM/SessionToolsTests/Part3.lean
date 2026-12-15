@@ -102,7 +102,7 @@ def thirteen : String := "protocol P (" ++ ", ".intercalate ((List.range 13).map
     sims.any (·.contains "\"src\":\"Bot\"")
 -- each simulated GoServer message carries example fields that satisfy its where clause: the
 -- requests carry a person's sessionId, and the stream, fed back with its fields, conforms
-#guard (goEvents 1).compress.contains "\"sessionId\":\"sess-1\""
+#guard (goEvents 1).compress.contains "\"sessionId\":\"sess-"
 #guard (goEvents 1).compress.contains "\"fields\":{"
 -- every stream small enough to send back conforms (conform itself refuses arguments over 64 KiB, and
 -- that refusal is what decides which streams fit), and most streams fit

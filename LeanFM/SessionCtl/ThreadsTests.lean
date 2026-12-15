@@ -45,11 +45,11 @@ def across := ctl both [("formula", "(AG (implies (on Ask) (AX (on Answer2))))")
 
 -- an accept block is a thread too, and a thread is only asked when it can be started
 def nested := "protocol N (A, B) {\n  h: Hello from A to B;\n  accept {\n    q: Ask from A to B;\n    Answer from B to A cause q;\n  }\n  Bye from A to B;\n}"
-#guard str (ctl nested [("formula", "(possibly (on Answer))")]) "thread" == "N / sessions"
+#guard str (ctl nested [("formula", "(possibly (on Answer))")]) "thread" == "N / accept"
 def threadsOf (lean : String) : List String := match LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str lean)]) with
   | .ok p => (SessionCtl.Threads.threads p.name p.global).map (·.name)
   | .error _ => []
-#guard threadsOf nested == ["N", "N / sessions"]
+#guard threadsOf nested == ["N", "N / accept"]
 #guard threadsOf both == ["Both", "Both / branch 1", "Both / branch 2"]
 #guard match LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str nested)]) with
   | .ok p => (SessionCtl.Threads.threads p.name p.global).all (·.started SessionCtl.sessionBounds)

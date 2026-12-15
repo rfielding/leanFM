@@ -1399,7 +1399,7 @@ def own(g, blocks):
     if k in ("par", "join", "sessions"):
         sess = k == "sessions"
         blocks.append((sess, [g[1]] if sess else list(g[1] if k == "par" else g[2])))
-        label = f"{'sessions' if sess else 'parallel'} block {len(blocks)}"
+        label = f"{'accept' if sess else 'parallel'} block {len(blocks)}"
         return ("act", FORK, label, own(g[2] if k != "join" else g[3], blocks))
     if k == "loop":
         return ("loop", g[1], own(g[2], blocks))
@@ -1416,9 +1416,9 @@ def threads(name, g, forks=()):
     out = [(name, body, list(forks))]
     for j, (sess, bs) in enumerate(blocks):
         for i, b in enumerate(bs):
-            place = "sessions" if sess else f"branch {i + 1}"
+            place = "accept" if sess else f"branch {i + 1}"
             child = f"{name} / {place}" if len(blocks) == 1 else f"{name} / block {j + 1} {place}"
-            label = f"{'sessions' if sess else 'parallel'} block {j + 1}"
+            label = f"{'accept' if sess else 'parallel'} block {j + 1}"
             out += threads(child, b, list(forks) + [(body, label)])
     return out
 

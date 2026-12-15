@@ -60,12 +60,12 @@ partial def own : Global String → StateM (List Block) (Global String)
   | .done => pure .done
 
 /-- Every thread of a protocol, the protocol's own first: each branch of each parallel or join block
-and the body of each accept block a thread named for its place (`P / branch 2`, `P / sessions`,
+and the body of each accept block a thread named for its place (`P / branch 2`, `P / accept`,
 with `block 1` before it when a thread forks more than one block), nested as the blocks nest. -/
 partial def threadsFrom (name : String) (g : Global String) (forks : List (Global String × String)) : List Thread :=
   let (body, blocks) := (own g).run []
   let child := fun (j i : Nat) (sess : Bool) =>
-    let place := if sess then "sessions" else s!"branch {i + 1}"
+    let place := if sess then "accept" else s!"branch {i + 1}"
     if blocks.length == 1 then s!"{name} / {place}" else s!"{name} / block {j + 1} {place}"
   { name, body, forks } :: (blocks.zipIdx.flatMap fun ((sess, bs), j) => bs.zipIdx.flatMap fun (b, i) =>
     threadsFrom (child j i sess) b (forks ++ [(body, forkLabel sess (j + 1))]))

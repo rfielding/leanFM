@@ -44,6 +44,9 @@ structure Event (R : Type) where
   /-- The innermost group the message is written in (Interaction.group), none outside every group or
   for an event (selfhost.session.group). -/
   group   : Option String := none
+  /-- The session whose `accept` block started this event's session; none at the top level. A
+  value minted in a session is seen by the sessions it starts, and by no other. -/
+  parent  : Option Nat := none
   deriving Repr
 
 namespace Sim
@@ -90,6 +93,8 @@ structure St (R : Type) where
   ids      : List ((Nat × String) × Nat) := []
   last     : List ((Nat × String) × Nat) := []
   sessions : Nat := 1
+  /-- each session an accept block started, with the session that started it -/
+  parents  : List (Nat × Nat) := []
   /-- measured branch weights, label to count (selfhost.session.load): a choice takes a branch with
   weight one more than its first label's count; empty, every branch is equally likely -/
   weights  : List (String × Nat) := []
@@ -232,7 +237,7 @@ partial def step [DecidableEq R] [ToString R] (instances spread : Nat) (t : Thre
       for _ in [0:instances] do
         let delay ← rand (spread + 1)
         let s ← get
-        set { s with sessions := s.sessions + 1 }
+        set { s with sessions := s.sessions + 1, parents := (s.sessions, t.session) :: s.parents }
         spawn { t with session := s.sessions, g := b, join := some j, start := s.clock + delay,
                        lastEv := none, after := [] }
       return false
@@ -279,10 +284,15 @@ def Global.simulate [DecidableEq R] [ToString R] (g : Global R) (seed : Nat := 1
     (instances : Nat := 8) (spread : Nat := 40) (loops : Nat := 4) (maxEvents : Nat := 10000)
     (weights : List (String × Nat) := []) : Array (Event R) :=
   let t : Sim.Thread R := { session := 0, g, env := [], join := none, start := 0, fuel := loops }
-  let evs := ((Sim.run instances spread maxEvents).run { seed, threads := #[t], weights }).2.events
+  let st := ((Sim.run instances spread maxEvents).run { seed, threads := #[t], weights }).2
+  let evs := st.events
   -- number sessions in the order their first events happened (0 stays the top level)
   let order := (evs.toList.map (·.session)).eraseDups.filter (· != 0)
-  evs.map fun e => { e with session := if e.session == 0 then 0 else order.idxOf e.session + 1 }
+  -- a session that started others but emitted nothing itself is numbered after the rest, so a
+  -- parent is always named
+  let order := order ++ ((st.parents.map (·.2)).eraseDups.filter fun n => n != 0 && !order.contains n)
+  let renum (n : Nat) : Nat := if n == 0 then 0 else order.idxOf n + 1
+  evs.map fun e => { e with session := renum e.session, parent := (st.parents.lookup e.session).map renum }
 
 /-! ## JSON -/
 

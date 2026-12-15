@@ -72,10 +72,10 @@ def deep : Nat → String
   | n + 1 => "[{\"parallel\": [" ++ deep n ++ "]}]"
 def sim (extra : String) := call simulate (withProtocol placeOrder extra)
 def goSim (seed : Nat) : String :=
-  ((simulate (Json.mkObj [("example", "goserver"), ("instances", toJson (10 : Nat)), ("seed", toJson seed)])).toOption.map
+  ((simulate (Json.mkObj [("example", "goserver"), ("instances", toJson (3 : Nat)), ("seed", toJson seed)])).toOption.map
     fun j => (j.getObjValD "events").compress).getD ""
 def goEvents (seed : Nat) : Json :=
-  ((simulate (Json.mkObj [("example", "goserver"), ("instances", toJson (10 : Nat)), ("seed", toJson seed)])).toOption.map
+  ((simulate (Json.mkObj [("example", "goserver"), ("instances", toJson (3 : Nat)), ("seed", toJson seed)])).toOption.map
     (·.getObjValD "events")).getD Json.null
 def goAnswer (s : Nat) : String := match conform (Json.mkObj [("example", "goserver"), ("events", goEvents s)]) with
   | .ok j => (j.getObjValAs? String "verdict").toOption.getD "?"

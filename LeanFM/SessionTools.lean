@@ -1289,8 +1289,22 @@ def simFields (p : Protocol) (seed : Nat) (evs : Array (Event String)) :
   let mut out : Array (List (String × Json)) := #[]
   let mut latest : List ((Nat × String) × Nat) := []
   let mut req := 0
-  -- the value each marked field last minted, by name: a Link carries it (selfhost.session.identity.marks)
-  let mut minted : List (String × Json) := []
+  -- the value each marked field last minted, by session and name: a Link carries the one minted in
+  -- its own session or the nearest session that started it, never another person's
+  -- (selfhost.session.identity.marks, selfhost.session.identity.scopes)
+  let mut minted : List ((Nat × String) × Json) := []
+  -- every field value a session's messages carried, by session and name: a reference (a game picked
+  -- from a listing) is read where it was named
+  let mut seen : List ((Nat × String) × Json) := []
+  let parents : List (Nat × Nat) := (evs.toList.filterMap fun e => e.parent.map (e.session, ·)).eraseDups
+  let inScope := fun (minted : List ((Nat × String) × Json)) (session : Nat) (name : String) => Id.run do
+    let mut at_ := session
+    for _ in [0:64] do
+      if let some v := minted.lookup (at_, name) then return some v
+      match parents.lookup at_ with
+      | some p => at_ := p
+      | none => return none
+    return none
   for e in evs do
     if e.isAct then
       out := out.push []
@@ -1301,16 +1315,23 @@ def simFields (p : Protocol) (seed : Nat) (evs : Array (Event String)) :
       let target := (p.linkTargets.lookup (e.label, f.name)).getD f.name
       let v : Json := if f.mark == .fresh then
           Json.str (if f.name == "sessionId" then s!"sess-{e.session + 1}" else s!"{f.name}-{e.id}")
-        else if f.mark == .link && (minted.lookup target).isSome then (minted.lookup target).get!
+        -- a Link reads its own scope first: what its session or the nearest one that started it minted,
+        -- then what they named (a game picked from a listing), then the latest minted anywhere
+        else if f.mark == .link && (inScope minted e.session target).isSome then (inScope minted e.session target).get!
+        else if f.mark == .link && (inScope seen e.session target).isSome then (inScope seen e.session target).get!
+        else if f.mark == .link && (minted.find? (·.1.2 == target)).isSome then (minted.find? (·.1.2 == target)).get!.2
+        -- a plain field named like a minted one is a reference to something that exists: the latest
+        else if f.mark != .fresh && f.name != "sessionId" && (minted.find? (·.1.2 == f.name)).isSome then (minted.find? (·.1.2 == f.name)).get!.2
         else match f.ty with
-        | .str => if f.name == "sessionId" then Json.str (simSessionId seed e.session)
+        | .str => if f.name == "sessionId" then (inScope minted e.session "sessionId").getD (Json.str (simSessionId seed e.session))
                   else Json.str s!"{f.name}-{e.session % 3 + 1}"
         | .nat | .int => if f.name == "requestId" then Json.str (toString (req + 1))
                          else Json.str (toString (e.id % 7 + 1))
         | .bool => Json.bool false
         | t => Session.Types.Ty.example p.types 4 t
       fs := fs ++ [(f.name, v)]
-      if f.mark == .fresh then minted := (f.name, v) :: minted.filter (·.1 != f.name)
+      if f.mark == .fresh then minted := ((e.session, f.name), v) :: minted.filter (·.1 != (e.session, f.name))
+      seen := ((e.session, f.name), v) :: seen.filter (·.1 != (e.session, f.name))
     if decl.any (·.name == "requestId") then req := req + 1
     -- the same label, roles and id can appear in several places with different clauses (GoServer
     -- rejects many requests with `x: RequestRejected`), so the message it answers picks the place
