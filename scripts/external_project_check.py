@@ -7,7 +7,7 @@ project_view lists Ext; session_check with project Ext and file spec/Ping.leanfm
 protocol; server_logs lists Ext/events and session_conform reads it by serverLog; a protocol file in
 Ext that is a symlink out of the root is not read. leanfm-mcp --stdio started inside Ext with
 --root <checkout> --project . serves Ext (a relative --project is taken from where it started), as a
-project's own MCP configuration would start it; --project with --forward is refused. Each bad
+project's own MCP configuration would start it. Each bad
 --project (missing, no manifest, inside the checkout, nested roots, a name already taken, an unsafe
 name) stops leanfm-server and leanfm-mcp at startup naming --project and the root. Ext's files are
 unchanged by the servers. Last, the project's own spec check runs from outside the checkout on a
@@ -66,7 +66,7 @@ def flags(roots):
 
 def refused(checkout, roots, needle):
     """Both servers stop at startup, naming --project and the root."""
-    env = {**os.environ, "LEANFM_PORT": "0", "LEANFM_MCP_PORT": "0"}
+    env = {**os.environ, "LEANFM_PORT": "0"}
     for exe, args in [("leanfm-server", []), ("leanfm-mcp", ["--stdio"])]:
         p = subprocess.run([os.path.join(BIN, exe)] + args + flags(roots), cwd=checkout, env=env, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=60)
@@ -133,10 +133,6 @@ def main():
         got = stdio_from(ext, checkout)
         assert got and not got[0]["result"].get("isError"), got
         print("ok: leanfm-mcp --stdio started in Ext with --root <checkout> --project . serves Ext's protocol")
-        p = subprocess.run([os.path.join(BIN, "leanfm-mcp"), "--stdio", "--forward", "http://127.0.0.1:9/mcp", "--project", ext],
-                           cwd=checkout, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
-        assert p.returncode != 0 and "--project cannot be used with --forward" in p.stderr, p.stderr
-        print("ok: --project with --forward is refused, naming the server forwarded to")
         refused(checkout, ["missing"], "is not an existing directory")
         refused(checkout, [bare], "has no manifest.json")
         refused(checkout, [inside], "is inside the LeanFM checkout")

@@ -1,8 +1,12 @@
 {
   "mcpServers": {
     "leanfm": {
-      "type": "http",
-      "url": "http://127.0.0.1:8080/mcp"
+      "type": "stdio",
+      "command": "sh",
+      "args": [
+        "-c",
+        "cd \"$(git rev-parse --show-toplevel)\" && exec .lake/build/bin/leanfm-mcp --stdio --through"
+      ]
     }
   }
 }

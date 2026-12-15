@@ -2,10 +2,9 @@
 """The LeanFM-Limits header raises limits for one HTTP request (clause selfhost.mcp.limits, decision
 mcp-limits).
 
-Starts leanfm-server and leanfm-mcp on spare loopback ports and checks, over HTTP: protocol text over
+Starts leanfm-server on a loopback port the system picks and checks, over HTTP: protocol text over
 64 KiB is refused naming textBytes and the header; the header LeanFM-Limits: textBytes=...,
-argumentBytes=... lets the same request through, with limitsApplied saying so; a body over the hosted
-endpoint's 256 KiB cap is refused with 413 naming the header, and accepted with requestBytes in it; a
+argumentBytes=... lets the same request through, with limitsApplied saying so; a
 malformed header is refused naming the limits; the server instructions document the header.
 """
 import json
@@ -70,15 +69,6 @@ def main():
         instr = r["result"]["instructions"]
         assert "LeanFM-Limits: name=value" in instr and "requestBytes" in instr and "serverLog" in instr, instr[-800:]
         print("ok: the server instructions document the header, requestBytes and naming data with serverLog")
-        # the hosted endpoint sizes a body at 256 KiB unless the header raises requestBytes
-        mcp = start("leanfm-mcp", {"LEANFM_MCP_PORT": "0"}); procs.append(mcp); p2 = listening_port(until_listening(mcp))
-        huge = "-- " + "x" * 300000 + "\nprotocol P (A, B) { Ping from A to B; }"
-        s, r = check(p2, huge)
-        assert s == 413 and "LeanFM-Limits: requestBytes=" in r, (s, r[:300])
-        print("ok: the hosted endpoint refuses a 300 KB body with 413, naming LeanFM-Limits: requestBytes")
-        s, r = check(p2, huge, "requestBytes=1000000, argumentBytes=1000000, textBytes=1000000")
-        assert s == 200 and r["result"]["structuredContent"]["verdict"] == "ok", (s, str(r)[:300])
-        print("ok: with LeanFM-Limits: requestBytes=1000000, argumentBytes=..., textBytes=... the same body is read and checked")
     finally:
         for p in procs:
             p.kill(); p.wait()

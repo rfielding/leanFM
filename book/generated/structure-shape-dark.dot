@@ -55,13 +55,7 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
   "LeanFM.MCP" [label="MCP
 ≈1300 lines", fillcolor="#052e16"];
 }
-subgraph level_13 { rank=same; "level 13" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
-  "LeanFM.MCPHost" [label="MCPHost
-≈400 lines", fillcolor="#052e16"];
-}
 subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
-  "McpServer" [label="McpServer
-≈400 lines", fillcolor="#052e16"];
   "Server" [label="Server
 ≈400 lines", fillcolor="#052e16"];
 }
@@ -74,14 +68,12 @@ subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor=
 "level 6" -> "level 7" [style=invis];
 "level 7" -> "level 11" [style=invis];
 "level 11" -> "level 12" [style=invis];
-"level 12" -> "level 13" [style=invis];
-"level 13" -> "level 14" [style=invis];
+"level 12" -> "level 14" [style=invis];
 "LeanFM.KiroDiagram" -> "LeanFM.ProjectView" [style=dashed];
 "LeanFM.LLMGenerated" -> "LeanFM.Logic";
 "LeanFM.LLMGenerated" -> "LeanFM.Render";
 "LeanFM.Logic" -> "LeanFM.Session";
 "LeanFM.MCP" -> "LeanFM.KiroDiagram";
-"LeanFM.MCPHost" -> "LeanFM.MCP";
 "LeanFM.ProjectView" -> "LeanFM.LLMGenerated";
 "LeanFM.ProjectView" -> "LeanFM.Reduce";
 "LeanFM.ProjectView" -> "LeanFM.RequirementCtl";
@@ -95,6 +87,5 @@ subgraph level_14 { rank=same; "level 14" [shape=plaintext, style="", fontcolor=
 "LeanFM.SessionTools" -> "LeanFM.Ears";
 "LeanFM.SessionTools" -> "LeanFM.SessionCtl";
 "LeanFM.StreamStats" -> "LeanFM.Protocol";
-"McpServer" -> "LeanFM.MCPHost";
-"Server" -> "LeanFM.MCPHost";
+"Server" -> "LeanFM.MCP" [style=dashed];
 }

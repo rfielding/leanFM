@@ -7,7 +7,7 @@ import LeanFM.OpenSpec
 Like git init: one step, safe to repeat. The server computes the script and never runs it. The script
 writes each file of a fresh project only where nothing is, says wrote or kept for each, and refuses to
 run inside the LeanFM checkout. Each MCP configuration it writes starts this checkout's leanfm-mcp over
-stdio with `--project .`, so the new project is served as an external project without make serve. The
+stdio with `--through --project .` (a rebuild takes effect at the next request), so the new project is served as an external project without make serve. The
 Kiro steering text is the one LeanFM's own `.kiro/steering/leanfm.md` holds. -/
 
 namespace LeanFM.ProjectInit
@@ -44,7 +44,7 @@ This workspace's MCP server `leanfm` checks requirements deterministically. Writ
 
 /-- The command and arguments that serve the project from this checkout. -/
 def server (checkout : String) : String × List String :=
-  (checkout ++ "/.lake/build/bin/leanfm-mcp", ["--stdio", "--root", checkout, "--project", "."])
+  (checkout ++ "/.lake/build/bin/leanfm-mcp", ["--stdio", "--through", "--root", checkout, "--project", "."])
 
 def serverJson (checkout : String) (withType : Bool) : Json :=
   let (cmd, args) := server checkout

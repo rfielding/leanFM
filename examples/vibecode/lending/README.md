@@ -76,7 +76,7 @@ The whole loop, small enough to read in one sitting:
    (an approved hold's state, `DeskS6`, has no `send_lent`), so the bug goes around the typestate to
    the endpoint. The check names the event where it breaks the protocol.
 
-`conform.py` talks to the local server (`bash scripts/desktop-setup.sh` starts it). In Claude
+`conform.py` starts this checkout's `leanfm-mcp --stdio` for the one request (`lake build leanfm-mcp` builds it). In Claude
 Desktop, attach or paste `log.json` and ask Claude to run `session_conform` against the protocol; the
 result shows in the session view under "Where the run breaks the protocol".
 

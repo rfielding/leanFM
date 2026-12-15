@@ -1287,64 +1287,8 @@ def main : IO Unit := do
   assertContains "MCP session design prompt ends at session_conform" promptGot.body "session_conform"
   assertContains "MCP session view edits through tools/call" shtml "\"tools/call\""
   assertContains "MCP session view calls only the session tools, bounded" shtml "const EDIT_TOOLS = [\"session_check\", \"session_simulate\", \"session_mdp\", \"session_actor\", \"session_dataset\", \"session_types\", \"session_explore\", \"session_review\", \"session_ctl\", \"session_sla\", \"session_instances\", \"session_skeleton\", \"session_openapi\"], MAX_EDIT_BYTES = 65536"
-  -- The hosted endpoint (clause selfhost.mcp.hosting).
-  let cfg : HostConfig := { burst := 3, ratePerMinute := 60, maxInflight := 1 }
-  let limits ← Limits.new
-  let ping := "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
-  let post (hs : List (String × String)) (body : String := ping) (path := "/mcp") (peer := "10.0.0.1") : Req :=
-    { method := "POST", path, headers := [("Content-Type", "application/json")] ++ hs, body, peer }
-  let hdr (r : Resp) (k : String) : Option String := (r.headers.find? (fun (n, _) => n.toLower == k.toLower)).map (·.2)
   let expect (label : String) (ok : Bool) : IO Unit :=
-    if ok then IO.println s!"ok: {label}" else throw <| IO.userError s!"MCP host: {label}"
-  let t := 1000000
-  let pre ← handle cfg limits { method := "OPTIONS", path := "/mcp", headers := [("Origin", "https://claude.ai"),
-    ("Access-Control-Request-Method", "POST")], peer := "p0" } t
-  expect "MCP host answers a preflight from claude.ai" (pre.status == 204 && hdr pre "Access-Control-Allow-Origin" == some "https://claude.ai")
-  expect "MCP host allows the MCP request headers" (((hdr pre "Access-Control-Allow-Headers").getD "").contains "Mcp-Protocol-Version" &&
-    ((hdr pre "Access-Control-Allow-Headers").getD "").contains "Mcp-Session-Id" && hdr pre "Access-Control-Expose-Headers" == some "Mcp-Session-Id")
-  let evil ← handle cfg limits (post [("Origin", "https://evil.example")] (peer := "p1")) t
-  expect "MCP host refuses an unlisted origin without CORS headers" (evil.status == 403 && (hdr evil "Access-Control-Allow-Origin").isNone)
-  let noOrigin ← handle cfg limits (post [] (peer := "p2")) t
-  expect "MCP host serves a server-side client with no Origin" (noOrigin.status == 200 && noOrigin.body.contains "\"result\"")
-  let fromClaude ← handle cfg limits (post [("Origin", "https://claude.ai")] (peer := "p3")) t
-  expect "MCP host adds CORS headers for claude.ai" (fromClaude.status == 200 && hdr fromClaude "Access-Control-Allow-Origin" == some "https://claude.ai" && hdr fromClaude "Vary" == some "Origin")
-  let get ← handle cfg limits { method := "GET", path := "/mcp", peer := "p4" } t
-  expect "MCP host answers GET /mcp with 405" (get.status == 405 && hdr get "Allow" == some "POST, OPTIONS")
-  for path in ["/api/llm", "/api/session", "/", "/renders/", "/api/projects"] do
-    let r ← handle cfg limits (post [] (path := path) (peer := "p5")) t
-    expect s!"MCP host does not serve {path}" (r.status == 404)
-  let ct ← handle cfg limits { method := "POST", path := "/mcp", headers := [("Content-Type", "text/plain")], body := ping, peer := "p6" } t
-  expect "MCP host refuses a non-JSON body" (ct.status == 415)
-  let acc ← handle cfg limits (post [("Accept", "text/html")] (peer := "p7")) t
-  expect "MCP host refuses an Accept without JSON" (acc.status == 406)
-  let streamable ← handle cfg limits (post [("Accept", "application/json, text/event-stream")] (peer := "p7b")) t
-  expect "MCP host serves a Streamable HTTP Accept header" (streamable.status == 200)
-  let ver ← handle cfg limits (post [("Mcp-Protocol-Version", "1999-01-01")] (peer := "p8")) t
-  expect "MCP host refuses an unsupported protocol version" (ver.status == 400)
-  let verOk ← handle cfg limits (post [("Mcp-Protocol-Version", "2025-06-18")] (peer := "p8b")) t
-  expect "MCP host accepts protocol version 2025-06-18" (verOk.status == 200)
-  let big ← handle cfg limits (post [] (body := String.ofList (List.replicate 300000 ' ')) (peer := "p9")) t
-  expect "MCP host refuses a body over 256 KiB" (big.status == 413)
-  let tcfg : HostConfig := { cfg with token := some "s3cret" }
-  let noTok ← handle tcfg limits (post [] (peer := "t1")) t
-  let badTok ← handle tcfg limits (post [("Authorization", "Bearer wrong")] (peer := "t2")) t
-  let goodTok ← handle tcfg limits (post [("Authorization", "Bearer s3cret")] (peer := "t3")) t
-  expect "MCP host requires the configured token" (noTok.status == 401 && badTok.status == 401 && hdr noTok "WWW-Authenticate" == some "Bearer realm=\"leanfm\"" && goodTok.status == 200)
-  let note ← handle cfg limits (post [] (body := "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}") (peer := "p10")) t
-  expect "MCP host acknowledges a notification with 202 and no body" (note.status == 202 && note.body.isEmpty)
-  let a ← handle cfg limits (post [] (peer := "burst")) t
-  let b ← handle cfg limits (post [] (peer := "burst")) t
-  let c ← handle cfg limits (post [] (peer := "burst")) t
-  let d ← handle cfg limits (post [] (peer := "burst")) t
-  expect "MCP host serves the burst, then rate limits with Retry-After" (a.status == 200 && b.status == 200 && c.status == 200 && d.status == 429 && (hdr d "Retry-After").isSome)
-  let later ← handle cfg limits (post [] (peer := "burst")) (t + 1000)
-  expect "MCP host refills a client's allowance over time" (later.status == 200)
-  limits.inflight.set 1
-  let busy ← handle cfg limits (post [] (body := "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"check_reassembly\",\"arguments\":{}}}") (peer := "p11")) t
-  limits.inflight.set 0
-  expect "MCP host refuses a tool call beyond the in-flight limit" (busy.status == 503 && hdr busy "Retry-After" == some "1")
-  let health ← handle cfg limits { method := "GET", path := "/healthz", peer := "p12" } t
-  expect "MCP host answers /healthz" (health.status == 200 && health.body == "ok\n")
+    if ok then IO.println s!"ok: {label}" else throw <| IO.userError s!"MCP stdio: {label}"
   -- compaction to the 25,000-token limit
   let step (i : Nat) : Json := Json.mkObj [("state", Json.str s!"s{i}"), ("message", Json.str "m"),
     ("holds", Json.mkObj [("Ivo", Json.arr ((List.range 40).map (fun k => Json.str s!"term-{i}-{k}")).toArray)])]
@@ -1352,16 +1296,9 @@ def main : IO Unit := do
     [("structuredContent", Json.mkObj [("verdict", "disproved"), ("evidence", Json.mkObj [("path", Json.arr ((List.range n).map step).toArray)])])])]).compress
   let huge := replyWith 400
   let compacted := compactReply huge 20000
-  expect "MCP host compacts an oversized reply below the limit, keeping its verdict" (huge.length > 20000 && compacted.length ≤ 20000 && compacted.contains "\"verdict\":\"disproved\"" && compacted.contains "omitted")
+  expect "MCP compacts an oversized reply below the limit, keeping its verdict" (huge.length > 20000 && compacted.length ≤ 20000 && compacted.contains "\"verdict\":\"disproved\"" && compacted.contains "omitted")
   let irreducible := compactReply huge 200
-  expect "MCP host replaces an irreducible reply with error -32000" (irreducible.contains "-32000" && irreducible.length < 400)
-  for r in [pre, evil, noOrigin, fromClaude, get, ct, acc, ver, big, noTok, goodTok, note, d, busy, health] do
-    if hdr r "Access-Control-Allow-Origin" == some "*" || (hdr r "Access-Control-Allow-Credentials").isSome then
-      throw <| IO.userError "MCP host: a response allowed every origin or credentials"
-    if hdr r "Cache-Control" != some "no-store" then throw <| IO.userError "MCP host: a response lacks Cache-Control: no-store"
-  IO.println "ok: MCP host never allows every origin or credentials, and never caches"
-  let line := logLine (post [("Authorization", "Bearer s3cret")] (body := "{\"secret\":1}") (peer := "203.0.113.9")) goodTok 5
-  expect "MCP host log line holds no body, token or client address" (!line.contains "s3cret" && !line.contains "secret" && !line.contains "203.0.113.9")
+  expect "MCP replaces an irreducible reply with error -32000" (irreducible.contains "-32000" && irreducible.length < 400)
   -- standard input and output (clause selfhost.mcp.stdio): the same dispatch, one message per line
   let sInit ← stdioReply "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}\r\n"
   expect "MCP stdio answers initialize on one line" (match sInit with
@@ -1379,7 +1316,11 @@ def main : IO Unit := do
     | none => false)
   let sTools ← stdioReply "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}"
   let hTools ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}"
-  expect "MCP stdio lists the same tools as HTTP" (sTools == some hTools.body)
+  expect "MCP stdio lists the same tools as leanfm-server's /mcp" (sTools == some hTools.body)
+  -- the relay waits for a child's answer exactly when the child writes one (clause selfhost.mcp.through)
+  for l in ["", "  \n", "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", "{\"jsonrpc\":\"2.0\",\"id\":9,\"result\":{}}",
+            "not json", "[1]", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}", hugeLine] do
+    expect s!"MCP stdioAnswers agrees with stdioReply on {(l.take 40).toString}" (stdioAnswers l == (← stdioReply l).isSome)
   let sActor ← stdioReply "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"session_actor\",\"arguments\":{\"role\":\"B\",\"lean\":\"protocol PingPong (A, B) { p: Ping from A to B; Pong from B to A cause p status 200; }\"}}}"
   expect "MCP stdio runs session_actor" (match sActor with
     | some l => l.contains "\"verdict\":\"projected\"" && l.contains "PingPong as B sees it"

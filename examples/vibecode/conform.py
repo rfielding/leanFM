@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Check a program's log against its protocol with a running LeanFM MCP server.
+"""Check a program's log against its protocol with LeanFM's MCP server, started over standard input and output.
 
     python3 examples/vibecode/conform.py examples/vibecode/lending/Lending.protocol log.json
     python3 lending.py --bug | python3 ../conform.py Lending.protocol -
 
 Prints the verdict and each session's first problem; exits 0 when every session conforms, 1 when
-one breaks the protocol, 2 when the request itself fails. The server address comes from
-LEANFM_MCP_URL (default http://127.0.0.1:8090/mcp); nothing is sent anywhere else, and the proxy
-settings of the shell are ignored because the server is local.
+one breaks the protocol, 2 when the request itself fails. The server is this checkout's
+.lake/build/bin/leanfm-mcp --stdio, started for the one request; nothing is sent anywhere else.
 """
 
 import json
 import os
 import sys
-import urllib.request
+import subprocess
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+EXE = os.path.join(ROOT, ".lake", "build", "bin", "leanfm-mcp")
 
 
 def main():
@@ -25,20 +27,17 @@ def main():
     with open(protocol_path) as f:
         lean = f.read()
     events = json.load(sys.stdin if log_path == "-" else open(log_path))
-    url = os.environ.get("LEANFM_MCP_URL", "http://127.0.0.1:8090/mcp")
     request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                "params": {"name": "session_conform",
                           "arguments": {"lean": lean, "events": events,
                                         "allowIncomplete": allow_incomplete}}}
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with opener.open(urllib.request.Request(url, json.dumps(request).encode(),
-                                                {"Content-Type": "application/json"}),
-                         timeout=60) as r:
-            reply = json.load(r)
-    except OSError as e:
-        print(f"could not reach the LeanFM server at {url}: {e}", file=sys.stderr)
-        print("start it with: bash scripts/desktop-setup.sh", file=sys.stderr)
+        p = subprocess.run([EXE, "--stdio", "--root", ROOT], input=json.dumps(request) + "\n",
+                           capture_output=True, text=True, timeout=120)
+        reply = json.loads(p.stdout.splitlines()[0])
+    except (OSError, IndexError, ValueError, subprocess.TimeoutExpired) as e:
+        print(f"could not run {EXE} --stdio: {e}", file=sys.stderr)
+        print("build it with: lake build leanfm-mcp", file=sys.stderr)
         return 2
     result = reply.get("result") or {}
     content = result.get("structuredContent")

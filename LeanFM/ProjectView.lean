@@ -24,19 +24,18 @@ Requirements this module is held to:
 * negative (never): an answer over its bounds (`maxFiles`, `maxFileBytes`,
   `maxImageBytes`, `maxReadBytes`), or longer than `maxAnswerChars`, well under the host's
   100000-character result limit: requirements, code and file text come a page at a time.
-* negative (never): served where `enabled` is off (the hosted HTTP endpoint, unless LEANFM_MCP_LOGS=1).
+* negative (never): served where `enabled` is off.
 Tested in LeanFM/MCPTests.lean. -/
 
 namespace LeanFM.ProjectView
 open Lean
 
-/-- On exactly where server_logs is: leanfm-mcp --stdio and leanfm-server on 127.0.0.1, and the
-hosted HTTP endpoint only when its operator sets LEANFM_MCP_LOGS=1. One switch, so they cannot differ. -/
+/-- On exactly where server_logs is: leanfm-mcp --stdio and leanfm-server on 127.0.0.1. One switch,
+so they cannot differ. -/
 def enabled : IO.Ref Bool := LeanFM.ServerLogs.enabled
 
 def disabledMessage : String :=
-  "project_view is off on this host: it is served by leanfm-mcp --stdio and by leanfm-server on 127.0.0.1, " ++
-  "and by the hosted HTTP endpoint only when LEANFM_MCP_LOGS=1"
+  "project_view is off on this host: it is served by leanfm-mcp --stdio and by leanfm-server on 127.0.0.1"
 
 def maxFiles : Nat := 2000
 def maxFileBytes : Nat := 256 * 1024

@@ -250,7 +250,7 @@ deferred; the book covers what is decided).
 ## Agent and CI configuration
 
 - `.mcp.json` (Claude Code), `.codex/config.toml` (Codex) and
-  `.cursor/mcp.json` (Cursor) all point at `http://127.0.0.1:8080/mcp`.
+  `.cursor/mcp.json` (Cursor) all start `leanfm-mcp --stdio --through` from the checkout.
 - `.github/workflows/lean_action_ci.yml` installs packages and enables user
   namespaces, then runs, in order:
   1. the sandbox check;

@@ -469,7 +469,7 @@ def withLimitsReport (applied : List LeanFM.CallLimits.Applied) (result : Json) 
 def tools : Array Json := toolDefinitions.map (withLimitsArgument ∘ withProtocolView ∘ withSessionView ∘ withLogicView ∘ withExampleArgument)
 
 /-- Listed only where `LeanFM.ServerLogs.enabled` is on: leanfm-mcp --stdio and leanfm-server on
-127.0.0.1, never the hosted HTTP endpoint unless LEANFM_MCP_LOGS=1 (LeanFM/ServerLogs.lean). -/
+127.0.0.1 turn it on; an embedding of this module that does not stays without it (LeanFM/ServerLogs.lean). -/
 def serverLogsTool : Json :=
   tool "server_logs" "Read LeanFM's and Claude Desktop's logs"
     ("Read the end of a log, to diagnose a failure yourself instead of asking the user to paste it. Without log, list the logs with " ++
@@ -573,7 +573,7 @@ def projectInitTool : Json :=
   tool "project_init" "The script that makes a directory a LeanFM project, like git init"
     ("Answer, as text, a bash script that makes a directory a LeanFM project: manifest.json, a book, a starter protocol, " ++
      "a Kiro spec whose one criterion kiro_check proves over it, .gitignore, and for each agent named (claude, kiro, codex; " ++
-     "all unless given) its MCP configuration starting this checkout's leanfm-mcp with --stdio --project ., plus Kiro " ++
+     "all unless given) its MCP configuration starting this checkout's leanfm-mcp with --stdio --through --project ., plus Kiro " ++
      "steering or AGENTS.md. The script writes only files that do not exist, so running it again changes nothing, and " ++
      "refuses to run inside the LeanFM checkout. The server computes it and never runs it.")
     (schema [("name", stringSchema "the project's name: letters, digits, _ and -"),

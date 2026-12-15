@@ -34,15 +34,11 @@ def has (s part : String) : Bool := (s.splitOn part).length > 1
 #guard refused (validate (args "{\"limits\": {\"states\": \"lots\"}}") 100) "at least 1"
 #guard refused (validate (args "{\"limits\": {\"states\": -3}}") 100) "at least 1"
 #guard refused (validate (args "{\"limits\": [1]}") 100) "must be an object"
--- the startup checks: LEANFM_LIMIT_CEILING and the switches
+-- the startup check: LEANFM_LIMIT_CEILING
 #guard (parseCeiling none).toOption == some 100
 #guard (parseCeiling (some " 7 ")).toOption == some 7
 #guard refused (parseCeiling (some "0")) "LEANFM_LIMIT_CEILING"
 #guard refused (parseCeiling (some "lots")) "LEANFM_LIMIT_CEILING"
-#guard (MCPHost.parseSwitch "LEANFM_MCP_LOGS" false (some "TRUE") |>.toOption) == some true
-#guard (MCPHost.parseSwitch "LEANFM_MCP_LOGS" false none).toOption == some false
-#guard (MCPHost.parseSwitch "LEANFM_MCP_TRUST_PROXY" true (some "  ")).toOption == some true
-#guard refused (MCPHost.parseSwitch "LEANFM_MCP_LOGS" false (some "yes")) "LEANFM_MCP_LOGS must be 0, 1, true or false"
 
 /-! Each registered limit, reached and named with the argument that raises it -/
 

@@ -15,8 +15,8 @@ Requirements this module is held to:
   changed, so a reader can line its timestamps up with another log.
 * negative (never): a file outside `sources` is read. The argument names a log, never a path, so
   there is no path to traverse; a name not in `sources` is refused.
-* negative (never): the hosted HTTP endpoint (`leanfm-mcp` without --stdio, for a public host)
-  serves logs, unless its operator sets LEANFM_MCP_LOGS=1. The tool is not even listed there.
+* negative (never): logs served where `enabled` is off (a host embedding LeanFM.MCP that did not
+  turn it on). The tool is not even listed there.
 * negative (never): an answer exceeds `charLimit` characters, or reads more than the last
   `windowBytes` of a file, however large the log grows.
 * negative (never): a bearer token, an `sk-` API key or a `token=` value is shown; they are
@@ -90,8 +90,7 @@ def allSources : IO (List Source) := return sources ++ (← projectSources)
 def allNames : IO (List String) := return (← allSources).map (·.name)
 
 def disabledMessage : String :=
-  "server_logs is off on this host: it is served by leanfm-mcp --stdio and by leanfm-server on 127.0.0.1, " ++
-  "and by the hosted HTTP endpoint only when LEANFM_MCP_LOGS=1"
+  "server_logs is off on this host: it is served by leanfm-mcp --stdio and by leanfm-server on 127.0.0.1"
 
 /-- Claude Desktop's log folder: ~/.config/Claude/logs on Linux, ~/Library/Logs/Claude on macOS. -/
 def desktopLogDir : IO (Option System.FilePath) := do

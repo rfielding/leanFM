@@ -1,19 +1,19 @@
 # Using a Cursor subscription with LeanFM
 
 Cursor is an agent client, not a model-provider API key to store in LeanFM.
-Authenticate Cursor with the account that owns the subscription, run LeanFM,
+Authenticate Cursor with the account that owns the subscription, build LeanFM,
 and open this project directory in Cursor:
 
 ```sh
 cursor-agent login
-make serve
+make build
 cursor-agent mcp list
 cursor-agent mcp list-tools leanfm
 cursor-agent
 ```
 
-The committed `.cursor/mcp.json` connects Cursor Agent to the local LeanFM MCP
-endpoint at `http://127.0.0.1:8080/mcp`. Cursor also reads the root `AGENTS.md`.
+The committed `.cursor/mcp.json` starts the checkout's `leanfm-mcp --stdio --through`
+for Cursor Agent, over standard input and output. Cursor also reads the root `AGENTS.md`.
 A fresh chat therefore needs only this project directory. If the project has no
 durable problem statement, the first substantive question is: "What problem
 are you trying to solve?"

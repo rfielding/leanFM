@@ -15,8 +15,7 @@ Requirements this module is held to:
 * negative (never): git's output reaches an answer except as a commit that passed `isCommit` and a
   count: no file name, branch, remote or error text.
 * negative (never): a missing git or a directory that is not a checkout stops the server.
-* negative (never): listed on the hosted HTTP endpoint unless LEANFM_MCP_LOGS=1 (the switch
-  ServerLogs.enabled, which LeanFM/MCP.lean consults).
+* negative (never): listed where ServerLogs.enabled is off (the switch LeanFM/MCP.lean consults).
 Tested in LeanFM/MCPTests.lean. -/
 
 namespace LeanFM.ServerInfo
@@ -77,7 +76,7 @@ def version : IO String := do
 
 def disabledMessage : String :=
   "server_info is off on this host: it is served where server_logs is, by leanfm-mcp --stdio and by leanfm-server " ++
-  "on 127.0.0.1, and by the hosted HTTP endpoint only when LEANFM_MCP_LOGS=1"
+  "on 127.0.0.1"
 
 /-- Rebuilt since start: the executable on disk is newer than it was when the server started. -/
 def isStale (builtAt nowMtime : Nat) : Bool := nowMtime > builtAt

@@ -11,7 +11,7 @@ open LeanFM.LLMGenerated.SelfHosting
 example : errors = [] := by native_decide
 example : spec.tasks.length = 2 := by native_decide
 example : spec.messages.length = 14 := by native_decide
-example : clauses.length = 245 := by native_decide
+example : clauses.length = 243 := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.logic.fairness" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.session.refines" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.logic.refinement-mapping" = true := by native_decide
@@ -20,7 +20,7 @@ example : (clauses.map (·.id)).contains "selfhost.build.single-binary" = true :
 example : (clauses.map (·.id)).contains "selfhost.mcp.logic.assumptions-dropped" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.server.mcp-only" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.session.navigator" = true := by native_decide
-example : (clauses.map (·.id)).contains "selfhost.mcp.hosting" = true := by native_decide
+example : (clauses.map (·.id)).contains "selfhost.mcp.through" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.server-info" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.book.listings" = true := by native_decide
 example : (clauses.map (·.id)).contains "selfhost.mcp.logic.words" = true := by native_decide

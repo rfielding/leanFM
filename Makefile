@@ -126,7 +126,7 @@ stop:
 
 # The long tier (clause selfhost.build.changed-tests): CI runs its steps on every push with
 # make check-steps, which skips only the tool check, since CI installs just what the steps use.
-CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams skeleton-check mdp-example-check paxos-check goserver-check projects-spec-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check proxy-check forward-check ctl-tiny-check ctl-oracle-check python-session-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
+CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams skeleton-check mdp-example-check paxos-check goserver-check projects-spec-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check through-check ctl-tiny-check ctl-oracle-check python-session-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
 check: needs-check $(CHECK_STEPS)
 .PHONY: check-steps
 check-steps: $(CHECK_STEPS)
@@ -567,10 +567,11 @@ ctl-oracle-check:
 ctl-tiny-check:
 	lake env lean book/examples/CtlTiny.lean
 
-# The stdio relay to a running HTTP server, for Claude Desktop and Codex (selfhost.mcp.forward).
-.PHONY: forward-check
-forward-check: build
-	python3 -I scripts/forward_check.py
+# leanfm-mcp --stdio --through: a rebuild takes effect at the next request (selfhost.mcp.through).
+.PHONY: through-check
+through-check:
+	lake build leanfm-mcp
+	python3 -I scripts/through_check.py
 
 # One static leanfm-mcp carrying LeanFM's own read-only files, for an MCP client to name as its
 # server with no checkout beside it (selfhost.build.single-binary).
@@ -581,11 +582,6 @@ single-binary:
 
 single-binary-check: single-binary
 	python3 -I scripts/single_binary_check.py
-
-# The one-page Go reverse proxy for a public host (selfhost.mcp.proxy).
-.PHONY: proxy-check
-proxy-check: go-toolchain
-	cd deploy/mcp/proxy && "$(LOCAL_GO)" vet ./... && "$(LOCAL_GO)" test ./...
 
 # HTTP keep-alive on both servers, over raw sockets (selfhost.mcp.keepalive).
 .PHONY: keepalive-check

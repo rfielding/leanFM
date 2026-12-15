@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""HTTP keep-alive on both LeanFM servers (selfhost.mcp.keepalive).
+"""HTTP keep-alive on LeanFM's HTTP server (selfhost.mcp.keepalive).
 
-Starts leanfm-server and leanfm-mcp on spare loopback ports with small limits and checks, over raw
+Starts leanfm-server on a loopback port the system picks with small limits and checks, over raw
 sockets: two requests sent together are both answered, in order, the first with keep-alive; a
 Connection: close request is answered and the connection closes; the request quota closes the
 connection after its last answer; a malformed request is answered 400 and closed; one connection
 over the cap is answered 503; and a bad setting stops the server at startup.
 
 Launch timing (selfhost.env.launch, selfhost.session.event-log): started with LEANFM_LAUNCHED_NS from
-the shell clock, each server reports how long it took to reach main, at most INIT_BOUND_MS; the check
+the shell clock, the server reports how long it took to reach main, at most INIT_BOUND_MS; the check
 waits for its Listening event line (never a timer), and its startup event lines conform to ServerStart
 with StartsQuickly fulfilled, by that server's own session_conform; a stamp that is not a number, or
 one far in the future, stops it naming the variable; without a stamp the listening line has no note.
@@ -216,23 +216,6 @@ def launch_check(exe, port_var, limits):
     print(f"ok: {exe} stops naming LEANFM_LAUNCHED_NS for a stamp that is not a number or is in the future")
 
 
-def secret_check(limits):
-    """selfhost.env.registry: a secret's value is written nowhere; it is recorded only as set."""
-    secret = "s3cr3t-" + str(time.time_ns())
-    proc = start("leanfm-mcp", {**limits, "LEANFM_MCP_PORT": "0", "LEANFM_MCP_TOKEN": secret})
-    try:
-        log = until_listening(proc)
-        port = listening_port(log)
-    finally:
-        proc.kill(); proc.wait()
-    err = proc.stderr.read().decode()
-    assert secret not in log and secret not in err, "the secret's value was written"
-    entered = next(json.loads(l) for l in log.split("\n") if '"label":"MainEntered"' in l)
-    token = next(x for x in entered["payload"]["settings"] if x["name"] == "LEANFM_MCP_TOKEN")
-    assert token.get("set") is True and token.get("secret") is True and "value" not in token, token
-    print("ok: LEANFM_MCP_TOKEN is recorded as set and secret, and its value appears nowhere in the output")
-
-
 def mcp_only_check(limits):
     """selfhost.server.mcp-only: leanfm-server serves MCP and the views, and nothing else; it admits
     only its own host, and LEANFM_PUBLIC_ORIGIN is checked at startup."""
@@ -298,21 +281,20 @@ def view_dir_check(limits):
 
 
 def no_handed_ports():
-    """selfhost.server.any-port: no test picks a port and hands it to a server it then waits for; the one
-    exception is forward_check's relay, started before its server."""
+    """selfhost.server.any-port: no test picks a port and hands it to a server it then waits for."""
     here = os.path.dirname(os.path.abspath(__file__))
     for name in sorted(os.listdir(here)):
-        if not name.endswith(".py") or name in ("keepalive_check.py", "forward_check.py"):
+        if not name.endswith(".py") or name == "keepalive_check.py":
             continue
         text = open(os.path.join(here, name)).read()
         assert "spare_port()" not in text, f"{name} hands a picked port to a server: ask for port 0 and read listening_port"
-    print("ok: every test that starts a server asks for port 0 and reads the port from its Listening line (forward_check's relay excepted)")
+    print("ok: every test that starts a server asks for port 0 and reads the port from its Listening line")
 
 
 def main():
     no_handed_ports()
     limits = {"LEANFM_KEEPALIVE_REQUESTS": "3", "LEANFM_KEEPALIVE_SECONDS": "5", "LEANFM_MAX_CONNECTIONS": "2"}
-    for exe, port_var, path in [("leanfm-server", "LEANFM_PORT", "/health"), ("leanfm-mcp", "LEANFM_MCP_PORT", "/healthz")]:
+    for exe, port_var, path in [("leanfm-server", "LEANFM_PORT", "/health")]:
         proc = start(exe, {**limits, port_var: "0"})
         try:
             port = listening_port(until_listening(proc))
@@ -327,7 +309,6 @@ def main():
         print(f"ok: {exe} stops at startup naming a bad keep-alive setting")
         launch_check(exe, port_var, limits)
     mcp_only_check(limits)
-    secret_check(limits)
     view_dir_check(limits)
 
 
