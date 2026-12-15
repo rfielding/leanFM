@@ -22,7 +22,8 @@ open Lean LeanFM.SessionTools
 #guard (code "protocol R (P, A, B, C) { join 2 of { wa: W from P to A; S from A to P cause wa; } and { wb: W from P to B; S from B to P cause wb; } and { wc: W from P to C; S from C to P cause wc; } Done at P; }").contains
   "return Fork([PS1(ep), PS3(ep), PS5(ep)], lambda: PS7(ep), need=2)"
 -- choices are captioned with the role that decides
-#guard ((field (diagram (leanArgs lendingProtocol)) "svg").getStr?.toOption.getD "").contains "[Desk decides]"
+-- who decides a choice is shown by the arrows leaving its lifeline, not by a caption
+#guard !((field (diagram (leanArgs lendingProtocol)) "svg").getStr?.toOption.getD "").contains "decides]"
 #guard ((field (check (leanArgs lendingProtocol)) "projections").getObjValD "Member" |>.getObjValAs? String "local").toOption.map (·.contains "offer {") == some true
 -- two messages alike with different ids or causes: the cause is passed, not guessed
 #guard (code "protocol A (C, S) { a: Ask from C to S; Reply from S to C cause a; b: Ask from C to S; Reply from S to C cause b; }").contains

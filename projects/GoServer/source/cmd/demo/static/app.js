@@ -16,15 +16,17 @@ async function api(action, payload = {}) {
   const response = await fetch('./api/' + action, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sessionId:session, ...payload})});
   const result = await response.json();
   if (result.code === 'unauthorized' && session) sessionLost();
+  // a rejected room ends the sign-in on the server, so the browser signs in again
+  if (action === 'enter_room' && result.code === 'not_found' && session) sessionLost('That room no longer exists, so your session ended. Press Enter GoServer to continue.');
   if (!response.ok || result.code || result.error) throw new Error(messages[result.code] || result.error || 'The action could not be completed.');
   return result;
 }
 const nextID = () => ++requestCounter;
 // The server keeps sessions in memory, so a restart forgets them. Drop the stale session,
 // keep the name, and show the name form again (prefilled) instead of a dead page.
-function sessionLost() {
+function sessionLost(notice = 'The app restarted, so your session ended. Press Enter GoServer to continue.') {
   storage.setItem('goserver:session', ''); storage.setItem('goserver:lastName', identity);
-  storage.setItem('goserver:notice', 'The app restarted, so your session ended. Press Enter GoServer to continue.');
+  storage.setItem('goserver:notice', notice);
   session = ''; location.reload();
 }
 function signedIn() { $('welcome').hidden = !!session; $('identity-label').textContent = session ? identity : 'Choose a local name to join'; $('room-fields').disabled = !session; $('refresh-rooms').disabled = !session; }

@@ -245,7 +245,7 @@ def purchaseSvg := purchase.diagram roles3
 #guard occurs purchaseSvg "stroke-dasharray=\"1 6\" stroke-linecap=\"round\"" == 2
 #guard occurs purchaseSvg "stroke-dasharray=\"6 4\"" == 1
 #guard occurs purchaseSvg "class=\"frame alt\"" == 1
-#guard (purchaseSvg.splitOn "[Shop decides]").length == 2
+#guard (purchaseSvg.splitOn "[Shop decides]").length == 1
 #guard occurs purchaseSvg ">p: Pay<" == 1
 #guard occurs purchaseSvg "class=\"guard\">[p.amount = q.price]" == 1
 
@@ -259,7 +259,7 @@ def replicatedSvg := replicatedOrder.diagram [.client, .primary, .r1, .r2, .r3]
 def transferSvg := transfer.diagram [.sender, .receiver]
 #guard occurs transferSvg "class=\"frame loop\"" == 1
 #guard occurs transferSvg "continue Block" == 1
-#guard occurs transferSvg "[Receiver decides]" == 1
+#guard occurs transferSvg "[Receiver decides]" == 0
 
 -- an event is an action box; a race is drawn, and named as one, rather than hidden
 def timerSvg := (TransferWithTimer Role.sender Role.receiver).diagram [.sender, .receiver]

@@ -2,20 +2,19 @@
 -- from projects/GoServer/source/cmd/demo/static/session/goserver.leanfm
 protocol SeatP (Person, Server, Watcher) given sessionId gameId {
   include TakeSeatP Person Server with sessionId, gameId;
-  parallel {
-    accept { include PlayMoveP Person Server Watcher with sessionId, gameId; }
-  } and {
-    accept { include SetAutopilotP Person Server with sessionId, gameId; }
-  } and {
-    accept {
-      choice {
-        include ProposeMergeP Person Server with sessionId, gameId;
-      } or {
-        include RespondMergeP Person Server with sessionId, gameId;
-      }
+  -- then any number of requests at once, each one of these
+  accept {
+    choice {
+      include PlayMoveP Person Server Watcher with sessionId, gameId;
+    } or {
+      include SetAutopilotP Person Server with sessionId, gameId;
+    } or {
+      include ProposeMergeP Person Server with sessionId, gameId;
+    } or {
+      include RespondMergeP Person Server with sessionId, gameId;
+    } or {
+      include GameStateP Person Server with sessionId, gameId;
     }
-  } and {
-    accept { include GameStateP Person Server with sessionId, gameId; }
   }
 }
 \end{lstlisting}

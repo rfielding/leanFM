@@ -153,6 +153,8 @@ async function showSource(which) {
     await rendered;
     const { tool, args } = SOURCES[which];
     const answer = await oneAtATime(async () => {
+      // the conversation has ended: its view session is closed, so nothing more is loaded or logged
+      if (ended) return null;
       const load = await hostEvent("Load", null, viewSession);
       toView({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: args } });
       let answer;
@@ -264,6 +266,7 @@ async function openFirst() {
       // the view opens the project's primary protocol on its own after the stage arrives; wait for that to finish
       await viewSettled(1200, 10000);
       const answer = await oneAtATime(async () => {
+        if (ended) return null;
         const load = await hostEvent("Load", null, viewSession);
         toView({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: named.arguments } });
         let answer;

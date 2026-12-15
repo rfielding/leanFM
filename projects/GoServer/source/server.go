@@ -404,6 +404,11 @@ func (s *ServerCore) enterRoom(r EnterRoom) any {
 		defer s.mu.Unlock()
 		rm, ok := s.rooms[r.RoomID]
 		if !ok {
+			// a rejected room ends the person's part of GoServer: their sign-in ends with it, and
+			// the browser signs in again
+			delete(s.sessions, r.SessionID)
+			delete(s.cache, r.SessionID)
+			s.dropSessionWatchersLocked(r.SessionID)
 			return reject(r.RequestID, "not_found", "enter_room")
 		}
 		rm.members[identity] = true

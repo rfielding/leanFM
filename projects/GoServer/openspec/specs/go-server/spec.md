@@ -46,13 +46,13 @@ The system SHALL answer every sign-in attempt.
 - **WHEN** the person sends `IssueSession`
 - **THEN** the server SHALL send `SessionIssued` or `SignInRefused` before the conversation ends
 
-### Requirement: A refused sign-in may be retried
+### Requirement: A refused sign-in ends the person's part
 
-The system MAY take a new sign-in after refusing one.
+The system SHALL end the person's part of the conversation when it refuses a sign-in; the browser signs in again on a new connection.
 
-#### Scenario: Retry
+#### Scenario: Refused
 - **WHEN** the server sends `SignInRefused`
-- **THEN** the person MAY send `IssueSession` again
+- **THEN** the person's part of the conversation SHALL end
 
 ### Requirement: A signed-in person does not sign in again in that session
 

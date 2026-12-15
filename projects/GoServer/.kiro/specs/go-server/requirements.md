@@ -29,11 +29,11 @@ go-server: the requirements of OpenSpec area go-server restated in EARS by opens
 
 1. WHEN `IssueSession` is sent THE SYSTEM SHALL send `SessionIssued` or `SignInRefused` before the conversation ends
 
-### Requirement 4: A refused sign-in may be retried
+### Requirement 4: A refused sign-in ends the person's part
 
 #### Acceptance Criteria
 
-1. WHEN `SignInRefused` is sent THE SYSTEM SHALL be able to send `IssueSession`
+1. IF `SignInRefused` is sent THEN THE SYSTEM SHALL end the conversation
 
 ### Requirement 5: A signed-in person does not sign in again in that session
 

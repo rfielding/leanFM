@@ -19,7 +19,7 @@ open Lean LeanFM.SessionTools
         "p: Pay  Client -> Shop\n  returns Receipt 200 | PaymentDeclined 402\n" ++
         "    c: Charge  Shop -> Bank\n      returns Charged | Declined")
 -- the diagram comes as shapes: an alt frame names the shop as the role that selects
-#guard ((field po "diagram").getObjValD "shapes").compress.contains "[Shop decides]"
+#guard !((field po "diagram").getObjValD "shapes").compress.contains "[Shop decides]"
 -- every answer echoes the protocol it checked, so the view can edit it
 #guard (field po "protocol").compress == (parse! placeOrder).compress
 #guard (field (call diagram (withProtocol placeOrder)) "protocol").compress == (parse! placeOrder).compress
@@ -214,7 +214,7 @@ with session_skeleton, then `python3 lending.py > log.json` and `--bug > bug-log
 
 /-! ## Diagram layout found by using the tools: captions and label room -/
 
-#guard loginSvg.contains "[Auth decides]"
+#guard !loginSvg.contains "[Auth decides]"
 -- "c: CheckPassword · POST /auth/password" is 38 characters: lifelines move apart to fit it
 #guard loginSvg.startsWith "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1086\""
 -- short labels keep the narrowest spacing

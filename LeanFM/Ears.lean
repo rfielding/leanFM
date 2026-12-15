@@ -286,6 +286,13 @@ def conversationShape (messages : List String) (trig resp : String) : Option (St
   else if says t "ENDS" && says r "ALREADY" then some (s!"(precedes {rr} stop)", "endAfter", ms)
   else none
 
+/-- A response that names no message and says the conversation ends (END or ENDS, not with NOT,
+BEFORE, MAY, ABLE, CAN or SHOULD): nothing follows the trigger (selfhost.requirements.ears.conversation). -/
+def endsAfter (messages : List String) (resp : String) : Bool :=
+  let words := (upper resp).splitOn " " |>.map fun y => String.ofList (y.toList.filter Char.isAlpha)
+  ((quoted resp).filter messages.contains).isEmpty && (words.contains "END" || words.contains "ENDS") &&
+    !(["NOT", "BEFORE", "MAY", "ABLE", "CAN", "SHOULD"].any words.contains)
+
 /-- on(m) for one message, their or for several. -/
 def anyOn (ms : List String) : String :=
   match ms with
@@ -406,6 +413,10 @@ def shaped (messages : List String) (pat : Pattern) (unknown : List String) (tri
     | .error e, _, _ => { pattern := pat, formula := none, why := s!"its {trigWord} {e}", unknown }
     | _, .error e, _ => { pattern := pat, formula := none, why := s!"its {respWord} {e}", unknown }
   else
+  -- a trigger after which the conversation ends: nothing follows it, a guarantee
+  let endT := match one trig with | .ok t => if endsAfter messages resp && !forbidsMessage trig t then some t else none | .error _ => none
+  if let some t := endT then
+    { pattern := .unwanted, formula := some s!"(always (implies (on {t}) stop))", why := "", unknown, trigger := t, shape := "endsAfter" } else
   match one trig, untilShape messages resp with
   | .ok t, some (y, z) =>
     if forbidsMessage trig t then { pattern := pat, formula := none, why := absentTrigger, unknown } else
@@ -565,6 +576,7 @@ def earsOf (name : String) (tr : Translation) : String :=
     | "before" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL have already sent {rs}"
     | "next" => s!"WHEN `{tr.trigger}` is sent THE SYSTEM SHALL send {rs} next"
     | "fromStart" => s!"WHEN the conversation starts THE SYSTEM SHALL send {rs}"
+    | "endsAfter" => s!"IF `{tr.trigger}` is sent THEN THE SYSTEM SHALL end the conversation"
     | "atEnd" => s!"WHEN the conversation ends THE SYSTEM SHALL have sent {rs} last"
     | "endAfter" => s!"WHEN the conversation ends THE SYSTEM SHALL have already sent {rs}"
     | "canEnd" => "WHEN the conversation is at any point THE SYSTEM SHALL be able to end"

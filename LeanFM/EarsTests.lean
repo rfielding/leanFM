@@ -219,6 +219,14 @@ def shapedMd := requirementsMd "shapes" "test" msgs shaped
 #guard (translateScenario msgs ["WHEN the session ends", "THEN its last message SHALL be a `Receipt`"]).formula == some "(always (implies stop (on Receipt)))"
 #guard (translateScenario msgs ["WHEN it ends", "THEN a `Pay` SHALL already have been sent"]).formula == some "(precedes (on Pay) stop)"
 #guard (translateScenario msgs ["WHEN the conversation is at any point", "THEN it SHALL still be able to end"]).formula == some "(always (possibly stop))"
+-- a message after which the conversation ends: nothing follows it, a guarantee, written as EARS IF
+#guard (translateScenario msgs ["WHEN the server sends `Reject`", "THEN the person's part of the conversation SHALL end"]).formula == some "(always (implies (on Reject) stop))"
+#guard (translateScenario msgs ["WHEN the server sends `Reject`", "THEN the conversation SHALL end"]).pattern == .unwanted
+#guard earsOf "x" (translateScenario msgs ["WHEN the server sends `Reject`", "THEN the conversation SHALL end"]) == "IF `Reject` is sent THEN THE SYSTEM SHALL end the conversation"
+#guard (translate msgs { id := "1", text := "IF `Reject` is sent THEN THE SYSTEM SHALL end the conversation" }).formula == some "(always (implies (on Reject) stop))"
+-- negative: a THEN naming a message is not an ending, and one that says NOT is not either
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` SHALL be sent before it ends"]).formula != some "(always (implies (on Pay) stop))"
+#guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN the conversation SHALL NOT end"]).formula == none
 #guard [["WHEN the conversation starts", "THEN a `Receipt` SHALL be sent"], ["WHEN it ends", "THEN the last message SHALL be `Pay`"],
         ["WHEN it ends", "THEN a `Pay` SHALL already have been sent"], ["WHEN anywhere", "THEN it SHALL be able to end"]].all fun st =>
   let tr := translateScenario msgs st

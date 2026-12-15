@@ -862,8 +862,8 @@ def main : IO Unit := do
   goServerLogsTests
   faithfulTests
   unless LeanFM.Session.TypestateViewTests.goPersonDrawn do
-    throw (IO.userError "GoServer as Person: expected 41 states and 80 transitions, more than ten end boxes, names anchored at their end and named steps at six or more heights")
-  IO.println "ok: GoServer as Person draws 41 states and 80 transitions, its end boxes, and its named steps apart"
+    throw (IO.userError "GoServer as Person: expected 34 states and 69 transitions, more than ten end boxes, names anchored at their end and named steps at five or more heights")
+  IO.println "ok: GoServer as Person draws 34 states and 69 transitions, its end boxes, and its named steps apart"
   for (ok, what) in [(LeanFM.Session.IdentityTests.goTwoJoins, "GoServer's two-person log conforms, each seat and game-state request joining its person and the game"),
       (LeanFM.Session.IdentityTests.goUnknownSession, "GoServer refuses a request carrying a sessionId no sign-in issued"),
       (LeanFM.Session.IdentityTests.goUnknownGame, "GoServer refuses a request naming a game no live session created")] do
@@ -1426,7 +1426,7 @@ def main : IO Unit := do
   let gEf ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":57,\"method\":\"tools/call\",\"params\":{\"name\":\"session_ctl\",\"arguments\":{\"example\":\"goserver\",\"formula\":{\"EF\":{\"on\":\"PlayMove\"}}}}}"
   -- PlayMove is a message of one thread, the session of a seat's moves, so it is decided over that
   -- thread's own machine (selfhost.session.threads), not the 15295 states of every thread interleaved
-  expect "MCP session_ctl proves PlayMove can happen in GoServer over its own thread's 5 states, with a witness" (gEf.body.contains "\"verdict\":\"proved\"" && gEf.body.contains "\"states\":5" && gEf.body.contains "\"thread\":\"GoServer / accept / branch 2 / block 2 accept / branch 1 / accept\"" && gEf.body.contains "witness: PlayMove")
+  expect "MCP session_ctl proves PlayMove can happen in GoServer over its own thread's 12 states (a seat's request, one of five kinds), with a witness" (gEf.body.contains "\"verdict\":\"proved\"" && gEf.body.contains "\"states\":12" && gEf.body.contains "\"thread\":\"GoServer / accept / branch 2 / block 2 accept / accept\"" && gEf.body.contains "witness: PlayMove")
   expect "MCP session_ctl answers the formula in CTL notation" (gEf.body.contains "\"notation\":\"possibly PlayMove\"")
   let afStart ← IO.monoMsNow
   let gAf ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":58,\"method\":\"tools/call\",\"params\":{\"name\":\"session_ctl\",\"arguments\":{\"example\":\"goserver\",\"formula\":{\"AF\":{\"on\":\"PlayMove\"}}}}}"

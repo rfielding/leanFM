@@ -14,11 +14,11 @@ one notation, so a diagram is a view of the protocol, never a separate drawing:
 | `route "POST /orders"`, `status 201` | `· POST /orders`, `· 201` after the label              |
 | a request and its responses      | an activation bar on the callee, request to last response  |
 | `L at A`                         | action box on A's lifeline                                 |
-| `choice { } or { }`              | `alt` frame captioned `D decides`: the role that sends the first message of every branch |
+| `choice { } or { }`              | `choice` frame; its decider sends every branch's first arrow; captioned `race` when none does |
 | `parallel { } and { }`                | `parallel` frame with dashed dividers                           |
 | `join k of { } and { }`          | `parallel` frame captioned `any k of n`                         |
 | `loop N { ... continue N; }`      | `loop N` frame; `continue N` drawn as `↻ continue N`              |
-| `accept { }`                   | `loop` frame captioned `one session per request` (or `one session per x.f` when keyed), around one instance |
+| `accept { }`                   | `accept` frame captioned `one session per request` (or `one session per x.f` when keyed), around one instance |
 | `include P ...`                  | `ref P` frame around P's steps                             |
 
 Negative requirements: no construct is dropped (each has an element the tests look for); no arrow
@@ -498,10 +498,10 @@ partial def draw [DecidableEq R] [ToString R] (roles : List R) (d : Nat) :
       emit (text (x0 + 8) y s!"continue {name}" "start" .frame 11 (cls := "continue"))
       adv 6
   | .choice bs k => do
-      -- the role that sends the first message of every branch decides; the others learn the
-      -- branch from what reaches them, so the caption names only the decider
+      -- the role that sends the first message of every branch decides, and the arrows leaving its
+      -- lifeline show it, so only a race (no single decider) is captioned
       let caption := match Global.decider bs k with
-        | .ok r => s!"{r} decides"
+        | .ok _ => ""
         | .error _ => "race: no single role decides"
       let top ← frameTop roles.length d "alt" caption
       let fid ← newFrame
@@ -561,7 +561,7 @@ partial def draw [DecidableEq R] [ToString R] (roles : List R) (d : Nat) :
       let caption := match (← get).keys.find? (ids.contains ·.1) with
         | some (x, f) => s!"one session per {x}.{f}"
         | none => "one session per request"
-      let top ← frameTop roles.length d "loop" caption
+      let top ← frameTop roles.length d "accept" caption
       let fid ← newFrame
       let saved ← enterScope fid
       concurrently (draw roles (d + 1) body)

@@ -672,3 +672,26 @@ func TestOpenAPIAndAPICatalog(t *testing.T) {
 		}
 	}
 }
+
+// A rejected room ends the person's part of GoServer (spec/GoServer.leanfm: a rejected entry ends
+// their part too): the sign-in ends with it, so the next request on that session is unauthorized.
+func TestRejectedRoomEndsTheSignIn(t *testing.T) {
+	core := goserver.NewServer()
+	defer core.Close()
+	h := newHandler(core, "8081")
+	token := call(t, h, "/api/issue_session", map[string]any{"identity": "alice"})["session"].(string)
+	gone := call(t, h, "/api/enter_room", map[string]any{"sessionId": token, "roomId": "no-such-room", "requestId": 1})
+	if gone["code"] != "not_found" {
+		t.Fatal(gone)
+	}
+	after := call(t, h, "/api/enter_room", map[string]any{"sessionId": token, "roomId": "lobby", "requestId": 2})
+	if after["code"] != "unauthorized" {
+		t.Fatalf("a request after a rejected room must find the sign-in ended: %v", after)
+	}
+	// negative: a room that exists keeps the sign-in
+	other := call(t, h, "/api/issue_session", map[string]any{"identity": "bob"})["session"].(string)
+	call(t, h, "/api/enter_room", map[string]any{"sessionId": other, "roomId": "lobby", "requestId": 1})
+	if again := call(t, h, "/api/enter_room", map[string]any{"sessionId": other, "roomId": "lobby", "requestId": 2}); again["code"] != nil {
+		t.Fatal(again)
+	}
+}
