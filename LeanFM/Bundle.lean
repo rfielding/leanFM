@@ -1,7 +1,7 @@
 /-! LeanFM's own read-only files carried at the end of a single executable (selfhost.build.single-binary).
-    scripts/single_binary.py appends them: each entry is an 8-byte little-endian path length, the UTF-8
+    scripts/lean/SingleBinary.lean appends them: each entry is an 8-byte little-endian path length, the UTF-8
     path, an 8-byte length and the bytes; a 40-byte trailer ends the file: `LEANFMBUNDLE0001`, the
-    offset where the entries start (8 bytes, little-endian) and 16 hex digits of their SHA-256. -/
+    offset where the entries start (8 bytes, little-endian) and their 64-bit hash as 16 hex digits. -/
 
 namespace LeanFM.Bundle
 

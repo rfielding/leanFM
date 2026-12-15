@@ -578,7 +578,7 @@ through-check:
 .PHONY: single-binary single-binary-check
 single-binary:
 	lake build leanfm-mcp
-	python3 -I scripts/single_binary.py
+	lake env lean --run scripts/lean/SingleBinary.lean
 
 single-binary-check: single-binary
 	python3 -I scripts/single_binary_check.py
