@@ -53,7 +53,7 @@ structure GamesListed where
 
 structure JoinGame where
   sessionId : String -- link
-  gameId : String
+  gameId : String -- ref
   requestId : Nat
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
@@ -439,36 +439,6 @@ structure BotMoveChosen where
   search : SearchSummary
   deriving Repr, BEq, Lean.ToJson, Lean.FromJson
 
-structure BotMovePlayed where
-  gameId : String -- link
-  record : MoveRecord
-  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
-
-structure TurnTimedOut where
-  gameId : String -- link
-  moveNo : Nat
-  seat : Nat
-  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
-
-structure AutoPassed where
-  gameId : String -- link
-  moveNo : Nat
-  seat : Nat
-  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
-
-structure TeamsMerged where
-  gameId : String -- link
-  proposalId : Nat
-  team : Nat
-  seats : List Nat
-  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
-
-structure MergeWithdrawn where
-  gameId : String -- link
-  proposalId : Nat
-  reason : String
-  deriving Repr, BEq, Lean.ToJson, Lean.FromJson
-
 structure GameFinished where
   gameId : String -- link
   winners : List Nat
@@ -585,27 +555,16 @@ def SessionIssued.within (i : IssueSession) (raw : SessionIssued) : Except Strin
   if h : (raw.requestId = i.requestId) then .ok ⟨raw, h⟩
   else .error "SessionIssued refused: it needs s.requestId = i.requestId"
 
-/-- A RoomEntered whose bounds from earlier messages hold (a.roomId = e.roomId and a.requestId = e.requestId): only RoomEntered.within builds one. -/
-structure RoomEntered.Within (e : EnterRoom) where
+/-- A RoomEntered whose bounds from earlier messages hold (a.roomId = e.roomId and a.requestId = e.requestId): only RoomEntered.within_a builds one. -/
+structure RoomEntered.Within_a (e : EnterRoom) where
   private mk ::
   val : RoomEntered
   bound : (val.roomId = e.roomId) /\ (val.requestId = e.requestId)
 
 /-- Check a raw RoomEntered: the typed value, or a refusal naming what it needs. -/
-def RoomEntered.within (e : EnterRoom) (raw : RoomEntered) : Except String (RoomEntered.Within e) :=
+def RoomEntered.within_a (e : EnterRoom) (raw : RoomEntered) : Except String (RoomEntered.Within_a e) :=
   if h : (raw.roomId = e.roomId) /\ (raw.requestId = e.requestId) then .ok ⟨raw, h⟩
   else .error "RoomEntered refused: it needs a.roomId = e.roomId and a.requestId = e.requestId"
-
-/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = e.requestId): only RequestRejected.within_x_EnterRoom builds one. -/
-structure RequestRejected.Within_x_EnterRoom (e : EnterRoom) where
-  private mk ::
-  val : RequestRejected
-  bound : (val.requestId = e.requestId)
-
-/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
-def RequestRejected.within_x_EnterRoom (e : EnterRoom) (raw : RequestRejected) : Except String (RequestRejected.Within_x_EnterRoom e) :=
-  if h : (raw.requestId = e.requestId) then .ok ⟨raw, h⟩
-  else .error "RequestRejected refused: it needs x.requestId = e.requestId"
 
 /-- A GamesListed whose bounds from earlier messages hold (a.roomId = q.roomId and a.requestId = q.requestId): only GamesListed.within builds one. -/
 structure GamesListed.Within (q : ListGames) where
@@ -672,6 +631,28 @@ structure RequestRejected.Within_x_SendRoomChat (q : SendRoomChat) where
 def RequestRejected.within_x_SendRoomChat (q : SendRoomChat) (raw : RequestRejected) : Except String (RequestRejected.Within_x_SendRoomChat q) :=
   if h : (raw.requestId = q.requestId) then .ok ⟨raw, h⟩
   else .error "RequestRejected refused: it needs x.requestId = q.requestId"
+
+/-- A RoomEntered whose bounds from earlier messages hold (b.roomId = r.roomId and b.requestId = r.requestId): only RoomEntered.within_b builds one. -/
+structure RoomEntered.Within_b (r : EnterRoom) where
+  private mk ::
+  val : RoomEntered
+  bound : (val.roomId = r.roomId) /\ (val.requestId = r.requestId)
+
+/-- Check a raw RoomEntered: the typed value, or a refusal naming what it needs. -/
+def RoomEntered.within_b (r : EnterRoom) (raw : RoomEntered) : Except String (RoomEntered.Within_b r) :=
+  if h : (raw.roomId = r.roomId) /\ (raw.requestId = r.requestId) then .ok ⟨raw, h⟩
+  else .error "RoomEntered refused: it needs b.roomId = r.roomId and b.requestId = r.requestId"
+
+/-- A RequestRejected whose bounds from earlier messages hold (self.requestId = r.requestId): only RequestRejected.within_self_EnterRoom builds one. -/
+structure RequestRejected.Within_self_EnterRoom (r : EnterRoom) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = r.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_self_EnterRoom (r : EnterRoom) (raw : RequestRejected) : Except String (RequestRejected.Within_self_EnterRoom r) :=
+  if h : (raw.requestId = r.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs self.requestId = r.requestId"
 
 /-- A GameCreated whose bounds from earlier messages hold (c.requestId = g.requestId): only GameCreated.within builds one. -/
 structure GameCreated.Within (g : CreateGame) where
@@ -981,6 +962,17 @@ def SignedOut.within (o : SignOut) (raw : SignedOut) : Except String (SignedOut.
   if h : (raw.requestId = o.requestId) then .ok ⟨raw, h⟩
   else .error "SignedOut refused: it needs self.requestId = o.requestId"
 
+/-- A RequestRejected whose bounds from earlier messages hold (x.requestId = e.requestId): only RequestRejected.within_x_EnterRoom builds one. -/
+structure RequestRejected.Within_x_EnterRoom (e : EnterRoom) where
+  private mk ::
+  val : RequestRejected
+  bound : (val.requestId = e.requestId)
+
+/-- Check a raw RequestRejected: the typed value, or a refusal naming what it needs. -/
+def RequestRejected.within_x_EnterRoom (e : EnterRoom) (raw : RequestRejected) : Except String (RequestRejected.Within_x_EnterRoom e) :=
+  if h : (raw.requestId = e.requestId) then .ok ⟨raw, h⟩
+  else .error "RequestRejected refused: it needs x.requestId = e.requestId"
+
 /-- The roles. -/
 inductive Role where
   | person
@@ -993,12 +985,11 @@ inductive Role where
 inductive Payload where
   | issueSession (m : IssueSession)
   | sessionIssued (m : SessionIssued)
-  | signInRefused (m : SignInRefused)
   | enterRoom (m : EnterRoom)
   | roomEntered (m : RoomEntered)
-  | requestRejected (m : RequestRejected)
   | listGames (m : ListGames)
   | gamesListed (m : GamesListed)
+  | requestRejected (m : RequestRejected)
   | createRoom (m : CreateRoom)
   | roomCreated (m : RoomCreated)
   | sendRoomChat (m : SendRoomChat)
@@ -1033,6 +1024,7 @@ inductive Payload where
   | gameState (m : GameState)
   | signOut (m : SignOut)
   | signedOut (m : SignedOut)
+  | signInRefused (m : SignInRefused)
   | applied
   | stale
   | clockRanOut

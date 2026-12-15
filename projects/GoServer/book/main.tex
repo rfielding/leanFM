@@ -419,9 +419,9 @@ timeout or an automatic pass), \texttt{team\_merge}, and
 \texttt{game\_lifecycle}: create, then any number of seat, join, chat and state
 operations, then start, then turns, autopilot switches, merges, chats and state
 reads, until \texttt{GameFinished} (Figure~\ref{fig:game_lifecycle}).
-Server-originated events (\texttt{BotMovePlayed}, \texttt{TurnTimedOut},
-\texttt{AutoPassed}, \texttt{TeamsMerged}, \texttt{MergeWithdrawn},
-\texttt{GameFinished}) reach game members as entries of \texttt{GameState}, and
+What the server decides on its own (a bot's move, a clock running out, an
+automatic pass, a merge, \texttt{GameFinished}) reaches game members as
+entries of \texttt{GameState}, and
 \texttt{GetGameState} takes \texttt{since\_move} so a viewer fetches only new
 move records. \path{spec/Requirements.proto} declares the same messages.
 

@@ -14,6 +14,14 @@ The system SHALL NOT let a person enter a room before signing in.
 - **WHEN** the person sends `EnterRoom`
 - **THEN** the server SHALL already have sent `SessionIssued`
 
+### Requirement: A person in a room can enter another room
+
+The system MAY let a person in a room enter another room.
+
+#### Scenario: Another room
+- **WHEN** the server sends `RoomEntered`
+- **THEN** the person MAY still send `EnterRoom`
+
 ### Requirement: Nothing is asked of a room before it is entered
 
 The system SHALL NOT take a request about a room before the person has entered it.

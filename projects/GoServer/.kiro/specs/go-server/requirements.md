@@ -13,7 +13,13 @@ go-server: the requirements of OpenSpec area go-server restated in EARS by opens
 
 1. IF `EnterRoom` is sent THEN THE SYSTEM SHALL have already sent `SessionIssued`
 
-### Requirement 2: Nothing is asked of a room before it is entered
+### Requirement 2: A person in a room can enter another room
+
+#### Acceptance Criteria
+
+1. WHEN `RoomEntered` is sent THE SYSTEM SHALL be able to send `EnterRoom`
+
+### Requirement 3: Nothing is asked of a room before it is entered
 
 #### Acceptance Criteria
 
@@ -23,25 +29,25 @@ go-server: the requirements of OpenSpec area go-server restated in EARS by opens
 4. IF `CreateGame` is sent THEN THE SYSTEM SHALL have already sent `RoomEntered`
 5. IF `JoinGame` is sent THEN THE SYSTEM SHALL have already sent `RoomEntered`
 
-### Requirement 3: Every sign-in attempt is answered
+### Requirement 4: Every sign-in attempt is answered
 
 #### Acceptance Criteria
 
 1. WHEN `IssueSession` is sent THE SYSTEM SHALL send `SessionIssued` or `SignInRefused` before the conversation ends
 
-### Requirement 4: A refused sign-in ends the person's part
+### Requirement 5: A refused sign-in ends the person's part
 
 #### Acceptance Criteria
 
 1. IF `SignInRefused` is sent THEN THE SYSTEM SHALL end the conversation
 
-### Requirement 5: A signed-in person does not sign in again in that session
+### Requirement 6: A signed-in person does not sign in again in that session
 
 #### Acceptance Criteria
 
 1. IF `SessionIssued` is sent THEN THE SYSTEM SHALL NOT send `IssueSession`
 
-### Requirement 6: Every request in the room is answered or refused
+### Requirement 7: Every request in the room is answered or refused
 
 #### Acceptance Criteria
 
@@ -53,13 +59,13 @@ go-server: the requirements of OpenSpec area go-server restated in EARS by opens
 6. WHEN `CreateGame` is sent THE SYSTEM SHALL send `GameCreated` or `RequestRejected` before the conversation ends
 7. WHEN `WatchGame` is sent THE SYSTEM SHALL send `WatchStarted` or `RequestRejected` before the conversation ends
 
-### Requirement 7: A person moves only in a game they joined
+### Requirement 8: A person moves only in a game they joined
 
 #### Acceptance Criteria
 
 1. IF `PlayMove` is sent THEN THE SYSTEM SHALL have already sent `GameJoined`
 
-### Requirement 8: After signing out a person asks nothing more of a room or a game
+### Requirement 9: After signing out a person asks nothing more of a room or a game
 
 #### Acceptance Criteria
 

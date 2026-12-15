@@ -95,15 +95,17 @@ def thirteen : String := "protocol P (" ++ ", ".intercalate ((List.range 13).map
 #guard verdict (sim r#", "instances": 201"#) == "rejected"
 -- GoServer's lobby loop ends at sign-out; a game runs as a session of its own beside the lobby, so
 -- some runs start a game and finish it, and for some seeds the server asks the bot to play
--- eight seeds simulated once and read three ways (each simulation took a second interpreted)
+-- three seeds simulated once and read three ways (each simulation took a second interpreted): seed 1
+-- signs out before any game, seed 2 finishes a game, and in seed 21 the server asks the bot to play
 #guard
-  let sims := (List.range 8).map fun s => goSim (s + 1)
+  let sims := [1, 2, 21].map goSim
   sims.any (·.contains "\"label\":\"Finished\"") && sims.all (·.contains "\"label\":\"IssueSession\"") &&
     sims.any (·.contains "\"src\":\"Bot\"")
 -- each simulated GoServer message carries example fields that satisfy its where clause: the
--- requests carry a person's sessionId, and the stream, fed back with its fields, conforms
-#guard (goEvents 1).compress.contains "\"sessionId\":\"sess-"
-#guard (goEvents 1).compress.contains "\"fields\":{"
+-- requests carry a person's sessionId, and the stream, fed back with its fields, conforms; a run
+-- that joins a game before anyone made one has no contents (a Ref names a live game), so seed 2
+#guard (goEvents 2).compress.contains "\"sessionId\":\"sess-"
+#guard (goEvents 2).compress.contains "\"fields\":{"
 -- every stream small enough to send back conforms (conform itself refuses arguments over 64 KiB, and
 -- that refusal is what decides which streams fit), and most streams fit
 -- a bound in a where clause (t.n > q.n) is kept, never broken: each Tell's n is above its Ask's

@@ -38,10 +38,10 @@ export const nextID = () => ++counter;
 
 // The server keeps sessions in memory, so a restart forgets them. Drop the stale session,
 // keep the name, and show the name form again (prefilled) instead of a dead page.
-export function sessionLost() {
+export function sessionLost(notice = auth.claimed ? 'Your session ended (the app restarted, or you signed in elsewhere). Enter your password to continue.' : 'The app restarted, so your session ended. Press Enter GoServer to continue.') {
   storage.setItem('goserver:session', '');
   storage.setItem('goserver:lastName', auth.identity);
-  storage.setItem('goserver:notice', auth.claimed ? 'Your session ended (the app restarted, or you signed in elsewhere). Enter your password to continue.' : 'The app restarted, so your session ended. Press Enter GoServer to continue.');
+  storage.setItem('goserver:notice', notice);
   auth.session = '';
   location.reload();
 }
@@ -50,6 +50,8 @@ export async function api(action: string, payload: Record<string, unknown> = {})
   const response = await fetch('./api/' + action, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId: auth.session, ...payload})});
   const result = await response.json();
   if (result.code === 'unauthorized' && auth.session) sessionLost();
+  // a rejected room ends the sign-in on the server (GoServer's protocol), so the browser signs in again
+  if (action === 'enter_room' && result.code === 'not_found' && auth.session) sessionLost('That room no longer exists, so your session ended. Sign in again to continue.');
   if (!response.ok || result.code || result.error) throw new Error(messages[result.code] || result.error || 'The action could not be completed.');
   return result;
 }

@@ -61,7 +61,6 @@ structure GamesListed where
 
 structure JoinGame where
   sessionId : Link String
-  -- the game joined is one that exists: an id a live game minted, the join staying in the person's session
   gameId : Ref String
   requestId : Nat
   deriving TypeName
@@ -431,36 +430,6 @@ structure BotMoveChosen where
   search : SearchSummary
   deriving TypeName
 
-structure BotMovePlayed where
-  gameId : Link String
-  record : MoveRecord
-  deriving TypeName
-
-structure TurnTimedOut where
-  gameId : Link String
-  moveNo : Nat
-  seat : Nat
-  deriving TypeName
-
-structure AutoPassed where
-  gameId : Link String
-  moveNo : Nat
-  seat : Nat
-  deriving TypeName
-
-structure TeamsMerged where
-  gameId : Link String
-  proposalId : Nat
-  team : Nat
-  seats : List Nat
-  deriving TypeName
-
-structure MergeWithdrawn where
-  gameId : Link String
-  proposalId : Nat
-  reason : String
-  deriving TypeName
-
 structure IssueSession where
   identity : String
   password : String
@@ -511,15 +480,6 @@ protocol CreateRoomP (Person, Server) given sessionId {
   }
 }
 
-protocol EnterRoomP (Person, Server) {
-  q: EnterRoom from Person to Server route "POST /api/enter_room";
-  choice {
-    a: RoomEntered from Server to Person cause q status 200 where a.roomId = q.roomId;
-  } or {
-    x: RequestRejected from Server to Person cause q status 200;
-  }
-}
-
 protocol ListGamesP (Person, Server) given sessionId {
   q: ListGames from Person to Server route "POST /api/list_games";
   choice {
@@ -542,28 +502,10 @@ protocol RoomChatP (Person, Server) given sessionId {
 /-! ## Challenges: from CreateGame to StartGame -/
 
 --@begin Challenge
-protocol CreateGameP (Person, Server) {
-  q: CreateGame from Person to Server route "POST /api/create_game";
-  choice {
-    a: GameCreated from Server to Person cause q status 200;
-  } or {
-    x: RequestRejected from Server to Person cause q status 200;
-  }
-}
-
 protocol TakeSeatP (Person, Server) given sessionId gameId {
   q: TakeSeat from Person to Server route "POST /api/take_seat";
   choice {
     a: SeatTaken from Server to Person cause q status 200;
-  } or {
-    x: RequestRejected from Server to Person cause q status 200;
-  }
-}
-
-protocol StartGameP (Person, Server) {
-  q: StartGame from Person to Server route "POST /api/start_game";
-  choice {
-    a: GameStarted from Server to Person cause q status 200;
   } or {
     x: RequestRejected from Server to Person cause q status 200;
   }
@@ -650,31 +592,6 @@ protocol Turn (Server, Bot, Watcher) {
   }
 }
 
-/-- A first attempt: the person's move as one more branch of the turn. -/
-protocol TurnNaive (Person, Server, Bot, Watcher) {
-  choice {
-    include BotTurnP Server Bot Watcher;
-  } or {
-    ClockRanOut at Server;
-  } or {
-    m: PlayMove from Person to Server route "POST /api/play_move";
-    MovePlayed from Server to Person cause m status 200;
-  }
-}
-
-/-- A first attempt at telling people: the server sends each outcome as it happens. -/
-protocol TurnPushed (Person, Server, Bot) {
-  choice {
-    t: BotTurn from Server to Bot;
-    c: BotMoveChosen from Bot to Server cause t;
-    BotMovePlayed from Server to Person cause c;
-  } or {
-    ClockRanOut at Server;
-    TurnTimedOut from Server to Person;
-  } or {
-    AutoPassed from Server to Person;
-  }
-}
 /-- Autopilot for one's own seat, a request in its own session. -/
 protocol SetAutopilotP (Person, Server) given sessionId gameId {
   a: SetAutopilot from Person to Server route "POST /api/set_autopilot";
@@ -695,22 +612,6 @@ protocol ProposeMergeP (Person, Server) given sessionId gameId {
     a: MergeProposed from Server to Person cause q status 200;
   } or {
     x: RequestRejected from Server to Person cause q status 200;
-  }
-}
-
-/-- A first attempt at one answer to a proposal: the response, then perhaps the outcome. -/
-protocol RespondMergeNaive (Person, Server) {
-  q: RespondMerge from Person to Server route "POST /api/respond_merge";
-  choice {
-    MergeResponded from Server to Person cause q status 200;
-    choice {
-      TeamsMerged from Server to Person;
-    } or {
-      MergeWithdrawn from Server to Person;
-    } or {
-    }
-  } or {
-    RequestRejected from Server to Person cause q status 200;
   }
 }
 
@@ -797,7 +698,7 @@ protocol SeatP (Person, Server, Watcher) given sessionId gameId {
 /-- GoServer, one person's part of it, accepted once for each person who connects. A person signs in, which mints the session every later request
 carries (a refused sign-in, a wrong password, a claimed name or a throttled name, ends their part; the browser starts again); then
 enters a room (a rejected entry ends their part too: the server ends their sign-in). Listing the room's games runs beside everything else, as the
-browser polls it. In the room they create rooms and chat;
+browser polls it. In the room they create rooms and chat; enter another room (a rejected one ends their part, as the first does);
 start a game, which runs as a session of its own beside the lobby; or pick a game (one that exists:
 its id a live game minted), open its move notices, and take part in it, also beside the lobby; or sign out, which ends
 their session. -/
@@ -820,6 +721,15 @@ protocol GoServer (Person, Server, Bot, Watcher) {
             } or {
               include RoomChatP Person Server with sessionId = s.sessionId;
               continue Lobby;
+            } or {
+              -- another room: a rejected one ends the person's part, as the first does
+              r: EnterRoom from Person to Server route "POST /api/enter_room";
+              choice {
+                b: RoomEntered from Server to Person cause r status 200 where b.roomId = r.roomId;
+                continue Lobby;
+              } or {
+                RequestRejected from Server to Person cause r status 200;
+              }
             } or {
               accept { include GameP Person Server Bot Watcher with sessionId = s.sessionId; }
               continue Lobby;
@@ -863,7 +773,7 @@ def sbw : List Role := [.server, .bot, .watcher]
 
 /-- The task groups, each with the roles that take part in it. -/
 def groups : List (String × Global Role × List Role) :=
-  [ ("enterRoom", EnterRoomP .person .server, ps), ("createRoom", CreateRoomP .person .server, ps)
+  [ ("createRoom", CreateRoomP .person .server, ps)
   , ("listGames", ListGamesP .person .server, ps), ("roomChat", RoomChatP .person .server, ps)
   , ("challenge", Challenge .person .server, ps)
   , ("playMove", PlayMoveP .person .server .watcher, psw), ("botTurn", BotTurnP .server .bot .watcher, sbw)
@@ -878,15 +788,6 @@ def groups : List (String × Global Role × List Role) :=
 -- The whole project too.
 #guard goServer.issues roles == []
 
--- The first attempt at a turn is not: the person's move races the server's clock and the bot.
-#guard (TurnNaive Role.person Role.server Role.bot Role.watcher).issues roles ==
-  [ "no single role decides a choice, so it is a race: Server starts BotTurn or ClockRanOut; Person starts PlayMove" ]
-
--- Nor is the first attempt at answering a merge: after MergeResponded the person cannot tell
--- whether an outcome is still coming.
-#guard (RespondMergeNaive Role.person Role.server).issues ps ==
-  [ "Person cannot tell which branch Server chose" ]
-
 /-! ## HTTP: who may call whom -/
 
 /-- People and the server talk HTTP; the bot pool is an in-process channel; a watcher's notices
@@ -900,15 +801,6 @@ def isHttp : Role → Role → Bool
 def mayCall : Role → Role → Bool
   | .person, .server => true
   | _, _ => false
-
--- Pushing outcomes is not HTTP: they answer nothing a person asked, so they are cuts.
-#guard (TurnPushed Role.person Role.server Role.bot).httpCuts isHttp mayCall ==
-  [ "BotMovePlayed is a request from Server to Person, which Server may not call"
-  , "TurnTimedOut is a request from Server to Person, which Server may not call"
-  , "AutoPassed is a request from Server to Person, which Server may not call"
-  , "BotMovePlayed from Server to Person never gets a response"
-  , "TurnTimedOut from Server to Person never gets a response"
-  , "AutoPassed from Server to Person never gets a response" ]
 
 -- Recorded at the server and read through GameState, every message of the whole project is a
 -- request a person may make, or the answer to one, going back to that person.
@@ -974,9 +866,6 @@ def report : Json :=
         [("name", n), ("roles", strs (rs.map toString)), ("issues", strs (g.issues rs))])).toArray)
     , ("whole", strs (goServer.issues roles))
     , ("wholeCuts", strs (goServer.httpCuts isHttp mayCall))
-    , ("turnNaive", strs ((TurnNaive Role.person Role.server Role.bot Role.watcher).issues roles))
-    , ("respondMergeNaive", strs ((RespondMergeNaive Role.person Role.server).issues ps))
-    , ("turnPushedCuts", strs ((TurnPushed Role.person Role.server Role.bot).httpCuts isHttp mayCall))
     , ("locals", Json.mkObj
         [ ("playMovePerson", localText (PlayMoveP .person .server .watcher) .person)
         , ("playMoveServer", localText (PlayMoveP .person .server .watcher) .server)
@@ -999,9 +888,6 @@ def main : IO Unit := do
     IO.println s!"{n}: {if is.isEmpty then "well formed" else toString is}"
   IO.println s!"GoServer (whole): {if (goServer.issues roles).isEmpty then "well formed" else toString (goServer.issues roles)}"
   IO.println s!"GoServer over HTTP: {if (goServer.httpCuts isHttp mayCall).isEmpty then "no cuts" else "cuts"}"
-  IO.println s!"TurnNaive: {(TurnNaive Role.person Role.server Role.bot Role.watcher).issues roles}"
-  IO.println s!"RespondMergeNaive: {(RespondMergeNaive Role.person Role.server).issues ps}"
-  IO.println s!"TurnPushed over HTTP: {(TurnPushed Role.person Role.server Role.bot).httpCuts isHttp mayCall}"
   IO.FS.createDirAll "projects/GoServer/reports/session"
   IO.FS.writeFile "projects/GoServer/reports/session/report.json" report.pretty
 

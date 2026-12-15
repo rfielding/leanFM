@@ -524,7 +524,7 @@ def projectViewTests : IO Unit := do
   -- the projects go through OpenSpec too: each area over the protocol it is named for, every translated scenario proved
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 8 proved; 0 findings"),
                                ("IslandUploads", "spec/IslandUploads.leanfm", "23 scenarios, 22 proved; 0 findings"),
-                               ("GoServer", "spec/GoServer.leanfm", "62 scenarios, 61 proved; 0 findings"),
+                               ("GoServer", "spec/GoServer.leanfm", "63 scenarios, 62 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 23 proved; 0 findings")] do
     let r ← osCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"openspec_check over {proj}'s openspec: {counts}, nothing disproved" (r.contains counts && !r.contains "disproved")
@@ -589,7 +589,7 @@ def projectViewTests : IO Unit := do
   -- the kept EARS (selfhost.requirements.openspec.ears): kiro_check over each project's finds what openspec_check found
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 criteria, 8 proved; 0 findings"),
                                ("IslandUploads", "spec/IslandUploads.leanfm", "23 criteria, 22 proved; 0 findings"),
-                               ("GoServer", "spec/GoServer.leanfm", "62 criteria, 61 proved; 0 findings"),
+                               ("GoServer", "spec/GoServer.leanfm", "63 criteria, 62 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 criteria, 23 proved; 0 findings")] do
     let r ← kiroCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"kiro_check over {proj}'s kept EARS: {counts}, as openspec_check over its OpenSpec" (r.contains counts && !r.contains "disproved")
@@ -829,8 +829,11 @@ def goServerLogsTests : IO Unit := do
     throw (IO.userError s!"GoServer's simulated logs conform: expected all 6 to conform, at least 3 with contents; got {answers}, {withFields.length} with contents")
   IO.println s!"ok: GoServer's simulated logs of three people conform (6 seeds, {withFields.length} with example contents)"
   -- negative: JoinGame names an existing game (a Link), so a log joining a game no one made is refused
-  let joined := withFields.find? fun r => r.compress.contains "\"label\":\"JoinGame\""
-  let some run := joined | throw (IO.userError "no simulated GoServer run with contents joins a game")
+  let joins := fun (r : Json) => r.compress.contains "\"fields\":{" && r.compress.contains "\"label\":\"JoinGame\""
+  -- the first seed past the six whose run joins a game, when none of the six does
+  let joined := (withFields.find? joins).orElse fun _ =>
+    ((List.range 40).map (· + 7)).findSome? fun s => let r := goEvents s; if joins r then some r else none
+  let some run := joined | throw (IO.userError "no simulated GoServer run with contents joins a game (seeds 1 to 46)")
   let evs := (run.getArr?.toOption.getD #[]).map fun e =>
     if (e.getObjValAs? String "label").toOption == some "JoinGame" then
       e.setObjVal! "fields" ((e.getObjValD "fields").setObjVal! "gameId" (Json.str "no-such-game"))
@@ -862,8 +865,8 @@ def main : IO Unit := do
   goServerLogsTests
   faithfulTests
   unless LeanFM.Session.TypestateViewTests.goPersonDrawn do
-    throw (IO.userError "GoServer as Person: expected 34 states and 69 transitions, more than ten end boxes, names anchored at their end and named steps at five or more heights")
-  IO.println "ok: GoServer as Person draws 34 states and 69 transitions, its end boxes, and its named steps apart"
+    throw (IO.userError "GoServer as Person: expected 35 states and 72 transitions, more than ten end boxes, names anchored at their end and named steps at five or more heights")
+  IO.println "ok: GoServer as Person draws 35 states and 72 transitions, its end boxes, and its named steps apart"
   for (ok, what) in [(LeanFM.Session.IdentityTests.goTwoJoins, "GoServer's two-person log conforms, each seat and game-state request joining its person and the game"),
       (LeanFM.Session.IdentityTests.goUnknownSession, "GoServer refuses a request carrying a sessionId no sign-in issued"),
       (LeanFM.Session.IdentityTests.goUnknownGame, "GoServer refuses a request naming a game no live session created")] do
@@ -1420,7 +1423,7 @@ def main : IO Unit := do
   let srv ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":55,\"method\":\"tools/call\",\"params\":{\"name\":\"session_actor\",\"arguments\":{\"example\":\"goserver\",\"role\":\"Server\"}}}"
   expect "MCP session_actor of GoServer's Server serves 18 routes within the result limit, naming what it left out" (srv.body.contains "serves 18 routes" && srv.body.contains "the same document is in openapiYaml" && compactReply srv.body == srv.body)
   let rv ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":56,\"method\":\"tools/call\",\"params\":{\"name\":\"session_review\",\"arguments\":{\"example\":\"goserver\"}}}"
-  expect "MCP session_review of GoServer checks HTTP and liveness over its whole state graph: clean" (rv.body.contains "\"verdict\":\"clean\"" && rv.body.contains "HTTP from 18 routed requests, liveness" && !rv.body.contains "not checked")
+  expect "MCP session_review of GoServer checks HTTP and liveness over its whole state graph: clean" (rv.body.contains "\"verdict\":\"clean\"" && rv.body.contains "HTTP from 19 routed requests, liveness" && !rv.body.contains "not checked")
   -- GoServer's properties are decided, not skipped: its state graph is 15295 states (each game, seat and polled list played once in place) once a state is
   -- keyed by the set of names it bound (keyed by their order it looked unbounded)
   let gEf ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":57,\"method\":\"tools/call\",\"params\":{\"name\":\"session_ctl\",\"arguments\":{\"example\":\"goserver\",\"formula\":{\"EF\":{\"on\":\"PlayMove\"}}}}}"

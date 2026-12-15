@@ -6,7 +6,7 @@ namespace Project.Requirements
    N-player Go with seat control, teams and merges, bot search summaries,
    history and local analysis. Checked by `make spec-check`; the book
    (book/main.tex) argues each decision; review happens in git. -/
-def framing : MessageFraming := {kind := .protobufMessage, dispatchField := none, note := "One bounded protobuf message atom; request_id correlates each terminal result with its request in the same session and task. Server-originated game events (BotMovePlayed, TurnTimedOut, AutoPassed, TeamsMerged, MergeWithdrawn, GameFinished) are delivered to game members as MoveRecord, TeamView, MergeView and status entries of GameState. MoveNotice goes to a game's watchers on a stream that may be cut, buffered or lost: a hint to fetch GameState now, never the state itself"}
+def framing : MessageFraming := {kind := .protobufMessage, dispatchField := none, note := "One bounded protobuf message atom; request_id correlates each terminal result with its request in the same session and task. What the server decides on its own (bot moves, clocks running out, automatic passes, merges, the game's end) reaches game members as MoveRecord, TeamView, MergeView and status entries of GameState. MoveNotice goes to a game's watchers on a stream that may be cut, buffered or lost: a hint to fetch GameState now, never the state itself"}
 def messages : List MessageSchema := [
   {name := "CreateRoom", src := "Person", dst := "Server", framing, fields := [{number := 1, name := "session_id", scalar := .string}, {number := 2, name := "room_name", scalar := .string}, {number := 3, name := "request_id", scalar := .uint64}]}
 , {name := "RoomCreated", src := "Server", dst := "Person", framing, fields := [{number := 1, name := "room_id", scalar := .string}, {number := 2, name := "request_id", scalar := .uint64}]}
@@ -49,11 +49,6 @@ def messages : List MessageSchema := [
 , {name := "BotMoveNotice", src := "Server", dst := "Watcher", framing, fields := [{number := 1, name := "game_id", scalar := .string}, {number := 2, name := "move_no", scalar := .uint32}, {number := 3, name := "seat", scalar := .uint32}, {number := 4, name := "kind", scalar := .string}, {number := 5, name := "x", scalar := .uint32}, {number := 6, name := "y", scalar := .uint32}]}
 , {name := "BotTurn", src := "Server", dst := "Bot", framing, fields := [{number := 1, name := "game_id", scalar := .string}, {number := 2, name := "turn_seq", scalar := .uint64}, {number := 3, name := "seat", scalar := .uint32}, {number := 4, name := "move_no", scalar := .uint32}, {number := 5, name := "budget_ms", scalar := .uint64}]}
 , {name := "BotMoveChosen", src := "Bot", dst := "Server", framing, fields := [{number := 1, name := "game_id", scalar := .string}, {number := 2, name := "turn_seq", scalar := .uint64}, {number := 3, name := "kind", scalar := .string}, {number := 4, name := "x", scalar := .uint32}, {number := 5, name := "y", scalar := .uint32}, {number := 6, name := "search", scalar := .message "SearchSummary"}]}
-, {name := "BotMovePlayed", src := "Server", dst := "Person", framing, fields := [{number := 1, name := "game_id", scalar := .string}, {number := 2, name := "record", scalar := .message "MoveRecord"}]}
-, {name := "TurnTimedOut", src := "Server", dst := "Person", framing, fields := [{number := 1, name := "game_id", scalar := .string}, {number := 2, name := "move_no", scalar := .uint32}, {number := 3, name := "seat", scalar := .uint32}]}
-, {name := "AutoPassed", src := "Server", dst := "Person", framing, fields := [{number := 1, name := "game_id", scalar := .string}, {number := 2, name := "move_no", scalar := .uint32}, {number := 3, name := "seat", scalar := .uint32}]}
-, {name := "TeamsMerged", src := "Server", dst := "Person", framing, fields := [{number := 1, name := "game_id", scalar := .string}, {number := 2, name := "proposal_id", scalar := .uint32}, {number := 3, name := "team", scalar := .uint32}, {number := 4, name := "seats", scalar := .repeated (.uint32)}]}
-, {name := "MergeWithdrawn", src := "Server", dst := "Person", framing, fields := [{number := 1, name := "game_id", scalar := .string}, {number := 2, name := "proposal_id", scalar := .uint32}, {number := 3, name := "reason", scalar := .string}]}
 , {name := "GameFinished", src := "Server", dst := "Person", framing, fields := [{number := 1, name := "game_id", scalar := .string}, {number := 2, name := "winners", scalar := .repeated (.uint32)}, {number := 3, name := "end_reason", scalar := .string}]}
 , {name := "IssueSession", src := "Person", dst := "Server", framing, fields := [{number := 1, name := "identity", scalar := .string}, {number := 2, name := "password", scalar := .string}, {number := 3, name := "request_id", scalar := .uint64}]}
 , {name := "SessionIssued", src := "Server", dst := "Person", framing, fields := [{number := 1, name := "session_id", scalar := .string}, {number := 2, name := "identity", scalar := .string}, {number := 3, name := "claimed", scalar := .bool}, {number := 4, name := "request_id", scalar := .uint64}]}
@@ -110,39 +105,29 @@ def taskFor (id title request response : String) : TaskRequirement :=
 def event (task src dst message : String) : GrammarExpr := .event {task, src, dst, message}
 def ev := event
 def task_bot_turn : TaskRequirement :=
-  { id := "bot_turn", title := "A server bot plays one turn", actors := ["Server", "Bot", "Person"], initialState := "dispatching"
+  { id := "bot_turn", title := "A server bot plays one turn", actors := ["Server", "Bot"], initialState := "dispatching"
   , states := [{id := "dispatching", label := "Turn starts for a bot-controlled seat", group := "server", markdown := "Position and history are copied for the search", terminal := false},
                {id := "searching", label := "Bot searches with a time budget", group := "bot", markdown := "Max-n Monte Carlo tree search outside the game lock", terminal := false},
-               {id := "chosen", label := "Result checked against game, seat and turn revision", group := "server", markdown := "Illegal or stale results become a pass or are discarded", terminal := false},
-               {id := "played", label := "Move and its search summary published", group := "terminal", markdown := "Visible to every game member", terminal := true},
-               {id := "timed_out", label := "Turn ended when the seat's clock ran out", group := "terminal", markdown := "A late result is discarded", terminal := true}]
+               {id := "chosen", label := "Result applied if its turn is still current", group := "terminal", markdown := "Otherwise dropped as stale; people see the result through GameState", terminal := true}]
   , transitions := [{src := "dispatching", dst := "searching", message := "BotTurn", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "searching", dst := "chosen", message := "BotMoveChosen", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "chosen", dst := "played", message := "BotMovePlayed", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "searching", dst := "timed_out", message := "TurnTimedOut", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "timed_out", dst := "timed_out", message := "BotMoveChosen", probabilityNum := 1, probabilityDen := 1, dwellMs := 0}] }
+                    {src := "searching", dst := "chosen", message := "BotMoveChosen", probabilityNum := 1, probabilityDen := 1, dwellMs := 0}] }
 def task_turn : TaskRequirement :=
   { id := "turn", title := "One turn of a started game", actors := ["Person", "Server", "Bot"], initialState := "to_move"
-  , states := [{id := "to_move", label := "Seat to move has the clock", group := "server", markdown := "Controlled by a person, a bot, or autopilot", terminal := false},
+  , states := [{id := "to_move", label := "Seat to move has the clock", group := "server", markdown := "Controlled by a person, a bot, or autopilot; the clock running out or a resigned seat's pass ends the turn at the server", terminal := false},
                {id := "checking", label := "Server checks the person's move", group := "server", markdown := "Seat, move number, clock, legality and superko", terminal := false},
                {id := "searching", label := "A bot searches for the seat", group := "bot", markdown := "Bot seats and autopilot seats", terminal := false},
-               {id := "chosen", label := "Bot result checked", group := "server", markdown := "Bound to game, seat and turn revision", terminal := false},
                {id := "moved", label := "Turn ended exactly once", group := "terminal", markdown := "Next seat to move, or the game finishes", terminal := true}]
   , transitions := [{src := "to_move", dst := "checking", message := "PlayMove", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
                     {src := "checking", dst := "moved", message := "MovePlayed", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
                     {src := "checking", dst := "to_move", message := "RequestRejected", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
                     {src := "to_move", dst := "searching", message := "BotTurn", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "searching", dst := "chosen", message := "BotMoveChosen", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "chosen", dst := "moved", message := "BotMovePlayed", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "searching", dst := "moved", message := "TurnTimedOut", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "to_move", dst := "moved", message := "TurnTimedOut", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "to_move", dst := "moved", message := "AutoPassed", probabilityNum := 1, probabilityDen := 1, dwellMs := 0}] }
+                    {src := "searching", dst := "moved", message := "BotMoveChosen", probabilityNum := 1, probabilityDen := 1, dwellMs := 0}] }
 def task_team_merge : TaskRequirement :=
   { id := "team_merge", title := "Two teams merge by consent", actors := ["Person", "Server"], initialState := "idle"
   , states := [{id := "idle", label := "No proposal between these teams", group := "client", markdown := "Teams as planned or previously merged", terminal := false},
                {id := "proposing", label := "Server checks the proposal", group := "server", markdown := "Proposer seated; both teams contain a person", terminal := false},
                {id := "pending", label := "Waiting for every person in both teams", group := "server", markdown := "Acceptances recorded per person", terminal := false},
-               {id := "responding", label := "Server records one response", group := "server", markdown := "Only persons seated in either team respond", terminal := false},
+               {id := "responding", label := "Server records one response", group := "server", markdown := "Only persons seated in either team respond; MergeResponded says pending, merged or withdrawn", terminal := false},
                {id := "merged", label := "Teams merged permanently", group := "terminal", markdown := "Scores and bot rewards use the merged team", terminal := true},
                {id := "withdrawn", label := "Proposal withdrawn", group := "terminal", markdown := "Declined, game finished, or a team changed", terminal := true},
                {id := "rejected", label := "Proposal rejected without mutation", group := "terminal", markdown := "No proposal recorded", terminal := true}]
@@ -152,8 +137,8 @@ def task_team_merge : TaskRequirement :=
                     {src := "pending", dst := "responding", message := "RespondMerge", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
                     {src := "responding", dst := "pending", message := "MergeResponded", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
                     {src := "responding", dst := "pending", message := "RequestRejected", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "pending", dst := "merged", message := "TeamsMerged", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "pending", dst := "withdrawn", message := "MergeWithdrawn", probabilityNum := 1, probabilityDen := 1, dwellMs := 0}] }
+                    {src := "responding", dst := "merged", message := "MergeResponded", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
+                    {src := "responding", dst := "withdrawn", message := "MergeResponded", probabilityNum := 1, probabilityDen := 1, dwellMs := 0}] }
 def task_game_lifecycle : TaskRequirement :=
   { id := "game_lifecycle", title := "A game from challenge to result", actors := ["Person", "Server"], initialState := "proposed"
   , states := [{id := "proposed", label := "Challenge requested", group := "client", markdown := "CreateGame sent", terminal := false},
@@ -168,30 +153,25 @@ def task_game_lifecycle : TaskRequirement :=
                     {src := "open", dst := "open", message := "SeatLeft", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
                     {src := "open", dst := "playing", message := "GameStarted", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
                     {src := "playing", dst := "playing", message := "MovePlayed", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "playing", dst := "playing", message := "BotMovePlayed", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "playing", dst := "playing", message := "TurnTimedOut", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "playing", dst := "playing", message := "AutoPassed", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
                     {src := "playing", dst := "playing", message := "AutopilotSet", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
-                    {src := "playing", dst := "playing", message := "TeamsMerged", probabilityNum := 1, probabilityDen := 1, dwellMs := 0},
                     {src := "playing", dst := "finished", message := "GameFinished", probabilityNum := 1, probabilityDen := 1, dwellMs := 0}] }
 def customTasks : List TaskRequirement := [task_bot_turn, task_turn, task_team_merge, task_game_lifecycle]
 def customGrammars : List TaskGrammar := [
-  {task := "bot_turn", entry := "dispatching", terminals := ["played", "timed_out"], body := .seq (ev "bot_turn" "Server" "Bot" "BotTurn") (.choice [.seq (ev "bot_turn" "Bot" "Server" "BotMoveChosen") (ev "bot_turn" "Server" "Person" "BotMovePlayed"), .seq (ev "bot_turn" "Server" "Person" "TurnTimedOut") (GrammarExpr.optional (ev "bot_turn" "Bot" "Server" "BotMoveChosen"))])},
-  {task := "turn", entry := "to_move", terminals := ["moved"], body := .choice [GrammarExpr.ref "play_move", GrammarExpr.ref "bot_turn", ev "turn" "Server" "Person" "TurnTimedOut", ev "turn" "Server" "Person" "AutoPassed"]},
-  {task := "team_merge", entry := "idle", terminals := ["merged", "withdrawn", "rejected"], body := .seq (ev "team_merge" "Person" "Server" "ProposeMerge") (.choice [.seq (ev "team_merge" "Server" "Person" "MergeProposed") (.seq (GrammarExpr.star (.seq (ev "team_merge" "Person" "Server" "RespondMerge") (.choice [ev "team_merge" "Server" "Person" "MergeResponded", ev "team_merge" "Server" "Person" "RequestRejected"]))) (.choice [ev "team_merge" "Server" "Person" "TeamsMerged", ev "team_merge" "Server" "Person" "MergeWithdrawn"])), ev "team_merge" "Server" "Person" "RequestRejected"])},
+  {task := "bot_turn", entry := "dispatching", terminals := ["chosen"], body := .seq (ev "bot_turn" "Server" "Bot" "BotTurn") (ev "bot_turn" "Bot" "Server" "BotMoveChosen")},
+  {task := "turn", entry := "to_move", terminals := ["moved"], body := .choice [GrammarExpr.ref "play_move", .seq (ev "turn" "Server" "Bot" "BotTurn") (ev "turn" "Bot" "Server" "BotMoveChosen")]},
+  {task := "team_merge", entry := "idle", terminals := ["merged", "withdrawn", "rejected"], body := .seq (ev "team_merge" "Person" "Server" "ProposeMerge") (.choice [.seq (ev "team_merge" "Server" "Person" "MergeProposed") (GrammarExpr.star (.seq (ev "team_merge" "Person" "Server" "RespondMerge") (.choice [ev "team_merge" "Server" "Person" "MergeResponded", ev "team_merge" "Server" "Person" "RequestRejected"]))), ev "team_merge" "Server" "Person" "RequestRejected"])},
   {task := "game_lifecycle", entry := "proposed", terminals := ["finished", "rejected"], body := GrammarExpr.seqList [GrammarExpr.ref "create_game", GrammarExpr.star (.choice [GrammarExpr.ref "set_seat_plan", GrammarExpr.ref "take_seat", GrammarExpr.ref "leave_seat", GrammarExpr.ref "join_game", GrammarExpr.ref "game_chat", GrammarExpr.ref "game_state"]), GrammarExpr.ref "start_game", GrammarExpr.star (.choice [GrammarExpr.ref "turn", GrammarExpr.ref "set_autopilot", GrammarExpr.ref "team_merge", GrammarExpr.ref "game_chat", GrammarExpr.ref "game_state"]), ev "game_lifecycle" "Server" "Person" "GameFinished", GrammarExpr.star (.choice [GrammarExpr.ref "game_state", GrammarExpr.ref "game_chat"])]}
 ]
 def customProcesses : List RequirementProcess := [
-  {actor := "Server", task := "bot_turn", states := ["dispatching", "searching", "chosen", "played", "timed_out"], sends := ["BotTurn", "BotMovePlayed", "TurnTimedOut"], receives := ["BotMoveChosen"]},
-  {actor := "Bot", task := "bot_turn", states := ["dispatching", "searching", "chosen", "timed_out"], sends := ["BotMoveChosen"], receives := ["BotTurn"]},
-  {actor := "Person", task := "bot_turn", states := ["searching", "played", "timed_out"], sends := [], receives := ["BotMovePlayed", "TurnTimedOut"]},
-  {actor := "Person", task := "turn", states := ["to_move", "checking", "moved"], sends := ["PlayMove"], receives := ["MovePlayed", "RequestRejected", "BotMovePlayed", "TurnTimedOut", "AutoPassed"]},
-  {actor := "Server", task := "turn", states := ["to_move", "checking", "searching", "chosen", "moved"], sends := ["MovePlayed", "RequestRejected", "BotTurn", "BotMovePlayed", "TurnTimedOut", "AutoPassed"], receives := ["PlayMove", "BotMoveChosen"]},
-  {actor := "Bot", task := "turn", states := ["to_move", "searching", "chosen"], sends := ["BotMoveChosen"], receives := ["BotTurn"]},
-  {actor := "Person", task := "team_merge", states := ["idle", "proposing", "pending", "responding", "merged", "withdrawn", "rejected"], sends := ["ProposeMerge", "RespondMerge"], receives := ["MergeProposed", "MergeResponded", "RequestRejected", "TeamsMerged", "MergeWithdrawn"]},
-  {actor := "Server", task := "team_merge", states := ["idle", "proposing", "pending", "responding", "merged", "withdrawn", "rejected"], sends := ["MergeProposed", "MergeResponded", "RequestRejected", "TeamsMerged", "MergeWithdrawn"], receives := ["ProposeMerge", "RespondMerge"]},
-  {actor := "Person", task := "game_lifecycle", states := ["proposed", "open", "playing", "finished", "rejected"], sends := [], receives := ["GameCreated", "RequestRejected", "SeatPlanSet", "SeatTaken", "SeatLeft", "GameStarted", "MovePlayed", "BotMovePlayed", "TurnTimedOut", "AutoPassed", "AutopilotSet", "TeamsMerged", "GameFinished"]},
-  {actor := "Server", task := "game_lifecycle", states := ["proposed", "open", "playing", "finished", "rejected"], sends := ["GameCreated", "RequestRejected", "SeatPlanSet", "SeatTaken", "SeatLeft", "GameStarted", "MovePlayed", "BotMovePlayed", "TurnTimedOut", "AutoPassed", "AutopilotSet", "TeamsMerged", "GameFinished"], receives := []}
+  {actor := "Server", task := "bot_turn", states := ["dispatching", "searching", "chosen"], sends := ["BotTurn"], receives := ["BotMoveChosen"]},
+  {actor := "Bot", task := "bot_turn", states := ["dispatching", "searching", "chosen"], sends := ["BotMoveChosen"], receives := ["BotTurn"]},
+  {actor := "Person", task := "turn", states := ["to_move", "checking", "moved"], sends := ["PlayMove"], receives := ["MovePlayed", "RequestRejected"]},
+  {actor := "Server", task := "turn", states := ["to_move", "checking", "searching", "moved"], sends := ["MovePlayed", "RequestRejected", "BotTurn"], receives := ["PlayMove", "BotMoveChosen"]},
+  {actor := "Bot", task := "turn", states := ["to_move", "searching", "moved"], sends := ["BotMoveChosen"], receives := ["BotTurn"]},
+  {actor := "Person", task := "team_merge", states := ["idle", "proposing", "pending", "responding", "merged", "withdrawn", "rejected"], sends := ["ProposeMerge", "RespondMerge"], receives := ["MergeProposed", "MergeResponded", "RequestRejected"]},
+  {actor := "Server", task := "team_merge", states := ["idle", "proposing", "pending", "responding", "merged", "withdrawn", "rejected"], sends := ["MergeProposed", "MergeResponded", "RequestRejected"], receives := ["ProposeMerge", "RespondMerge"]},
+  {actor := "Person", task := "game_lifecycle", states := ["proposed", "open", "playing", "finished", "rejected"], sends := [], receives := ["GameCreated", "RequestRejected", "SeatPlanSet", "SeatTaken", "SeatLeft", "GameStarted", "MovePlayed", "AutopilotSet", "GameFinished"]},
+  {actor := "Server", task := "game_lifecycle", states := ["proposed", "open", "playing", "finished", "rejected"], sends := ["GameCreated", "RequestRejected", "SeatPlanSet", "SeatTaken", "SeatLeft", "GameStarted", "MovePlayed", "AutopilotSet", "GameFinished"], receives := []}
 ]
 def viewOutputs (id title : String) : List DesiredOutput :=
   [{id := id ++ ".interaction", prompt := "Make the game behave like the N-Player Go Lab, with selectable bots, teams, history and MCTS estimates", question := "Which messages realize: " ++ title ++ "?", kind := .interactionDiagram, eventSource := id ++ " grammar in the current Project.Requirements.requirements", reducer := "render this current task grammar, preserving every branch", unit := "messages in one scenario"},
@@ -304,7 +284,7 @@ def requirements : RequirementSpec :=
     ]
   , performance := [], charts := []
   , desiredOutputs := (scenarios.flatMap fun (id, title, _, _, _) => viewOutputs id title) ++ (customTasks.flatMap fun t => viewOutputs t.id t.title) ++ [
-      {id := "game.score_timeline", prompt := "Show the MCTS estimations like the N-Player Go Lab", question := "How did each seat's projected final score evolve along the viewed line?", kind := .function2d, eventSource := "BotMovePlayed search summaries in GameState.moves, plus the viewer's own local searches", reducer := "for each move on the viewed line, the projected final score per seat from the search at that position, or the parent search's statistics for that move; gaps where no search exists", unit := "points per seat against move number"},
+      {id := "game.score_timeline", prompt := "Show the MCTS estimations like the N-Player Go Lab", question := "How did each seat's projected final score evolve along the viewed line?", kind := .function2d, eventSource := "bot moves' search summaries in GameState.moves, plus the viewer's own local searches", reducer := "for each move on the viewed line, the projected final score per seat from the search at that position, or the parent search's statistics for that move; gaps where no search exists", unit := "points per seat against move number"},
       {id := "game.session_type", prompt := "let's show the session type for the game in a hidden panel", question := "What is the session type of GoServer: who sends which message to whom, in which order, and where the choices, loops and independent sessions are?", kind := .function2d, eventSource := "spec/Session.lean, the regions from --@begin Rooms to --@end GoServer", reducer := "LeanFM SessionTools.parseProtocol of those regions without doc comments, then annotatedModel drawn as SVG in the dark theme (spec/SessionPanel.lean)", unit := "messages and local events on the Person, Server and Bot lifelines"},
       {id := "game.result", prompt := "Teams to let users merge together", question := "Which team won, by how much?", kind := .scalar, eventSource := "GameFinished and the final GameState", reducer := "team score = sum of members' territory minus sum of members' losses; highest team score wins", unit := "points"}]
   , markdown := [

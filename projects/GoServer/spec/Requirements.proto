@@ -32,7 +32,7 @@ message GamesListed {
 }
 message JoinGame {
   string session_id = 1; // link
-  string game_id = 2;
+  string game_id = 2; // ref
   uint64 request_id = 3;
 }
 message GameJoined {
@@ -302,31 +302,6 @@ message BotMoveChosen {
   uint32 x = 4;
   uint32 y = 5;
   SearchSummary search = 6;
-}
-message BotMovePlayed {
-  string game_id = 1; // link
-  MoveRecord record = 2;
-}
-message TurnTimedOut {
-  string game_id = 1; // link
-  uint32 move_no = 2;
-  uint32 seat = 3;
-}
-message AutoPassed {
-  string game_id = 1; // link
-  uint32 move_no = 2;
-  uint32 seat = 3;
-}
-message TeamsMerged {
-  string game_id = 1; // link
-  uint32 proposal_id = 2;
-  uint32 team = 3;
-  repeated uint32 seats = 4;
-}
-message MergeWithdrawn {
-  string game_id = 1; // link
-  uint32 proposal_id = 2;
-  string reason = 3;
 }
 message GameFinished {
   string game_id = 1; // link
