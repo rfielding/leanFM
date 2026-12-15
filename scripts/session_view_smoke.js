@@ -109,11 +109,19 @@ function host(msg) {
     const answer = name === "session_next" ? R.next[Math.min(nextCalls++, R.next.length - 1)]
       : name === "session_check" ? R.check : name === "session_simulate" ? R.simulate : name === "session_mdp" ? R.mdp
       : name === "session_ctl" ? R.ctl : name === "session_actor" ? R.actor : name === "session_dataset" ? R.dataset : name === "session_types" ? R.types
-      : name === "session_explore" ? (msg.params.arguments && msg.params.arguments.focus ? R.exploreFocus : R.explore)
+      : name === "session_explore" ? exploreAnswer(msg.params.arguments || {})
       : name === "project_view" && R.projectView ? projectViewAnswer(msg.params.arguments || {}) : null;
     if (answer) deliver({ jsonrpc: "2.0", id: msg.id, result: answer });
     else deliver({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "unexpected tool " + name } });
   } else if (msg.id !== undefined && msg.method) deliver({ jsonrpc: "2.0", id: msg.id, result: {} });
+}
+
+// session_explore: the rows' answer for requirementRows, a project file's outline for a file, else the
+// lean text's answers (selfhost.requirements.tree)
+function exploreAnswer(a) {
+  if (a.requirementRows && R.exploreRows) return R.exploreRows;
+  if (a.file && R.exploreFile) return R.exploreFile;
+  return a.focus ? R.exploreFocus : R.explore;
 }
 
 // project_view answers from RESULTS.json's projectView: {list, book, requirements, sections: {tasks,
@@ -667,9 +675,23 @@ const show = async (result) => { deliver({ jsonrpc: "2.0", method: "ui/notificat
       throw new Error("the protocol was not opened in session_explore by project and file: " + JSON.stringify(explored && explored.params.arguments).slice(0, 200));
     if (!byId.results.all().some((n) => n.className.split(" ").includes("ftree"))) throw new Error("the protocol's tree is not shown");
     console.log("ok: a protocol from the requirements stage opens in the tree");
+    // its requirement rows come in a second answer, asked for at once and put before the outline
+    // as one tree (selfhost.requirements.tree)
+    if (R.exploreFile && R.exploreFile.structuredContent.requirementsCall) {
+      const rowsAsked = hostSent.filter((m) => m.method === "tools/call" && m.params.name === "session_explore" && m.params.arguments.requirementRows === true);
+      if (!rowsAsked.length) throw new Error("the view did not ask for the tree's requirement rows");
+      await wait(200);
+      const rows = byId.results.all().filter((n) => n.className.split(" ").includes("frow"));
+      if (rows.some((n) => n.textContent.includes("loading"))) throw new Error("the tree still says its rows are loading");
+      // the outline's answer holds one requirement row, the one it hangs from; the rows' answer adds the
+      // rest (all CTL is kept on the root as a panel, not shown as a row)
+      const reqRows = rows.filter((n) => /(proved|tested|sorry|failing) · /.test(n.textContent));
+      if (reqRows.length < 2) throw new Error("the rows' answer is not in the tree: " + reqRows.length + " requirement rows under the root");
+      console.log(`ok: the tree asked for its requirement rows and shows them with the outline (${rows.length} rows open)`);
+    }
     // the opened protocol replaces the one shown, so Animate and Whole protocol work on it
     const area = byId.editor.all().find((n) => n.tag === "textarea");
-    if (!area || area.value !== R.explore.structuredContent.lean) throw new Error("the protocol opened from the navigator did not replace the source the views use");
+    if (!area || area.value !== (R.exploreFile || R.explore).structuredContent.lean) throw new Error("the protocol opened from the navigator did not replace the source the views use");
     expectText("the view says where the diagram and the animation are", byId.editor, "Animate plays its event stream");
     button(bar, "code").click(); await wait(900);
     expectText("the code stage shows the source tree", byId.results, "traceability mappings");

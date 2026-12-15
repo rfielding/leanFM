@@ -79,6 +79,9 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 
 #run .loadrow.late { color: #f87171; }
 #run .lateocc { color: #f87171; }
 #run .evrow.ev { background: var(--sel); color: var(--head); }
+/* a run is read as a run: its events in place of the text (selfhost.mcp.protocol-view.event-list) */
+#text.runmode .ln { display: none; }
+#text > #run { border-top: none; padding: 0 6px; }
 .machine { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 .machine .machead { font-weight: 600; color: var(--head); }
 .machine .mscroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; }
@@ -194,10 +197,13 @@ function setReading(text, bad) {
 
 // ---- the tree: nodes that stand for parts of the protocol, with their children in order ----
 const SKIP = new Set(["roles", "role", "definitions", "definition", "requirement"]);
-let tree = [], byId = new Map(), kids = new Map(), rows = [], selected = 0, source = {};
+let tree = [], byId = new Map(), kids = new Map(), rows = [], selected = 0, source = {}, defs = [];
 function buildTree(nodes) {
   tree = nodes.filter((n) => n && typeof n.id === "number" && !SKIP.has(n.kind));
   byId = new Map(tree.map((n) => [n.id, n]));
+  // the defined protocols are not browsed, but a run's event selects the one it is written in
+  defs = nodes.filter((n) => n && typeof n.id === "number" && n.kind === "definition" && typeof n.first === "number" && typeof n.last === "number");
+  for (const n of defs) byId.set(n.id, n);
   kids = new Map();
   for (const n of tree) {
     if (n.parent === undefined || !byId.has(n.parent)) continue;
@@ -346,6 +352,7 @@ function markText(n) {
   const head = rows[n.first - 1];
   if (!head) return;
   head.classList.add("head");
+  if (listMode()) return;
   // the first line in view, and as much of the part under it as fits, scrolling the pane only
   const top = head.offsetTop, bottom = (rows[last - 1] || head).offsetTop + (rows[last - 1] || head).offsetHeight;
   const view = textPane.clientHeight;
@@ -370,7 +377,7 @@ let downSet = [], crashSets = [];
 // the frames folded in each part's drawing, by the order of their tabs (selfhost.mcp.protocol-view.fold)
 const frameFolds = new Map();
 function framesOf(id) { return [...(frameFolds.get(id) || [])].sort((a, b) => a - b); }
-function keyOf(id) { return framesOf(id).join(".") + ":" + sourceKind + ":" + seed + ":" + theme + ":" + downSet.join(",") + ":" + (viewKind === "typestate" ? "t:" + (viewRole || "") : "i") + ":" + id; }
+function keyOf(id) { return framesOf(id).join(".") + ":" + (listMode() ? "possible:1" : sourceKind + ":" + seed) + ":" + theme + ":" + downSet.join(",") + ":" + (viewKind === "typestate" ? "t:" + (viewRole || "") : "i") + ":" + id; }
 // ---- two readings of a part: the interaction (sequence diagram) or one role's typestate
 // (selfhost.mcp.protocol-view.typestate); the choice and the role stay as the selection moves ----
 let viewKind = "interaction", viewRole = null;
@@ -464,7 +471,7 @@ function setSource(kind) {
   if (!["possible", "simulated", "actual"].includes(kind) || kind === sourceKind) return;
   sourceKind = kind;
   for (const b of document.querySelectorAll("#sources button")) b.setAttribute("aria-pressed", String(b.dataset.source === kind));
-  if (tree.length) select(selected);
+  if (tree.length) { showRunList(); select(selected); }
 }
 for (const b of document.querySelectorAll("#sources button")) b.addEventListener("click", () => { setSource(b.dataset.source); textPane.focus({ preventScroll: true }); });
 // a recorded log is a project's: LeanFM's own protocol logs to serve, a project's file to Project/events
@@ -480,7 +487,9 @@ function markEvent(i) {
   const e = runEvents[i];
   if (!e) return;
   const rowEl = evRows[i];
-  if (rowEl) { rowEl.classList.add("ev"); const top = rowEl.offsetTop; if (top < drawPane.scrollTop || top > drawPane.scrollTop + drawPane.clientHeight - 20) drawPane.scrollTop = top - drawPane.clientHeight / 2; }
+  const pane = listMode() ? textPane : drawPane;
+  if (rowEl) { rowEl.classList.add("ev"); const top = rowEl.offsetTop; if (top < pane.scrollTop || top > pane.scrollTop + pane.clientHeight - 20) pane.scrollTop = top - pane.clientHeight / 2; }
+  if (listMode()) { const to = eventProtocol(e); if (to !== null && to !== selected) select(to); return; }
   const line = rows[e.line - 1];
   if (line) { line.classList.add("ev"); const top = line.offsetTop; if (top < textPane.scrollTop || top > textPane.scrollTop + textPane.clientHeight - 20) textPane.scrollTop = top - textPane.clientHeight / 2; }
 }
@@ -494,6 +503,60 @@ function markPair(causeAt, answerAt) {
     if (rows[e.line - 1]) rows[e.line - 1].classList.add("ev");
   });
 }
+// ---- a run read as a run (selfhost.mcp.protocol-view.event-list): with simulated or actual, the
+// run's events in place of the text, and the protocol the picked event is written in drawn beside ----
+function listMode() { return sourceKind !== "possible"; }
+let listAsked = 0;
+async function showRunList() {
+  const old = document.querySelector("#text > #run");
+  if (old) old.remove();
+  textPane.classList.remove("runmode");
+  textPane.setAttribute("aria-label", "Protocol text");
+  if (!listMode() || !tree.length) { runEvents = []; evAt = -1; return; }
+  const mine = ++listAsked, kind = sourceKind, s = seed;
+  const args = Object.assign({}, source, { node: tree[0].id, theme, outline: false, source: kind });
+  if (kind === "simulated") args.seed = s;
+  const log = logOf();
+  if (args.measured === true && kind === "simulated") { if (log) Object.assign(args, { serverLog: log, lastLines: 2000, allowIncomplete: true }); else delete args.measured; }
+  const put = (box, asList) => {
+    if (mine !== listAsked || kind !== sourceKind || s !== seed) return;
+    const was = document.querySelector("#text > #run"); if (was) was.remove();
+    textPane.prepend(box);
+    textPane.classList.toggle("runmode", asList);
+    textPane.setAttribute("aria-label", asList ? "Events of the run: n next, p previous, or a click; the event's protocol is drawn" : "Protocol text");
+    if (asList) textPane.scrollTop = 0;
+  };
+  const note = (text) => { const b = el("div"); b.id = "run"; b.appendChild(el("div", "runhead", text)); return b; };
+  if (kind === "actual") {
+    if (!log) { put(note("A recorded log belongs to a project's protocol file; text and examples have none. Pick Possible or Simulated."), false); return; }
+    Object.assign(args, { serverLog: log, lastLines: 2000, allowIncomplete: true });
+  }
+  put(note("Reading the run…"), false);
+  try {
+    const r = await rpc("tools/call", { name: "protocol_view", arguments: args }, 60000);
+    const sc = r && r.structuredContent;
+    const run = sc && sc.drawing && sc.drawing.run;
+    if (!sc || r.isError || !run) throw new Error((sc && sc.reason) || "LeanFM answered no run");
+    if (mine !== listAsked || kind !== sourceKind || s !== seed) return;
+    const box = runPanel(run);
+    put(box, typeof run.unread !== "string");
+  } catch (e) {
+    put(note(String((e && e.message) || e)), false);
+  }
+}
+// the defined protocol an event is written in: the smallest definition holding its line, the main
+// protocol for one written there (by line, not label: a label two protocols use is told apart)
+function eventProtocol(e) {
+  const line = Number(e && e.line);
+  if (!Number.isInteger(line) || !tree.length) return null;
+  let best = null;
+  for (const n of defs) {
+    if (n.first <= line && line <= n.last && (!best || n.last - n.first < best.last - best.first)) best = n;
+  }
+  const root = tree[0];
+  if (!best || (root && best.protocol && best.protocol === root.protocol)) return root.id;
+  return best.id;
+}
 function runPanel(run) {
   const box = el("div"); box.id = "run";
   // no recorded run to read yet: said in place of the run, the protocol still shown (selfhost.mcp.protocol-view)
@@ -502,7 +565,7 @@ function runPanel(run) {
   head.appendChild(el("span", "", run.reading || ""));
   if (run.source === "simulated") {
     const again = el("button", "", "Another run");
-    again.addEventListener("click", () => { seed += 1; select(selected); textPane.focus({ preventScroll: true }); });
+    again.addEventListener("click", () => { seed += 1; if (listMode()) showRunList(); else select(selected); textPane.focus({ preventScroll: true }); });
     head.appendChild(again);
   }
   box.appendChild(head);
@@ -708,9 +771,8 @@ function showDrawing(d) {
   if (q && typeof q.question === "string") parts.push(el("div", "question", q.question));
   // the offer's CTL, as kiro_check reads the sentence, and its verdict (selfhost.requirements.handled)
   if (q && typeof q.formula === "string") parts.push(el("div", "question offer", q.formula + " (" + String(q.verdict || "") + ")"));
-  runEvents = []; evAt = -1;
-  for (const row of rows) row.classList.remove("ev");
-  if (d.run) parts.push(runPanel(d.run));
+  if (!listMode()) { runEvents = []; evAt = -1; for (const row of rows) row.classList.remove("ev"); }
+  if (d.run && !listMode()) parts.push(runPanel(d.run));
   // the crash view's sentence, and the sets of roles that may be down (selfhost.mcp.protocol-view.crash)
   if (d.crash && typeof d.crash.reading === "string") parts.push(el("div", "", d.crash.reading));
   showCrash(d.crash || { downSets: [] });
@@ -725,17 +787,17 @@ async function select(id, redraw) {
   textPane.setAttribute("aria-label", "Protocol text, selected: " + n.label);
   const key = keyOf(id);
   if (!redraw && drawings.has(key)) { showDrawing(drawings.get(key)); return; }
-  const args = Object.assign({}, source, { node: id, theme, outline: false, source: sourceKind });
+  const args = Object.assign({}, source, { node: id, theme, outline: false, source: listMode() ? "possible" : sourceKind });
   if (framesOf(id).length) args.foldedFrames = framesOf(id);
   if (downSet.length) args.down = downSet;
   if (viewKind === "typestate" && viewRole) args.role = viewRole;
-  if (sourceKind === "simulated") args.seed = seed;
+  if (sourceKind === "simulated" && !listMode()) args.seed = seed;
   // measured service times are read from the project's log, for a simulated run as for the actual one
-  if (args.measured === true && sourceKind === "simulated") {
+  if (args.measured === true && sourceKind === "simulated" && !listMode()) {
     const log = logOf();
     if (log) Object.assign(args, { serverLog: log, lastLines: 2000, allowIncomplete: true }); else delete args.measured;
   }
-  if (sourceKind === "actual") {
+  if (sourceKind === "actual" && !listMode()) {
     const log = logOf();
     if (!log) { setReading("A recorded log belongs to a project's protocol file; text and examples have none. Pick Possible or Simulated.", false); return; }
     Object.assign(args, { serverLog: log, lastLines: 2000, allowIncomplete: true });
@@ -859,6 +921,7 @@ function show(result) {
   const first = sc.drawing && typeof sc.drawing.node === "number" ? sc.drawing.node : 0;
   // the first drawing came in the answer, drawn in the theme the call asked for
   if (sc.drawing && typeof sc.drawing.node === "number") drawings.set(sourceKind + ":" + seed + ":" + (given.theme === "light" ? "light" : "dark") + ":" + downSet.join(",") + ":" + first, sc.drawing);
+  showRunList();
   select(byId.has(first) ? first : (tree[0] ? tree[0].id : 0));
   textPane.focus({ preventScroll: true });
 }

@@ -1465,8 +1465,56 @@ function show(result) {
   const t0 = performance.now();
   logPager = body.tool === "session_conform" && args && typeof args.serverLog === "string" && Number.isInteger(body.logLines)
     ? makeLogPager(args, body) : null;
-  render(body);
+  // a project file's tree comes in two answers: the outline now, its requirement rows from a second
+  // call, so neither answer is over what the host takes (selfhost.requirements.tree)
+  const rowsCall = body.tool === "session_explore" && Array.isArray(body.tree) && body.requirementsCall && typeof body.requirementsCall === "object"
+    ? body.requirementsCall : null;
+  const mine = ++rowsGen;
+  render(rowsCall ? withRootNote(body, "loading " + num(body.requirementsLeft) + " more requirement nodes…") : body);
+  if (rowsCall) loadRows(body, rowsCall, mine);
   if (logPager) { logPager.openMs = performance.now() - t0; logPager.refresh(); }
+}
+// LeanFM's own words for a refused or failed call: its reason, else the text the host passed on
+function refusalOf(result, fallback) {
+  const b = result && result.structuredContent;
+  if (b && typeof b.reason === "string" && b.reason) return b.reason;
+  const c = result && Array.isArray(result.content) ? result.content.find((x) => x && typeof x.text === "string" && x.text) : null;
+  return c ? c.text : fallback;
+}
+// the tree with a note after its root's label (the root is the node with no parent in the tree)
+function withRootNote(body, note) {
+  const ids = new Set(body.tree.map((n) => n && n.id));
+  let done = false;
+  const tree = body.tree.map((n) => {
+    if (done || !n || (Number.isInteger(n.parent) && ids.has(n.parent))) return n;
+    done = true;
+    return Object.assign({}, n, { label: String(n.label) + " · " + note });
+  });
+  return Object.assign({}, body, { tree });
+}
+// the requirement rows, put before the outline as one tree; an answer shown since then wins
+let rowsGen = 0;
+async function loadRows(body, call, mine) {
+  let note;
+  try {
+    if (!canCall) throw new Error("this host does not let the view call tools; ask Claude for session_explore with requirementRows");
+    const result = await rpc("tools/call", { name: "session_explore", arguments: call }, 30000);
+    if (mine !== rowsGen) return;
+    const rb = result && result.structuredContent;
+    if (result && result.isError) note = "the rows were refused: " + refusalOf(result, "LeanFM gave no reason");
+    else if (rb && Array.isArray(rb.tree)) {
+      const have = new Set(rb.tree.map((n) => n && n.id));
+      const tree = rb.tree.concat(body.tree.filter((n) => n && !have.has(n.id)));
+      render(Object.assign({}, body, { tree, requirementsCall: null, requirementsLeft: 0 }));
+      reportSize();
+      return;
+    } else note = "the rows' answer had no tree";
+  } catch (e) {
+    if (mine !== rowsGen) return;
+    note = "the rows failed: " + String((e && e.message) || e);
+  }
+  render(withRootNote(body, note));
+  reportSize();
 }
 
 // The banner naming where an answer's events came from, built from its source field alone
@@ -2232,7 +2280,7 @@ async function askInto(target, name, extra, render1) {
   try {
     const result = await rpc("tools/call", { name, arguments: Object.assign({ lean: source }, extra || {}) }, 30000);
     const body = result && result.structuredContent;
-    if (result && result.isError) target.replaceChildren(el("p", "err", String((body && body.reason) || "LeanFM refused.")));
+    if (result && result.isError) target.replaceChildren(el("p", "err", refusalOf(result, "LeanFM refused and gave no reason.")));
     else if (body && typeof body === "object") { target.replaceChildren(el("p", "reading", String(body.reading || "")), render1(body)); }
     else target.replaceChildren(el("p", "err", "The host returned no result."));
   } catch (e) {
@@ -2759,7 +2807,7 @@ function grammarWalk(target, onStep, source, title) {
       const lean = typeof source === "string" ? source : (text ? text.value : "");
       const result = await rpc("tools/call", { name: WALK_TOOL, arguments: Object.assign({ lean, events }, currentOverlay ? { overlay: currentOverlay } : {}) }, 30000);
       const b = result && result.structuredContent;
-      if (!b || result.isError) { head.textContent = String((b && b.reason) || "LeanFM refused the walk."); return; }
+      if (!b || result.isError) { head.textContent = refusalOf(result, "LeanFM refused the walk and gave no reason."); return; }
       const st = String(b.state || ("w" + events.length));
       here = st;
       if (!seen.has(st)) { seen.set(st, "s" + states.length); states.push(st); }
@@ -3086,7 +3134,7 @@ async function navCall(args, quiet) {
   try {
     const result = await rpc("tools/call", { name: NAV_TOOL, arguments: args }, 60000);
     const body = result && result.structuredContent;
-    if (result && result.isError) { if (!quiet) status(String((body && body.reason) || "LeanFM refused."), true); return null; }
+    if (result && result.isError) { if (!quiet) status(refusalOf(result, "LeanFM refused and gave no reason."), true); return null; }
     return body && typeof body === "object" ? body : null;
   } catch (e) {
     if (!quiet) status("project_view failed: " + String((e && e.message) || e), true);
@@ -3426,7 +3474,7 @@ async function openCtl(file, formula) {
   try {
     const result = await rpc("tools/call", { name: "session_ctl", arguments: { project: nav.project, file, formula } }, 30000);
     const sbody = result && result.structuredContent;
-    if (result && result.isError) status(file + ": " + String((sbody && sbody.reason) || "LeanFM refused the formula."), true);
+    if (result && result.isError) status(file + ": " + refusalOf(result, "LeanFM refused the formula and gave no reason."), true);
     else { nav.stage = "requirements"; nav.specView = "index"; ctlFormula = JSON.stringify(formula); drawStageBar(); show(result); say("The CTL view shows the formula over " + file + ", with its witness or counterexample path.", "good"); }
   } catch (e) { status("session_ctl failed: " + String((e && e.message) || e), true); }
   finally { inFlight = false; }
@@ -3439,7 +3487,7 @@ async function openProtocol(file) {
   try {
     const result = await rpc("tools/call", { name: "session_explore", arguments: { project: nav.project, file } }, 30000);
     const sbody = result && result.structuredContent;
-    if (result && result.isError) status(file + ": " + String((sbody && sbody.reason) || "LeanFM refused the protocol."), true);
+    if (result && result.isError) status(file + ": " + refusalOf(result, "LeanFM refused the protocol and gave no reason."), true);
     else { nav.stage = "requirements"; nav.specView = file === nav.primary ? "explore" : "index"; drawStageBar(); show(result); say(file + " is open: Whole protocol draws its interaction diagram, Animate plays its event stream.", "good"); }
   } catch (e) { status("session_explore failed: " + String((e && e.message) || e), true); }
   finally { inFlight = false; }

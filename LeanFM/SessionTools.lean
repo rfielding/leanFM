@@ -427,7 +427,7 @@ def sentArgs (args : Json) : Json :=
   | .obj kvs =>
     -- what the server added itself is not the client's to send (selfhost.mcp.limits): the requirements
     -- it checked for session_explore's tree, and a protocol it read from a named file (_file)
-    let kvs := kvs.erase "_requirements"
+    let kvs := (kvs.erase "_requirements").erase "_project"
     let kvs := if kvs.contains "_file" then (kvs.erase "_file").erase "lean" else kvs
     if kvs.contains "logWindow" then Json.obj ((kvs.erase "log").erase "events" |>.erase "logWindow") else Json.obj kvs
   | j => j
@@ -2970,6 +2970,21 @@ def sla (args : Json) : Except String Json := do
 
 /-! ## The tree to browse (selfhost.session.explorer) -/
 
+/-- The requirement nodes the outline hangs from (selfhost.requirements.tree): `hang`, the node its
+root sits under, and each of that node's parents in turn up to the requirements root. -/
+def spineOf (rows : Array Outline.Node) (hang : Nat) : List Nat := Id.run do
+  let mut out : List Nat := []
+  let mut cur := some hang
+  -- each step goes one parent up; a tree of rows.size nodes is at most rows.size deep
+  for _ in [0:rows.size] do
+    match cur with
+    | none => break
+    | some i =>
+      if out.contains i then break
+      out := i :: out
+      cur := (rows.find? (·.id == i)).bind (·.parent)
+  return out
+
 /-- Tree nodes for a file's list of requirements (selfhost.requirements.tree): a root node, the
 explicit rows, then a node holding the implicit rows, each row's CTL and evidence under it. Ids start
 at `start`. Also answers the id of the row the protocol `main` hangs under: its explicit protocol
@@ -3292,22 +3307,43 @@ def explore (args : Json) : Except String Json := do
     let (nodes0, omitted, _) := Outline.tree text p.name p.drawn load (LeanFM.CallLimits.get args "outlineNodes")
     -- the file's requirements, checked on the server before this call (selfhost.requirements.tree)
     let reqs := ((args.getObjValD "_requirements").getArr?).toOption.getD #[]
-    -- with rows, the tree is the list: the outline hangs under its protocol's row
-    let nodes := if reqs.isEmpty || nodes0.isEmpty then nodes0 else
+    -- the requirement rows alone, the tree's second answer (selfhost.requirements.tree)
+    let rowsOnly := args.getObjValD "requirementRows" == Json.bool true
+    if rowsOnly && reqs.isEmpty then
+      throw "requirementRows answers a project file's requirement rows: give project and file"
+    -- with rows, the tree is the list: the outline hangs under its protocol's row. It comes in two
+    -- answers, each within what an MCP host takes from one tool: the outline with the requirement
+    -- nodes it hangs from, and (requirementRows) every requirement node; both build the same list,
+    -- so a node has one id in both
+    let (nodes, left) := if reqs.isEmpty || nodes0.isEmpty then (nodes0, 0) else
       let (rows, mainRow) := requirementNodes nodes0.size reqs p.name ds
-      let outline := match mainRow with
-        | some m => nodes0.modify 0 fun n => { n with parent := some m }
-        | none => nodes0.modify 0 fun n => { n with parent := some nodes0.size }
-      rows ++ outline
+      let hang := mainRow.getD nodes0.size
+      let outline := nodes0.modify 0 fun n => { n with parent := some hang }
+      if rowsOnly then (rows, 0) else
+        let spine := spineOf rows hang
+        let kept := rows.filter fun n => spine.contains n.id
+        (kept ++ outline, rows.size - kept.size)
     let msgs := (nodes.filter (·.kind == "message")).size
     let incs := (nodes.filter (·.kind == "include")).size
     let cut := if omitted == 0 then "" else s!"; {omitted} more nodes left out (at most {LeanFM.CallLimits.get args "outlineNodes"}; {LeanFM.CallLimits.raise "outlineNodes" (LeanFM.CallLimits.get args "outlineNodes")})"
-    return fitTo args <| Json.mkObj
-      [ ("tool", "session_explore"), ("verdict", "outlined")
-      , ("reading", s!"{p.name}: {nodes.size} nodes to browse: {ds.length} protocols defined, {incs} included where used, {msgs} message steps, {p.roles.length} roles{cut}; folded at the start, open a node to see inside")
+    let file := (args.getObjValAs? String "_file").toOption.getD ""
+    let project := (args.getObjValAs? String "_project").toOption.getD ""
+    let more : List (String × Json) := if left == 0 then [] else
+      [ ("requirementsLeft", toJson left)
+      , ("requirementsCall", Json.mkObj [("project", Json.str project), ("file", Json.str file), ("requirementRows", Json.bool true)]) ]
+    if rowsOnly then
+      return fitTo args <| Json.mkObj
+        [ ("tool", "session_explore"), ("verdict", "requirements")
+        , ("reading", s!"{p.name}: {nodes.size} requirement nodes of {file}, with the ids the outline's answer gives the nodes it hangs from; put them first and the outline after, as one tree")
+        , ("name", p.name), ("tree", Json.arr (nodes.map Outline.nodeJson)) ]
+    let rowsNote := if left == 0 then "" else
+      s!"; {left} requirement nodes are in a second answer: call session_explore with requirementsCall"
+    return fitTo args <| Json.mkObj <|
+      ([ ("tool", "session_explore"), ("verdict", "outlined")
+      , ("reading", s!"{p.name}: {nodes.size} nodes to browse: {ds.length} protocols defined, {incs} included where used, {msgs} message steps, {p.roles.length} roles{cut}{rowsNote}; folded at the start, open a node to see inside")
       , ("name", p.name), ("roles", Json.arr (p.roles.map Json.str).toArray), ("lean", Json.str text)
-      , ("tree", Json.arr (nodes.map Outline.nodeJson)), ("treeOmitted", toJson omitted)
-      , ("definitions", Json.arr (ds.map fun d => Json.mkObj [("name", Json.str d.name), ("first", toJson d.first), ("last", toJson d.last)]).toArray)
+      , ("tree", Json.arr (nodes.map Outline.nodeJson)), ("treeOmitted", toJson omitted) ] : List (String × Json)) ++ more ++
+      [ ("definitions", Json.arr (ds.map fun d => Json.mkObj [("name", Json.str d.name), ("first", toJson d.first), ("last", toJson d.last)]).toArray)
       , ("provenance", Json.mkObj
           [ ("question", Json.str s!"How is {p.name} put together: which protocols it includes, where it chooses, runs in parallel, loops and starts independent sessions, and which messages each part sends?")
           , ("eventSource", "the protocol text")

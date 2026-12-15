@@ -1282,7 +1282,7 @@ def protocolArgs (args : Json) (wantsRequirements : Bool := false) (wantsMachine
   let .obj kvs := args | return .ok args
   -- a standing, or a project's machines, is never taken from a caller (selfhost.requirements.tree,
   -- selfhost.mcp.protocol-view.handler-machine)
-  let kvs := ((kvs.erase "_requirements").erase "_file").erase "_handlerMachines"
+  let kvs := (((kvs.erase "_requirements").erase "_file").erase "_project").erase "_handlerMachines"
   let args := Json.obj kvs
   if !kvs.contains "file" && !kvs.contains "project" then return .ok args
   unless ← enabled.get do return .error ("project and file " ++ disabledMessage)
@@ -1308,7 +1308,8 @@ def protocolArgs (args : Json) (wantsRequirements : Bool := false) (wantsMachine
   let base := if wantsMachines then base.setObjVal! "_handlerMachines" machines else base
   -- session_explore's tree shows the file's requirements, checked here (selfhost.requirements.tree)
   if wantsRequirements then
-    return .ok (base.setObjVal! "_requirements" (Json.arr (← fileRequirements p protocols f)))
+    -- with the project's name, so the outline's answer can say how to ask for the rows
+    return .ok ((base.setObjVal! "_requirements" (Json.arr (← fileRequirements p protocols f))).setObjVal! "_project" (Json.str p.name))
   return .ok base
 
 def query (args : Json) : IO (Except Refusal (String × Json)) := do

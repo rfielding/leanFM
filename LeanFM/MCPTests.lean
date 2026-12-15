@@ -149,6 +149,34 @@ def projectFilesTests : IO Unit := do
   let gx ← call "session_explore" (Json.mkObj [("project", "GoServer"), ("file", "spec/GoServer.leanfm")])
   expect "session_explore opens GoServer's protocol by project and file, its attached requirements not counted as sent"
     (!rejected gx && (((gx.getObjValD "structuredContent").getObjValAs? String "verdict").toOption.getD "") == "outlined")
+  -- the tree in two answers, each within what an MCP host takes (selfhost.requirements.tree): GoServer's
+  -- whole tree, 131,535 characters in one answer, was replaced by an error and its view said "refused"
+  let raw (args : Json) : IO String := do
+    let req := Json.mkObj [("jsonrpc", "2.0"), ("id", (92 : Nat)), ("method", "tools/call"),
+      ("params", Json.mkObj [("name", "session_explore"), ("arguments", args)])]
+    return (← dispatch req.compress).body
+  let goArgs := Json.mkObj [("project", "GoServer"), ("file", "spec/GoServer.leanfm")]
+  let gOutline ← raw goArgs
+  let gsc := gx.getObjValD "structuredContent"
+  let rowsCall := gsc.getObjValD "requirementsCall"
+  expect "GoServer's outline answer is within the host's limit, names the rows left out and the call that answers them"
+    (LeanFM.MCPHost.compactReply gOutline == gOutline && (gsc.getObjValAs? Nat "requirementsLeft").toOption.any (· > 0) &&
+     rowsCall == Json.mkObj [("project", "GoServer"), ("file", "spec/GoServer.leanfm"), ("requirementRows", Json.bool true)])
+  let gRows ← raw rowsCall
+  let rowsOf (body : String) : Array Json := match Json.parse body with
+    | .ok j => (((j.getObjValD "result").getObjValD "structuredContent").getObjValD "tree").getArr?.toOption.getD #[]
+    | .error _ => #[]
+  let idOf (n : Json) : Option Nat := (n.getObjValAs? Nat "id").toOption
+  let gr := rowsOf gRows
+  let go := rowsOf gOutline
+  let shared := go.filter fun n => gr.any (idOf · == idOf n)
+  expect "GoServer's rows answer is within the host's limit and holds requirement nodes alone"
+    (LeanFM.MCPHost.compactReply gRows == gRows && !gr.isEmpty &&
+     gr.all fun n => !["protocol", "message", "branch", "choice"].contains ((n.getObjValAs? String "kind").toOption.getD ""))
+  expect "the two answers share only the nodes the outline hangs from, each the same node in both"
+    (!shared.isEmpty && shared.size < 4 && shared.all fun n => gr.any (· == n))
+  let refusedRows ← call "session_explore" (Json.mkObj [("lean", "protocol P (A, B) { M from A to B; }"), ("requirementRows", Json.bool true)])
+  expect "requirementRows over lean text is refused, naming project and file" (rejected refusedRows && (reason refusedRows).contains "project and file")
   -- kept suggestions (selfhost.mcp.model-token): the same suggesting call again is answered kept
   let ask := "protocol Ask (C, S) {\n  q: Q from C to S;\n  A from S to C cause q;\n}\n"
   let s1 ← call "session_ctl" (Json.mkObj [("lean", Json.str ask)])
@@ -196,7 +224,13 @@ def projectFilesTests : IO Unit := do
   let treeOf (r : Json) : Array Json := ((r.getObjValD "structuredContent").getObjValD "tree").getArr?.toOption.getD #[]
   let label (n : Json) : String := (n.getObjValAs? String "label").toOption.getD ""
   let kind (n : Json) : String := (n.getObjValAs? String "kind").toOption.getD ""
-  let t := treeOf ex
+  -- the tree as the view puts it together: the rows' answer, then the outline's nodes it lacks
+  let exRows ← call "session_explore" ((ex.getObjValD "structuredContent").getObjValD "requirementsCall")
+  let rowIds := (treeOf exRows).filterMap fun n => (n.getObjValAs? Nat "id").toOption
+  let t := treeOf exRows ++ (treeOf ex).filter fun n => !((n.getObjValAs? Nat "id").toOption.any rowIds.contains)
+  expect "the outline's answer of LeanFM's protocol leaves rows out and the rows' answer gives them"
+    (((ex.getObjValD "structuredContent").getObjValAs? Nat "requirementsLeft").toOption.any (· > 0) && !rejected exRows &&
+     (treeOf ex).size < t.size)
   expect "session_explore by file has a requirements node"
     (t.any fun n => kind n == "requirements" && (label n).startsWith "requirements: ")
   expect "the McpCall requirement stands proved, with its conform evidence under it"
@@ -1134,6 +1168,21 @@ def main : IO Unit := do
     | .error e => throw <| IO.userError s!"openspec_diagram: {e}"
   let results := ((results.setObjVal! "kiroCriteria" (← kiroDraw [("criterion", "2.1")])).setObjVal! "kiroTrace" (← kiroDraw [("view", "trace")])).setObjVal! "openspecCriteria" openspecDraw
   let results := results.setObjVal! "projectView" (← projectViewResults)
+  -- a project file's tree in its two answers, the outline and the rows (selfhost.requirements.tree)
+  let fileExplore (args : Json) : IO Json := do
+    let req := Json.mkObj [("jsonrpc", "2.0"), ("id", (93 : Nat)), ("method", "tools/call"),
+      ("params", Json.mkObj [("name", "session_explore"), ("arguments", args)])]
+    IO.ofExcept ((Json.parse (← dispatch req.compress).body).map (·.getObjValD "result"))
+  let leanFile := Json.mkObj [("project", "LeanFM"), ("file", "LeanFM/LLMGenerated/LeanFM.leanfm")]
+  -- project files are off until main turns them on later: on for these two calls only
+  let wasOn ← LeanFM.ServerLogs.enabled.get
+  LeanFM.ServerLogs.enabled.set true
+  let outlineAnswer ← fileExplore leanFile
+  let rowsAnswer ← fileExplore (leanFile.setObjVal! "requirementRows" (Json.bool true))
+  LeanFM.ServerLogs.enabled.set wasOn
+  if (outlineAnswer.getObjValAs? Bool "isError").toOption == some true || (rowsAnswer.getObjValAs? Bool "isError").toOption == some true then
+    throw <| IO.userError "session_explore of LeanFM's own protocol by project and file was refused for the view's fixtures"
+  let results := (results.setObjVal! "exploreFile" outlineAnswer).setObjVal! "exploreRows" rowsAnswer
   IO.FS.writeFile ".cache/tests/session-view.html" shtml
   IO.FS.writeFile ".cache/tests/session-view-results.json" results.compress
   let smoke ← IO.Process.output { cmd := "node", args := #["scripts/session_view_smoke.js",
