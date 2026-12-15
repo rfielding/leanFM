@@ -639,6 +639,19 @@ function machinePanel(m) {
   }
   return box;
 }
+// a click on a frame's tab keeps that tab under the pointer: the tab clicked, by its index, and its
+// top-left corner on screen before the click (selfhost.mcp.protocol-view.frame-fold)
+let tabAnchor = null;
+// scroll the drawing's own box, then the drawing pane, then the page, each taking what the one
+// before could not, so tab t of the drawing in img (W by H) has its top-left corner at (x, y) on screen
+function keepTabAt(img, scroll, t, W, H, x, y) {
+  const at = () => { const r = img.getBoundingClientRect(); return { x: r.left + t.x * r.width / W, y: r.top + t.y * r.height / H }; };
+  for (const box of [scroll, drawPane, document.scrollingElement]) {
+    if (!box) continue;
+    const p = at();
+    box.scrollTop += p.y - y; box.scrollLeft += p.x - x;
+  }
+}
 function showDrawing(d) {
   const r = el("div", "", d.reading || ""); r.id = "reading";
   const parts = [];
@@ -664,14 +677,27 @@ function showDrawing(d) {
       return tabs.findIndex((t) => t.w > 0 && x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h);
     };
     img.addEventListener("mousemove", (e) => { img.style.cursor = tabAt(e) >= 0 ? "pointer" : ""; });
+    // laid out at its size before the image loads, so the pane's scroll can be set at once
+    const W = Number(d.width), H = Number(d.height);
+    if (W > 0 && H > 0) { img.width = W; img.height = H; }
     img.addEventListener("click", (e) => {
       const i = tabAt(e);
       if (i < 0) return;
       const id = selected, set = new Set(frameFolds.get(id) || []);
       if (set.has(i)) set.delete(i); else set.add(i);
       frameFolds.set(id, set);
+      // where the tab is on screen, so the next drawing puts it back under the pointer
+      const r = img.getBoundingClientRect(), t = tabs[i];
+      tabAnchor = { id, tab: i, x: r.left + t.x * r.width / (W || img.naturalWidth), y: r.top + t.y * r.height / (H || img.naturalHeight) };
       select(id);
     });
+    const a = tabAnchor && tabAnchor.id === selected && tabs[tabAnchor.tab] ? tabAnchor : null;
+    tabAnchor = null;
+    if (a) {
+      const keep = () => keepTabAt(img, scroll, tabs[a.tab], W || img.naturalWidth, H || img.naturalHeight, a.x, a.y);
+      requestAnimationFrame(keep);
+      if (!img.complete) img.addEventListener("load", keep, { once: true });
+    }
   }
   // the machine the message's handler yields, from the project's report (selfhost.mcp.protocol-view.handler-machine)
   if (d.machine && typeof d.machine === "object") parts.push(machinePanel(d.machine));
@@ -715,7 +741,9 @@ async function select(id, redraw) {
     Object.assign(args, { serverLog: log, lastLines: 2000, allowIncomplete: true });
   }
   const mine = ++asked;
-  setReading("Drawing " + n.label + "…");
+  // after a click on a frame's tab the old drawing stays while the new one comes, so nothing jumps
+  const readingEl = tabAnchor && tabAnchor.id === id ? document.getElementById("reading") : null;
+  if (readingEl) readingEl.textContent = "Drawing " + n.label + "…"; else setReading("Drawing " + n.label + "…");
   let d;
   try {
     const r = await rpc("tools/call", { name: "protocol_view", arguments: args }, 60000);
@@ -723,6 +751,7 @@ async function select(id, redraw) {
     if (!sc || r.isError || !sc.drawing) throw new Error((sc && sc.reason) || "LeanFM refused the drawing");
     d = sc.drawing;
   } catch (e) {
+    if (tabAnchor && tabAnchor.id === id) tabAnchor = null;
     if (mine === asked && selected === id && keyOf(id) === key) setReading(String((e && e.message) || e), true);
     return;
   }
