@@ -150,7 +150,7 @@ protocol Order (Client, Shop) given token {
 protocol Site (Client, Shop) {
   l: Login from Client to Shop;
   i: LoggedIn from Shop to Client cause l;
-  sessions { include Order Client Shop with token = i.sid; }
+  accept { include Order Client Shop with token = i.sid; }
   o: Logout from Client to Shop;
   Bye from Shop to Client cause o;
 }"
@@ -182,16 +182,16 @@ def notes (r : Except String Json) : String := match r with | .ok j => (j.getObj
 #guard reason (check (a (site.replace "with token = i.sid" "with token = l.user"))) == ""
 #guard has (reason (check (a ((site.replace "sid : Header (Fresh String)" "sid : Header (Fresh Nat)").replace "sid : Header (Link String)" "sid : Header (Link Nat)")))) "include Order with token = i.sid: Order's token is String, but i.sid is Nat"
 #guard has (reason (check (a (site.replace "structure Made where\n  token : Header (Link String)" "structure Made where\n  token : Header (Fresh String)")))) "Made.token is Fresh, but Order is given token by whoever includes it"
-#guard has (reason (check (a (site.replace "  l: Login from Client to Shop;\n  i: LoggedIn from Shop to Client cause l;\n  sessions" "  sessions")))) "no message before the include is labelled i"
+#guard has (reason (check (a (site.replace "  l: Login from Client to Shop;\n  i: LoggedIn from Shop to Client cause l;\n  accept" "  accept")))) "no message before the include is labelled i"
 
--- a sessions body whose copies cannot be told apart is noted, the verdict unchanged
-def untold := "protocol Lend (M, D) { sessions { b: Borrow from M to D; Lent from D to M cause b; Return from M to D; } }"
+-- an accept body whose copies cannot be told apart is noted, the verdict unchanged
+def untold := "protocol Lend (M, D) { accept { b: Borrow from M to D; Lent from D to M cause b; Return from M to D; } }"
 #guard out (check (a untold)) "verdict" == "ok"
-#guard has (notes (check (a untold))) "in Lend: the copies of sessions { ... } run at once and cannot be told apart: Return names no cause and carries no Link to an id the copy mints"
+#guard has (notes (check (a untold))) "in Lend: the copies of accept { ... } run at once and cannot be told apart: Return names no cause and carries no Link to an id the copy mints"
 -- a cause, a key or a single message tells copies apart
-#guard notes (check (a "protocol Lend (M, D) { sessions { b: Borrow from M to D; Lent from D to M cause b; } }")) == "[]"
-#guard notes (check (a "protocol Lend (M, D) { sessions { Ping from M to D; } }")) == "[]"
-#guard notes (check (a "structure Borrow where\n  who : String\nprotocol Lend (M, D) { sessions by b.who { b: Borrow from M to D; Lent from D to M cause b; Return from M to D; } }")) == "[]"
+#guard notes (check (a "protocol Lend (M, D) { accept { b: Borrow from M to D; Lent from D to M cause b; } }")) == "[]"
+#guard notes (check (a "protocol Lend (M, D) { accept { Ping from M to D; } }")) == "[]"
+#guard notes (check (a "structure Borrow where\n  who : String\nprotocol Lend (M, D) { accept by b.who { b: Borrow from M to D; Lent from D to M cause b; Return from M to D; } }")) == "[]"
 -- negative: a Link to the given token names the parent, so it does not tell copies apart
 #guard has (notes (check (a (site.replace "orderId : PathParam (Link String)" "item : String")))) "Get names no cause and carries no Link to an id the copy mints"
 
@@ -248,7 +248,7 @@ def crossed := login "1" "s1" ++ login "2" "s2" ++ (task "1" "s1" "o1").take 2 +
 #guard has (issues (siteRun (login "1" "s1" ++ logout "1" "s1" ++ task "1" "s1" "o1"))) "event c1 (Create) carries the Link sid=s1, but no live session minted sid=s1"
 
 -- an include in sequence continues its includer's session: a given Link there joins, it names no parent
-def siteSeq := site.replace "  sessions { include Order Client Shop with token = i.sid; }" "  include Order Client Shop with token = i.sid;"
+def siteSeq := site.replace "  accept { include Order Client Shop with token = i.sid; }" "  include Order Client Shop with token = i.sid;"
 #guard reason (check (a siteSeq)) == ""
 #guard out (siteRun (login "1" "s1" ++ task "1" "s1" "o1" ++ logout "1" "s1") siteSeq) "verdict" == "conforms"
 #guard parents (siteRun (login "1" "s1" ++ task "1" "s1" "o1" ++ logout "1" "s1") siteSeq) == [("chain from l1", "")]
@@ -333,11 +333,11 @@ protocol Lobby (P, S) {
   l: Login from P to S;
   i: In from S to P cause l;
   choice {
-    sessions { include Game P S with sid = i.sid; }
+    accept { include Game P S with sid = i.sid; }
   } or {
     f: Find from P to S;
     d: Found from S to P cause f;
-    sessions { include Play P S with sid = i.sid, gameId = d.gameId; }
+    accept { include Play P S with sid = i.sid, gameId = d.gameId; }
   }
 }"
 def gev (id label : String) (toS : Bool) (cause : Option String) (fs : List (String × Json)) : Json :=
@@ -395,11 +395,11 @@ def goUnknownSession : Bool := has (issues (goRun ((Json.parse ((include_str "..
 -- GoServer unknown game: a request naming a game no live session created is a problem
 def goUnknownGame : Bool := has (issues (goRun ((Json.parse ((include_str "../../projects/GoServer/events/two-persons.json").replace "\"sessionId\": \"s2\",\n   \"gameId\": \"g1\",\n   \"requestId\": \"26\"" "\"sessionId\": \"s2\",\n   \"gameId\": \"g7\",\n   \"requestId\": \"26\"")).toOption.getD Json.null))) "carries the Link gameId=g7, but no live session minted gameId=g7"
 
-/-! sessions by: the key is freed when its session terminates (selfhost.session.identity.scopes) -/
+/-! accept by: the key is freed when its session terminates (selfhost.session.identity.scopes) -/
 
 def keyed := "structure Hello where
   caller : String
-protocol K (A, B) { sessions by h.caller { h: Hello from A to B; Bye from B to A cause h; } }"
+protocol K (A, B) { accept by h.caller { h: Hello from A to B; Bye from B to A cause h; } }"
 def kev (id label : String) (cause : Option String) (caller : Option String) (session : Option String := none) : Json :=
   Json.mkObj ([("id", Json.str id), ("label", Json.str label), ("from", Json.str (if label == "Hello" then "A" else "B")),
     ("to", Json.str (if label == "Hello" then "B" else "A"))] ++ (cause.map fun c => [("cause", Json.str c)]).getD [] ++

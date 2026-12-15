@@ -55,7 +55,7 @@ def incA : Json := tsOf incText (nodeOf incText "include") "A"
 #guard (props (tsOf incText 0 "A")).map (str · "id") == #["P can end"]
 #guard props (tsOf incText (nodeOf incText "choice") "A") == #[]
 
--- the walk: a sessions block remembers what follows it, and a parallel holds one state per branch
+-- the walk: an accept block remembers what follows it, and a parallel holds one state per branch
 def walkWith (text role : String) : Option (Walk × Nat) :=
   match parseProtocol (Json.mkObj [("lean", Json.str text)]) with
   | .error _ => none
@@ -63,7 +63,7 @@ def walkWith (text role : String) : Option (Walk × Nat) :=
     | .ok g, .ok l => let (s, ms) := l.machine; (walk g role s ms).toOption.map (·, g.states.length)
     | _, _ => none
 def walkOf (text role : String) : Option Walk := (walkWith text role).map (·.1)
-def sessionsText := "protocol S (A, B) { loop L { choice { M from A to B; sessions { N from B to A; } Q from A to B; continue L; } or { Stop from A to B; } } }"
+def sessionsText := "protocol S (A, B) { loop L { choice { M from A to B; accept { N from B to A; } Q from A to B; continue L; } or { Stop from A to B; } } }"
 #guard ((walkOf sessionsText "A").map (·.unfollowed)) == some 0
 def parText := "protocol P (A, B, C) { parallel { M from A to B; } and { N from A to C; } Done from A to B; }"
 #guard ((walkOf parText "A").map (·.unfollowed)) == some 0

@@ -124,7 +124,7 @@ def dotOfThreads (ts : List (LeanFM.SessionCtl.Threads.Thread × Typestates)) (t
     for c in [0:t.count] do
       let (msg, _) := t.labelOf c
       if let some m := msg then
-        if m.startsWith "parallel block " || m.startsWith "sessions block " then
+        if m.startsWith "parallel block " || m.startsWith "accept block " then
           for (child, node) in starts do
             if child.startsWith (th.name ++ " / ") && !((child.drop (th.name.length + 3)).toString.contains '/') then
               out := out ++ s!"  k{k}t{c} -> {node} [style=dashed, arrowhead=empty];\n"

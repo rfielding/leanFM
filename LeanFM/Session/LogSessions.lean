@@ -13,7 +13,7 @@ name its sessions; when it does not, they are derived from identity the protocol
 Wireshark follows a TCP stream by its addresses and ports:
 
 * a cause: an answer belongs to its request's session;
-* the declared session key (`sessions by a.caller`): events carrying one value of it are one session.
+* the declared session key (`accept by a.caller`): events carrying one value of it are one session.
 
 Nothing else joins. A where-clause equation is a condition, not an identity (two unrelated payments
 of 10 are not one session), and `prev` orders an actor's own events across every session it takes

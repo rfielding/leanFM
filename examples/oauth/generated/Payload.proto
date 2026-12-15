@@ -96,7 +96,7 @@ message StateMismatch {
 message Event {
   uint64 ts = 1;        // nanoseconds; unique in its stream, and its identity
   string id = 2;        // the event's name, in a log that names events
-  string session = 3;   // the session, or its key's value when the sessions block names one
+  string session = 3;   // the session, or its key's value when the accept block names one
   string from = 4;      // the sending actor: Role, or Role/instance
   string to = 5;        // the receiving actor
   string label = 6;

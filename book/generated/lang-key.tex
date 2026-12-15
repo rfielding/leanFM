@@ -3,7 +3,7 @@ structure Ask where
   caller : String
 
 protocol Keyed (Client, Server) {
-  sessions by a.caller {
+  accept by a.caller {
     a: Ask from Client to Server;
     Reply from Server to Client cause a;
   }

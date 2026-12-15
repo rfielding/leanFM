@@ -83,7 +83,7 @@ one session, keyed by state: the app's start and its callback are two HTTP reque
 what ties them together. The callback route carries either message, as an HTTP endpoint whose
 request takes two shapes. -/
 protocol SignIn (Browser, App, Idp) {
-  sessions by r.state {
+  accept by r.state {
     s: Start from Browser to App route "GET /login";
     r: RedirectToIdp from App to Browser cause s status 302;
     a: Authorize from Browser to Idp route "GET /authorize"

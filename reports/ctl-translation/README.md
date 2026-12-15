@@ -1,7 +1,7 @@
 # Turning a protocol into pure CTL (an exercise for selfhost.session.ctl-translation)
 
 `translate.py` turns a protocol's structure (sequence, choice and cause; not yet loops, `par`,
-`sessions` or includes) into future-only CTL, then asks the running service's `session_ctl` to
+`accept` or includes) into future-only CTL, then asks the running service's `session_ctl` to
 decide every formula on the protocol itself and on broken variants of it (`cases.json`, every
 variant itself a valid protocol). No past modalities: "B never before A" is `not E[not A U B]`.
 
@@ -39,7 +39,7 @@ meant to compare protocols should check "every message can happen" on both sides
 
 ## Whole protocols: `translate_full.py`
 
-`translate_full.py <example> <out.json>` extends the rules to loops, `par`, `sessions` and includes,
+`translate_full.py <example> <out.json>` extends the rules to loops, `par`, `accept` and includes,
 reading the structure from `session_explore`. The rules depend on where a message sits: the next step
 (`AX`) and a certain answer (`AF`) only outside `par` (inside, another branch may move first, and without
 fairness it may run forever); a branch excludes the others only outside loops; only labels that occur

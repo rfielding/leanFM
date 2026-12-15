@@ -91,7 +91,7 @@ def shapesOf (text : String) : List Shape := ((modelOf? text).map (·.shapes.toL
   [("Request", true, some ("Client", "Server", true)), ("Audit", false, some ("Server", "Log", false))]
 -- inside sessions, and after a join of fewer than all, a group does not fold; three roles have no ends
 def groupsOf (text : String) := (((modelOf? text).map (·.groups.toList)).getD []).map fun g => (g.name, g.foldable, g.ends.isSome)
-#guard groupsOf "protocol S (A, B) { sessions { group G { X from A to B; Y from B to A; } } }" == [("G", false, true)]
+#guard groupsOf "protocol S (A, B) { accept { group G { X from A to B; Y from B to A; } } }" == [("G", false, true)]
 #guard groupsOf "protocol J (A, B, C) { join 1 of { P from A to B; } and { Q from A to C; } group G { X from A to B; } }" == [("G", false, true)]
 #guard groupsOf "protocol T (A, B, C) { group G { X from A to B; Y from B to C; } }" == [("G", true, false)]
 -- the writer writes a group back, and the text reads again to the same protocol

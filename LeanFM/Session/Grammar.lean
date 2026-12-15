@@ -204,9 +204,9 @@ def recP (st : Parser) : Parser := node `LeanFM.Session.Grammar.rec
 def bounded (st : Parser) : Parser := node `LeanFM.Session.Grammar.bounded
   (atomic ((W "loop" <|> W "rec") >> identP >> W "at") >> W "most" >> numLitP >> block st >> optionalP (W "otherwise" >> block st))
 def sessions (st : Parser) : Parser := node `LeanFM.Session.Grammar.sessions
-  (atomic (W "sessions" >> lookahead "{") >> block st)
+  (atomic (W "accept" >> lookahead "{") >> block st)
 def keyed (st : Parser) : Parser := node `LeanFM.Session.Grammar.keyed
-  (atomic (W "sessions" >> W "by") >> identP >> block st)
+  (atomic (W "accept" >> W "by") >> identP >> block st)
 /-- `group Name { ... }`: a bracket for people (selfhost.session.group). -/
 def group (st : Parser) : Parser := node `LeanFM.Session.Grammar.group
   (atomic (W "group" >> identP >> lookahead "{") >> block st)

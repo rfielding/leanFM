@@ -23,7 +23,7 @@ protocol Replicate (Primary, R1, R2) {
 
 /-- Store an upload, retrying until it fits; each client is a session of its own. -/
 protocol Store (Client, Primary, R1, R2) {
-  sessions {
+  accept {
     loop Try {
       u: Upload from Client to Primary route "PUT /blocks";
       choice {

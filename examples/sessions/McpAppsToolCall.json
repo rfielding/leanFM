@@ -3,7 +3,7 @@
   {"msg": "InitializeResult", "from": "Server", "to": "Host", "cause": "i", "status": 200},
   {"msg": "ToolsList", "id": "l", "from": "Host", "to": "Server", "route": "tools/list"},
   {"msg": "ToolsListed", "from": "Server", "to": "Host", "cause": "l", "status": 200},
-  {"sessions": [
+  {"accept": [
     {"msg": "ToolsCall", "id": "c", "from": "Host", "to": "Server", "route": "tools/call"},
     {"choice": [
       [{"msg": "ToolResult", "id": "t", "from": "Server", "to": "Host", "cause": "c", "status": 200}],

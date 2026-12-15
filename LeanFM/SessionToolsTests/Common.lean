@@ -160,7 +160,7 @@ def withText : String := "protocol L (User, App, Sms) { p: Password from User to
 def loginLoop : String := "protocol Login (User, App, Auth, Sms) { p: Password from User to App; c: CheckPassword from App to Auth cause p route \"POST /auth/password\"; s: SendCode from Auth to Sms; Text from Sms to User; loop Try { e: EnterCode from User to App; v: VerifyCode from App to Auth cause e; choice { Valid from Auth to App cause v; Welcome from App to User cause e; } or { Invalid from Auth to App cause v; TryAgain from App to User cause e; continue Try; } } }"
 def loginSvg : String := ((field (diagram (leanArgs loginLoop)) "svg").getStr?.toOption).getD ""
 -- a choice is captioned with the role that decides
-/-! ## Services: roles that take part only in nested sessions blocks -/
+/-! ## Services: roles that take part only in nested accept blocks -/
 
 def loginProtocol : String := include_str "../../examples/vibecode/login/Login.protocol"
 def loginHttp : Except String Json := check ((leanArgs loginProtocol).setObjVal! "mayCall"
@@ -168,8 +168,8 @@ def loginHttp : Except String Json := check ((leanArgs loginProtocol).setObjVal!
 -- the two-factor login from the dogfooding session checks clean, HTTP included
 def localOf (r : Except String Json) (role : String) : String :=
   (((field r "projections").getObjValD role).getObjValAs? String "local").toOption.getD ""
-def loginInline : String := loginProtocol.replace "sessions { s: SendCode from Auth to Sms; Queued from Sms to Auth cause s status 202; Text from Sms to User; }" "s: SendCode from Auth to Sms; Queued from Sms to Auth cause s status 202; Text from Sms to User;"
-def mailer : String := "protocol Accounts (User, App, Mail) { sessions { choice { Join from User to App; sessions { Welcome from App to Mail; } } or { Forgot from User to App; sessions { Reset from App to Mail; Link from Mail to User; } } } }"
+def loginInline : String := loginProtocol.replace "accept { s: SendCode from Auth to Sms; Queued from Sms to Auth cause s status 202; Text from Sms to User; }" "s: SendCode from Auth to Sms; Queued from Sms to Auth cause s status 202; Text from Sms to User;"
+def mailer : String := "protocol Accounts (User, App, Mail) { accept { choice { Join from User to App; accept { Welcome from App to Mail; } } or { Forgot from User to App; accept { Reset from App to Mail; Link from Mail to User; } } } }"
 def loginSim : Json := ((simulate ((leanArgs loginProtocol).setObjVal! "instances" (toJson 6) |>.setObjVal! "seed" (toJson 4))).toOption.get!).getObjValD "events"
 def loginWalk : String := r#"[{"id":"w1","from":"User","to":"App","label":"Password"},
   {"id":"w2","from":"App","to":"Auth","label":"CheckPassword","cause":"w1"},
@@ -237,7 +237,7 @@ def compatOf (newer older : String) : Except String Json :=
   compat ((leanArgs newer).setObjVal! "old" (Json.str older))
 def lendingV2 : String := include_str "../../examples/vibecode/lending/Lending-v2.protocol"
 -- renewing: the Desk and the Librarian can upgrade first; the Member must wait for the Desk
-def noHolds : String := "protocol Lending (Member, Desk) { sessions { b: Borrow from Member to Desk; choice { l: Lent from Desk to Member cause b; r: Return from Member to Desk; Returned from Desk to Member cause r; } or { Refused from Desk to Member cause b; } } }"
+def noHolds : String := "protocol Lending (Member, Desk) { accept { b: Borrow from Member to Desk; choice { l: Lent from Desk to Member cause b; r: Return from Member to Desk; Returned from Desk to Member cause r; } or { Refused from Desk to Member cause b; } } }"
 /-! ## session_skeleton -/
 
 def skel (t : String) : Except String Json := skeleton (leanArgs t)

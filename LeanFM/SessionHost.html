@@ -61,7 +61,7 @@ function toView(msg) { if (frame.contentWindow) frame.contentWindow.postMessage(
 // this page's conversation, named in every request so the server logs LeanFMMcp's own messages
 // (selfhost.session.real-events); its own steps are written as host events, each with its cause
 const hostSession = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-// the view's browsing is a child session of the conversation, as LeanFMMcp's sessions block makes it
+// the view's browsing is a child session of the conversation, as LeanFMMcp's accept block makes it
 const viewSession = hostSession + "-v1";
 let hostCount = 0, hostPrev = null;
 async function hostEvent(label, cause, session) {

@@ -18,7 +18,7 @@ one notation, so a diagram is a view of the protocol, never a separate drawing:
 | `parallel { } and { }`                | `parallel` frame with dashed dividers                           |
 | `join k of { } and { }`          | `parallel` frame captioned `any k of n`                         |
 | `loop N { ... continue N; }`      | `loop N` frame; `continue N` drawn as `↻ continue N`              |
-| `sessions { }`                   | `loop` frame captioned `one session per request` (or `one session per x.f` when keyed), around one instance |
+| `accept { }`                   | `loop` frame captioned `one session per request` (or `one session per x.f` when keyed), around one instance |
 | `include P ...`                  | `ref P` frame around P's steps                             |
 
 Negative requirements: no construct is dropped (each has an element the tests look for); no arrow
@@ -203,7 +203,7 @@ structure St (R : Type) where
   expected counts); empty when the protocol has none. -/
   notes : Array String := #[]
   noteIx : Nat := 0
-  /-- Session keys, (message id, field) (selfhost.session.envelope): a sessions block whose body
+  /-- Session keys, (message id, field) (selfhost.session.envelope): an accept block whose body
   holds the id is captioned with its key. -/
   keys : List (String × String) := []
   /-- Rows drawn so far, and the scope being drawn in (a fresh number per branch and body). -/
@@ -217,7 +217,7 @@ structure St (R : Type) where
 
 abbrev M (R : Type) := StateM (St R)
 
-/-- The message ids of a body, not counting nested sessions blocks (their own sessions). -/
+/-- The message ids of a body, not counting nested accept blocks (their own sessions). -/
 partial def ownIds : Global R → List String
   | .msg i k => i.id.toList ++ ownIds k
   | .act _ _ k => ownIds k
@@ -511,7 +511,7 @@ partial def draw [DecidableEq R] [ToString R] (roles : List R) (d : Nat) :
       let saved ← enterScope fid
       concurrently (draw roles (d + 1) body)
       leaveScope saved
-      frameBottom roles.length d top "sessions"
+      frameBottom roles.length d top "accept"
       closeFrame fid
       draw roles d k
   | .box name body k => do

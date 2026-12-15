@@ -43,8 +43,8 @@ def across := ctl both [("formula", "(AG (implies (on Ask) (AX (on Answer2))))")
 -- a claim at the protocol's start that something inevitably happens is not one thread's alone
 #guard (ctl both [("formula", "(inevitably (on Answer))")]).getObjValD "thread" == Json.null
 
--- a sessions block is a thread too, and a thread is only asked when it can be started
-def nested := "protocol N (A, B) {\n  h: Hello from A to B;\n  sessions {\n    q: Ask from A to B;\n    Answer from B to A cause q;\n  }\n  Bye from A to B;\n}"
+-- an accept block is a thread too, and a thread is only asked when it can be started
+def nested := "protocol N (A, B) {\n  h: Hello from A to B;\n  accept {\n    q: Ask from A to B;\n    Answer from B to A cause q;\n  }\n  Bye from A to B;\n}"
 #guard str (ctl nested [("formula", "(possibly (on Answer))")]) "thread" == "N / sessions"
 def threadsOf (lean : String) : List String := match LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str lean)]) with
   | .ok p => (SessionCtl.Threads.threads p.name p.global).map (·.name)

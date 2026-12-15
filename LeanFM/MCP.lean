@@ -318,13 +318,13 @@ def toolDefinitions : Array Json := #[
       ("at", Json.mkObj [("type", "string"), ("description", Json.str "the ts of an event (nanoseconds, a decimal string) to show its reward vector and causal past")]),
       ("theme", stringSchema "dark (default) or light")] ["lean"]),
   tool "session_simulate" "Generate an event stream from a session type"
-    "Run a protocol with a seed: sessions blocks (or, without one, concurrent copies of the protocol) start instances at staggered times, parallel branches interleave, choices pick branches. Each event carries ts (nanoseconds as a decimal string, unique in the stream and later than what it happened after), prior (what it happened after), cause and answers (the request it responds to). The view animates the stream. Inline or external generation layers use finite sequential choices, exact probabilities and session-relative milliseconds; deadlineReports are separate from structural conformance. Timed parallel, recursion, spread and loops are rejected."
+    "Run a protocol with a seed: accept blocks (or, without one, concurrent copies of the protocol) start instances at staggered times, parallel branches interleave, choices pick branches. Each event carries ts (nanoseconds as a decimal string, unique in the stream and later than what it happened after), prior (what it happened after), cause and answers (the request it responds to). The view animates the stream. Inline or external generation layers use finite sequential choices, exact probabilities and session-relative milliseconds; deadlineReports are separate from structural conformance. Timed parallel, recursion, spread and loops are rejected."
     (schema [("lean", stringSchema "LeanFM protocol text"), ("proto", stringSchema "optional: the text of the proto3 file that declares the message types"), ("overlay", anyJson "optional named layer {name, choices:[{choice, weights:[fraction strings]}], timings:[{message, at: time expression}]} replacing matching inline entries"), ("protocol", anyJson "alternative to lean: the JSON form"),
       ("seed", Json.mkObj [("type", "integer")]), ("instances", Json.mkObj [("type", "integer")]),
       ("spread", Json.mkObj [("type", "integer")]), ("loops", Json.mkObj [("type", "integer")]),
       ("maxEvents", Json.mkObj [("type", "integer")])] []),
   tool "session_conform" "Check a recorded run against a session type"
-    "Check events a running program logged ({ts or id, session, from, to, label, cause, fields?}, or {ts or id, session, at, label, act: true} for an event; session_simulate's events also work) against the protocol: in every session each event must be allowed at that point, carry the cause the protocol names, and the session must end where the protocol can end (unless allowIncomplete). Returns conforms or violates with the first problem per session and what the protocol allowed instead. Each event's fields must fit its message type, with integers as decimal strings; a sessions block with a key (sessions by a.caller) requires each session's events to name the key's value as their session. With timing annotations, every event needs ts (nanoseconds) or timeMs; horizonMs advances observation of incomplete traces. Deadline reports do not change the structural verdict."
+    "Check events a running program logged ({ts or id, session, from, to, label, cause, fields?}, or {ts or id, session, at, label, act: true} for an event; session_simulate's events also work) against the protocol: in every session each event must be allowed at that point, carry the cause the protocol names, and the session must end where the protocol can end (unless allowIncomplete). Returns conforms or violates with the first problem per session and what the protocol allowed instead. Each event's fields must fit its message type, with integers as decimal strings; an accept block with a key (accept by a.caller) requires each session's events to name the key's value as their session. With timing annotations, every event needs ts (nanoseconds) or timeMs; horizonMs advances observation of incomplete traces. Deadline reports do not change the structural verdict."
     (schema [("lean", stringSchema "LeanFM protocol text"), ("proto", stringSchema "optional: the text of the proto3 file that declares the message types"), ("overlay", anyJson "optional named layer {name, choices:[{choice, weights:[fraction strings]}], timings:[{message, at: time expression}]} replacing matching inline entries"), ("protocol", anyJson "alternative to lean: the JSON form"),
       ("events", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "object")])]),
       ("fromLine", Json.mkObj [("type", "integer"), ("minimum", 1), ("description", Json.str "with log or serverLog: the first line to read, 1-based (default 1); poll a running log by asking from the last answer's nextLine")]),
@@ -955,7 +955,7 @@ def isHexRoot (s : String) : Bool :=
   16 ≤ s.length && s.length ≤ 32 && s.toList.all fun (c : Char) => c.isDigit || ('a' ≤ c && c ≤ 'f')
 
 /-- A conversation's session: its hex root, then up to three child parts (-r12, -v1), as the
-protocol's sessions blocks open child sessions. -/
+protocol's accept blocks open child sessions. -/
 def isHexSession (s : String) : Bool :=
   match s.splitOn "-" with
   | root :: parts => isHexRoot root && parts.length ≤ 3 &&
@@ -987,7 +987,7 @@ def Trace.disk {α : Type} (t : Option Trace) (req resp : String) (act : IO α) 
   match t with
   | none => act
   | some t =>
-    -- each read is a child session of the request's, as the protocol's sessions block makes it
+    -- each read is a child session of the request's, as the protocol's accept block makes it
     let n ← diskCounter.modifyGet fun c => (c + 1, c + 1)
     let child := s!"{t.session}-r{n}"
     let r ← t.emit req "Server" "Disk" none child

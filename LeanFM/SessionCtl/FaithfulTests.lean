@@ -23,7 +23,7 @@ def nat (r : Except String Json) (k : String) : Nat :=
 
 def rulesAnswer := ctl [("faithful", Json.str "rules")]
 #guard str rulesAnswer "verdict" == "rules"
--- LeanFM's protocol is six threads (its own and five sessions blocks), each its own machine
+-- LeanFM's protocol is six threads (its own and five accept blocks), each its own machine
 -- (selfhost.session.threads): 45 typestates in all, lookahead 0, one rule for each and a start rule per thread
 #guard nat rulesAnswer "typestates" == 45
 #guard nat rulesAnswer "lookahead" == 0

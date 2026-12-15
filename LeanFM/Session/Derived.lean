@@ -135,7 +135,7 @@ def union (parent : Array Nat) (a b : Nat) : Array Nat :=
 
 def pad (n : Nat) : String := "e" ++ "".pushn '0' (3 - min 3 (toString n).length) ++ toString n
 
-/-- Group `evs` (in stream order) into sessions by the equations and the cause and prior links. -/
+/-- Group `evs` (in stream order) into accept by the equations and the cause and prior links. -/
 def group (eqs : List Equation) (input : Array Ev) (maxEvents : Nat := maxEvents) (maxSessions : Nat := maxSessions) : Result := Id.run do
   let evs := input.extract 0 maxEvents
   let n := evs.size

@@ -23,7 +23,7 @@ violation nor zero sampling probability deletes a path. A breach record is
 monitor output, never an invented message.
 
 Execution supports finite sequential choices, bounded to 4096 expanded paths.
-Annotated concurrency, recursion, sessions blocks and includes require explicit
+Annotated concurrency, recursion, accept blocks and includes require explicit
 scheduling semantics and are rejected for generation/monitoring. Plain,
 unannotated protocols retain their previous simulator. An unweighted choice
 in a generative protocol requires a probability layer before simulation.

@@ -55,7 +55,7 @@ and the other `*Example.lean` files) through the functions its tools call, so th
 from the code.
 
 **Part I, the protocol language.**
-- *Global Types*: roles, messages, causes, choices, loops, bounded loops, `parallel`, `sessions` and
+- *Global Types*: roles, messages, causes, choices, loops, bounded loops, `parallel`, `accept` and
   `include`, on a request with two answers (`GET /images`: 200 or 404) and a three-party purchase.
 - *Projection and Well-Formedness*: each role's local type, and the two ways a protocol cannot be
   played (a race, and a role that cannot tell which branch was taken).

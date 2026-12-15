@@ -281,13 +281,13 @@ def payThenChargeSvg := (PayThenCharge Role.client Role.shop Role.bank).diagram 
 #guard occurs payThenChargeSvg "class=\"msg\"" == 3        -- Order, Pay, Verify
 
 protocol Serve (Client, Shop) {
-  sessions {
+  accept {
     g: Get from Client to Shop;
        Page from Shop to Client cause g;
   }
 }
 def serveSvg := (Serve Role.client Role.shop).diagram [.client, .shop]
-#guard occurs serveSvg "class=\"frame sessions\"" == 1
+#guard occurs serveSvg "class=\"frame accept\"" == 1
 #guard occurs serveSvg "class=\"msg reply\"" == 1
 
 protocol Bidding (Client, Shop) {
@@ -537,9 +537,9 @@ def problemOf (log : List LogEvent) (incomplete := false) : String :=
 -- a child session that fits no block is reported where it went wrong: against the nested block it
 -- fits longest, never at its first event against the top-level body (selfhost.session.conform)
 protocol Nest (Client, Shop) {
-  sessions {
+  accept {
     o: Open from Client to Shop;
-    sessions {
+    accept {
       g: Get from Client to Shop;
          Page from Shop to Client cause g;
     }

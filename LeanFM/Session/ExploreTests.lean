@@ -546,11 +546,11 @@ def reqRun : Json := match protocolView (Json.mkObj [("lean", Json.str reqText),
 #guard ((((runOf reqRun).getObjValD "deadlines").getObjValD "pairs").getArr?.toOption.getD #[]).any fun x =>
   (x.getObjVal? "requirement").isOk && (x.getObjValAs? String "answer").toOption == some "Resp" && (x.getObjValAs? Nat "count").toOption == some 50
 
--- a run under load: N conversations, a sessions block inside each run once, inline, in its own
+-- a run under load: N conversations, an accept block inside each run once, inline, in its own
 -- conversation (selfhost.session.load)
 def innerText : String := "protocol Q (A, B, D) {
   r: Req from A to B;
-  sessions { x: Read from B to D; Got from D to B cause x; }
+  accept { x: Read from B to D; Got from D to B cause x; }
   Resp from B to A cause r;
 }"
 def innerEvs : List Json := match simulateFull (Json.mkObj [("lean", Json.str innerText), ("instances", toJson (5 : Nat)), ("conversations", Json.bool true)]) with

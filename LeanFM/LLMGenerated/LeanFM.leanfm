@@ -60,7 +60,7 @@ protocol ServerStart (Shell, Server) {
     when its answer is written. The Answer's payload says what kind of request it was and how
     many bytes it answered, which is what load measurement reads. -/
 protocol McpCall (Client, Server) {
-  sessions {
+  accept {
     c: Call from Client to Server;
     Answer from Server to Client cause c;
   }
@@ -115,16 +115,16 @@ protocol LeanFMMcp (Agent, Host, View, Server, Disk) {
     choice {
       o: Open from Agent to Host;
       v: ProjectView from Host to Server cause o route "POST /mcp";
-      sessions { r: ReadRoot from Server to Disk; Listing from Disk to Server cause r; }
+      accept { r: ReadRoot from Server to Disk; Listing from Disk to Server cause r; }
       choice {
         s: Shown from Server to Host cause v status 200;
         Render from Host to View cause o;
-        sessions {
+        accept {
           loop Browse {
             choice {
               p: Page from View to Host where p.offset <= s.count;
               pv: ProjectView from Host to Server cause p route "POST /mcp";
-              sessions { rp: ReadPage from Server to Disk; Items from Disk to Server cause rp; }
+              accept { rp: ReadPage from Server to Disk; Items from Disk to Server cause rp; }
               choice {
                 PageShown from Server to Host cause pv status 200;
                 Paged from Host to View cause p;
@@ -137,8 +137,8 @@ protocol LeanFMMcp (Agent, Host, View, Server, Disk) {
             } or {
               f: Load from View to Host;
               st: SessionTool from Host to Server cause f route "POST /mcp";
-              sessions { rf: ReadFile from Server to Disk; FileText from Disk to Server cause rf; }
-              sessions { rl: ReadLog from Server to Disk; LogLines from Disk to Server cause rl; }
+              accept { rf: ReadFile from Server to Disk; FileText from Disk to Server cause rf; }
+              accept { rl: ReadLog from Server to Disk; LogLines from Disk to Server cause rl; }
               choice {
                 Checked from Server to Host cause st status 200;
                 Drawn from Host to View cause f;

@@ -40,7 +40,7 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
       -- a timeline edit: the App updates its timeline first, then tells the audio
       c: Command from Performer to App;
       choice {
-        sessions { Phrase from App to Audio; Position from Audio to App; }
+        accept { Phrase from App to Audio; Position from Audio to App; }
         Shown from App to Performer cause c;
         continue Live;
       } or {
@@ -53,7 +53,7 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
       w: ReadOrWrite from App to Disk cause s;
       choice {
         Done from Disk to App cause w;
-        sessions { Resync from App to Audio; }
+        accept { Resync from App to Audio; }
         Loaded from App to Performer cause s;
         continue Live;
       } or {
@@ -86,7 +86,7 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
       choice {
         Commands from Llm to App cause q;
         choice {
-          sessions { Apply from App to Audio; }
+          accept { Apply from App to Audio; }
           Applied from App to Performer cause p;
           continue Live;
         } or {
@@ -110,7 +110,7 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
         Model from Web to App cause g;
         k: CacheWrite from App to Disk cause n;
         Cached from Disk to App cause k;
-        sessions { NamModel from App to Audio; }
+        accept { NamModel from App to Audio; }
         NamLoaded from App to Performer cause n;
         continue Live;
       } or {
@@ -120,7 +120,7 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
       }
     } or {
       Quit from Performer to App;
-      sessions { Stop from App to Audio; }
+      accept { Stop from App to Audio; }
     }
   }
 }

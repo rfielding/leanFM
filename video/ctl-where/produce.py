@@ -372,7 +372,7 @@ def _(p):
        "in time linear in the log. Proposed next: quantified formulas, for every order id, so C T L can speak about values too.")
 def _(p):
     img, d = base("13 · WHAT A RUN MUST SATISFY", "Identity, then shape, then values")
-    rows = [("1 identity", BLUE, "equations (cause, Fresh/Link, sessions by) place every event in exactly one session; two candidates is reported"),
+    rows = [("1 identity", BLUE, "equations (cause, Fresh/Link, accept by) place every event in exactly one session; two candidates is reported"),
             ("2 shape", GREEN, "the session's labels are a path of the state graph: the faithful rules, decided once by session_ctl"),
             ("3 values", AMBER, "every where clause and structure constraint on that path is true, or unchecked with its reason")]
     for i, (k, c, t) in enumerate(rows):

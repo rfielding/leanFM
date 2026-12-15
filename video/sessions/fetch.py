@@ -12,7 +12,7 @@ src = open(os.path.join(ROOT, "LeanFM/Session/IdentityTests.lean")).read()
 def fixture(name):  # the protocol texts are the identity tests' own fixtures
     return re.search(rf'def {name} := "(.*?)"\n', src, re.S).group(1).replace('\\"', '"')
 ORDERS, SITE = fixture("orders"), fixture("site")
-LEND = "protocol Lend (M, D) { sessions { b: Borrow from M to D; Lent from D to M cause b; Return from M to D; } }"
+LEND = "protocol Lend (M, D) { accept { b: Borrow from M to D; Lent from D to M cause b; Return from M to D; } }"
 
 def call(tool, args):
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}})

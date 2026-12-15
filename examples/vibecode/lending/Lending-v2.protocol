@@ -2,7 +2,7 @@ import LeanFM.Session.Syntax
 
 /-- Version 2: a member may renew a loan any number of times before returning the book. -/
 protocol Lending (Member, Desk, Librarian) {
-  sessions {
+  accept {
     b: Borrow from Member to Desk route "POST /loans";
     choice {
       l: Lent from Desk to Member cause b status 201;

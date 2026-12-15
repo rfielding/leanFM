@@ -146,7 +146,7 @@ def withAxiom : Json := Json.mkObj [
 #guard refused (withMap "  A \"x\" => sorry;\n  A \"y\" => sorry;\n") "the short name A is in the map twice"
 
 -- a nested session is judged with the session around it (selfhost.requirements.standing)
-def nest := "protocol Nest (A, B) {\n  i: Init from A to B;\n  sessions {\n    q: Q from A to B;\n    R from B to A cause q;\n  }\n}\n"
+def nest := "protocol Nest (A, B) {\n  i: Init from A to B;\n  accept {\n    q: Q from A to B;\n    R from B to A cause q;\n  }\n}\n"
 def nested : Json := Json.arr #[
   Json.mkObj [("id", "i1"), ("session", "s"), ("from", "A"), ("to", "B"), ("label", "Init")],
   Json.mkObj [("id", "q1"), ("session", "s-1"), ("from", "A"), ("to", "B"), ("label", "Q"), ("prev", Json.arr #["i1"])],

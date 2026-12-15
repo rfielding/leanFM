@@ -18,7 +18,7 @@ of the global type: after each event, the set of protocol states that could expl
   same session.
 * Completion: a session is complete when the protocol can end where its events stop; a log taken
   while sessions are running can ask for incomplete sessions to be allowed.
-* `sessions { body }` at the top: each session id is one instance of the body.
+* `accept { body }` at the top: each session id is one instance of the body.
 
 Negative requirements: an event the protocol does not allow at that point, a wrong label, sender,
 receiver or cause, a duplicated event id, or a cause that is not an earlier event of the same session
@@ -432,7 +432,7 @@ partial def nextOf (bind : List (String × String)) (fuel : Nat := 32) : Global 
   | .box _ b k => nextOf bind fuel (Global.andThen b k)
   | .var _ | .done => []
 
-/-- Nested `sessions` blocks taken as one instance each, in place. -/
+/-- Nested `accept` blocks taken as one instance each, in place. -/
 partial def inlineNested : Global String → Global String
   | .msg i k => .msg i (inlineNested k)
   | .act a l k => .act a l (inlineNested k)
@@ -461,19 +461,19 @@ def statesAfter (g : Global String) (evs : List LogEvent) : Except String (List 
 end Conform
 
 /-- What may happen next in one session after `log` (its events, in order): every step some state
-that explains the run allows, and whether the session may stop here. With `sessions { body }` at the
-top the session is one instance of the body; nested `sessions` blocks are played once, in place. A run the protocol does not allow is an error naming
+that explains the run allows, and whether the session may stop here. With `accept { body }` at the
+top the session is one instance of the body; nested `accept` blocks are played once, in place. A run the protocol does not allow is an error naming
 its first problem. -/
 def Global.next (g : Global String) (log : List LogEvent) : Except String (List Conform.NextStep × Bool) := do
   let body := match g with | .sessions b _ => b | other => other
-  -- a walk plays one instance of each nested sessions block where it happens (a service's own
+  -- a walk plays one instance of each nested accept block where it happens (a service's own
   -- session, such as sending a text), so the steps of services appear in the walk too
   let body := Conform.inlineNested body
   let states ← Conform.statesAfter body log
   let steps := (states.flatMap fun st => Conform.nextOf st.bind 32 st.g).eraseDups
   return (steps, states.any (Conform.nullable ·.g))
 
-/-- What may happen next in one session after `log`, its nested `sessions` blocks left to their own
+/-- What may happen next in one session after `log`, its nested `accept` blocks left to their own
 sessions, as conformance replays them: a parent whose children are sessions of their own
 (selfhost.session.identity.children). -/
 def Global.nextOwn (g : Global String) (log : List LogEvent) : Except String (List Conform.NextStep) := do
@@ -481,7 +481,7 @@ def Global.nextOwn (g : Global String) (log : List LogEvent) : Except String (Li
   return (states.flatMap fun st => Conform.nextOf st.bind 32 st.g).eraseDups
 
 /-- One session of a protocol as a state graph, for temporal properties: the states conformance
-explores (residual global types with their bindings, nested `sessions` played once in place), every
+explores (residual global types with their bindings, nested `accept` played once in place), every
 step between them, and the states where the session may stop. At most `maxNodes` states. -/
 structure StateGraph where
   states    : List String
@@ -530,7 +530,7 @@ def Global.stateGraph (g : Global String) (maxNodes : Nat := Conform.graphMaxSta
           edges := edges.push (src, s!"s{dstN}", n)
   return .ok { states := (List.range names.size).map (s!"s{·}"), terminals := terminals.toList, edges := edges.toList }
 
-/-- The bodies of the sessions blocks nested in `g` at any depth, outermost first: the scopes a child
+/-- The bodies of the accept blocks nested in `g` at any depth, outermost first: the scopes a child
 session can be replayed against (selfhost.session.identity.children). -/
 partial def Global.allNestedSessions (g : Global String) : List (Global String) :=
   (Global.nestedSessions g).flatMap fun b => b :: Global.allNestedSessions b
@@ -543,13 +543,13 @@ def Conform.problemAt (evs : List LogEvent) (r : Conform.SessionResult) : Nat :=
   | none => evs.length
 
 /-- Check a log against the protocol, session by session, in the order sessions first appear.
-With `sessions { body }` at the top, each session is checked against the body, or, when it does
-not fit the body, against a `sessions` block nested in it (a service's own session); a session
+With `accept { body }` at the top, each session is checked against the body, or, when it does
+not fit the body, against an `accept` block nested in it (a service's own session); a session
 that fits none is reported against the one it fits longest. -/
 def Global.conforms (g : Global String) (log : List LogEvent) (allowIncomplete := false)
     (maxStates : Nat := Conform.maxStates) : List Conform.SessionResult :=
   let body := match g with | .sessions b _ => b | other => other
-  -- a session of a nested sessions block (a service's own session) is checked against that block
+  -- a session of a nested accept block (a service's own session) is checked against that block
   let nested := Global.allNestedSessions body
   let ids := (log.map (·.session)).eraseDups
   ids.map fun sid =>

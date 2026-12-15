@@ -27,7 +27,7 @@ def choices : List Choice :=
       reason := "the browser is the carrier between App and Idp, and it only follows URLs" }
   , { subject := "the session key"
       choice := "App keeps pending sign-ins in a table keyed by state, with the PKCE verifier and return_to, for at most 10 minutes"
-      reason := "state ties the callback to its start (sessions by r.state); an unknown or expired state is answered SignInFailed" }
+      reason := "state ties the callback to its start (accept by r.state); an unknown or expired state is answered SignInFailed" }
   , { subject := "PKCE"
       choice := "code_challenge = BASE64URL(SHA256(code_verifier)), code_challenge_method S256"
       reason := "RFC 7636; the protocol carries the challenge, and the secret verifier only on the token request" }

@@ -3,11 +3,11 @@
 protocol SeatP (Person, Server, Watcher) given sessionId gameId {
   include TakeSeatP Person Server with sessionId, gameId;
   parallel {
-    sessions { include PlayMoveP Person Server Watcher with sessionId, gameId; }
+    accept { include PlayMoveP Person Server Watcher with sessionId, gameId; }
   } and {
-    sessions { include SetAutopilotP Person Server with sessionId, gameId; }
+    accept { include SetAutopilotP Person Server with sessionId, gameId; }
   } and {
-    sessions {
+    accept {
       choice {
         include ProposeMergeP Person Server with sessionId, gameId;
       } or {
@@ -15,7 +15,7 @@ protocol SeatP (Person, Server, Watcher) given sessionId gameId {
       }
     }
   } and {
-    sessions { include GameStateP Person Server with sessionId, gameId; }
+    accept { include GameStateP Person Server with sessionId, gameId; }
   }
 }
 \end{lstlisting}

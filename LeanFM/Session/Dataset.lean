@@ -98,7 +98,7 @@ def walk (g : Global String) (seed : Nat) (cap : Nat := maxSessionEvents) : Run 
 def Run.log (r : Run) (session : String) : List LogEvent :=
   r.steps.toList.map fun s => { id := s.id, session, src := s.src, dst := s.dst, label := s.label, cause := s.cause, isAct := s.isAct }
 
-/-- `sessions` walks with seeds following from `seed`, refusing more than `maxEvents` in all. -/
+/-- `accept` walks with seeds following from `seed`, refusing more than `maxEvents` in all. -/
 def walkMany (g : Global String) (seed sessions : Nat) : Except String (Array Run) := do
   if sessions == 0 || sessions > maxSessions then throw s!"sessions must be 1 to {maxSessions}"
   let mut runs : Array Run := #[]
@@ -228,7 +228,7 @@ def Acc.summary (a : Acc) (timeUnit : String) : Json :=
 def summary (runs : Array Run) (timeUnit : String) : Json :=
   (runs.foldl Acc.add {}).summary timeUnit
 
-/-- `sessions` walks, each added to the counts as it is made and then dropped, refusing more than
+/-- `accept` walks, each added to the counts as it is made and then dropped, refusing more than
 `maxEvents` in all. -/
 def walkCounts (g : Global String) (seed sessions : Nat) (bound : Nat := maxEvents)
     (maxS : Nat := maxSessions) (cap : Nat := maxSessionEvents) : Except String Acc := do

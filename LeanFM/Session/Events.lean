@@ -3,7 +3,7 @@ import LeanFM.Session.Global
 /-!
 # Event streams generated from a global type (clause selfhost.session.events)
 
-`Global.simulate` runs a protocol as a server would: `sessions` starts instances at staggered
+`Global.simulate` runs a protocol as a server would: `accept` starts instances at staggered
 times, every `parallel` branch is a thread of its own, and at each step one runnable thread, picked by a
 seeded pseudo-random generator, takes its next step. A choice takes a branch at random. The result
 is one interleaved stream of events, each carrying
@@ -167,7 +167,7 @@ partial def leavesThen (spent : List String) (after : Bool) : Global R → Bool
 
 def leaves (spent : List String) (g : Global R) : Bool := leavesThen spent true g
 
-/-- A branch's first message or event label, through boxes, loops and sessions blocks. -/
+/-- A branch's first message or event label, through boxes, loops and accept blocks. -/
 partial def firstLabel : Global R → Option String
   | .msg i _ => some i.label
   | .act _ l _ => some l
@@ -258,7 +258,7 @@ partial def run [DecidableEq R] [ToString R] (instances spread maxEvents : Nat) 
 
 end Sim
 
-/-- `g` with every sessions block run once, inline, where it is reached (selfhost.session.load): a
+/-- `g` with every accept block run once, inline, where it is reached (selfhost.session.load): a
 conversation's reads then follow the request that reached them, in its own session. -/
 partial def Global.inlineSessions : Global R → Global R
   | .msg i k => .msg i k.inlineSessions
@@ -272,7 +272,7 @@ partial def Global.inlineSessions : Global R → Global R
   | .box n b k => .box n b.inlineSessions k.inlineSessions
   | .done => .done
 
-/-- An event stream of `g`. `instances` is how many sessions each `sessions` block starts, `spread`
+/-- An event stream of `g`. `instances` is how many sessions each `accept` block starts, `spread`
 how many steps their starts are spread over, `loops` how many times each loop may repeat each time
 it is entered. -/
 def Global.simulate [DecidableEq R] [ToString R] (g : Global R) (seed : Nat := 1)

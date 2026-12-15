@@ -141,7 +141,7 @@ allowed.
 \input{generated/ctl-construct-parallel.tex}
 \input{generated/pd-global-types-Both.tex}
 
-\paragraph{Sessions.} \texttt{sessions \{ \ldots\ \}} marks a block that may run any
+\paragraph{Sessions.} \texttt{accept \{ \ldots\ \}} marks a block that may run any
 number of times beside the rest, each run a session of its own: a lobby where any
 number of games are going on at once.
 
@@ -196,8 +196,8 @@ Three things follow. Nothing in the reduction to CTL needs to know about
 LeanFM checks the call like a type checker checks a function call: an included
 protocol that is \texttt{given} a field must be passed it, the field passed must be in
 scope, named through its message's label, and have the same type, and a field may be passed only once. And inside
-\texttt{sessions \{ \ldots\ \}}, \texttt{include} is how one id becomes many sessions:
-\texttt{sessions \{ include Order Customer Store with token = i.sid; \}} lets one login
+\texttt{accept \{ \ldots\ \}}, \texttt{include} is how one id becomes many sessions:
+\texttt{accept \{ include Order Customer Store with token = i.sid; \}} lets one login
 place any number of orders, each its own session, each told apart by the
 \texttt{orderId} its \texttt{Made} mints. GoServer's lobby includes its game this way,
 and the game includes a seat (Chapter~\ref{ch:where}).

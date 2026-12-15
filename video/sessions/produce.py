@@ -313,7 +313,7 @@ def _(p):
        "copies cannot be told apart. The check stays okay, and an identity note says exactly what to add.")
 def _(p):
     img, d = base("8 · WHEN THE TEXT IS AMBIGUOUS", "The ambiguity is resolved in the protocol text, or reported", "session_check lend_check.json · identity")
-    code(d, 80, 240, 1760, 200, "Lend", ["protocol Lend (M, D) { sessions {", "  b: Borrow from M to D; Lent from D to M cause b; !Return from M to D; } }".replace("!", "")], 24)
+    code(d, 80, 240, 1760, 200, "Lend", ["protocol Lend (M, D) { accept {", "  b: Borrow from M to D; Lent from D to M cause b; !Return from M to D; } }".replace("!", "")], 24)
     verdict(d, 80, 470, 1760, lend)
     d.rounded_rectangle([80, 560, 1840, 820], radius=12, fill=CARD, outline=AMBER, width=3)
     d.text((100, 576), "identity note", font=F(B, 28), fill=AMBER)

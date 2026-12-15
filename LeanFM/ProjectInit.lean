@@ -73,7 +73,7 @@ book; the code comes from the requirements.
 
 /-- {name}'s first protocol: a client's request, answered. Replace it with the project's own. -/
 protocol Requests (Client, Service) \{
-  sessions \{
+  accept \{
     r: Request from Client to Service;
     Reply from Service to Client cause r;
   }

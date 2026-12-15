@@ -53,7 +53,7 @@ def timedRun := events (sim userLookup [("instances", toJson (6 : Nat))])
 
 /-! Session keys: the session is a typed field of the protocol, and conformance checks it -/
 
-def keyed := "structure Ask where\n  caller : String\n\nprotocol K (A, B) {\n  sessions by a.caller {\n    a: Ask from A to B;\n    Reply from B to A cause a;\n  }\n}"
+def keyed := "structure Ask where\n  caller : String\n\nprotocol K (A, B) {\n  accept by a.caller {\n    a: Ask from A to B;\n    Reply from B to A cause a;\n  }\n}"
 #guard ((Text.parse keyed).toOption.map (·.keys)) == some [("a", "caller")]
 
 def ev (id session label src dst : String) (cause : Option String := none) (fields : Option Json := none) : Json :=
@@ -76,7 +76,7 @@ def natKeyed := keyed.replace "caller : String" "caller : Nat"
 
 -- negative: the key must be a Nat or String field of a message of its block (a secret one is allowed:
 -- the _secr mark is a question protocol tests ask, not a rule)
-#guard has (reason (check (args (keyed.replace "sessions by a.caller" "sessions by z.caller")))) "z is not the id of a message of this sessions block"
+#guard has (reason (check (args (keyed.replace "accept by a.caller" "accept by z.caller")))) "z is not the id of a message of this accept block"
 #guard has (reason (check (args (keyed.replace "caller : String" "caller : Bool")))) "a session key is a Nat or String field"
 #guard reason (check (args (keyed.replace "caller : String" "caller_secr : String" |>.replace "a.caller" "a.caller_secr"))) == ""
 #guard has (reason (check (args (keyed.replace "a.caller" "a.name")))) "Ask has no field name"

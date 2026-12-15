@@ -778,11 +778,11 @@ each its own session given both the person's session and the game, so each belon
 protocol SeatP (Person, Server, Watcher) given sessionId gameId {
   include TakeSeatP Person Server with sessionId, gameId;
   parallel {
-    sessions { include PlayMoveP Person Server Watcher with sessionId, gameId; }
+    accept { include PlayMoveP Person Server Watcher with sessionId, gameId; }
   } and {
-    sessions { include SetAutopilotP Person Server with sessionId, gameId; }
+    accept { include SetAutopilotP Person Server with sessionId, gameId; }
   } and {
-    sessions {
+    accept {
       choice {
         include ProposeMergeP Person Server with sessionId, gameId;
       } or {
@@ -790,7 +790,7 @@ protocol SeatP (Person, Server, Watcher) given sessionId gameId {
       }
     }
   } and {
-    sessions { include GameStateP Person Server with sessionId, gameId; }
+    accept { include GameStateP Person Server with sessionId, gameId; }
   }
 }
 
@@ -821,7 +821,7 @@ protocol GoServer (Person, Server, Bot, Watcher) {
     }
   }
   parallel {
-    sessions { include ListGamesP Person Server with sessionId = s.sessionId; }
+    accept { include ListGamesP Person Server with sessionId = s.sessionId; }
   } and {
   loop Lobby {
     choice {
@@ -831,14 +831,14 @@ protocol GoServer (Person, Server, Bot, Watcher) {
       include RoomChatP Person Server with sessionId = s.sessionId;
       continue Lobby;
     } or {
-      sessions { include GameP Person Server Bot Watcher with sessionId = s.sessionId; }
+      accept { include GameP Person Server Bot Watcher with sessionId = s.sessionId; }
       continue Lobby;
     } or {
       j: JoinGame from Person to Server route "POST /api/join_game";
       choice {
         GameJoined from Server to Person cause j status 200;
         include WatchGameP Person Server with sessionId = s.sessionId, gameId = j.gameId;
-        sessions { include SeatP Person Server Watcher with sessionId = s.sessionId, gameId = j.gameId; }
+        accept { include SeatP Person Server Watcher with sessionId = s.sessionId, gameId = j.gameId; }
         continue Lobby;
       } or {
         RequestRejected from Server to Person cause j status 200;

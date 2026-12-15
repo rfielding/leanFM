@@ -47,7 +47,7 @@ def between (s a b : String) : Option String :=
 def suggestCore (msg : String) : String :=
   if (msg.splitOn "cannot tell which branch").length > 1 then
     let r := (msg.splitOn " cannot tell").headD "the role"
-    s!"Send {r} a message in each branch that says which branch it is; or, if {r} handles each request on its own (a mailer, a gateway), put its exchanges in nested sessions blocks."
+    s!"Send {r} a message in each branch that says which branch it is; or, if {r} handles each request on its own (a mailer, a gateway), put its exchanges in nested accept blocks."
   else if (msg.splitOn "never saw").length > 1 then
     "Give it as its cause a message its sender sent or received before it, or drop the cause."
   else if (msg.splitOn "race").length > 1 then

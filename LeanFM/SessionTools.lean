@@ -82,7 +82,7 @@ def limitsJson : Json :=
 
 /-! ## The JSON form -/
 
-def stepKinds : List String := ["msg", "event", "choice", "parallel", "join", "loop", "continue", "sessions", "include"]
+def stepKinds : List String := ["msg", "event", "choice", "parallel", "join", "loop", "continue", "accept", "include"]
 
 def allowedKeys : String → List String
   | "msg" => ["msg", "from", "to", "id", "cause", "route", "status", "media", "where", "handler"]
@@ -92,7 +92,7 @@ def allowedKeys : String → List String
   | "join" => ["join", "of"]
   | "loop" => ["loop", "steps"]
   | "continue" => ["continue"]
-  | "sessions" => ["sessions"]
+  | "accept" => ["accept"]
   | "include" => ["include", "steps"]
   | _ => []
 
@@ -165,7 +165,7 @@ partial def steps (c : Ctx) (js : List Json) (index : Nat := 0) : P (Global Stri
     let c := { c with path := s!"{c.path}[{index}]" }
     tick c
     let keys := keysOf j
-    if keys.isEmpty then fail c "a step must be an object with one of the keys msg, event, choice, parallel, join, rec, continue, sessions, include"
+    if keys.isEmpty then fail c "a step must be an object with one of the keys msg, event, choice, parallel, join, rec, continue, accept, include"
     let kinds := keys.filter stepKinds.contains
     let kind ← match kinds with
       | [k] => pure k
@@ -224,8 +224,8 @@ partial def steps (c : Ctx) (js : List Json) (index : Nat := 0) : P (Global Stri
         if !c.loops.contains name then fail c s!"continue {name} is not inside loop {name}"
         if !rest.isEmpty then fail c s!"continue {name} must be the last step of its branch"
         return .var name
-    | "sessions" =>
-        let body ← nested c (← stepList c j "sessions") "sessions"
+    | "accept" =>
+        let body ← nested c (← stepList c j "accept") "accept"
         return .sessions body (← next ())
     | "include" =>
         let name ← reqString c j "include"
@@ -263,7 +263,7 @@ structure Protocol where
   /-- Link fields an include renames, (label, field) to the Fresh field named (selfhost.session.identity.scopes) -/
   linkTargets : List ((String × String) × String) := []
   parentLinks : List (String × String) := []
-  /-- sessions bodies whose copies cannot be told apart (selfhost.session.identity.scopes) -/
+  /-- accept bodies whose copies cannot be told apart (selfhost.session.identity.scopes) -/
   identityNotes : List String := []
   /-- the main protocol's version, 0 when it has none (selfhost.session.versions) -/
   version : Nat := 0
@@ -314,7 +314,7 @@ partial def stmt (roles : List String) (j : Json) : W Stmt := do
     return .join (v.getNat?.toOption.getD 1) (← branchesOf roles j "of")
   if let some n := str j "loop" then return .loop n (← listOf roles j "steps")
   if let some n := str j "continue" then return .cont n
-  if (j.getObjVal? "sessions").isOk then return .sessions (← listOf roles j "sessions")
+  if (j.getObjVal? "accept").isOk then return .sessions (← listOf roles j "accept")
   if let some n := str j "include" then
     -- an included protocol becomes a protocol of its own over the same roles, written before
     let body ← listOf roles j "steps"
@@ -796,7 +796,7 @@ def check (args : Json) : Except String Json := do
     , ("lean", p.lean), ("protocol", args.getObjValD "protocol"), ("overlay", args.getObjValD "overlay"), ("generative", generativeJson p)
     , ("roles", Json.arr (p.roles.map Json.str).toArray)
     , ("issues", Json.arr (issues.map Json.str).toArray)
-    -- sessions bodies whose copies cannot be told apart; the verdict does not depend on them
+    -- accept bodies whose copies cannot be told apart; the verdict does not depend on them
     -- (selfhost.session.identity.scopes)
     , ("identity", Json.arr (p.identityNotes.map Json.str).toArray)
     , ("types", Json.arr (p.types.map fun m => Json.mkObj [("name", Json.str m.name),
@@ -1563,8 +1563,8 @@ def simulateFull (args : Json) : Except String Json := do
        ("tsUnit", "ns"), ("events", Json.arr (stampNs (generated.events.map eventJson))), ("deadlineReports", toJson generated.reports),
        ("derivedSessions", derivedJson p (generated.events.map eventJson) args),
        ("diagram", diagramJson p)]
-  -- a protocol without a sessions block runs as `instances` concurrent copies of itself; a run
-  -- under load (conversations) always does, each sessions block inside run once, inline
+  -- a protocol without an accept block runs as `instances` concurrent copies of itself; a run
+  -- under load (conversations) always does, each accept block inside run once, inline
   -- (selfhost.session.load), and up to the datasetEvents limit
   let conversations := args.getObjValD "conversations" == Json.bool true
   let g := if conversations then .sessions p.global.inlineSessions .done
@@ -1877,7 +1877,7 @@ def conformEvents (args : Json) : Except String Json := do
        target := (p.linkTargets.lookup (m.name, f.name)).getD f.name,
        parent := f.mark == .link && p.parentLinks.contains (m.name, f.name) } : LogSessions.Marked)
   -- a session has ended when the body it fits allows no further step: the protocol's body, or a
-  -- sessions block nested in it at any depth (a child session; selfhost.session.identity.children)
+  -- accept block nested in it at any depth (a child session; selfhost.session.identity.children)
   let body := match p.global with | .sessions b _ => b | other => other
   let terminated := fun (sofar : List Session.LogEvent) =>
     match p.global.next sofar with
@@ -3573,7 +3573,7 @@ timestamps) travel as decimal strings, as the protobuf JSON mapping writes 64-bi
 number is accepted for one only when it is whole and within 2^53 - 1. `session_simulate` stamps every
 event with such a `ts`, unique and after everything the event happened after.
 
-A sessions block may name its key: `sessions by a.caller { a: Ask from A to B; ... }`. The key is a
+An accept block may name its key: `accept by a.caller { a: Ask from A to B; ... }`. The key is a
 `Nat` or `String` field of a message of the block; generated code logs it with that message, and
 conformance requires every event of a session to name the key's value as its session, so threads
 are told apart by data the protocol declares.
@@ -3717,7 +3717,7 @@ instance plays its own role, and a fresh actor belongs to one session only.
 - `session_diagram {lean, theme?}`: the UML sequence diagram, as SVG text and as shapes.
 - `session_simulate {lean, seed?, instances?, spread?, loops?, maxEvents?}`: a seeded event stream.
   Each event has prior (what it happened after, per role, plus join ends), cause, and answers (the
-  request it responds to). The view animates it. A protocol without `sessions` runs as `instances`
+  request it responds to). The view animates it. A protocol without `accept` runs as `instances`
   concurrent copies. When the text declares message types, each message also carries example
   `fields`: sessionId names one of three people, requestId counts requests, and every `where`
   clause holds (a response copies the fields it must equal); a clause that is not equalities
@@ -3910,9 +3910,9 @@ protocol PlaceOrder (Client, Shop, Bank) {
 | `parallel { ... } and { ... }` | branches run concurrently; what follows waits for all |
 | `join 2 of { ... } and { ... } and { ... }` | what follows waits for any 2 branches |
 | `loop Loop { ... continue Loop; }` | a loop; `continue` is the last statement of its block |
-| `sessions { ... }` | any number of independent instances, as a server handles requests; nested inside a protocol, a role that appears only in such blocks is a service that handles each one on its own |
+| `accept { ... }` | any number of independent instances, as a server handles requests; nested inside a protocol, a role that appears only in such blocks is a service that handles each one on its own |
 | `include Replicate Primary R1 R2 R3;` | an earlier protocol in the same text, roles renamed in order, drawn as a ref frame |
-| `group Request { ... }` | a named bracket around steps no cause links (the frames of one HTTP message, a handshake), for people only: every check sees the steps in place; drawn as a group frame that folds to one arrow when its steps are between two roles, and only where no `parallel`, `join` or `sessions` encloses it (there its steps interleave with others, so it stays open); a `continue` may not leave it, and each group's name is used once per protocol |
+| `group Request { ... }` | a named bracket around steps no cause links (the frames of one HTTP message, a handshake), for people only: every check sees the steps in place; drawn as a group frame that folds to one arrow when its steps are between two roles, and only where no `parallel`, `join` or `accept` encloses it (there its steps interleave with others, so it stays open); a `continue` may not leave it, and each group's name is used once per protocol |
 
 A role may carry its inbox size, `protocol Shop (Client, Api[8], Bank[2])`: a FIFO buffer that loses
 nothing, 0 to 64 messages, 0 (a rendezvous) when no size is given. Only `session_realizable` reads
@@ -3940,7 +3940,7 @@ Statements after a choice continue every branch. Limits: 64 KiB of text, 200 sta
 - A choice whose branches are started by different roles is a race; pick one decider.
 - \"R cannot tell which branch C chose\": give R a message in every branch, or one that differs. If R
   is a service that handles each request on its own (a mailer, a text-message gateway), put each of
-  its exchanges in a nested `sessions { ... }` block: R then serves those sessions and never needs
+  its exchanges in a nested `accept { ... }` block: R then serves those sessions and never needs
   to know the conversation around them.
 - \"L: S never saw y\": the cause of L must be something its sender sent or received.
 - \"R from A to B never gets a response\": over HTTP every request gets one. Add the response (a
@@ -3955,7 +3955,7 @@ the same protocol written as text. `types` declares the message types:
 `[{\"name\": \"Pay\", \"fields\": [\"amount : Nat\"]}]`. Each step is an object with exactly one kind key: `msg` (with `from`,
 `to`, and optional `id`, `cause`, `route`, `status`, `where`), `event` (with `at`), `choice` and
 `parallel` (arrays of branches, each an array of steps), `join` (a number, with `of`), `loop` (with
-`steps`), `continue`, `sessions` (an array of steps) and `include` (with `steps`):
+`steps`), `continue`, `accept` (an array of steps) and `include` (with `steps`):
 
 ```json
 {\"name\": \"PlaceOrder\", \"roles\": [\"Client\", \"Shop\", \"Bank\"],

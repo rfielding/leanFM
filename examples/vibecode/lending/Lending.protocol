@@ -13,7 +13,7 @@ structure Return where
 
 /-- Borrowing a book. Each member's visit is one session; many run at once. -/
 protocol Lending (Member, Desk, Librarian) {
-  sessions {
+  accept {
     b: Borrow from Member to Desk route "POST /loans";
     choice {
       l: Lent from Desk to Member cause b status 201;

@@ -2813,7 +2813,7 @@ function grammarWalk(target, onStep, source, title) {
 let sketchBox = null, caret = null, pick = null;
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/, ROUTE = /^(GET|PUT|POST|DELETE|PATCH|HEAD|OPTIONS) \/[A-Za-z0-9_\-\/{}.~:]*$/;
 // Where a new statement goes: after the line holding the cursor, or, with no cursor, on its own line
-// just above the closing brace of the last protocol (or of a sessions block that ends its body).
+// just above the closing brace of the last protocol (or of an accept block that ends its body).
 function placement(src) {
   if (caret !== null && caret >= 0 && caret <= src.length) {
     const start = src.lastIndexOf("\n", caret - 1) + 1, nl = src.indexOf("\n", caret), end = nl < 0 ? src.length : nl;

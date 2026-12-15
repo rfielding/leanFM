@@ -171,7 +171,7 @@ partial def lines {R : Type} [ToString R] [BEq R] (ind : String := "") : Local R
     block ind (if live.length ≤ n then "parallel" else s!"join {n} of") "and" live ++ lines ind k
   | .loop n b => (s!"{ind}loop {n} " ++ "{") :: lines (ind ++ "  ") b ++ [ind ++ "}"]
   | .var n => [s!"{ind}continue {n};"]
-  | .sessions b k => (s!"{ind}sessions " ++ "{") :: lines (ind ++ "  ") b ++ [ind ++ "}"] ++ lines ind k
+  | .sessions b k => (s!"{ind}accept " ++ "{") :: lines (ind ++ "  ") b ++ [ind ++ "}"] ++ lines ind k
   | .done => []
 where
   block (ind word sep : String) (bs : List (Local R)) : List String :=
@@ -553,7 +553,7 @@ partial def projectFrom [DecidableEq R] [ToString R] (r : R) (started : Bool) (g
     if involves r b then pure (.sessions (← projectFrom r false b) k') else pure k'
   | .done => pure .done
 
-/-- The protocol with its nested `sessions` blocks taken out: what the roles of one session do in
+/-- The protocol with its nested `accept` blocks taken out: what the roles of one session do in
 it themselves. -/
 partial def withoutNested : Global R → Global R
   | .msg i k => .msg i (withoutNested k)
@@ -567,7 +567,7 @@ partial def withoutNested : Global R → Global R
   | .box _ b k => withoutNested (andThen b k)
   | .done => .done
 
-/-- The bodies of the `sessions` blocks nested directly in a protocol (not inside one another). -/
+/-- The bodies of the `accept` blocks nested directly in a protocol (not inside one another). -/
 partial def nestedSessions : Global R → List (Global R)
   | .msg _ k | .act _ _ k => nestedSessions k
   | .choice bs k => bs.flatMap nestedSessions ++ nestedSessions k
@@ -577,9 +577,9 @@ partial def nestedSessions : Global R → List (Global R)
   | .sessions b k => b :: nestedSessions k
   | .box _ b k => nestedSessions (andThen b k)
 
-/-- Project the global type onto one role. A role that takes part only in nested `sessions` blocks
+/-- Project the global type onto one role. A role that takes part only in nested `accept` blocks
 is a service, such as a text-message gateway: it handles each of those sessions on its own and never
-sees the conversation around them, so its local type serves them (`sessions { ... }`) and is not
+sees the conversation around them, so its local type serves them (`accept { ... }`) and is not
 projected through the choices of the enclosing session. When it serves different sessions, each
 must start with a message of its own, so it can tell which one has begun. -/
 def project [DecidableEq R] [ToString R] (r : R) (g : Global R) : Except String (Local R) := do

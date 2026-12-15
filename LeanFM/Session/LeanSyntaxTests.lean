@@ -96,7 +96,7 @@ def agrees (text : String) (g : Global String) : Bool :=
 #guard agrees (include_str "../../examples/sessions/RentWithRepairs.leanfm") (RentWithRepairsFile.RentWithRepairs "Tenant" "Landlord")
 #guard agrees (include_str "../../examples/sessions/Loan.leanfm") (LoanFile.Loan "Borrower" "Lender")
 #guard agrees (include_str "../../examples/sessions/UserLookup.leanfm") (UserLookupFile.UserLookup "Browser" "Proxy" "Api" "Db")
--- a keyed sessions block
+-- a keyed accept block
 #guard agrees (include_str "../../examples/oauth/SessionType.leanfm") (OAuthFile.SignIn "Browser" "App" "Idp")
 #guard agrees (include_str "../../examples/vibecode/lending/Lending.protocol") (LendingFile.Lending "Member" "Desk" "Librarian")
 #guard agrees (include_str "../../examples/vibecode/trip/Trip-parallel.protocol") (TripParallelFile.Trip "Traveler" "Agency" "Flights" "Hotels" "Payments")

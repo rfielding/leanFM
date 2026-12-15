@@ -3,7 +3,7 @@ import LeanFM.Session.Syntax
 /-- Booking a trip: the seat is held first, then the room, so the Agency charges only when both are
     held; every hold is then confirmed or released, so no airline or hotel is left holding. -/
 protocol Trip (Traveler, Agency, Flights, Hotels, Payments) {
-  sessions {
+  accept {
     b: Book from Traveler to Agency route "POST /trips";
     f: HoldSeat from Agency to Flights route "POST /seats/holds";
     choice {

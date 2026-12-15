@@ -84,7 +84,7 @@ open LeanFM.Session.SessionTests in
 
 open LeanFM.Session.SessionTests in
 #guard agrees "protocol Serve (Client, Shop) {
-  sessions {
+  accept {
     g: Get from Client to Shop;
        Page from Shop to Client cause g;
   }
@@ -124,17 +124,17 @@ open LeanFM.Session.SessionTests in
 #guard leanRejects ("protocol P (A, B) {" ++ String.join ((List.range 201).map fun _ => " X from A to B;") ++ " }") "more than 200 steps"
 #guard leanRejects ("protocol P (" ++ ", ".intercalate ((List.range 13).map fun i => s!"R{i}") ++ ") { }") "at most 12 roles"
 
-/-! ## Services: roles that take part only in nested sessions blocks -/
+/-! ## Services: roles that take part only in nested accept blocks -/
 
 #guard verdict loginHttp == "ok"
 -- Sms serves its own sessions: it never sees the login's choices, so nothing asks it to tell them apart
-#guard localOf loginHttp "Sms" == "sessions {\n  receive SendCode from Auth;\n  send Queued to Auth;\n  send Text to User;\n}"
+#guard localOf loginHttp "Sms" == "accept {\n  receive SendCode from Auth;\n  send Queued to Auth;\n  send Text to User;\n}"
 -- the roles of the login keep the sub-sessions where they happen
-#guard (localOf loginHttp "Auth").contains "    sessions {\n      send SendCode to Sms;\n      receive Queued from Sms;\n    }"
+#guard (localOf loginHttp "Auth").contains "    accept {\n      send SendCode to Sms;\n      receive Queued from Sms;\n    }"
 -- without the nested blocks, the same Sms would have to follow the retry loop, and cannot
 #guard (strs (field (check (leanArgs loginInline)) "issues")).any (·.startsWith "Sms cannot tell which branch")
 -- a service with two kinds of session tells them apart by the first message
-#guard localOf (check (leanArgs mailer)) "Mail" == "sessions {\n  offer {\n    receive Welcome from App;\n  } or {\n    receive Reset from App;\n    send Link to User;\n  }\n}"
+#guard localOf (check (leanArgs mailer)) "Mail" == "accept {\n  offer {\n    receive Welcome from App;\n  } or {\n    receive Reset from App;\n    send Link to User;\n  }\n}"
 -- negative: two kinds that start alike cannot be told apart
 #guard (strs (field (check (leanArgs (mailer.replace "Reset from App to Mail" "Welcome from App to Mail"))) "issues")).contains
   "Mail serves sessions that it cannot tell apart from their first message"

@@ -8,7 +8,7 @@ import LeanFM.Session.Calls
 Clause `selfhost.mcp.protocol-view.typestate-properties`. The protocol's state graph is walked once
 with one role's typestate beside it. The role rests where its last own step took it: a message it
 sent or received, or its event. A step the role takes moves it along its matching transition, through
-any structural steps first (a fork, a sessions block, a continue, another branch, a choice it takes
+any structural steps first (a fork, an accept block, a continue, another branch, a choice it takes
 no part in); a step it does not take leaves it where it rests; inside a parallel it rests in one state
 per branch. A global state the walk cannot follow is counted, never attributed. -/
 
@@ -20,7 +20,7 @@ open LeanFM.Session
 inductive Cfg where
   | at (s : String)
   | par (branches : List Cfg) (next : String) (need : Option Nat)
-  /-- inside one session of a `sessions` block whose body starts at `body`, with the state after it -/
+  /-- inside one session of an `accept` block whose body starts at `body`, with the state after it -/
   | serve (inner : Cfg) (body : String) (next : String)
   deriving Repr, Inhabited, BEq
 
@@ -71,7 +71,7 @@ partial def structural (s : String) (seen : List String := []) : List String :=
     | _ => []
 
 /-- Whether a resting place may be over: the role has nothing more to do there, reaching End by
-structural steps, through a `sessions` block with no session more, or past a parallel whose
+structural steps, through an `accept` block with no session more, or past a parallel whose
 branches are over. -/
 partial def isOver (c : Cfg) (fuel : Nat := 64) : Bool :=
   if fuel == 0 then false else
@@ -99,7 +99,7 @@ partial def advance (own : Own) (c : Cfg) (fuel : Nat := 64) : List Cfg :=
         | .recv f l n => if f == f' && l == l' then some (.at n) else none
         | _ => none
     | .fork bs n need, _ => advance own (.par (bs.map .at) n need) (fuel - 1)
-    -- a sessions block: a session of it begins, or there is none and what follows it goes on
+    -- an accept block: a session of it begins, or there is none and what follows it goes on
     | .serve body n, _ => advance own (.serve (.at body) body n) (fuel - 1) ++ advance own (.at n) (fuel - 1)
     | _, _ => []
   | .par bs n need =>

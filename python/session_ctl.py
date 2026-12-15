@@ -271,10 +271,10 @@ def read_stmt(r):
     if w in ("parallel", "par") and r.is_sym("{", 1):
         r.take()
         return ("par", read_branches(r, "and"))
-    if w == "sessions" and r.is_word("by", 1):
+    if w == "accept" and r.is_word("by", 1):
         r.take(); r.take(); r.ident("a session key")
         return ("sessions", read_block(r))
-    if w == "sessions" and r.is_sym("{", 1):
+    if w == "accept" and r.is_sym("{", 1):
         r.take()
         return ("sessions", read_block(r))
     if w == "join" and r.peek(1)[0] == "num":
@@ -735,7 +735,7 @@ def step(e, g, bind, fuel=64):
 
 
 def inline_nested(g):
-    """Nested sessions blocks played once, in place."""
+    """Nested accept blocks played once, in place."""
     k = g[0]
     if k == "msg":
         return ("msg", g[1], g[2], inline_nested(g[3]))
@@ -1388,7 +1388,7 @@ FORK = "(fork)"
 
 
 def own(g, blocks):
-    """A thread's own body: each parallel, join or sessions block one fork step, the blocks listed."""
+    """A thread's own body: each parallel, join or accept block one fork step, the blocks listed."""
     k = g[0]
     if k == "msg":
         return ("msg", g[1], g[2], own(g[3], blocks))

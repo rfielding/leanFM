@@ -3,8 +3,8 @@ import LeanFM.Session.Syntax
 /-- Signing in with an identity provider (OAuth authorization code). The App handles the start and
     the callback as two separate requests, so it serves each in its own session. -/
 protocol SignIn (Browser, App, Idp) {
-  sessions {
-    sessions {
+  accept {
+    accept {
       s: Start from Browser to App route "GET /login";
       RedirectToIdp from App to Browser cause s status 302;
     }
@@ -14,7 +14,7 @@ protocol SignIn (Browser, App, Idp) {
       c: Credentials from Browser to Idp route "POST /login";
       choice {
         RedirectBack from Idp to Browser cause c status 302;
-        sessions {
+        accept {
           cb: Callback from Browser to App route "GET /callback";
           t: ExchangeCode from App to Idp cause cb route "POST /token";
           choice {

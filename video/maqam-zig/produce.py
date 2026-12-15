@@ -119,7 +119,7 @@ def _(p):
         "    choice {",
         "!      c: Command from Performer to App;",
         "      choice {",
-        "        sessions { Phrase from App to Audio;",
+        "        accept { Phrase from App to Audio;",
         "                   Position from Audio to App; }",
         "        Shown from App to Performer cause c;",
         "      } or {",

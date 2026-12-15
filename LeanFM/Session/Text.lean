@@ -475,7 +475,7 @@ structure Acc where
   requires : Array Generative.Requirement := #[]
   /-- `structure Name where field : Type` declarations: the message types (selfhost.session.types) -/
   types : Array Types.Message := #[]
-  /-- `sessions by x.field`: session keys as (message id, field path) (selfhost.session.envelope) -/
+  /-- `accept by x.field`: session keys as (message id, field path) (selfhost.session.envelope) -/
   keys : Array (String × String) := #[]
   /-- `system` blocks after the protocols they accept (selfhost.session.instances) -/
   systems : Array SystemDef := #[]
@@ -790,14 +790,14 @@ partial def declaredStmt (depth : Nat) (stx : Syntax) : R Stmt := do
   return .weighted n actor weights bodies
 
 partial def keyedStmt (depth : Nat) (stx : Syntax) : R Stmt := do
-  -- `sessions by b.member { ... }`: the session key, a field of a message of the block
+  -- `accept by b.member { ... }`: the session key, a field of a message of the block
   let p ← path stx[2] "the session key"
   let (x, field) ← match p with
     | x :: f :: more => pure (x, ".".intercalate (f :: more))
-    | _ => failAt stx[2] "expected '.' and the key's field, as in sessions by b.member"
+    | _ => failAt stx[2] "expected '.' and the key's field, as in accept by b.member"
   let body ← block depth stx[3]
   if !(declaredIds body).contains x then
-    failAt stx[2] s!"sessions by {x}: {x} is not the id of a message of this sessions block"
+    failAt stx[2] s!"accept by {x}: {x} is not the id of a message of this accept block"
   modify fun a => { a with keys := a.keys.push (x, field) }
   return .sessions body
 
@@ -1489,7 +1489,7 @@ structure Parsed where
   buffers : List (String × Nat) := []
   /-- the TLS each role of the main protocol demands (selfhost.session.tls) -/
   transport : List (String × String) := []
-  /-- sessions bodies whose copies cannot be told apart, each with its fix (selfhost.session.identity.scopes) -/
+  /-- accept bodies whose copies cannot be told apart, each with its fix (selfhost.session.identity.scopes) -/
   identityNotes : List String := []
   /-- the labels of every protocol in the text, the main one's and the earlier ones' -/
   allLabels : List String := []
@@ -1593,8 +1593,8 @@ def dedupe (xs : List String) : List String := Id.run do
   return out.toList
 
 /-- Check one protocol's identity text: no given field minted inside it, every include's bindings in
-scope and of the given field's type, and every sessions body's copies told apart. `keyIds` are the
-message ids of `sessions by` keys. -/
+scope and of the given field's type, and every accept body's copies told apart. `keyIds` are the
+message ids of `accept by` keys. -/
 partial def scopeCheck (env : Types.Env) (defs : List Def) (keyIds : List String) (d : Def) : Except String (List String) := do
   let fuel := defs.length + 1
   for l in deepLabels defs 0 d.body do
@@ -1675,7 +1675,7 @@ partial def scopeCheck (env : Types.Env) (defs : List Def) (keyIds : List String
       pure (final, ids2, notes ++ more)
   return (← walk ([], 0) ([], 0) d.body).2.2
 where
-  /-- Why a sessions body's copies cannot be told apart, or none when they can. -/
+  /-- Why an accept body's copies cannot be told apart, or none when they can. -/
   sessionsNote (b : List Stmt) : Option String := Id.run do
     let fuel := defs.length + 1
     let msgs := deepMsgs defs fuel b
@@ -1689,12 +1689,12 @@ where
     match msgs.find? fun (l, c) => !placed l c with
     | none => return none
     | some (l, _) =>
-      return some s!"in {d.name}: the copies of sessions \{ ... } run at once and cannot be told apart: {l} names no cause and carries no Link to an id the copy mints; mint one on an answer (orderId : Fresh String) and carry it on {l} as a Link, name the message {l} answers as its cause, or write sessions by"
+      return some s!"in {d.name}: the copies of accept \{ ... } run at once and cannot be told apart: {l} names no cause and carries no Link to an id the copy mints; mint one on an answer (orderId : Fresh String) and carry it on {l} as a Link, name the message {l} answers as its cause, or write sessions by"
 
 /- Each Link field an include binds, renamed or under its own name, through every level of include
 from `d` with `ren` (given field to the field it stands for in the main protocol): (label, field) to
 that field. These are the given Links: they name the parent session (selfhost.session.identity.children). -/
-/-- The fewest sessions blocks a protocol body enters before a message of it mints field `x`
+/-- The fewest accept blocks a protocol body enters before a message of it mints field `x`
 (Fresh), not looking into includes. -/
 partial def freshDepth (env : Types.Env) (x : String) (depth : Nat := 0) : List Stmt → Option Nat
   | [] => none
@@ -1714,7 +1714,7 @@ partial def freshDepth (env : Types.Env) (x : String) (depth : Nat := 0) : List 
 
 partial def linkTargetsOfDepth (env : Types.Env) (defs : List Def) (fuel : Nat) (ren : List (String × String × Nat)) (d : Def) :
     List ((String × String) × String × Bool) :=
-  -- depth: the sessions blocks entered so far (through includes); each binding remembers the depth
+  -- depth: the accept blocks entered so far (through includes); each binding remembers the depth
   -- its value was minted at: where the includer mints it, or its own binding when it is given
   let rec go (fuel depth base : Nat) (cur : List Stmt) (ren : List (String × String × Nat)) : List Stmt → List ((String × String) × String × Bool)
     | [] => []
@@ -1823,7 +1823,7 @@ def parse (text : String) (types : Option Types.Env := none) (mainName : Option 
     identityNotes := identityNotes ++ (← scopeCheck env (defs.take i) keyIds defs[i]!)
   let targets := (linkTargetsOf env earlier (defs.length + 1) [] main).foldl
     (fun acc (k, t) => if acc.any (·.1 == k) then acc else acc ++ [(k, t)]) []
-  -- the given Links that cross a sessions block entered after their value was minted name a parent
+  -- the given Links that cross an accept block entered after their value was minted name a parent
   -- (selfhost.session.identity.children)
   let parentLinks := ((linkTargetsOfDepth env earlier (defs.length + 1) [] main).filterMap fun (k, _, p) => if p then some k else none).eraseDups
   for d in defs do
@@ -1850,11 +1850,11 @@ def parse (text : String) (types : Option Types.Env := none) (mainName : Option 
   let allIds := defs.flatMap fun d => idLabels d.body
   for (x, f) in st.keys do
     let some (_, label) := allIds.find? (·.1 == x)
-      | throw s!"sessions by {x}.{f}: {x} is not a message id of the text"
+      | throw s!"accept by {x}.{f}: {x} is not a message id of the text"
     match Types.leaf env label (f.splitOn ".") with
     | .ok .nat | .ok .str => pure ()
-    | .ok t => throw s!"sessions by {x}.{f}: a session key is a Nat or String field, and {label}.{f} is {t.render}"
-    | .error e => throw s!"sessions by {x}.{f}: {e}"
+    | .ok t => throw s!"accept by {x}.{f}: a session key is a Nat or String field, and {label}.{f} is {t.render}"
+    | .error e => throw s!"accept by {x}.{f}: {e}"
   -- every version of every versioned protocol, each built against the protocols before it
   let builtAt (i : Nat) : Except String (Global String) := do
     let d := defs[i]!
@@ -1982,7 +1982,7 @@ partial def writeStmt (ind : String) : Stmt → List String
   | .join k bs => writeBranches ind s!"join {k} of" "and" bs
   | .loop n body => [ind ++ "loop " ++ showIdent n ++ " {"] ++ writeStmts (ind ++ "  ") body ++ [ind ++ "}"]
   | .cont n => [ind ++ "continue " ++ showIdent n ++ ";"]
-  | .sessions body => [ind ++ "sessions {"] ++ writeStmts (ind ++ "  ") body ++ [ind ++ "}"]
+  | .sessions body => [ind ++ "accept {"] ++ writeStmts (ind ++ "  ") body ++ [ind ++ "}"]
   | .group n body => [ind ++ "group " ++ showIdent n ++ " {"] ++ writeStmts (ind ++ "  ") body ++ [ind ++ "}"]
   | .incl n args binds => [ind ++ "include " ++ showIdent n ++ String.join (args.map (" " ++ showIdent ·)) ++
       (if binds.isEmpty then "" else " with " ++ ", ".intercalate (binds.map fun (g, x) =>

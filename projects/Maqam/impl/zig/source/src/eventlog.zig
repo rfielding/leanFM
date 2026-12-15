@@ -5,7 +5,7 @@
 //! {ts, session, from, to, label, cause, fields}. ts is nanoseconds of one monotonic clock; cause
 //! is the ts of the event the protocol names as its cause (null when it names none); fields are
 //! only those the protocol's structure of that name declares, integers as decimal strings.
-//! A message inside a protocol `sessions { ... }` block is logged under its own session id
+//! A message inside a protocol `accept { ... }` block is logged under its own session id
 //! ("<interaction>.<k>"), which is how session_conform reads derived sessions.
 //! Unset, or without DEBUG=1, nothing is opened or written. Never written from the audio output path.
 const std = @import("std");

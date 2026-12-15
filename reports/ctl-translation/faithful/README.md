@@ -37,7 +37,7 @@ faithful as any CTL can be, because CTL cannot tell two bisimilar models apart.
 | BoundedRide | 45 | 23 | **6** | 24 | 24 proved, 2.3 s (139,583 formula nodes) |
 | Maqam | 1,849 | 45 | 0 | 46 | 46 proved, 2.7 s |
 | GoServer, one session per protocol (GameP, Challenge, ListGamesP, …) | 4–318 | 4–20 | 0 | 5–21 | all proved |
-| GoServer SeatP (`par` of four `sessions`) | 941 | 412 | 1 | 413 | proved (shared-subformula check, 0.12 s) |
+| GoServer SeatP (`par` of four `accept`) | 941 | 412 | 1 | 413 | proved (shared-subformula check, 0.12 s) |
 | GoServer, whole | 39,497 | 1,604 | 2 | 1,605 | all proved by the shared-subformula check (36 s); the 11 rules under 256 nodes proved by `session_ctl` (about 1.1 s each, compiled) |
 
 Times are from `lean --run`, which interprets the code, except where marked. `results.json` has every row.

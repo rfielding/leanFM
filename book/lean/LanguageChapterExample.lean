@@ -139,7 +139,7 @@ def main : IO Unit := do
   let envProto ← tool "session_types" (types (withOrder))
   let protoLines := (str envProto "proto").splitOn "\n"
   write "lang-envelope.tex" (listing ("\n".intercalate ((protoLines.dropWhile (!·.startsWith "message Event")).filter (· != ""))))
-  let keyed := "structure Ask where\n  caller : String\n\nprotocol Keyed (Client, Server) {\n  sessions by a.caller {\n    a: Ask from Client to Server;\n    Reply from Server to Client cause a;\n  }\n}"
+  let keyed := "structure Ask where\n  caller : String\n\nprotocol Keyed (Client, Server) {\n  accept by a.caller {\n    a: Ask from Client to Server;\n    Reply from Server to Client cause a;\n  }\n}"
   write "lang-key.tex" (listing keyed)
   let keyLog := json% [
     {id: "e1", session: "s1", «from»: "Client", to: "Server", label: "Ask", fields: {caller: "alice"}},

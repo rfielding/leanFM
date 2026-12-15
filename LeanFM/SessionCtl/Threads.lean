@@ -26,15 +26,15 @@ structure Thread where
 /-- The role a fork step is written at: no participant, since the step only stands for the block. -/
 def forkRole : String := "(fork)"
 
-/-- The fork step of block `n` of a thread: a parallel or join block, or a sessions block. -/
+/-- The fork step of block `n` of a thread: a parallel or join block, or an accept block. -/
 def forkLabel (sessions : Bool) (n : Nat) : String :=
-  if sessions then s!"sessions block {n}" else s!"parallel block {n}"
+  if sessions then s!"accept block {n}" else s!"parallel block {n}"
 
-/-- A block a thread forks: whether it is a sessions block, and its branches (one for sessions). -/
+/-- A block a thread forks: whether it is an accept block, and its branches (one for sessions). -/
 abbrev Block := Bool × List (Global String)
 
-/-- A thread's own body, each parallel, join or sessions block replaced by one fork step, and the
-blocks in the order they are written. A sessions block is a thread of its own as much as a branch
+/-- A thread's own body, each parallel, join or accept block replaced by one fork step, and the
+blocks in the order they are written. An accept block is a thread of its own as much as a branch
 is: each instance is a session, with its own place in its own protocol. -/
 partial def own : Global String → StateM (List Block) (Global String)
   | .msg i k => .msg i <$> own k
@@ -60,7 +60,7 @@ partial def own : Global String → StateM (List Block) (Global String)
   | .done => pure .done
 
 /-- Every thread of a protocol, the protocol's own first: each branch of each parallel or join block
-and the body of each sessions block a thread named for its place (`P / branch 2`, `P / sessions`,
+and the body of each accept block a thread named for its place (`P / branch 2`, `P / sessions`,
 with `block 1` before it when a thread forks more than one block), nested as the blocks nest. -/
 partial def threadsFrom (name : String) (g : Global String) (forks : List (Global String × String)) : List Thread :=
   let (body, blocks) := (own g).run []
@@ -82,7 +82,7 @@ def Thread.started (t : Thread) (b : LeanFM.Logic.Bounds) : Bool :=
 
 /-- The message and event labels a thread writes itself, not its branches' and not its fork steps. -/
 def Thread.labels (t : Thread) : List String :=
-  (LeanFM.Session.Global.labels t.body).filter fun l => !l.startsWith "parallel block " && !l.startsWith "sessions block "
+  (LeanFM.Session.Global.labels t.body).filter fun l => !l.startsWith "parallel block " && !l.startsWith "accept block "
 
 /-- A thread's own machine and its typestates. -/
 def Thread.typestates (t : Thread) (b : LeanFM.Logic.Bounds) : Except String Faithful.Typestates := do
