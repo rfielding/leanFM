@@ -28,7 +28,8 @@ def patternName (tr : Translation) : String :=
 /-- The scenarios of these requirements, decided: one criterion per scenario, ids N.k. Returns the
 criteria, each requirement's name with its criteria's ids and verdicts, and the findings. -/
 def decideAll (protoArgs : Json) (protoName : String) (messages : List String) (whose : String) (after : String)
-    (reqs : List OpenSpec.Requirement) (draft : Option (Thunk (Except String (Json × Nat))) := none) : List Json × List (String × List (String × String)) × List String × List String := Id.run do
+    (reqs : List OpenSpec.Requirement) (draft : Option (Thunk (Except String (Json × Nat))) := none)
+    (measured : List (String × String) := []) : List Json × List (String × List (String × String)) × List String × List String := Id.run do
   let mut crit : Array Json := #[]
   let mut questions : Array String := #[]
   let mut byReq : Array (String × List (String × String)) := #[]
@@ -41,6 +42,12 @@ def decideAll (protoArgs : Json) (protoName : String) (messages : List String) (
     for ((sname, steps), k) in r.scenarios.zipIdx do
       let id := s!"{i + 1}.{k + 1}"
       let tr := translateScenario messages steps
+      -- a requirement restated as a signal claim is measured, not ordered (selfhost.requirements.openspec.measured)
+      if let some claim := measured.lookup r.name then
+        crit := crit.push (KiroView.criterionJson id s!"{i + 1}" r.name (" ".intercalate steps) "measured" { tr with formula := none }
+          "measured" s!"measured: {claim}, decided by check_signal over measured values" [])
+        mine := mine.push (id, "measured")
+        continue
       -- a step naming no message is a question for the person, answered by a term (selfhost.requirements.openspec.terms)
       for k in ["WHEN", "THEN"] do
         if tr.formula.isNone && tr.why == s!"its {k} names no message of the protocol" then
@@ -67,6 +74,22 @@ def refsOf (byReq : List (String × List (String × String))) (t : OpenSpec.Task
 
 def taskJson (byReq : List (String × List (String × String))) (t : OpenSpec.Task) : Json :=
   Json.mkObj [("text", Json.str t.text), ("done", Json.bool t.done), ("requirements", toJson (refsOf byReq t))]
+
+/-- The same sentence, case and surrounding punctuation aside (selfhost.requirements.openspec.trace). -/
+def sameSentence (x y : String) : Bool :=
+  let clean (t : String) := ((t.toLower.trimAscii.toString.toList.reverse.dropWhile (fun c => !c.isAlphanum)).reverse.dropWhile (fun c => !c.isAlphanum))
+  clean x == clean y
+
+/-- Each requirement these files restate as a signal claim: its sentence and the claim
+(selfhost.requirements.openspec.measured). -/
+def measuredIn (project : Project) (files : List String) : IO (List (String × String)) := do
+  let mut out : Array (String × String) := #[]
+  for f in files do
+    let some (t, _) ← OpenSpecView.readText project f | continue
+    let .ok (_, acc) := LeanFM.Session.Text.readText t | continue
+    for (sentence, ptr) in (acc.reqMap.getD #[]).toList do
+      if let .signal claim _ := ptr then out := out.push (sentence, claim)
+  return out.toList
 
 def answer (args : Json) : IO (Except String (String × Json)) := do
   -- no file: the project's own protocol, when it has one (KiroView.defaultFile)
@@ -128,10 +151,14 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
   let mut specs : Array Json := #[]
   let mut mainByReq : List (String × List (String × String)) := []
   let areas := (r.main.map (·.area)).eraseDups
+  -- the signal claims the files restate, each OpenSpec requirement of the same sentence measured by one
+  let signals ← measuredIn r.project ((file :: perProto.map (·.2.1)).eraseDups)
+  let measuredOf (reqs : List OpenSpec.Requirement) : List (String × String) :=
+    reqs.filterMap fun rq => (signals.find? (sameSentence rq.name ·.1)).map fun (_, c) => (rq.name, c)
   for area in areas do
     let reqs := r.main.filter (·.area == area)
     let (aArgs, aName, aMsgs) := protocolFor area
-    let (crit, byReq, fs, qs) := decideAll aArgs aName aMsgs area "" reqs (draftFor aArgs aName (fileFor area))
+    let (crit, byReq, fs, qs) := decideAll aArgs aName aMsgs area "" reqs (draftFor aArgs aName (fileFor area)) (measuredOf reqs)
     questions := questions ++ qs.toArray
     findings := findings ++ fs.toArray
     -- qualified by area, so a change's task naming a main-spec requirement never lands on the change's own N.k
@@ -147,9 +174,6 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
       ("tasks", Json.arr (tasks.toArray.map (taskJson byReq)))])
   -- traceability (selfhost.requirements.openspec.trace): each formula requirement over a protocol an
   -- area is named for is restated by a requirement of that area with the same sentence
-  let sameSentence (x y : String) : Bool :=
-    let clean (t : String) := ((t.toLower.trimAscii.toString.toList.reverse.dropWhile (fun c => !c.isAlphanum)).reverse.dropWhile (fun c => !c.isAlphanum))
-    clean x == clean y
   let named : List (String × String) := areas.filterMap fun a =>
     (perProto.find? (norm ·.1 == norm a)).map fun (n, _, _) => (n, a)
   for f in ((file :: perProto.map (·.2.1)).eraseDups) do
@@ -200,7 +224,7 @@ where answerWith (args : Json) : IO (Except String (String × Json)) := do
   -- the step from OpenSpec to EARS (selfhost.requirements.openspec.ears): one requirements.md per area and change
   let mdOf (reqs : List OpenSpec.Requirement) := reqs.map fun r => (r.name, r.scenarios)
   let ears := (areas.map fun area => Json.mkObj [("feature", Json.str area), ("requirementsMd", Json.str (Ears.keptEars area
-      (protocolFor area).2.2 (mdOf (r.main.filter (·.area == area)))))]) ++
+      (protocolFor area).2.2 (mdOf (r.main.filter (·.area == area))) (measuredOf (r.main.filter (·.area == area)))))]) ++
     (openChanges.map fun c => Json.mkObj [("feature", Json.str c.name), ("requirementsMd", Json.str (Ears.requirementsMd c.name
       s!"the ADDED and MODIFIED requirements of OpenSpec change {c.name} restated in EARS by openspec_check, scenario N.k as criterion N.k" messages
       (mdOf (c.deltas.flatMap fun d => d.added ++ d.modified))))])

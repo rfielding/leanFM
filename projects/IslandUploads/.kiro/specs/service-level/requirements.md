@@ -11,4 +11,4 @@ service-level: the requirements of OpenSpec area service-level restated in EARS 
 
 #### Acceptance Criteria
 
-1. The scenario "Busy service" does not go into EARS yet: its WHEN names no message of the protocol
+1. The scenario "Busy service" is measured: (always (above total 15000)) holds over measured values (check_signal)

@@ -140,6 +140,10 @@ def scenarios : List (String × List (String × List String)) :=
              ("no when", ["THEN a `Receipt` is sent"]),
              ("bounded", ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent within 2 seconds"])])]
 def md := requirementsMd "shop" "test" msgs scenarios
+-- a measured requirement's criteria name its claim; the others are translated as before (selfhost.requirements.openspec.measured)
+#guard let m := requirementsMd "shop" "test" msgs scenarios [((scenarios.headD ("", [])).1, "(always (above total 1))")]
+  (m.splitOn "is measured: (always (above total 1)) holds over measured values (check_signal)").length == ((scenarios.headD ("", [])).2.length + 1) &&
+  (m.splitOn "is measured").length == ((scenarios.headD ("", [])).2.length + 1)
 #guard (requirementsOf md).flatMap (·.criteria.map (·.id)) == ["1.1", "1.2", "2.1", "2.2", "2.3"]
 #guard (requirementsOf md).map (·.title) == ["Receipts", "Hard"]
 #guard ((requirementsOf md).flatMap (·.criteria)).map (fun c => (translate msgs c).formula) ==

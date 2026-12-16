@@ -153,12 +153,8 @@ size and number of players:
 \item every legal move gives a position after it (\texttt{not\_vacuous}).
 \end{itemize}
 
-The last one rules out a broken rule set in which no move can be played. Most checks read ``after
-any move, something holds''. If no move can be played, those checks pass without testing anything.
-This is the same trap as writing a feature as \texttt{(always (implies a b))}, which passes when
-\texttt{a} never happens. Proving that every legal move can be played is the function-level form
-of \texttt{possibly a}.
-
+The last one rules out a rule set in which no move can be played, which would pass every ``after
+any move'' check vacuously: it is the function-level form of \texttt{possibly a}.
 TLA+'s deepest idea is refinement: a detailed system implements an abstract one when a mapping reads
 each detailed state as an abstract one and every detailed step is an abstract step. In Lean it is an
 ordinary structure of three facts. The middle one matters: without it, an engine that accepts no
@@ -284,7 +280,7 @@ the scratch board & a function from points to \texttt{BOOLEAN} & rows of boolean
 marking dead before removing & a union of sets read from one board & a list of dead points, cleared after \\
 the whole system & \texttt{Next}, a disjunction of steps & one handler per message, its actions joined by \texttt{Action.first}; the protocol orders the messages \\
 a step that cannot happen & a deadlock found by TLC & \texttt{not\_vacuous}, proved \\
-the invariant & \texttt{Inv}, checked by TLC on small boards & checked on small boards and by \texttt{exploreHandler}; a conjecture beyond \\
+the invariant & \texttt{Inv}, checked by TLC on small boards & proved for every board size (\texttt{move\_laws\_hold}) \\
 implementation meets spec & a refinement mapping & \texttt{Refines}, three facts; held on logs \\
 \bottomrule
 \end{tabular}
@@ -298,10 +294,8 @@ finds a bounded counterexample sooner.
 
 \section{Why the bottom stays small}
 
-The table's \texttt{Next} row is the one that matters. In TLA+, \texttt{Next} for a concurrent system
-is a disjunction over every thread's steps, and the checker must try them in every order against
-every value of the shared variables. That is where its cost becomes exponential. Here there is no
-such disjunction. Because each role owns its state and handles one message at a time, the bottom
-layer is one function per message, and the protocol above it orders the messages in linear time.
-Shared memory, where a design still needs it, is confined behind one owner and specified there
-alone, with its small bound stated.
+TLA+'s \texttt{Next} for a concurrent system is a disjunction over every thread's steps, tried in
+every order against the shared variables, which is where its cost becomes exponential. Here each
+role owns its state and handles one message at a time, so the bottom layer is one function per
+message and the protocol above orders them; shared memory, where a design needs it, sits behind one
+owner with its small bound stated.

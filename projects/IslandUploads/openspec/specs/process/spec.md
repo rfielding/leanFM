@@ -49,3 +49,59 @@ The system SHALL let labelling and extraction finish in either order.
 #### Scenario: Extraction first
 - **WHEN** the extractor sends an `ExtractResult`
 - **THEN** the labeler MAY still send a `LabelResult`
+
+### Requirement: Every labelled image is looked at for a face
+
+The system SHALL decide for every labelled image whether it shows a face.
+
+#### Scenario: Face decided
+- **WHEN** the labeler sends a `LabelResult`
+- **THEN** the shard SHALL send a `CelebrityRequest` or a `NoFace`
+
+### Requirement: Every celebrity request is answered
+
+The system SHALL answer every celebrity request.
+
+#### Scenario: Celebrity answered
+- **WHEN** the shard sends a `CelebrityRequest`
+- **THEN** the celebrity detector SHALL send a `CelebrityResult`
+
+### Requirement: Every extraction request is answered
+
+The system SHALL answer every extraction request.
+
+#### Scenario: Extraction answered
+- **WHEN** the shard sends an `ExtractRequest`
+- **THEN** the extractor SHALL send an `ExtractResult`
+
+### Requirement: Every extracted text is translated or found empty
+
+The system SHALL decide for every extracted text whether there is text to translate.
+
+#### Scenario: Text decided
+- **WHEN** the extractor sends an `ExtractResult`
+- **THEN** the shard SHALL send a `TranslateRequest` or a `NoText`
+
+### Requirement: Every translation request is answered
+
+The system SHALL answer every translation request.
+
+#### Scenario: Translation answered
+- **WHEN** the shard sends a `TranslateRequest`
+- **THEN** the translator SHALL send a `TranslateResult`
+
+### Requirement: A file is processed only after its face is decided
+
+The system SHALL NOT say a file is processed before celebrity detection is answered or no face is found.
+
+#### Scenario: Processed after face
+- **WHEN** the shard sends `Processed`
+- **THEN** the shard SHALL already have sent `CelebrityResult` or `NoFace`
+
+### Requirement: A file is processed only after its text is decided
+
+The system SHALL NOT say a file is processed before translation is answered or no text is found.
+
+#### Scenario: Processed after text
+- **WHEN** the shard sends `Processed`
+- **THEN** the shard SHALL already have sent `TranslateResult` or `NoText`

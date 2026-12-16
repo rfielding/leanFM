@@ -45,16 +45,6 @@ two points that behave differently, the last message names the typestate, and th
 is $0$. A \texttt{cause} adds nothing to the order of messages: it records which request an
 answer answers, which matters for logs (Chapter~\ref{ch:where}).
 
-Properties of a protocol are consequences, not extra axioms. Take ``every request is
-answered'': after a request $q$, one of its answers $r_1$ or $r_2$ is sure to come.
-\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\footnotesize]
-(always (implies (on q) (inevitably (or (on r1) (on r2)))))
-\end{lstlisting}
-If it is true of the protocol, it is true of every system that obeys the protocol's rules,
-because the rules say everything the protocol says (Section~\ref{cor:best}). Nobody has to
-state it, test it or remember it. Chapter~\ref{ch:mcp} shows LeanFM proposing such
-properties and deciding each.
-
 \section{Loops}
 
 A loop plays its body again from the start. The moment after the last message of one round
@@ -108,7 +98,7 @@ each thread its own machine and never builds one machine of every thread's posit
 \centering
 \AccessibleFigure{Typestate graphs of Both as three separate machines: the protocol's own thread forks at one step; branch 1 goes from start to Ask to Answer; branch 2 goes from start to Ask2 to Answer2.}{\Typestates{ctl-parallel}}
 \caption{Two independent requests: three threads of 2, 3 and 3 typestates, each its own machine,
-lookahead 0. This is the graph on the cover.}
+lookahead 0.}
 \label{fig:parallel-ts}
 \end{figure}
 
@@ -249,17 +239,6 @@ together instead (Chapter~\ref{ch:deciding}).
 
 \section{Where clauses in the reduction}
 
-A where clause is about values, and the rules are about the order of messages, so a where
-clause adds nothing to the rules; Chapter~\ref{ch:where} checks it on the run. Two kinds
-still change what the rules are applied to.
-
-\begin{itemize}
-\item A clause that \emph{correlates} (\texttt{i.id = g.id}, an echoed request id)
-  defines identity. It decides which events form one session, and so which runs the rules
-  are checked against (Section~\ref{prop:sessions}).
-\item A clause that \emph{guards} a branch (\texttt{o.total >= 100}) decides, on a given
-  run, which of the allowed branches may be taken. The row before the choice still names
-  both branches as possible; the guard is checked on the values.
-\end{itemize}
-
-Either way the protocol's control is plain CTL, and the data is checked where the data is.
+A where clause is about values, so it adds nothing to the rules: one that correlates
+(\texttt{i.id = g.id}) decides which events form one session (Section~\ref{prop:sessions}), and one
+that guards a branch is checked on the run's values (Chapter~\ref{ch:where}).

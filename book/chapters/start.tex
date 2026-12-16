@@ -3,7 +3,7 @@
 You are in Claude Desktop. This chapter goes once around the whole loop: get LeanFM, connect
 Claude to it, and design a small system with it. The rest of the book explains what happened.
 
-\section{Get LeanFM and start it}
+\section{Get LeanFM}
 
 In a terminal, on Linux or macOS:
 \begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
@@ -11,18 +11,12 @@ git clone https://github.com/rfielding/leanFM.git
 cd leanFM
 ./setup.sh
 make build
-make serve
 \end{lstlisting}
 \texttt{./setup.sh} installs only what is missing, and asks for your password once if it needs
 system packages. Run it again whenever you like: when nothing is missing it says so. The first
-\texttt{make build} takes a few minutes, while Lean builds LeanFM. \texttt{make serve} keeps
-running: it is the LeanFM server, answering on \texttt{http://127.0.0.1:8080}. Leave it open.
-
-To build this book as well, run \texttt{./setup.sh book} first; \texttt{./setup.sh all} sets up
-everything. With no \texttt{git} yet, install it first: \texttt{sudo apt install git} on Ubuntu,
-\texttt{xcode-select --install} on macOS. Every \texttt{make} target checks what it needs before
-anything else, and stops at once naming what is missing. If \texttt{./setup.sh} cannot install it on
-your machine, \texttt{make setup-help} writes a prompt for whatever assistant you use.
+\texttt{make build} takes a few minutes, while Lean builds LeanFM. \texttt{./setup.sh all} also sets
+up what the book needs, and \texttt{make setup-help} writes a prompt for any assistant when setup
+cannot install something on your machine.
 
 \section{Connect Claude}
 
@@ -75,46 +69,15 @@ Now every requirement Claude wrote down is decided:
 
 \section{Every thread runs its own copy of the protocol}
 
-Read this section even if you skip the rest of the chapter. A protocol is not one machine that
-every conversation shares. Each thread runs its own instance of it: each session, and each branch of
-a \texttt{parallel} block, has its own place in the protocol, its own instruction pointer. Two
-browsers asking the same server for images are two copies of the protocol, not one copy with two
-cursors in it.
-
-A log shows this directly. Every message names the message before it in the same thread, its
-\emph{prev}. Following prev pointers back from any message walks that thread alone, until it
-reaches something the threads have in common: the request that started them, or the fork of a
-\texttt{parallel} block. Below that point the threads share a past; above it each has its own chain,
-and nothing in one chain says anything about the other.
-
-So interleaving never matters. However the threads' messages are mixed in time, each thread's next
-possible messages depend only on where its own chain has got to. Two threads of three steps are
-two machines of three states, not nine combinations, and a hundred threads are a hundred small
-machines. This is why LeanFM checks large systems in time that grows with the size of the
-protocol and the formula, not with the number of threads running.
-
-A service does not change this. Whatever it holds inside, it can only change how often each choice
-of the protocol is taken, an image or a 404, and how long the next message takes. Those are
-probabilities and delays, kept beside the protocol; they never add or
-remove what may happen next.
-
-The hard case is different, and it is not a protocol: one piece of state inside an actor that many
-threads touch at once, such as a queue size, a lock or a counter. That belongs to the
-implementation, which names it and is checked against it where it lives
-(Part~\ref{part:lists}). Checking requirements over every thread's position and every shared variable
-at once mixes the two problems, and it is the usual reason software checking does not scale. Keep
-the requirements per thread, and the shared state where it lives, and both stay small.
+A protocol is not one machine that every conversation shares. Each session, and each branch of a
+\texttt{parallel} block, runs its own copy, with its own place in it, so two threads of three steps
+are two machines of three states, not nine combinations. That is why LeanFM checks large systems in
+time that grows with the protocol, not with the threads running (Chapter~\ref{ch:constructs}). State
+many threads touch at once, such as a counter or a lock, is not a protocol: it belongs to the
+implementation, where it is checked (Part~\ref{part:lists}).
 
 \section{What just happened}
 
-That was Requirements Logic at work. The protocol is the design, written so a machine can
-read it. Each requirement is a claim about what may and must happen next (a formula of CTL,
-the half of the logic Chapter~\ref{ch:checker} explains). LeanFM decided each
-one over every run the protocol allows. When one failed, it did not just say so: it showed the
-run, and that run was the design mistake.
-
-None of it had to be trusted. Claude wrote the protocol and the formulas; LeanFM checked them.
-Part~\ref{part:language} is the protocol language; Part~\ref{part:ctl} is how a protocol
-becomes claims and how claims are checked; Part~\ref{part:lists} is the list of requirements a project
-keeps; and Part~\ref{part:mcp} is the server Claude just used.
+Claude wrote the protocol and the formulas, and LeanFM decided each one over every run the protocol
+allows; when one failed, the run it showed was the design mistake. None of it had to be trusted.
 If a team already writes Kiro or OpenSpec specs, Chapter~\ref{ch:specs} checks them the same way.

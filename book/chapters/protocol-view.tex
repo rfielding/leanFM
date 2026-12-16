@@ -14,24 +14,19 @@ nothing before or after it. A branch is drawn as its own steps, a message as tha
 loop or a block as the block, and an included protocol as its steps. Only the roles the part uses
 get lifelines. The view draws nothing itself; every picture is the one LeanFM answered for that part.
 
-The keyboard moves through the protocol's structure without a mouse. Up and down select the previous
-and next sibling, right selects the first child, a more specific part, and left goes back to the
-parent. A click on a line selects the smallest part that holds it; a block's own lines, such as
-\texttt{choice \{} and \texttt{\} or \{}, belong to the block, so a click there selects the
-choice and not its first branch. The selected part's lines are highlighted, and the breadcrumb
-above names the path down to it, such as
-\texttt{Ride > loop Dispatch > Driver decides: choice of 2}.
+The arrow keys move through the protocol's structure, a click on a line selects the smallest part
+that holds it, and a breadcrumb names the path down to the selection, such as
+\texttt{Ride > loop Dispatch > Driver decides: choice of 2}. A frame's tab folds or opens it in
+place.
 
 A small circle in the margin marks a message no requirement names yet: the protocol allows it, but
 nothing says it is handled. With a run, the circle is filled when the run took that message, a
 possibility the system exercises with nothing said about what follows. Selecting one shows, under
 its drawing, the question to put to the person: what must follow it? Where the protocol proves what
-follows, the question offers it as EARS to accept or correct. The key u selects the next
-such message, and U the one before, so the gaps can be gone through one by one.
+follows, the question offers it as EARS to accept or correct, and the key u goes through the gaps
+one by one.
 
-The view is laid out for the frame a host gives it inline in the conversation, which is where it is
-used most; under 560 pixels the text goes above the drawing. The keys + and - make the whole view
-larger or smaller, 0 restores it, and h switches high contrast on and off. The tool \texttt{protocol\_view} opens
+The tool \texttt{protocol\_view} opens
 it, with a protocol named by \texttt{example}, by \texttt{project} and \texttt{file}, or sent as
 \texttt{lean}. For a session where views do not draw inline, \texttt{make serve} opens the same view
 in a browser window:
@@ -44,9 +39,7 @@ http://127.0.0.1:8080/view?view=protocol&project=LeanFM&file=LeanFM/LLMGenerated
 Every drawing the view shows is a numbered diagram. The number appears above the drawing and in the
 text the agent reads, so a person can say ``go back to diagram 22, there needs to be an error handling
 case''. The same part of the same protocol keeps its number in any theme, and a new part gets the
-next one. The numbers belong to the project: they are kept in \texttt{.cache/diagrams.jsonl} under its
-root, survive a restart, and are shared by every server of the project, each number taken under a
-lock on that file.
+next one. The numbers belong to the project and survive a restart.
 
 A diagram is found again by the path of labels down to its part, not by its position in the tree, so
 an edit that adds or removes lines elsewhere does not lose it. The tool \texttt{diagram} answers what
@@ -56,24 +49,13 @@ says so, naming the path. So ``go back to diagram 22'' becomes a precise edit: t
 file, then the part drawn again. Listing the diagrams marks those whose text has changed since they
 were drawn, the numbers the argument has moved past.
 
-In Claude Code the command \texttt{/leanfm} does these tasks:
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
-/leanfm view FILE [PART]          draw a protocol, open the view, say the diagram's number
-/leanfm diagram N [the change]    find diagram N's lines, edit them, check, and draw it again
-/leanfm diagram                   list every diagram so far, newest first
-/leanfm gaps FILE                 the messages no requirement names, and their questions
-/leanfm spec FILE [SERVICE]       a spec video of the protocol, a prompt for its code
-/leanfm check                     the short test tier
-/leanfm video NAME                build an episode to watch; publishing stays the person's
-\end{lstlisting}
-
 \section{Possible, simulated, actual}
 
 A switch above the view chooses what it shows of the protocol. \textsf{Possible} is the drawing
 alone: what the protocol allows. \textsf{Simulated} is a generated run, and \textsf{actual} is the
-recorded log of the running system. For a run, the view lists the events that fall in the selected
-part, each with its place in the run, its session and the line of the text its statement is on; the
-keys n and p step through them, marking the line. The counting is LeanFM's, with the question, the
+recorded log of the running system. A run is read as a run: its events take the text's place on the
+left, each with its place in the run, its session and its line, and picking one (a click, or n and
+p) draws the protocol that event is written in. The counting is LeanFM's, with the question, the
 event source, the reducer, the unit and the boundary of every number in its answer.
 
 A simulated run under load is a set of conversations. Each session is a copy of the main protocol,
@@ -122,17 +104,8 @@ own measure. A requirement written as \texttt{(leadsTo (on A) (on B))} is an eve
 \texttt{A} answered by the first \texttt{B} after it in its session. Occurrences past the deadline
 are listed, and a click marks both events on the text.
 
-An expected deadline of zero is no deadline. When nothing on a pair's path takes time in the
-simulated run, LeanFM says to give service times instead of counting every real occurrence late. And
-a latency is never measured across two clocks: two events written by different processes are counted
+A latency is never measured across two clocks: two events written by different processes are counted
 as unmeasured, and said so.
-
-A \texttt{require per q} deadline on an observed stream keeps the same rule. When an event carries
-\texttt{sentAt} and \texttt{receivedAt}, readings of its sender's and its receiver's clocks, the
-deadline is the caller's view: the reply's \texttt{receivedAt} minus the request's \texttt{sentAt},
-both on the caller's clock. A reply received by some other role cannot be timed that way, so its
-entry is unmeasured, never a hit or a miss. With no reply, the entry stays pending until the
-caller's own clock has passed the deadline.
 
 \section{A spec video}
 
@@ -142,7 +115,4 @@ records it: the protocol whole, its blocks one by one, its requirements with Lea
 messages no requirement names with their questions, and a simulated run. Every screen and number is
 the one the view showed, and the narration is made from them. The video is written under the
 project's own root, in \texttt{.cache/spec-video}, and is never published: it is for the person and
-the agent about to write the code. A project names itself with
-\texttt{PROJECT}, as in \texttt{make spec-video FILE=spec/GoServer.leanfm PROJECT=GoServer}, and
-expected service times with \texttt{SERVICE=Request:400ms,Fare:200ms}, so the load curve is shown
-before anything is built.
+the agent about to write the code.

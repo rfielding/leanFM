@@ -9,15 +9,8 @@ list is long; nothing is rewritten.
 
 \section{Connecting}
 
-The server runs locally. For Claude Desktop it runs over standard input and output, so
-it needs no port and no key:
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
-lake build leanfm-mcp
-python3 scripts/claude_desktop_config.py --root "$PWD" --install
-\end{lstlisting}
-The script adds a \texttt{leanfm} entry to Claude Desktop's configuration that starts
-\texttt{leanfm-mcp} in the repository. After a restart, Claude lists the tools below and
-reads the language references the server publishes as resources:
+The server runs locally over standard input and output, with no port and no key; connecting
+Claude is Chapter~\ref{ch:start}'s first step. It publishes the language references as resources:
 \begin{center}
 \texttt{leanfm://language/session-reference}\\
 \texttt{leanfm://language/logic-reference}
@@ -136,12 +129,7 @@ absurdly low to show the refusal:
 Every tool takes the optional \texttt{limits} argument, for that call only. With the
 limit raised, the answer says what was used:
 
-\ToolOutput{generated/ctl-mcp-limits-high.tex}
-
-The operator caps what a call may ask for with \texttt{LEANFM\_LIMIT\_CEILING}, a
-factor over each default (100 unless set), and a request past it is capped and says
-so. Like every variable the server reads, it is checked when the server starts: a
-malformed value stops the server at once rather than surfacing later in its logs.
+\ToolOutput{generated/ctl-mcp-limits-high.tex} A call can raise a limit only up to a ceiling the operator sets.
 
 \section{The logic tools}
 

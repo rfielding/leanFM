@@ -147,8 +147,9 @@ implementation Measured of spec.IslandUploads {
 \end{lstlisting}
 
 \texttt{check\_signal} then decides the claim over those samples. It is tested when the claim
-holds and failing when it fails, naming the margin and the first failing sample. It is never
-proved, since one recorded run tests a claim but cannot prove it. The samples need not be over
+holds and failing when it fails, naming the margin and the first failing sample, and never
+proved. An OpenSpec requirement with the same sentence is measured by the claim: its scenarios ask
+no question of which message they mean, and its EARS criterion names the claim. The samples need not be over
 time. Here they are IslandUploads's throughput by load, recovered from a busy log by
 \texttt{reduce\_run}, so the SLA says how the service behaves as uploads pile up.
 
@@ -311,11 +312,8 @@ rests on any axiom beyond Lean's standard three (\texttt{propext}, \texttt{Class
 A conjecture never hides a failure: a requirement disproved over its protocol is failing, whatever
 its evidence says.
 
-One run is one path through the system, so it proves what one path can. It can show that
-something is \emph{possible}: one run where it happens is enough. It can refute an
-\emph{always}: one run where it breaks is a counterexample. It cannot refute a
-\emph{possibly}, since another run may show it, and it cannot prove an \emph{always}, since
-another run may break it. So a run gives four values, not two:
+Since a run can show a \emph{possibly} and refute an \emph{always} but never the reverse, it gives
+four values, not two:
 
 \begin{center}
 \begin{tabular}{@{}ll@{}}
@@ -349,125 +347,39 @@ possibility; a run without one only fails to show it.
 
 \subsection{LeanFM's own runs}
 
-{\sloppy A bare test name gives no run to judge, so it is sorry. Every requirement of LeanFM's own
-map stands on real runs of the current build. \texttt{make run-log-check} drives
-\texttt{leanfm-mcp} as any MCP client would, for McpCall.\par}
-
-{\sloppy It then starts a server of its own and
-opens LeanFM's viewer against it in a headless browser. The viewer loads a protocol file and asks
-for one the project does not list, and the conversation ends with Close, Done, Quit, Bye and
-ByeDone. That conversation's LeanFMMcp events, and the server's own ServerStart events, are the
-runs \texttt{LeanFMImplementation.leanfm} names with \texttt{conform}. Each formula is also proved
-over its protocol, so each stands proved. Two things this showed: a run is a root session with the
-sessions nested in it, because the view's browsing is nested inside the conversation; and a
-conversation could not end at all until LeanFM answered Bye.\par}
+{\sloppy A bare test name gives no run to judge, so it is sorry. LeanFM's own requirements stand on
+real runs of the current build: \texttt{make run-log-check} drives \texttt{leanfm-mcp} as an MCP
+client would, then opens LeanFM's viewer in a headless browser, and the runs it logs are the ones
+\texttt{LeanFMImplementation.leanfm} names with \texttt{conform}.\par}
 
 \section{Proved by Lean}
 
-A run shows what one path can. A Lean theorem shows a property of the code for every input, and
-Lean's kernel checks it. An implementation may name a theorem as evidence:
+A Lean theorem shows a property of the code for every input, and Lean's kernel checks it. An
+implementation may name a theorem as evidence:
 
 \begin{lstlisting}[language=LeanFM]
 -- from LeanFM/LLMGenerated/LeanFMImplementation.leanfm
   "selfhost.requirements.standing" => proof "LeanFM.RunCheck.Proofs.standing_laws";
 \end{lstlisting}
 
-\texttt{make selfhost-check} imports the theorems and asks the kernel which axioms each one rests
-on. It writes the answer to \texttt{proofs.json} beside the implementation, and the server only
-reads that file. A theorem that rests on \texttt{sorryAx} is failing, and one the file does not
-list is sorry.
+\texttt{make selfhost-check} asks the kernel which axioms each named theorem rests on and writes the
+answer to \texttt{proofs.json}, which the server only reads. A theorem resting on \texttt{sorryAx} is
+failing, one resting on an axiom beyond Lean's three is conjectured, and one the file does not list
+is sorry. A requirement no protocol states is written \texttt{sorry} in the map; when a theorem
+answers it, it stands proved in Lean, naming the theorem.
+LeanFM proves its own promises this way: the laws of the four run values above; that the
+translation from words never reads MAY as SHALL, a forbidden response as anything but a guarantee,
+or a deadline as something CTL alone proves; that the path checks refuse every escaping path; that
+the checker's 14 operators are exact over every finite model (Chapter~\ref{ch:deciding}); and that
+\texttt{check\_ctl} answers proved, disproved or vacuous only from a model it built whole, and
+resource-limit otherwise, so a cut search never proves.
 
-Such a requirement is written \texttt{sorry} in the requirements map, since no protocol states it and
-it has no CTL. That \texttt{sorry} says only that. When the implementation proves it, the
-requirements list, the overview and \texttt{make requirements-check} show it as proved in Lean,
-naming the theorem, and never count it as a sorry warning.
-
-The translation from words to CTL is held to its promises the same way. Lean proves, in
-\texttt{LeanFM.TranslationProofs}, that a response forbidding its message is always read as a
-guarantee, that MAY is never read as SHALL, that two messages joined by and are never read as one of
-them, that a deadline is kept only on a response that must come and never lets CTL alone prove the
-requirement, that a theorem resting on a conjecture never stands proved, and that a failing
-requirement stays failing whatever answers it. Each is a requirement in LeanFM's own list, proved in
-Lean.
-
-LeanFM's first such theorem is the laws of run judging's four values: \texttt{not}
-twice is the identity, \texttt{and} and \texttt{or} commute, De Morgan holds both ways, and one run
-never refutes a \textsf{possibly} or proves an \textsf{always}. Its only axiom is \texttt{propext}.
-Two more follow it. The path checks refuse an absolute path, a \texttt{..} part and a backslash,
-for every input, not only for the inputs a test tries. And the implication rule from the Preface
-holds in every model: when the trigger can never happen, \texttt{(stronglyImplies a b)} is false at
-every state and \texttt{(always (implies a b))} is true at every state.
-
-The rule is proved of the checker LeanFM runs, too. The checker finds the reachable states, then
-labels each subformula once with the states where it holds. Its formulas have six constructors:
-atoms, \textsf{not}, \textsf{and}, \textsf{someNext}, \textsf{someUntil} and \textsf{allUntil}. Every
-other word is a definition over them, so the labelling is one least fixpoint per until and nothing
-else. For every finite model, Lean proves that each fixpoint iteration ends at a fixpoint, and that
-all 14 operators are exact.
-
-The \textsf{possibly} words and \textsf{allUntil} are exact over paths that reach their target within
-finitely many steps. \textsf{someAlways} and the \textsf{unless} words are exact as their definitions
-read: \textsf{someAlways p} holds where not every path reaches \textsf{not p}. A deadlock ends a path. Exploring the states is not proved; instead \texttt{holds} checks, on
-every call, that the explored states include every successor, so each theorem is a theorem of
-\texttt{holds}. On every model of up to three states, the checker also agrees with the earlier depth-first
-checker for 879,200 formula and state pairs.
-
-Three more are about the servers. A call never raises a limit past the operator's ceiling,
-whatever it asks for. A switch read at startup is true only for \texttt{1} or \texttt{true},
-false only for \texttt{0} or \texttt{false}, and refuses every other value. A secret's entry in the
-\texttt{MainEntered} event is the same whatever the secret's value is, so the value can't be in it.
-Stating the switch theorem found a bug: an empty value was read as off, even when the default was
-on. Now an empty value takes the default.
-
-\subsection{Submitted logic never runs as code}
-
-Submitted logic never runs as code, and for \texttt{reduce\_run} programs that is proved too. Before
-a program runs, every name in it must be a number, \texttt{true} or \texttt{false}, a primitive, one
-of its own defines, or a name it binds itself. While it runs, a name means one of those and nothing
-else. No name reaches a file, the clock, the network or Lean. The proof found a gap: a malformed
-\texttt{let} binding skipped the check, though the evaluator refused it before using it.
-
-The rest of that guarantee comes from Lean's types. A function with no IO in its type cannot read a
-file, the clock or the network, unless its code takes one of Lean's ways out: an \texttt{unsafe}
-definition, or a binding to code outside Lean. So an implementation may give
-\texttt{pure "Name"} as evidence. \texttt{make selfhost-check} walks everything the function can
-reach in the built program, through the compiled code of each \texttt{partial} definition too, and
-fails on any way out. The logic tools and \texttt{reduce\_run} reach 1{,}535 of LeanFM's definitions
-and pass, with one declared exception: a cache keyed by memory address, which changes only how much
-work is repeated.
-
-The same walk shows the MCP server is read-only. \texttt{readonly "Name"} allows reading but fails
-on any reached call that writes, creates, renames or removes a file, or runs a process, and on a file
-opened other than to read it. Everything an MCP request can reach, 6{,}405 definitions, passes. The
-walk found two places that needed a stated reason. One is the book-page renderer, which runs
-\texttt{pdftoppm} to standard output. The other is the protocol parser, which runs Lean's parsers with
-a placeholder environment, on the assumption that none of them reads it.
-
-Checking that assumption found a crash. Lean's name parser also accepts an antiquotation, such as
-\texttt{\$(1 + 2)}, and parses its term with a parser that reads the environment. So one request with
-\texttt{from \$(1 + 2) to B} in its protocol text stopped the server. The grammar now uses Lean's forms
-without antiquotations throughout. \texttt{make selfhost-check} walks the 5{,}713 definitions its
-parsers can reach and fails if any reads the environment.
-
-\subsection{A cut search never proves}
-
-A check that stopped at a bound has decided nothing, and \texttt{check\_ctl} is proved to say so.
-It decides its outcome in one function before writing any answer. Lean proves that proved,
-disproved or vacuous comes only from a model built within its node bound and closed, and a formula
-evaluated within the truth-set bound. A formula over a predicate, a derived name or a field is
-answered unknown, and \texttt{classify\_requirement} never classes such an atom observable.
-
-Stating the theorem found a gap. The vacuity check asks whether each condition a formula leans on
-can happen. When that question hit the truth-set bound, the condition was counted as reachable, and
-the answer was proved. Now it is resource-limit. The model builder also checks that every node got
-its successors, so a build that ran out of steps can't pass as complete.
-
-The same holds for \texttt{check\_protocol} and \texttt{check\_reassembly}, which generate their
-model before \texttt{check\_ctl} decides it. After the search, each checks that every move of every
-state has its edge in the model, and marks the model cut when one is missing. Lean proves that a
-model not marked cut holds every move, and that a verdict over a cut model is resource-limit. A
-secret is kept or leaked only when \texttt{check\_ctl} decided it, and a protocol is proved
-secure only when every secret was kept.
+The rest comes from Lean's types. A function with no IO in its type cannot read a file, the clock
+or the network unless it takes one of Lean's ways out, \texttt{unsafe} code or a binding to code
+outside Lean. An implementation may give \texttt{pure "Name"} or \texttt{readonly "Name"} as
+evidence, and \texttt{make selfhost-check} walks everything the function reaches in the built
+program and fails on any way out, or, for read-only, on any write or process. Submitted logic never
+runs as code, and the MCP server writes nothing: both are shown this way.
 
 A requirement an implementation does not name counts as sorry for it. The shop:
 
@@ -492,10 +404,7 @@ and still stands proved when a Lean proof answers it.
 
 \section{Following an API's grammar}
 
-Share memory by communicating is not only a rule for code: it is what keeps checking feasible.
-Processes that talk only through messages are checked in time linear in the protocol, while
-processes that mutate shared memory need their interleavings, whose number grows exponentially. So
-the rule goes as far down as it can, to the order in which an API may be called. The API's grammar
+Share memory by communicating goes down to the order in which an API may be called. The API's grammar
 is a session type between its caller and the API, and a protocol that calls it says so:
 \texttt{LeanFMMcp follows McpGrammar as Host Server}.
 

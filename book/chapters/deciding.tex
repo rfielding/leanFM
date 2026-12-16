@@ -71,20 +71,8 @@ reader builds them from labels, is walked once per shared part, so building the 
 linear in the DAG, not in the tree. Every word and function is rewritten with its one-line
 definition (Chapter~\ref{ch:checker}) into three temporal steps, $\mathsf{someNext}$,
 $\mathsf{someUntil}$ and $\mathsf{allUntil}$, with \texttt{not} and \texttt{and}; every other word is
-a definition over these, and keeps LeanFM's meaning for a run that ends at a deadlock. Once the two
-untils are written, everything else is a line:
-\begin{center}
-\begin{tabular}{ll}
-\texttt{(or a b)} & \texttt{(not (and (not a) (not b)))}\\
-\texttt{(allNext a)} & \texttt{(not (someNext (not a)))}\\
-\texttt{(possibly a)} & \texttt{(someUntil true a)}\\
-\texttt{(inevitably a)} & \texttt{(allUntil true a)}\\
-\texttt{(always a)} & \texttt{(not (possibly (not a)))}\\
-\texttt{(someAlways a)} & \texttt{(not (inevitably (not a)))}\\
-\texttt{(someUnless a b)} & \texttt{(not (allUntil (not b) (and (not a) (not b))))}\\
-\texttt{(allUnless a b)} & \texttt{(not (someUntil (not b) (and (not a) (not b))))}\\
-\end{tabular}
-\end{center}
+a definition over these (Definition~\ref{def:ctl}), and keeps LeanFM's meaning for a run that ends
+at a deadlock.
 
 \paragraph{Evaluation.} The DAG's nodes are numbered children first, and evaluated in
 that order. Each truth set is a packed bitset over the model's nodes, and the model's
@@ -210,16 +198,9 @@ too slowly the ratio climbs; at the right order it stays flat.
 
 \subsection{Which way a guess is wrong}
 
-``Flat'' is a number here: the drift, the slope of $\log(\text{time}/g)$ against $\log |f|$. It is
-taken on logarithms because the raw ratios of different guesses are not comparable: dividing by
-$n^2$ makes every ratio tiny. The drift keeps its sign, because the two ways a guess can be wrong
-point in opposite directions. A guess that grows too slowly drifts up, and one that grows too fast
-drifts down. The order found is the guess whose drift is nearest 0.
-
-The guesses are listed from slowest growing to fastest, so their drifts run from positive to
-negative. Somewhere the sign changes, and the true order lies between those two guesses. A sum of
-squared distances from flat would also be 0 at the right order, but squaring throws the sign away,
-so it could not say which side of the truth a wrong guess is on.
+``Flat'' is a number here: the drift, the slope of $\log(\text{time}/g)$ against $\log |f|$. A guess
+that grows too slowly drifts up and one that grows too fast drifts down, so the sign says which side
+of the truth a guess is on, and the order found is the guess whose drift is nearest 0.
 
 \input{generated/ctl-ratio.tex}
 
@@ -249,11 +230,8 @@ and \texttt{knowsThat} (section~\ref{sec:knows-that}). The order found is again 
 
 A third run times the step every check waits on: building the model from its states and steps. Here
 the size is $|M|$, the model's nodes plus its steps as built, over random tasks of 900 to a
-hundred thousand states. This run was added after a quadratic build was found by hand: GoServer's
-model of 38,922 nodes took 14.4 seconds, and takes a tenth of a second since. The order found must
-again be $n$ or $n \lg n$, and \texttt{make check} holds this run to the same conditions.
-Here the sign is what tells the truth: even $n \lg n$ still drifts up a little, so over these sizes
-the build grows somewhat faster than $n \lg n$, though far slower than $n^2$.
+hundred thousand states. The order found must be $n$ or $n \lg n$; even $n \lg n$ still drifts up a
+little, so the build grows somewhat faster than $n \lg n$, though far slower than $n^2$.
 
 \input{generated/ctl-ratio-build.tex}
 
@@ -263,11 +241,8 @@ the build grows somewhat faster than $n \lg n$, though far slower than $n^2$.
 \caption{The ratio test for building the model, from \texttt{make ctl-ratio}.}
 \end{figure}
 
-A fourth run reads, checks and explores a protocol of $k$ choices in sequence. What follows a choice
-was once copied into each branch, which made $k$ choices cost $2^k$. Then lists grown one step at a
-time, and states named by the text of what remains of the protocol, made it quadratic: 7.4 s at
-$k = 10000$. Now states are named by number and the lists are sets, and \texttt{make check} holds
-this run to the same conditions.
+A fourth run reads, checks and explores a protocol of $k$ choices in sequence, and is held to the
+same conditions.
 
 \input{generated/ctl-ratio-choices.tex}
 
@@ -276,10 +251,6 @@ this run to the same conditions.
 \AccessibleFigure{The ratio test for reading and checking and exploring k sequential choices. The line for n stays flat. The lines for 1 and lg n climb. The line for n squared falls.}{\ThemedDiagram{width=\textwidth}{ctl-ratio-choices-test}}
 \caption{The ratio test for reading a long protocol, from \texttt{make ctl-ratio}.}
 \end{figure}
-
-The tools beside the checker follow the same rule. The HTTP check and version comparison once
-named their states by text too: comparing a protocol of 400 HTTP choices with itself took 7.1 s.
-Each now numbers what it compares, and takes about half a second at 1000 choices.
 
 \section{The protocols LeanFM carries}
 
@@ -295,11 +266,6 @@ are deterministic.}
 Most protocols have lookahead $0$: the last message names the typestate and every rule
 is the one-step shape. BoundedRide counts dispatch attempts and has lookahead $6$.
 Each thread is counted as its own machine (Section~\ref{fig:parallel-ts}); the last column is what
-the interleaved product of every thread would have. GoServer shows the difference: 2{,}134
-interleaved typestates, not deterministic, against 81 deterministic ones in 14 threads, all with
-lookahead at most $1$. A few protocols grow a little, since each \texttt{sessions} block's instance starts
+the interleaved product of every thread would have; GoServer is the example of
+Section~\ref{fig:parallel-ts}. A few protocols grow a little, since each \texttt{sessions} block's instance starts
 from a state of its own; their blocks were already played once, never multiplied.
-Measured through the MCP server on GoServer played as one machine (58{,}152 checker nodes and
-2{,}135 faithful rules), on the author's machine: GoServer against itself, by refinement, in
-1.71\,s; the mutant above in 1.85\,s. As threads its 498 nodes need none of that: their rules come
-back in 0.54\,s.

@@ -557,11 +557,18 @@ def projectViewTests : IO Unit := do
     (spxBad.contains "term \\\"attempt to reconnect\\\" names Redial, which is no message of Sync")
   -- the projects go through OpenSpec too: each area over the protocol it is named for, every translated scenario proved
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 8 proved; 0 findings"),
-                               ("IslandUploads", "spec/IslandUploads.leanfm", "23 scenarios, 22 proved; 0 findings"),
+                               ("IslandUploads", "spec/IslandUploads.leanfm", "43 scenarios, 42 proved; 0 findings"),
                                ("GoServer", "spec/GoServer.leanfm", "63 scenarios, 62 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 23 proved; 0 findings")] do
     let r ← osCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
     expect s!"openspec_check over {proj}'s openspec: {counts}, nothing disproved" (r.contains counts && !r.contains "disproved")
+    if proj == "IslandUploads" then
+      -- a requirement the file restates as a signal claim is measured (selfhost.requirements.openspec.measured)
+      expect "openspec_check measures service-level by its signal claim: verdict measured, no question asked of it, its EARS says measured; Process's scenarios are decided as before"
+        (r.contains "measured: (always (above total 15000)), decided by check_signal over measured values" &&
+         !r.contains "service-level: scenario 1.1" &&
+         r.contains "The scenario \\\"Busy service\\\" is measured: (always (above total 15000)) holds over measured values (check_signal)" &&
+         r.contains "Every celebrity request is answered")
     if proj == "GoServer" then
       expect "openspec_check holds GoServer's rule file to its OpenSpec: every declaration of spec/Board.lean names a requirement of play-move-p"
         (r.contains "spec/Board.lean: 24 declarations, each checked against the OpenSpec of play-move-p" && !r.contains "named by no declaration")
@@ -622,7 +629,7 @@ def projectViewTests : IO Unit := do
     (qwDiagram.body.contains "quorum-write over QuorumWrite: criteria drawing" && apDiagram.body.contains "audio-period over AudioPeriod: criteria drawing")
   -- the kept EARS (selfhost.requirements.openspec.ears): kiro_check over each project's finds what openspec_check found
   for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 criteria, 8 proved; 0 findings"),
-                               ("IslandUploads", "spec/IslandUploads.leanfm", "23 criteria, 22 proved; 0 findings"),
+                               ("IslandUploads", "spec/IslandUploads.leanfm", "43 criteria, 42 proved; 0 findings"),
                                ("GoServer", "spec/GoServer.leanfm", "63 criteria, 62 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 criteria, 23 proved; 0 findings")] do
     let r ← kiroCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")

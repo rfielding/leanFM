@@ -4,31 +4,9 @@ This chapter turns a protocol into CTL formulas that say exactly what the protoc
 allows: in each state the conversation can be in, each next state is possible and
 nothing else is. It proves that a system satisfies the formulas if and only if it is
 bisimilar to the protocol, which by Browne's result (Section~\ref{thm:bcg}) is the most any CTL can say.
-
-\section{Reading CTL}
-
-CTL talks about a conversation as a tree of possible futures. Standing at one moment of
-the conversation, the next message could be one of several; after each of those, again
-one of several; and so on. A CTL formula is a statement made at one moment about that
-tree. This chapter needs only six pieces, and each has a plain reading.
-
-\begin{center}
-\begin{tabular}{@{}lll@{}}
-\toprule
-written & CTL & read it as \\
-\midrule
-$\on{GetImage}$ & & on delivery of GetImage \\
-$\term$ & & the conversation may stop here \\
-$\someNext\varphi$ & $\mathsf{EX}$ & \emph{some} possible next step leads to a moment where $\varphi$ \\
-$\allNext\varphi$ & $\mathsf{AX}$ & \emph{every} possible next step leads to a moment where $\varphi$ \\
-$\always\varphi$ & $\mathsf{AG}$ & $\varphi$ holds at every moment the conversation can ever reach \\
-$\varphi\rightarrow\psi$ & & whenever $\varphi$, also $\psi$ \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-$\wedge$ is ``and'', $\vee$ is ``or'', $\neg$ is ``not''. Chapter~\ref{ch:checker} gives
-the same definitions formally; this table is all the next section uses.
+Here $\on{m}$ reads ``on delivery of m'', $\term$ ``the conversation may stop here'', and
+$\someNext$, $\allNext$ and $\always$ are some next step, every next step and every moment that can be
+reached (EX, AX and AG; Definition~\ref{def:ctl}).
 
 \section{The idea, on one request}
 

@@ -35,29 +35,16 @@ its own Kiro steering file is exactly the text the script writes, and a test hol
 
 \ToolOutput{generated/project-init.tex}
 
-\subsection*{The same targets everywhere}
-
-Every LeanFM project answers the same make targets: \texttt{help}, \texttt{deps},
-\texttt{deps-install}, \texttt{deps-help}, \texttt{check}, \texttt{book}, \texttt{all} and
-\texttt{clean}. The Makefile the script writes includes one shared file from the LeanFM checkout.
-LeanFM's own Makefile and every project under \texttt{projects/} answer the same targets, and
-\texttt{make check} holds them to it.
-
-A target tests the programs it needs before its first step. When one is missing it stops at once,
-naming the program, what it is for, and how to install it with apt or Homebrew. \texttt{make
-deps-install} installs only what is missing, printing each command first, and \texttt{make
-deps-help} writes the same facts as a prompt for an assistant. \texttt{make all} builds what it can:
-an artifact whose programs are missing, such as videos without FFmpeg, is skipped and named in the
-summary, so one missing tool costs only its own outputs. Asking for that artifact by name fails
-early instead.
+Every LeanFM project answers the same make targets (\texttt{help}, \texttt{deps}, \texttt{check},
+\texttt{book}, \texttt{all}, \texttt{clean}), and a target checks the programs it needs before its
+first step, naming any that is missing and how to install it.
 
 \section{Kiro specs}
 
 Kiro writes acceptance criteria in EARS, a constrained English: WHEN a trigger THE SYSTEM SHALL a
-response, or IF an unwanted event THEN THE SYSTEM SHALL a response. That split is LeanFM's own rule
-from the Preface. A WHEN criterion is a feature, so it becomes strong implication: its trigger must
-be able to happen. An IF criterion is a guarantee, so it becomes weak implication: a trigger that
-never happens is fine. \texttt{kiro\_check} translates each criterion by its pattern and the message
+response, or IF an unwanted event THEN THE SYSTEM SHALL a response. That split is the Preface's
+rule: a WHEN criterion is a feature, read as strong implication, and an IF criterion a guarantee,
+read as weak implication. \texttt{kiro\_check} translates each criterion by its pattern and the message
 names it writes in backquotes, and decides it over a protocol. It also lists the messages the
 protocol allows that no criterion names: possibilities the specification is silent about. That list
 is a warning, never a finding, and \texttt{openspec\_check} gives the same for its scenarios.
@@ -127,8 +114,8 @@ answer every order as sold out. The answer finds a different conflict, which is 
 
 \ToolOutput{generated/kiro-game.tex}
 
-If the Shop always answers sold out, the customer can never pay, so the payment criterion fails: a
-feature is strong implication, so its trigger must be able to happen. A receipt for every payment is
+If the Shop always answers sold out, the customer can never pay, so the payment criterion's trigger
+cannot happen and it fails. A receipt for every payment is
 a core of one, because the Bank may decline whatever the Shop does. The cores are disjoint, so the
 planted conflict, which shares criterion 1.2, is not listed again.
 
@@ -152,22 +139,11 @@ server nothing to choose, so the game is won by dropping nothing:
 
 \subsection*{Spectra, for comparison}
 
-Spectra asks the same question of a different kind of specification \citep{maoz2021spectra}. Its
-system and environment are boolean variables changing in steps, and a specification lists what the
-environment is assumed to do and what the system must guarantee, in a fragment of temporal logic
-called GR(1). Spectra decides whether some controller meets the guarantees against every environment
-that keeps the assumptions, and when one does, it builds that controller. Here the environment
-requests infinitely often, and the system must grant each request on the next step and grant
-infinitely often:
-
-\lstinputlisting[language={},basicstyle=\ttfamily\footnotesize]{../examples/spectra/Arbiter.spectra}
-
-\texttt{make spectra-check} runs Spectra's own command line release on it, pinned by checksum: the
-arbiter is realizable, and the same specification with a guarantee never to grant is not. The
-difference from LeanFM's game is what the system is. In Spectra it is a set of variables; in LeanFM
-it is roles of a protocol choosing among their own messages. LeanFM names the core of a conflict and
-says who defeats each criterion, draws the game on the protocol, and checks the running system's
-logs against the same requirements; Spectra synthesizes the controller, which LeanFM does not.
+Spectra asks the same question of boolean variables in GR(1) temporal logic, and builds the
+controller when one exists \citep{maoz2021spectra}; \texttt{make spectra-check} runs it on an
+arbiter. LeanFM's system is instead roles of a protocol choosing among their own messages: it names
+the core of a conflict and who defeats each criterion, and checks the running system's logs against
+the same requirements, but synthesizes no controller.
 
 \section{OpenSpec projects}
 
@@ -239,34 +215,26 @@ able to ensure a \texttt{Receipt}, or prevent it, is the role's strategy whateve
 (section~\ref{sec:atl}). A THEN that says SHOULD stays sorry,
 since a recommendation is neither an obligation nor a possibility.
 
-A deadline says two things. That the response follows is decided over the protocol, and a disproof
-is a finding, since a response that may never come cannot come in time. How soon is a matter of runs:
-proved, the requirement stays sorry, pointing at an obligation that requires the response within that
-time, which the protocol view measures over a simulated or recorded run.
-
+A deadline's response is decided over the protocol; how soon is measured over runs
+(Chapter~\ref{ch:protocol-view}).
 Before the conversation ends is the weak form of liveness: the answer comes before the run can stop,
 and a run that never stops owes nothing. Actors run until they are shut down, so this is the form
 LeanFM's own projects use. Written plainly as SHALL send, the same requirement would be the strong
 form, and an endless lobby loop disproves it.
 
-Every project under \texttt{projects/} now starts at OpenSpec, one area per protocol, each decided over
-the protocol it is named for, even in another file. Each scenario that translates is proved, with no
-findings. The rest stay sorry, as their LeanFM requirements do, and become questions, kept in each
-project's \texttt{reports/open-questions.md}, with the messages no scenario names. The two lists stay one:
-each LeanFM requirement over an area's protocol must be an OpenSpec requirement of that area by its
-sentence, and \texttt{openspec\_check} names any that is not. Written, it caught three titles shortened
-on the way. \texttt{make ears} writes this table from the same calls:
+Every project under \texttt{projects/} starts at OpenSpec, one area per protocol, each decided over
+the protocol it is named for. What does not translate becomes a question in the project's
+\texttt{reports/open-questions.md}, with the messages no scenario names: the next conversation's
+agenda. Each LeanFM requirement over an area's protocol must be an OpenSpec requirement of that area
+by its sentence, and \texttt{openspec\_check} names any that is not. \texttt{make ears} writes this
+table from the same calls:
 
-\input{generated/openspec-projects.tex} One binding
-tried on the way was wrong: no single message starts a Paxos takeover, since its second Prepare can
-come after the acceptance, and the counterexample said so.
+\input{generated/openspec-projects.tex}
 
 \subsection*{spxa, and contradictions in words}
 
-\texttt{spxa}, the command line of a spec tool also called Spectra, but unrelated to the GR(1) Spectra
-above, keeps OpenSpec's files under the directory its \texttt{.spectra.yaml} names, and
-\texttt{openspec\_check} reads them there. Before any message is
-named, it already finds one kind of conflict. Two scenarios that share a trigger, where one forbids
+\texttt{openspec\_check} also reads the OpenSpec files \texttt{spxa} keeps. Before any message is
+named, it finds one kind of conflict from the words alone. Two scenarios that share a trigger, where one forbids
 what the other requires, cannot both hold:
 \begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
 Reconnection:     WHEN the connection drops unexpectedly
@@ -297,22 +265,8 @@ written down.
 
 \subsection*{From OpenSpec to EARS}
 
-The workflow's step from OpenSpec to EARS is written by \texttt{openspec\_check} itself, so the EARS a
-person reads is exactly what LeanFM decides. For each area and each open change it answers a
-\texttt{requirements.md} as Kiro writes one, scenario $N.k$ as criterion $N.k$. A feature is written
-\texttt{WHEN `T` is sent THE SYSTEM SHALL send `R`}, and a guarantee
-\texttt{IF `T` is sent THEN THE SYSTEM SHALL NOT send `R`}: EARS says by its first word which kind a
-requirement is. A scenario that does not translate keeps its number, as a sentence saying why. That
-sentence is the next question for the person, never a guess. Read back by \texttt{kiro\_check}, every
-criterion gives its scenario's formula, and a test holds them equal.
-
-\texttt{make ears} keeps this step in each project. It writes the EARS of every area to a
-\texttt{requirements.md} under \texttt{.kiro/specs}, one folder per area, marked as written from the
-OpenSpec, and \texttt{make check} fails when one is stale. \texttt{kiro\_check} reads a feature named for
-a protocol over that protocol, as \texttt{openspec\_check} reads an area. Over the kept EARS it finds
-exactly what \texttt{openspec\_check} found over the OpenSpec.
-
-LeanFM's own \texttt{openspec/} states this feature over its MCP protocol and is checked the same way.
-Its one finding is honest, as the Kiro spec's is: a ticked task rests on a scenario about how the
-translation works, which tests show and CTL cannot.
-
+\texttt{openspec\_check} writes the EARS itself, scenario $N.k$ as criterion $N.k$, so the EARS a person
+reads is exactly what LeanFM decides; a scenario that does not translate keeps its number as a
+sentence saying why. \texttt{make ears} keeps them under \texttt{.kiro/specs}, \texttt{make check}
+fails when one is stale, and \texttt{kiro\_check} over the kept EARS finds what
+\texttt{openspec\_check} found.

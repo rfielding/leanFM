@@ -78,15 +78,9 @@ Call & Answers \\
 
 \section{How LeanFM's own code is arranged}\label{sec:code-structure}
 
-LeanFM's Lean code is drawn from its import graph, the way a protocol is drawn from its text.
-Modules group into families: \texttt{LeanFM.Session.*} is one box, and a family's tests are a box of
-their own. Each row is a sink level. Level 0 imports nothing of LeanFM, and a box on level $k$ imports
-only boxes below it, so reading upward is the order the code can be understood, tested or moved. A
-tangle would be a set of families that import each other in a cycle; \texttt{make shape-check} fails
-when one appears, and there are none. Each module also has a layer, shown by its colour: foundational
-(blue), the specification (yellow), served (green) and support. No import points from a layer to a
-later one, so the checker and the renderers take LeanFM's own specification as an argument and never
-read it; \texttt{make shape-check} fails on such an import too.
+LeanFM's code is drawn from its import graph. Each row is a sink level: a box imports only boxes
+below it, so reading upward is the order the code can be understood. \texttt{make shape-check} fails
+on a cycle between families, and on an import from a layer (the colour) to a later one.
 
 \begin{figure}[htbp]
 \centering
@@ -94,27 +88,8 @@ read it; \texttt{make shape-check} fails on such an import too.
 \caption{The whole code by sink level: families of 300 lines or more, implied arrows left out (\texttt{make structure-book}).}
 \end{figure}
 
-Drawn whole, the graph is too wide for a page, so the figures use the simplifying
-arguments of \texttt{make structure}. \texttt{--min-lines 300} hides the small families; an import
-that went through a hidden one is drawn dashed, so what reaches what is kept. \texttt{--reduce} leaves
-out every arrow that a longer path already implies. \texttt{--focus} opens one family into its modules,
-with the families it imports and the ones that import it. \texttt{--levels} keeps a band of sink
-levels, numbered as in the whole graph.
-
-\begin{lstlisting}[language={},style=tooloutput]
-make structure ARGS="--shape"                      # every family, every arrow
-make structure ARGS="--shape --reduce --min-lines 300"
-make structure ARGS="--shape --reduce --focus LeanFM.Session."
-make structure ARGS="--shape --levels 0-4"         # only the bottom five levels
-make shape                                         # tangles and levels as text
-\end{lstlisting}
-
 \begin{figure}[htbp]
 \centering
 \AccessibleFigure{The Session family opened into its modules of 400 lines or more in rows by sink level: SessionTools at the top; SessionCtl and the specification in the middle; Text and Conform and Logic below them; Global and Types near the bottom.}{\ThemedDiagramBare{width=\textwidth}{structure-shape-session}}
 \caption{The session family opened (\texttt{--focus LeanFM.Session.}): modules of 400 lines or more, named without their \texttt{Session.} prefix.}
 \end{figure}
-
-The session modules that call the CTL checker sit in their own family, \texttt{SessionCtl}, above
-\texttt{Logic}. The session language below it imports no checker, so the language and its checker
-can be read, and changed, one after the other.

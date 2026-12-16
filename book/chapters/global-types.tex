@@ -76,11 +76,8 @@ server sent a \texttt{Content-Length} that does not match the bytes:
 \ToolOutput{generated/ctl-images-size.tex}
 The \texttt{\{id\}} in the route is a path parameter. Load the document into Swagger UI
 or any OpenAPI generator and you have the server's stubs and a client, in whatever
-language those tools support. The point of this book is what the OpenAPI document
-\emph{cannot} say: that every GetImage is answered, by exactly one of these two
-responses, and nothing else. The protocol says that, and Part~\ref{part:ctl} turns it
-into CTL that can be checked. The OpenAPI document is the protocol's interface; the
-protocol is the interface plus the order.
+language those tools support. What it cannot say is the order: that every GetImage is answered
+by exactly one of these two responses. The protocol is the interface plus the order.
 
 \section{Three roles, nested choices, a secret}
 

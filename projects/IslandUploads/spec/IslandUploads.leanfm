@@ -277,6 +277,13 @@ requirements {
   "Celebrity detection runs only on a labelled image" => Process satisfies (precedes (on LabelResult) (on CelebrityRequest));
   "Translation runs only on extracted text" => Process satisfies (precedes (on ExtractResult) (on TranslateRequest));
   "Labelling and extraction run in parallel" => Process satisfies (and (possibly (and (on LabelResult) (possibly (on ExtractResult)))) (possibly (and (on ExtractResult) (possibly (on LabelResult)))));
+  "Every labelled image is looked at for a face" => Process satisfies (stronglyImplies (on LabelResult) (inevitably (or (on CelebrityRequest) (on NoFace))));
+  "Every celebrity request is answered" => Process satisfies (stronglyImplies (on CelebrityRequest) (inevitably (on CelebrityResult)));
+  "Every extraction request is answered" => Process satisfies (stronglyImplies (on ExtractRequest) (inevitably (on ExtractResult)));
+  "Every extracted text is translated or found empty" => Process satisfies (stronglyImplies (on ExtractResult) (inevitably (or (on TranslateRequest) (on NoText))));
+  "Every translation request is answered" => Process satisfies (stronglyImplies (on TranslateRequest) (inevitably (on TranslateResult)));
+  "A file is processed only after its face is decided" => Process satisfies (precedes (or (on CelebrityResult) (on NoFace)) (on Processed));
+  "A file is processed only after its text is decided" => Process satisfies (precedes (or (on TranslateResult) (on NoText)) (on Processed));
   -- the SLA, as STL over the throughput-by-load curve recovered from a busy log (spec/throughput.reduce):
   -- t is the load, in uploads in flight, and total the kB/s of every task together
   "At any load the service moves at least 15 MB/s" => signal (always (above total 15000));

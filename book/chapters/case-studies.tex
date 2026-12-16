@@ -12,22 +12,10 @@ GoServer's protocol is the composition Chapter~\ref{ch:where} described: sign-in
 person's session; listing the room's games is polled beside the lobby; a game runs as a
 session of its own; a seat belongs to both a person and a game and runs four kinds of
 request side by side.
-
-\paragraph{Threads, not products.} Played as one machine, GoServer has 58{,}152 checker nodes and
-2{,}134 typestates, with lookahead $2$. Almost all of it is interleaving: the polling branch beside
-the lobby, and the seat's child sessions. Each of those is a thread with its own place in its own
-protocol, so LeanFM checks it as 14 machines: 498 nodes and 81 typestates in all, every one
-deterministic, with lookahead $1$ in the game's own thread and $0$ in the rest (Table~\ref{tab:corpus}).
-
-\paragraph{A real log.} Two people signing in, one creating a game, both taking seats
-and moving (Chapter~\ref{ch:where}): 24 events, no session ids, seven sessions derived,
-the game a child of its creator's session, every seat and move a join of a person and
-the game. The log conforms.
-
-\paragraph{Faithfulness.} A candidate model is one flat machine, so LeanFM compares it with
-GoServer played as one machine, whose typestates are not deterministic, and decides by refinement: the protocol against itself in 1.42\,s through the server,
-and a copy whose refused sign-in falls through to the room caught in the same time, with
-the path to the difference (Chapter~\ref{ch:deciding}).
+Played as one machine it has 2{,}134 typestates; as threads, 81 in 14 machines
+(Table~\ref{tab:corpus}). A log of two people signing in, one creating a game and both playing has
+no session ids, yet its seven sessions are derived and it conforms (Chapter~\ref{ch:where}), and
+refinement catches a copy whose refused sign-in falls through to the room (Chapter~\ref{ch:deciding}).
 
 \section{IslandUploads: where the hidden state is}
 

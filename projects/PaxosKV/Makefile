@@ -14,7 +14,7 @@ DEP_dot_for := the derived views
 DEP_dot_apt := graphviz
 DEP_dot_brew := graphviz
 
-.PHONY: all check spec-check views book app-check log-check run stop browser-check clean
+.PHONY: search-proof all check spec-check views book app-check log-check run stop browser-check clean
 
 # Canonical LeanFM project check: compiles spec/Requirements.lean and
 # spec/Implementation.lean in the sandbox, validates both and the proto,
@@ -24,6 +24,8 @@ spec-check:
 	  Project.Requirements.requirements Project.Implementation.implementation
 # the leader's write handler refines a key-value store: the proof is checked by building it
 	lake build -q spec.WriteRefines
+# Paxos's voting agrees for every number of acceptors (selfhost.logic.search-to-proof)
+	lake build -q spec.Voting spec.VotingAxioms
 
 # Diagrams and SVGs derived from the requirements, written to renders/.
 views: need-views
@@ -61,3 +63,12 @@ check: need-check ears-check spec-check app-check log-check
 clean:
 	rm -rf .cache/lean renders
 	$(MAKE) -C book clean
+
+# Paxos's voting two ways (selfhost.logic.search-to-proof): search on growing instances, then the
+# proof for every instance, timed; SEARCH_LIMIT bounds the states one search lists
+SEARCH_LIMIT ?= 300000
+search-proof:
+	lake build -q voting-search spec.Voting
+	.lake/build/bin/voting-search $(SEARCH_LIMIT)
+	@start=$$(date +%s%N); lake env lean spec/Voting.lean; end=$$(date +%s%N); \
+	  echo; echo "Proof: spec/Voting.lean (theorem agreement, every number of acceptors, ballots and values) checked in $$(( (end - start) / 1000000 )) ms"

@@ -608,12 +608,18 @@ def earsOf (name : String) (tr : Translation) : String :=
     let clean := plain name
     s!"The scenario \"{clean}\" does not go into EARS yet: {plain tr.why}"
 
+/-- A scenario measured by a signal claim, not ordered by messages (selfhost.requirements.openspec.measured). -/
+def measuredLine (sname claim : String) : String :=
+  s!"The scenario \"{sname.trimAscii.toString}\" is measured: {claim} holds over measured values (check_signal)"
+
 /-- A requirements.md, as Kiro writes one, for these requirements' scenarios: requirement N's scenario k
 is criterion N.k. `scenarios` gives each requirement's name and its scenarios (name and steps). -/
 def requirementsMd (title intro : String) (messages : List String)
-    (reqs : List (String × List (String × List String))) : String :=
+    (reqs : List (String × List (String × List String))) (measured : List (String × String) := []) : String :=
   let reqText := reqs.zipIdx.map fun ((name, scs), i) =>
-    let crit := scs.zipIdx.map fun ((sname, steps), k) => s!"{k + 1}. {earsOf sname (translateScenario messages steps)}"
+    let crit := scs.zipIdx.map fun ((sname, steps), k) => s!"{k + 1}. " ++ match measured.lookup name with
+      | some claim => measuredLine sname claim
+      | none => earsOf sname (translateScenario messages steps)
     s!"### Requirement {i + 1}: {name.replace "\n" " "}\n\n#### Acceptance Criteria\n\n" ++ "\n".intercalate crit
   s!"# Requirements Document\n\n## Introduction\n\n{title}: {intro}\n\n## Requirements\n\n" ++ "\n\n".intercalate reqText ++ "\n"
 
@@ -623,8 +629,9 @@ def earsMark (area : String) : String :=
 
 /-- An OpenSpec area's kept EARS, as make ears writes it and project_init starts it: the mark, then the
 requirements.md of its scenarios. -/
-def keptEars (area : String) (messages : List String) (reqs : List (String × List (String × List String))) : String :=
+def keptEars (area : String) (messages : List String) (reqs : List (String × List (String × List String)))
+    (measured : List (String × String) := []) : String :=
   earsMark area ++ requirementsMd area
-    s!"the requirements of OpenSpec area {area} restated in EARS by openspec_check, scenario N.k as criterion N.k" messages reqs
+    s!"the requirements of OpenSpec area {area} restated in EARS by openspec_check, scenario N.k as criterion N.k" messages reqs measured
 
 end LeanFM.Ears

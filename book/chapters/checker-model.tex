@@ -23,12 +23,6 @@ in every future & $\inevitably p$ & $\always p$ \\
 $\possibly p$: the rules allow a future in which $p$ holds. $\inevitably p$: every future
 leads to $p$. $\someAlways p$: some future keeps $p$ forever. $\always p$: from now on $p$
 holds on every path; you can never find it false.
-
-There is no other state to talk about. The only state is the protocol's own: where the
-conversation is, and that shows up only in the messages, the one just delivered and
-whether the conversation may stop. No variable, counter or field of any implementation
-appears in a formula. That keeps every formula a requirement: it says what may be seen on
-the wire, and leaves how to build it to whoever builds it.
 This chapter shows where the futures come from (a protocol), defines the whole language by
 one recursive function, and checks a formula by filling in a truth table, with a loop short
 enough to write in any language.
@@ -443,20 +437,3 @@ minimum, kept in a queue that each reading enters and leaves once, so a claim co
 $O(\text{words} \times \text{readings})$. These are the requirements Signal Temporal Logic
 writes, said in the same plain words as the rest of this chapter.
 
-\section{Where the CTL comes from}
-
-Most of the CTL in a project is never written by hand.
-\begin{itemize}
-\item \textbf{From protocols:} every protocol yields its transition table, as above.
-\item \textbf{From requirements:} a requirements map adds formulas no diagram shows
-  (Chapter~\ref{ch:lists}), such as
-\begin{lstlisting}[language=Lisp,basicstyle=\ttfamily\footnotesize]
-(leadsTo (on Pay) (on Charge))
-(always (implies (on SoldOut) (never (on Charge))))
-\end{lstlisting}
-\item \textbf{From prose:} a requirement with no formula yet is \texttt{sorry}, counted and
-  warned about, the way Lean treats an unfinished proof, until someone gives it CTL.
-\item \textbf{From deployments:} a deployment graph places each role and is checked for
-  links that cross a hostile network or a partition (Chapter~\ref{ch:lists}); those checks
-  are structural today, not CTL.
-\end{itemize}

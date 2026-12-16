@@ -161,8 +161,7 @@ read from. An SLA written over this curve must name that boundary.
 
 \section{A run's timeline}
 
-The protocol view draws a simulated run as a timeline: a row per role, and a bar for each message
-from the start of its service to its finish, after a thin line while it waited. Here LeanFM's own
+Here LeanFM's own
 conversation runs at seven sessions a second, with the disk reads given the service times
 Chapter~\ref{ch:protocol-view} measured, so the disk's row is the busy one.
 
@@ -174,8 +173,7 @@ Chapter~\ref{ch:protocol-view} measured, so the disk's row is the busy one.
 \caption{A simulated run's timeline, drawn by \texttt{protocol\_view}.}
 \end{figure}
 
-The same call draws the run's load curve: the same sessions at 20 to 120 percent of the capacity,
-the 95th percentile latency against the offered rate.
+The same call draws the run's load curve.
 
 \begin{figure}[ht]
 \centering

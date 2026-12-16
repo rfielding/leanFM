@@ -499,18 +499,13 @@ the state, and the messages show it, so a log is enough to know it.
 Observed behaviour is messier than one process's
 state, because conversations fork into child conversations that run at once and later join
 again, and the logic is built for exactly that (Chapter~\ref{ch:where}).
-
 It follows that systems with identical observable behaviour are indistinguishable: a claim
 true of one is true of the other, however differently they are built (Chapter~\ref{ch:checker}).
 Identical here means the same messages \emph{and} the same choices still open at every
 moment, so a system that decides early is told apart from one that decides late, even when
-their logs could be the same (Chapter~\ref{ch:deciding}). That is what makes a port
-safe. To move a program from Rust to Zig, go through the specification: port from Rust to
-the protocol and its claims, checked against the Rust program's logs, then from the
-specification to Zig, checked against the same claims. When both pass, nothing observable
-can tell the two programs apart, though they share no code. In return, every
-claim is a requirement anyone can check against a real log, and how to build the system is
-left to whoever builds it.
+their logs could be the same (Chapter~\ref{ch:deciding}). That makes a port safe: port from
+Rust to the specification, checked against Rust's logs, then to Zig, checked against the same
+claims, and nothing observable can tell the two apart.
 
 \section*{Two costs}
 

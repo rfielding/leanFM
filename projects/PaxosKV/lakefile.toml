@@ -12,4 +12,9 @@ path = "../.."
 
 [[lean_lib]]
 name = "PaxosKVSpec"
-roots = ["spec.Requirements", "spec.WriteRefines", "spec.WriteTrace"]
+roots = ["spec.Requirements", "spec.WriteRefines", "spec.WriteTrace", "spec.Voting", "spec.VotingAxioms"]
+
+# make search-proof: Paxos's voting searched on growing instances beside its proof, compiled (selfhost.logic.search-to-proof)
+[[lean_exe]]
+name = "voting-search"
+root = "spec.VotingSearch"
