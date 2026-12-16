@@ -2,7 +2,7 @@
 output in the double gray rule), the links card, Piper narration, ffmpeg assembly, and the check that the
 video's first frame is its title card, never black. A video's produce.py adds its scenes with @scene and
 calls assemble(OUT, WORK)."""
-import hashlib, json, os, subprocess, sys, wave
+import hashlib, json, os, re, subprocess, sys, wave
 from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import channel  # noqa: E402  the channel's rules (selfhost.video.channel)
@@ -84,25 +84,54 @@ def tts(s, path):
     paragraphs (selfhost.video.channel). Answers the length in seconds."""
     return tts_parts(s, path)[0]
 
+# the narrator, channel.py's unless the episode's episode.json names its own (assemble sets it)
+NARRATOR = {}
+
+def pause(kind):
+    """The silence after a sentence, a paragraph or a chapter, in seconds: channel.py's, unless the
+    episode's narrator names its own (sentence_pause, paragraph_pause, chapter_pause, lead)."""
+    default = {"sentence": channel.SENTENCE_PAUSE, "paragraph": channel.PARAGRAPH_PAUSE,
+               "chapter": channel.SECTION_PAUSE, "lead": 0.6}[kind]
+    return float(NARRATOR.get(f"{kind}_pause", default))
+
+# the sentences of the last tts_parts, as (start, end, written text) within its wav, when the
+# episode shows its narration as subtitles (episode.json "subtitles")
+CUES = []
+
+def sentences(para):
+    return [x for x in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", para) if x.strip()]
+
+def voiced(text, out):
+    """One piece of narration through Piper, then the narrator's pitch and filter."""
+    run([PIPER, "--model", VOICE, "--length_scale", str(NARRATOR.get("length_scale", channel.LENGTH_SCALE)), "--sentence_silence", str(pause("sentence")),
+         "--output_file", out + ".raw.wav"], input=channel.spoken(text).encode(), stderr=subprocess.DEVNULL)
+    # lowered in pitch, its length kept (channel.PITCH)
+    run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", out + ".raw.wav", "-af",
+         f"rubberband=pitch={NARRATOR.get('pitch', channel.PITCH)}" + (f",{NARRATOR['filter']}" if NARRATOR.get("filter") else ""), out])
+    os.remove(out + ".raw.wav")
+
 def tts_parts(s, path):
-    """tts, answering the length and each paragraph's share of it (its speech and the pause after it)."""
+    """tts, answering the length and each paragraph's share of it (its speech and the pause after it).
+    With subtitles each sentence is voiced alone, the same pause after it, and its time kept in CUES."""
     paras = channel.paragraphs(s)
     frames, params, shares = b"", None, []
+    CUES.clear()
     for k, para in enumerate(paras):
-        part = f"{path}.{k}.wav"
-        run([PIPER, "--model", VOICE, "--length_scale", channel.LENGTH_SCALE, "--sentence_silence", str(channel.SENTENCE_PAUSE),
-             "--output_file", part + ".raw.wav"], input=channel.spoken(para).encode(), stderr=subprocess.DEVNULL)
-        # lowered in pitch, its length kept (channel.PITCH)
-        run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", part + ".raw.wav", "-af", f"rubberband=pitch={channel.PITCH}", part])
-        os.remove(part + ".raw.wav")
-        with wave.open(part) as w:
-            params = params or w.getparams()
-            frames += w.readframes(w.getnframes())
-            share = w.getnframes() / w.getframerate()
-        os.remove(part)
+        share = 0.0
+        for m, piece in enumerate(sentences(para) if NARRATOR.get("subtitles") else [para]):
+            part = f"{path}.{k}.{m}.wav"
+            voiced(piece, part)
+            with wave.open(part) as w:
+                params = params or w.getparams()
+                at = len(frames) / (params.sampwidth * params.nchannels) / params.framerate
+                frames += w.readframes(w.getnframes())
+                secs = w.getnframes() / w.getframerate()
+            os.remove(part)
+            share += secs
+            CUES.append((at, at + max(0.3, secs - pause("sentence")), piece))
         if k + 1 < len(paras):
-            frames += b"\x00" * int(params.framerate * channel.PARAGRAPH_PAUSE) * params.sampwidth * params.nchannels
-            share += int(params.framerate * channel.PARAGRAPH_PAUSE) / params.framerate
+            frames += b"\x00" * int(params.framerate * pause("paragraph")) * params.sampwidth * params.nchannels
+            share += int(params.framerate * pause("paragraph")) / params.framerate
         shares.append(share)
     with wave.open(path, "wb") as w:
         w.setparams(params); w.writeframes(frames)
@@ -112,7 +141,7 @@ def frame_clip(frames, shares, secs, fade, mp4):
     """A moving scene: frames are (png, paragraph) or (png, paragraph, weight); each paragraph's time
     (the lead before the first, the tail after the last) is shared among its frames by weight, so a
     picture is on screen while its paragraph is spoken."""
-    starts, t = [], LEAD
+    starts, t = [], pause("lead")
     for k, sh in enumerate(shares):
         starts.append(0.0 if k == 0 else t); t += sh
     ends = starts[1:] + [secs]
@@ -134,7 +163,6 @@ def frame_clip(frames, shares, secs, fade, mp4):
          "-vf", f"fps={FPS},{fade}", "-t", f"{secs:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "20", mp4])
 
 # a scene ends with the section pause, so sections are heard apart
-LEAD, TAIL = 0.6, channel.SECTION_PAUSE
 
 def references_scene(ep):
     """The last scene of an episode: the book sections, the source files and the bibliography it
@@ -160,9 +188,11 @@ def assemble(OUT, WORK):
     # an episode of the channel ends with its references, and its build writes its YouTube metadata
     ep_dir = os.path.dirname(os.path.abspath(WORK))
     ep = channel.load_episode(ep_dir) if os.path.exists(os.path.join(ep_dir, "episode.json")) else None
+    if ep and ep.get("narrator"):
+        NARRATOR.update(ep["narrator"])
     if ep and not any(i == "references" for i, _, _ in scenes):
         scenes.append(references_scene(ep)); chapter_names["references"] = "References"
-    parts, voice_at, t, chapters, timed = [], [], 0.0, [], []
+    parts, voice_at, t, chapters, timed, cues = [], [], 0.0, [], [], []
     for id, narration, fn in scenes:
         png = os.path.join(WORK, f"{id}.png")
         if only:
@@ -171,7 +201,7 @@ def assemble(OUT, WORK):
         frames = fn(png)  # None for a still card, or the frames of a moving scene (frame_clip)
         wav = os.path.join(WORK, f"{id}.wav"); mp4 = os.path.join(WORK, f"{id}.mp4")
         spoken, shares = tts_parts(narration.replace("_", " "), wav)
-        secs = LEAD + spoken + TAIL
+        secs = pause("lead") + spoken + pause("chapter")
         fade_in = "" if not parts else "fade=t=in:st=0:d=0.4,"
         fade = f"{fade_in}fade=t=out:st={secs - 0.4:.3f}:d=0.4,format=yuv420p"
         if frames:
@@ -182,7 +212,8 @@ def assemble(OUT, WORK):
         name = "Introduction" if not chapters else chapter_names.get(id, id)
         if not chapters or chapters[-1][1] != name:  # scenes of one chapter share its entry
             chapters.append((t, name))
-        voice_at.append((wav, t + LEAD)); parts.append(mp4)
+        voice_at.append((wav, t + pause("lead"))); parts.append(mp4)
+        cues += [{"start": t + pause("lead") + s0, "end": t + pause("lead") + s1, "text": txt} for s0, s1, txt in CUES]
         timed.append({"id": id, "start": round(t, 3), "secs": round(secs, 3), "narration": narration.replace("_", " "),
                       "spoken": channel.spoken(narration.replace("_", " "))})
         t += secs
@@ -211,6 +242,16 @@ def assemble(OUT, WORK):
     if bright < 0.002 or diff > 6:
         sys.exit(f"the video's first frame is not the title card (bright pixels {bright:.3f}, difference {diff:.1f}): {first}")
     print(f"first frame is the title card (bright pixels {bright:.1%}, mean difference {diff:.1f})")
+    if ep and ep.get("music"):
+        music(OUT, ep["music"], t, WORK)
+    if NARRATOR.get("subtitles"):
+        # the "Synthetic, but sound" look: the picture above, the narration in an Apple IIe band below
+        import subtitles
+        banded = os.path.join(WORK, "banded.mp4")
+        n = subtitles.band(OUT, cues, banded, os.path.join(WORK, "subtitles"))
+        os.replace(banded, OUT)
+        json.dump(cues, open(os.path.join(WORK, "subtitles.json"), "w"), indent=1, ensure_ascii=False)
+        print(f"{n} subtitle cards in a {subtitles.COLS}-column dot-matrix band")
     print(f"wrote {OUT} ({t / 60:.1f} min)")
     if ep:
         meta = channel.youtube_metadata(ep, chapters)
@@ -218,6 +259,30 @@ def assemble(OUT, WORK):
         out = os.path.splitext(OUT)[0] + ".youtube.json"
         json.dump(meta, open(out, "w"), indent=1)
         print(f"wrote {out}")
+
+
+def music(OUT, m, secs, WORK):
+    """An episode's background music (episode.json "music"): a Maqam session (.mq) rendered offline by
+    the Maqam engine, enough cycles to cover the video, kept low under the narration and lowered
+    further while the narrator speaks (sidechain ducking), faded out at the end."""
+    engine, session = os.path.join(ROOT, m["engine"]), os.path.join(ROOT, m["session"])
+    if not os.access(engine, os.X_OK):
+        sys.exit(f"{engine} is not built: make -C {os.path.dirname(os.path.dirname(os.path.dirname(engine)))} build")
+    wav = os.path.join(WORK, "music.wav")
+    cycles = int(secs // float(m["cycle_seconds"])) + 1
+    run([engine, "--render", session, "--cycles", str(cycles), "--rate", "48000", "--wav", wav],
+        stdout=subprocess.DEVNULL)
+    mixed = os.path.join(WORK, "with-music.mp4")
+    fade = float(m.get("fade_seconds", 6))
+    graph = (f"[0:a]asplit=2[v][key];[1:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{secs:.3f},"
+             f"volume={m.get('volume', 0.2)},afade=t=in:st=0:d=2,afade=t=out:st={max(0, secs - fade):.3f}:d={fade}[bed];"
+             f"[bed][key]sidechaincompress=threshold=0.02:ratio=6:attack=30:release=500[duck];"
+             f"[v][duck]amix=inputs=2:normalize=0,alimiter=limit=0.95[a]")
+    run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", OUT, "-i", wav, "-filter_complex", graph,
+         "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+         "-t", f"{secs:.3f}", mixed])
+    os.replace(mixed, OUT)
+    print(f"music: {m['session']}, {cycles} cycles, under the narration")
 
 
 def hide_root(s):

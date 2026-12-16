@@ -340,6 +340,17 @@ video-lean-programming: needs-videos needs-tla build
 	$(VIDEO_PYTHON) video/lean-programming/produce.py
 	$(LISTEN_SCOPE) $(VIDEO_PYTHON) video/listen.py video/lean-programming
 
+# Lean over TLA+ (video/search-to-proof): PaxosKV's voting in TLA+ and Lean, TLC beside Lean's search on the
+# same instances, Houdini, the assistant's first draft and Lean's errors, and the proof for every size
+# (selfhost.video.search-to-proof)
+.PHONY: video-search-to-proof
+video-search-to-proof: needs-videos needs-tla build
+	lake -d projects/PaxosKV build -q voting-search spec.Voting spec.VotingAxioms
+	$(MAKE) -C projects/Maqam/impl/zig/source build
+	python3 video/search-to-proof/capture.py
+	$(VIDEO_PYTHON) video/search-to-proof/produce.py
+	$(LISTEN_SCOPE) $(VIDEO_PYTHON) video/listen.py video/search-to-proof
+
 # The book in an hour (video/book-summary): every chapter of LeanFM's book in order, its own figures and
 # passages, and the answers it prints asked again of LeanFM during the capture.
 .PHONY: video-book-summary

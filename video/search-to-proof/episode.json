@@ -1,0 +1,51 @@
+{
+  "video": "search-to-proof.mp4",
+  "title": "Synthetic, but sound — 04: Lean over TLA+, search becomes proof",
+  "summary": "Synthetic, but sound, episode four. TLC lists every state of one small instance, and the count multiplies with every acceptor and ballot. Lean proves a property once for every instance, and an assistant now writes the proofs while Lean checks each step. On the voting at the heart of Paxos, the same model is written in TLA+ and in Lean; TLC and Lean's search count the same states on every instance run, growing from 472 to over a million. A mechanical search is always possible and needs no insight; the problem is trimming the search space, and an inductive invariant trims it to four goals for every size. Houdini picks that invariant from candidates, and without one part of it drops Agreement by a counterexample to induction the search never reached. Lean states the four goals, Claude's first draft of the proof fails with Lean's errors shown, the final proof of agreement checks in under a second for any number of acceptors, and it rests only on Lean's standard axioms. It ends with what is not covered. Every number shown comes from a real run.",
+  "book": [
+    "ch:bottom"
+  ],
+  "code": [
+    "projects/PaxosKV/spec/tla/Voting.tla",
+    "projects/PaxosKV/spec/Voting.lean",
+    "projects/PaxosKV/spec/VotingSearch.lean",
+    "projects/PaxosKV/spec/VotingAxioms.lean",
+    "LeanFM/Inductive.lean",
+    "video/search-to-proof/drafts/Voting.lean",
+    "video/search-to-proof/drafts/Obligations.lean"
+  ],
+  "bibliography": [
+    "lamport2002specifying",
+    "leanfmrepo"
+  ],
+  "tags": [
+    "Lean 4",
+    "TLA+",
+    "TLC",
+    "model checking",
+    "inductive invariant",
+    "Houdini",
+    "Paxos",
+    "formal methods",
+    "theorem proving",
+    "Claude",
+    "LeanFM"
+  ],
+  "narrator": {
+    "pitch": "0.66",
+    "length_scale": "1.2",
+    "filter": "lowshelf=g=3:f=150,equalizer=f=1200:t=q:w=1:g=5,equalizer=f=3000:t=q:w=1.2:g=5,lowpass=f=7000,aecho=0.8:0.6:9|17:0.25|0.12,volume=1.4,alimiter=limit=0.95",
+    "subtitles": true,
+    "sentence_pause": "0.8",
+    "paragraph_pause": "1.8",
+    "chapter_pause": "3.0",
+    "lead_pause": "1.0"
+  },
+  "music": {
+    "session": "projects/Maqam/impl/zig/source/meshuggah.mq",
+    "engine": "projects/Maqam/impl/zig/source/zig-out/bin/maqam-live",
+    "cycle_seconds": "240",
+    "volume": "0.18",
+    "fade_seconds": "6"
+  }
+}

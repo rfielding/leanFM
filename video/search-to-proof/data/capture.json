@@ -1,0 +1,364 @@
+{
+ "tla": {
+  "Init ==": [
+   "Init == /\\ maxBal = [a \\in Acc |-> 0]",
+   "        /\\ votes = [a \\in Acc |-> [b \\in Bal |-> None]]"
+  ],
+  "Promise(a, b) ==": [
+   "Promise(a, b) == /\\ maxBal[a] < b",
+   "                 /\\ maxBal' = [maxBal EXCEPT ![a] = b]",
+   "                 /\\ UNCHANGED votes"
+  ],
+  "Vote(a, b, v) ==": [
+   "Vote(a, b, v) == /\\ maxBal[a] <= b",
+   "                 /\\ votes[a][b] = None",
+   "                 /\\ OneValue(b, v)",
+   "                 /\\ SafeAt(b, v)",
+   "                 /\\ votes' = [votes EXCEPT ![a][b] = v]",
+   "                 /\\ maxBal' = [maxBal EXCEPT ![a] = b]"
+  ],
+  "Next ==": [
+   "Next == \\E a \\in Acc, b \\in Bal : Promise(a, b) \\/ \\E v \\in Val : Vote(a, b, v)"
+  ],
+  "ChosenAt(b, v) ==": [
+   "ChosenAt(b, v) == IsQ({a \\in Acc : votes[a][b] = v})",
+   "Agreement == \\A b1, b2 \\in Bal, v1, v2 \\in Val : ChosenAt(b1, v1) /\\ ChosenAt(b2, v2) => v1 = v2"
+  ],
+  "Good": [
+   "\\* a voted v at c, or did not vote there and never will",
+   "Good(c, v) == {a \\in Acc : votes[a][c] = v \\/ (votes[a][c] = None /\\ c < maxBal[a])}",
+   "SafeAt(b, v) == \\A c \\in 0..(b - 1) : IsQ(Good(c, v))",
+   "OneValue(b, v) == \\A a \\in Acc : votes[a][b] \\in {None, v}"
+  ]
+ },
+ "lean": {
+  "structure St": [
+   "structure St (n : Nat) where",
+   "  maxBal : Fin n \u2192 Nat",
+   "  votes : Fin n \u2192 Nat \u2192 Option Nat"
+  ],
+  "def promise": [
+   "def promise (s : St n) (a : Fin n) (b : Nat) : St n :=",
+   "  { s with maxBal := fun x => if x = a then b else s.maxBal x }"
+  ],
+  "def canPromise": [
+   "def canPromise (s : St n) (a : Fin n) (b : Nat) : Bool := decide (s.maxBal a < b)"
+  ],
+  "def vote": [
+   "def vote (s : St n) (a : Fin n) (b v : Nat) : St n :=",
+   "  { maxBal := fun x => if x = a then b else s.maxBal x",
+   "    votes := fun x c => if x = a \u2227 c = b then some v else s.votes x c }"
+  ],
+  "def canVote": [
+   "def canVote (s : St n) (a : Fin n) (b v : Nat) : Bool :=",
+   "  decide (s.maxBal a \u2264 b) && s.votes a b == none && oneValue s b v && safeAt s b v"
+  ],
+  "inductive Next": [
+   "inductive Next : St n \u2192 St n \u2192 Prop",
+   "  | promise (s : St n) (a : Fin n) (b : Nat) : canPromise s a b = true \u2192 Next s (promise s a b)",
+   "  | vote (s : St n) (a : Fin n) (b v : Nat) : canVote s a b v = true \u2192 Next s (vote s a b v)"
+  ],
+  "structure Inv": [
+   "structure Inv (s : St n) : Prop where",
+   "  oneValuePerBallot : \u2200 a1 a2 b v w, s.votes a1 b = some v \u2192 s.votes a2 b = some w \u2192 v = w",
+   "  votesSafe : \u2200 a b v, s.votes a b = some v \u2192 safeAt s b v = true"
+  ],
+  "theorem agreement": [
+   "theorem agreement {s : St n} (h : Reachable n s) {b b' v w : Nat}",
+   "    (hv : chosenAt s b v = true) (hw : chosenAt s b' w = true) : v = w :=",
+   "  consistent (inv_reachable h) hv hw"
+  ],
+  "theorem search_reachable": [
+   "theorem search_reachable (B V : Nat) {s : St n} (h : (search n B V).toSpec.Reachable s) : Reachable n s := by",
+   "  induction h with",
+   "  | init hi => simp [search, LeanFM.Inductive.Search.toSpec] at hi; subst hi; exact .init",
+   "  | step _ hn ih =>",
+   "    obtain \u27e8act, ha, ht\u27e9 := hn",
+   "    exact .step ih (search_sound B V act ha _ _ ht)"
+  ],
+  "def good": [
+   "def good (s : St n) (c v : Nat) (a : Fin n) : Bool :=",
+   "  s.votes a c == some v || (s.votes a c == none && decide (c < s.maxBal a))"
+  ],
+  "def safeAt": [
+   "def safeAt (s : St n) (b v : Nat) : Bool := (List.range b).all fun c => isQ n (good s c v)"
+  ]
+ },
+ "invariant": [
+  "theorem invariant (S : Search \u03c3) (inv : \u03c3 \u2192 Prop) (hinit : \u2200 s \u2208 S.init, inv s)",
+  "    (hstep : \u2200 a \u2208 S.actions, \u2200 s, inv s \u2192 \u2200 t \u2208 a.2 s, inv t) :",
+  "    \u2200 s, S.toSpec.Reachable s \u2192 inv s := by",
+  "  intro s h",
+  "  induction h with",
+  "  | init hi => exact hinit _ hi",
+  "  | step _ hn ih =>",
+  "    obtain \u27e8a, ha, ht\u27e9 := hn",
+  "    exact hstep a ha _ ih _ ht"
+ ],
+ "runs": [
+  {
+   "n": 3,
+   "b": 2,
+   "v": 2,
+   "generated": 1525,
+   "distinct": 472,
+   "ms": 684,
+   "line": "1525 states generated, 472 distinct states found, 0 states left on queue",
+   "lean": {
+    "states": 472,
+    "limited": false,
+    "transitions": 1524,
+    "depth": 6,
+    "ms": 3,
+    "broken": false
+   }
+  },
+  {
+   "n": 3,
+   "b": 3,
+   "v": 2,
+   "generated": 28072,
+   "distinct": 6853,
+   "ms": 737,
+   "line": "28072 states generated, 6853 distinct states found, 0 states left on queue",
+   "lean": {
+    "states": 6853,
+    "limited": false,
+    "transitions": 28071,
+    "depth": 9,
+    "ms": 79,
+    "broken": false
+   }
+  },
+  {
+   "n": 3,
+   "b": 3,
+   "v": 3,
+   "generated": 53101,
+   "distinct": 13506,
+   "ms": 876,
+   "line": "53101 states generated, 13506 distinct states found, 0 states left on queue",
+   "lean": {
+    "states": 13506,
+    "limited": false,
+    "transitions": 53100,
+    "depth": 9,
+    "ms": 213,
+    "broken": false
+   }
+  },
+  {
+   "n": 3,
+   "b": 4,
+   "v": 2,
+   "generated": 356311,
+   "distinct": 76892,
+   "ms": 1519,
+   "line": "356311 states generated, 76892 distinct states found, 0 states left on queue",
+   "lean": {
+    "states": 76892,
+    "limited": false,
+    "transitions": 356310,
+    "depth": 12,
+    "ms": 1371,
+    "broken": false
+   }
+  },
+  {
+   "n": 4,
+   "b": 3,
+   "v": 2,
+   "generated": 381293,
+   "distinct": 73935,
+   "ms": 1284,
+   "line": "381293 states generated, 73935 distinct states found, 0 states left on queue",
+   "lean": {
+    "states": 73935,
+    "limited": false,
+    "transitions": 381292,
+    "depth": 12,
+    "ms": 1175,
+    "broken": false
+   }
+  },
+  {
+   "n": 5,
+   "b": 3,
+   "v": 2,
+   "generated": 10176306,
+   "distinct": 1424805,
+   "ms": 12570,
+   "line": "10176306 states generated, 1424805 distinct states found, 0 states left on queue",
+   "lean": {
+    "states": 300000,
+    "limited": true,
+    "transitions": 1240939,
+    "depth": 7,
+    "ms": 4563,
+    "broken": false
+   }
+  },
+  {
+   "n": 3,
+   "b": 5,
+   "v": 2,
+   "generated": 3827695,
+   "distinct": 767879,
+   "ms": 9638,
+   "line": "3827695 states generated, 767879 distinct states found, 0 states left on queue",
+   "lean": null
+  }
+ ],
+ "houdini": [
+  {
+   "head": "Houdini: 3 acceptors, 2 ballots, 2 values; 472 reached, 5832 in the domain, 12 ms",
+   "kept": [
+    "OneValuePerBallot",
+    "VotesSafe",
+    "VoteAtOrBelowMaxBal",
+    "Agreement"
+   ],
+   "dropped": [
+    "dropped OneVoterPerBallot: false in reached state 0:0,-;0:0,-;0:-,-",
+    "dropped NothingChosen: false in reached state 0:0,-;0:0,-;0:-,-",
+    "dropped OnlyValueZero: false in reached state 0:1,-;0:-,-;0:-,-"
+   ]
+  },
+  {
+   "head": "Houdini without VotesSafe: 3 acceptors, 2 ballots, 2 values; 472 reached, 5832 in the domain, 10 ms",
+   "kept": [
+    "OneValuePerBallot",
+    "VoteAtOrBelowMaxBal"
+   ],
+   "dropped": [
+    "dropped OneVoterPerBallot: false in reached state 0:0,-;0:0,-;0:-,-",
+    "dropped NothingChosen: false in reached state 0:0,-;0:0,-;0:-,-",
+    "dropped OnlyValueZero: false in reached state 0:1,-;0:-,-;0:-,-",
+    "dropped Agreement: CTI 1:1,0;1:-,0;0:-,- --Vote--> 1:1,0;1:-,0;0:1,- (not reached by search)"
+   ]
+  }
+ ],
+ "printed": [
+  "Search, as TLC does it: every reachable state listed, Agreement checked in each (a state is acceptor maxBal:votes by ballot, - for none)",
+  "  3 acceptors, 2 ballots, 2 values: 472 states, 1524 transitions, depth 6, 3 ms",
+  "  3 acceptors, 3 ballots, 2 values: 6853 states, 28071 transitions, depth 9, 79 ms",
+  "  3 acceptors, 3 ballots, 3 values: 13506 states, 53100 transitions, depth 9, 213 ms",
+  "  3 acceptors, 4 ballots, 2 values: 76892 states, 356310 transitions, depth 12, 1371 ms",
+  "  4 acceptors, 3 ballots, 2 values: 73935 states, 381292 transitions, depth 12, 1175 ms",
+  "  5 acceptors, 3 ballots, 2 values: 300000+ (stopped at the limit) states, 1240939 transitions, depth 7, 4563 ms",
+  "",
+  "Houdini: 3 acceptors, 2 ballots, 2 values; 472 reached, 5832 in the domain, 12 ms",
+  "  kept: OneValuePerBallot, VotesSafe, VoteAtOrBelowMaxBal, Agreement",
+  "  dropped OneVoterPerBallot: false in reached state 0:0,-;0:0,-;0:-,-",
+  "  dropped NothingChosen: false in reached state 0:0,-;0:0,-;0:-,-",
+  "  dropped OnlyValueZero: false in reached state 0:1,-;0:-,-;0:-,-",
+  "Houdini without VotesSafe: 3 acceptors, 2 ballots, 2 values; 472 reached, 5832 in the domain, 10 ms",
+  "  kept: OneValuePerBallot, VoteAtOrBelowMaxBal",
+  "  dropped OneVoterPerBallot: false in reached state 0:0,-;0:0,-;0:-,-",
+  "  dropped NothingChosen: false in reached state 0:0,-;0:0,-;0:-,-",
+  "  dropped OnlyValueZero: false in reached state 0:1,-;0:-,-;0:-,-",
+  "  dropped Agreement: CTI 1:1,0;1:-,0;0:-,- --Vote--> 1:1,0;1:-,0;0:1,- (not reached by search)"
+ ],
+ "draft": {
+  "errors": [
+   {
+    "line": 52,
+    "text": "omega could not prove the goal:"
+   },
+   {
+    "line": 62,
+    "text": "omega could not prove the goal:"
+   },
+   {
+    "line": 146,
+    "text": "omega could not prove the goal:"
+   },
+   {
+    "line": 147,
+    "text": "Type mismatch"
+   },
+   {
+    "line": 170,
+    "text": "omega could not prove the goal:"
+   },
+   {
+    "line": 172,
+    "text": "Type mismatch"
+   },
+   {
+    "line": 180,
+    "text": "Too many variable names provided at alternative `promise`: 4 provided, but 3 expected"
+   },
+   {
+    "line": 182,
+    "text": "Application type mismatch: The argument"
+   },
+   {
+    "line": 182,
+    "text": "Unknown identifier `hb`"
+   },
+   {
+    "line": 183,
+    "text": "Too many variable names provided at alternative `vote`: 5 provided, but 4 expected"
+   },
+   {
+    "line": 184,
+    "text": "Unknown identifier `hv`"
+   }
+  ],
+  "lines": 243
+ },
+ "obligations": {
+  "cases": [
+   "case promise.oneValuePerBallot",
+   "case promise.votesSafe",
+   "case vote.oneValuePerBallot",
+   "case vote.votesSafe"
+  ],
+  "goals": [
+   "unsolved goals",
+   "case promise.oneValuePerBallot",
+   "s : St 3",
+   "hi : PaxosKV.Voting.Inv s",
+   "a\u271d\u00b9 : Fin 3",
+   "b\u271d : Nat",
+   "a\u271d : canPromise s a\u271d\u00b9 b\u271d = true",
+   "\u22a2 \u2200 (a1 a2 : Fin 3) (b v w : Nat),",
+   "    (promise s a\u271d\u00b9 b\u271d).votes a1 b = some v \u2192 (promise s a\u271d\u00b9 b\u271d).votes a2 b = some w \u2192 v = w",
+   "",
+   "case promise.votesSafe",
+   "s : St 3",
+   "hi : PaxosKV.Voting.Inv s",
+   "a\u271d\u00b9 : Fin 3",
+   "b\u271d : Nat",
+   "a\u271d : canPromise s a\u271d\u00b9 b\u271d = true",
+   "\u22a2 \u2200 (a : Fin 3) (b v : Nat), (promise s a\u271d\u00b9 b\u271d).votes a b = some v \u2192 safeAt (promise s a\u271d\u00b9 b\u271d) b v = true",
+   "",
+   "case vote.oneValuePerBallot",
+   "s : St 3",
+   "hi : PaxosKV.Voting.Inv s",
+   "a\u271d\u00b9 : Fin 3",
+   "b\u271d v\u271d : Nat",
+   "a\u271d : canVote s a\u271d\u00b9 b\u271d v\u271d = true",
+   "\u22a2 \u2200 (a1 a2 : Fin 3) (b v w : Nat),",
+   "    (vote s a\u271d\u00b9 b\u271d v\u271d).votes a1 b = some v \u2192 (vote s a\u271d\u00b9 b\u271d v\u271d).votes a2 b = some w \u2192 v = w",
+   "",
+   "case vote.votesSafe",
+   "s : St 3",
+   "hi : PaxosKV.Voting.Inv s",
+   "a\u271d\u00b9 : Fin 3",
+   "b\u271d v\u271d : Nat",
+   "a\u271d : canVote s a\u271d\u00b9 b\u271d v\u271d = true",
+   "\u22a2 \u2200 (a : Fin 3) (b v : Nat), (vote s a\u271d\u00b9 b\u271d v\u271d).votes a b = some v \u2192 safeAt (vote s a\u271d\u00b9 b\u271d v\u271d) b v = true"
+  ]
+ },
+ "final": {
+  "lines": 337,
+  "errors": 0,
+  "proof_ms": 367
+ },
+ "axioms": [
+  "'PaxosKV.Voting.agreement' depends on axioms: [propext, Classical.choice, Quot.sound]",
+  "'LeanFM.Inductive.invariant' does not depend on any axioms"
+ ]
+}
