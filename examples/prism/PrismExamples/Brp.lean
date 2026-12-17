@@ -23,30 +23,32 @@ open LeanFM.Probabilistic
 
 /-- A PRISM command: its action ("" for none), guard, and updates, each outcome a probability and a function
 reading the old state and writing into the new one. -/
-structure Cmd (σ : Type) where
+structure Cmd (W σ : Type) where
   act : String := ""
   guard : σ → Bool
-  upd : σ → List (Float × (σ → σ))
+  upd : σ → List (W × (σ → σ))
 
 /-- A command with a single outcome: `f old new`. -/
-def cmd {σ : Type} (act : String) (guard : σ → Bool) (f : σ → σ → σ) : Cmd σ :=
-  { act, guard, upd := fun o => [(1.0, f o)] }
+def cmd {W σ : Type} [Weight W] (act : String) (guard : σ → Bool) (f : σ → σ → σ) : Cmd W σ :=
+  { act, guard, upd := fun o => [(1, f o)] }
 
 /-- Every way of taking one element from each list. -/
 def cartesian {α : Type} : List (List α) → List (List α)
   | [] => [[]]
   | xs :: rest => xs.flatMap fun x => (cartesian rest).map (x :: ·)
 
-/-- The parallel composition of modules (each a list of commands), as PRISM composes them. -/
-def step {σ : Type} (mods : List (List (Cmd σ))) : σ → List (String × List (Float × σ)) :=
+/-- The parallel composition of modules (each a list of commands), as PRISM composes them. Which commands
+take part in each action is worked out once, before any state; a state only tests their guards. -/
+def step {W σ : Type} [Weight W] (mods : List (List (Cmd W σ))) : σ → List (String × List (W × σ)) :=
   let acts := (mods.flatMap fun m => m.filterMap fun c => if c.act == "" then none else some c.act).eraseDups
+  let lone := mods.flatMap fun m => m.filter (·.act == "")
+  let byAct := acts.map fun a => (a, (mods.filter fun m => m.any (·.act == a)).map fun m =>
+    m.filter (·.act == a))
   fun s =>
-    let alone := mods.flatMap fun m => (m.filter fun c => c.act == "" && c.guard s).map fun c =>
-      ("", (c.upd s).map fun (p, f) => (p, f s))
-    let synced := acts.flatMap fun a =>
-      let parts := (mods.filter fun m => m.any (·.act == a)).map fun m => m.filter fun c => c.act == a && c.guard s
-      (cartesian parts).map fun cs =>
-        (a, (product (cs.map (·.upd s))).map fun (p, fs) => (p, fs.foldl (fun t f => f t) s))
+    let alone := (lone.filter (·.guard s)).map fun c => ("", (c.upd s).map fun (p, f) => (p, f s))
+    let synced := byAct.flatMap fun (name, parts) =>
+      (cartesian (parts.map fun m => m.filter (·.guard s))).map fun cs =>
+        (name, (product (cs.map (·.upd s))).map fun (p, fs) => (p, fs.foldl (fun t f => f t) s))
     alone ++ synced
 
 /-- Every variable: the sender's (s, srep, nrtr, i, bs, s_ab, fs, ls), the receiver's (r, rrep, fr, lr, br,
@@ -70,11 +72,12 @@ structure St where
   T : Bool := false
   k : Nat := 0
   l : Nat := 0
+  deriving DecidableEq
 
 def key (x : St) : String :=
   s!"{x.s},{x.srep},{x.nrtr},{x.i},{x.bs},{x.s_ab},{x.fs},{x.ls}|{x.r},{x.rrep},{x.fr},{x.lr},{x.br},{x.r_ab},{x.recv}|{x.T}|{x.k},{x.l}"
 
-def sender (N MAX : Nat) : List (Cmd St) :=
+def sender (W : Type) [Weight W] (N MAX : Nat) : List (Cmd W St) :=
   [cmd "NewFile" (·.s == 0) fun _ n => { n with s := 1, i := 1, srep := 0 },
    cmd "aF" (·.s == 1) fun o n => { n with s := 2, fs := o.i == 1, ls := o.i == N, bs := o.s_ab, nrtr := 0 },
    cmd "aB" (·.s == 2) fun o n => { n with s := 4, s_ab := !o.s_ab },
@@ -89,7 +92,7 @@ def sender (N MAX : Nat) : List (Cmd St) :=
    cmd "SyncWait" (·.s == 5) fun _ n => { n with s := 6 },
    cmd "SyncWait" (·.s == 6) fun _ n => { n with s := 0, s_ab := false }]
 
-def receiver : List (Cmd St) :=
+def receiver (W : Type) [Weight W] : List (Cmd W St) :=
   [cmd "SyncWait" (·.r == 0) fun _ n => { n with r := 0 },
    cmd "aG" (·.r == 0) fun o n => { n with r := 1, fr := o.fs, lr := o.ls, br := o.bs, recv := o.T },
    cmd "" (·.r == 1) fun o n => { n with r := 2, r_ab := o.br },
@@ -103,23 +106,27 @@ def receiver : List (Cmd St) :=
    cmd "SyncWait" (fun x => x.r == 4 && !x.ls) fun _ n => { n with r := 5, rrep := 4 },
    cmd "SyncWait" (·.r == 5) fun _ n => { n with r := 0, rrep := 0 }]
 
-def checker : List (Cmd St) :=
+def checker (W : Type) [Weight W] : List (Cmd W St) :=
   [cmd "NewFile" (!·.T) fun _ n => { n with T := true }]
 
-def channelK : List (Cmd St) :=
+def channelK (W : Type) [Weight W] : List (Cmd W St) :=
   [{ act := "aF", guard := (·.k == 0), upd := fun _ => [(0.98, fun n => { n with k := 1 }), (0.02, fun n => { n with k := 2 })] },
    cmd "aG" (·.k == 1) fun _ n => { n with k := 0 },
    cmd "TO_Msg" (·.k == 2) fun _ n => { n with k := 0 }]
 
-def channelL : List (Cmd St) :=
+def channelL (W : Type) [Weight W] : List (Cmd W St) :=
   [{ act := "aA", guard := (·.l == 0), upd := fun _ => [(0.99, fun n => { n with l := 1 }), (0.01, fun n => { n with l := 2 })] },
    cmd "aB" (·.l == 1) fun _ n => { n with l := 0 },
    cmd "TO_Ack" (·.l == 2) fun _ n => { n with l := 0 }]
 
-def chain (N MAX : Nat) : Chain St where
+/-- The composed modules over any weight type: `chain` (floats) is checked, and its `Rat` instance is what
+Proofs/Brp.lean proves. -/
+def chainOf (W : Type) [Weight W] (N MAX : Nat) : ChainOf W St where
   init := [{}]
-  choices := step [sender N MAX, receiver, checker, channelK, channelL]
+  choices := step [sender W N MAX, receiver W, checker W, channelK W, channelL W]
   key := key
+
+abbrev chain (N MAX : Nat) : Chain St := chainOf Float N MAX
 
 def props (p1 p2 p4 : Float) : List (Property St) :=
   [{ name := "p1", prism := "P=? [ F s=5 ]", eval := P (·.s == 5), reference := some p1,

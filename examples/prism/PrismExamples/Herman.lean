@@ -19,8 +19,9 @@ abbrev St := List Bool
 def tokens (x : St) : Nat :=
   ((List.range x.length).filter fun i => x[i]! == x[(i + 1) % x.length]!).length
 
-/-- All processes step together: the product of each one's distribution. -/
-def chain (n : Nat) : Chain St where
+/-- All processes step together: the product of each one's distribution. Written over any weight type:
+`chain` (floats) is checked, and its `Rat` instance is what Proofs/Herman.lean proves. -/
+def chainOf (W : Type) [Weight W] (n : Nat) : ChainOf W St where
   init := (List.range (2 ^ n)).map fun m => (List.range n).map fun i => m.testBit i
   choices := fun x =>
     let moves := (List.range n).map fun i =>
@@ -28,6 +29,8 @@ def chain (n : Nat) : Chain St where
       if x[i]! == left then [(0.5, false), (0.5, true)] else [(1.0, left)]
     [("step", product moves)]
   key := fun x => String.ofList (x.map fun b => if b then '1' else '0')
+
+abbrev chain (n : Nat) : Chain St := chainOf Float n
 
 def steps (ref : Float) : Property St :=
   { name := "steps", prism := "filter(max, R=? [ F \"stable\" ], \"init\")",

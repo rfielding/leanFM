@@ -29,20 +29,23 @@ structure St where
   sc : Nat
   ph : Nat
   sm : Nat
+  deriving DecidableEq
 
-def mu1a : Float := 0.1 * 2
-def mu1b : Float := 0.9 * 2
-def mu2 : Float := 2
-def kappa : Float := 4
+def mu1a {W : Type} [Weight W] : W := 0.1 * 2
+def mu1b {W : Type} [Weight W] : W := 0.9 * 2
+def mu2 {W : Type} [Weight W] : W := 2
+def kappa {W : Type} [Weight W] : W := 4
 
-def chain (c : Nat) : Chain St where
+/-- The network over any weight type: `chain` (floats) is checked, and its `Rat` instance is what
+Proofs/Tandem.lean proves. -/
+def chainOf (W : Type) [Weight W] (c : Nat) : ChainOf W St where
   kind := .ctmc
   init := [⟨0, 1, 0⟩]
   choices := fun s =>
-    let lambda := 4.0 * c.toFloat
+    let lambda : W := 4.0 * Weight.ofNat c
     -- serverM's [route] (sm<c) -> 1 : (sm'=sm+1) takes part in both of serverC's route commands
     let roomM := s.sm < c
-    let all : List (String × List (Float × St)) :=
+    let all : List (String × List (W × St)) :=
       [("arrive", if s.sc < c then [(lambda, { s with sc := s.sc + 1 })] else []),
        ("route", if s.sc > 0 && s.ph == 1 && roomM then [(mu1b * 1, { s with sc := s.sc - 1, sm := s.sm + 1 })] else []),
        ("phase", if s.sc > 0 && s.ph == 1 then [(mu1a, { s with ph := 2 })] else []),
@@ -51,6 +54,8 @@ def chain (c : Nat) : Chain St where
        ("serveM", if s.sm > 0 then [(kappa, { s with sm := s.sm - 1 })] else [])]
     all.filter fun (_, d) => !d.isEmpty
   key := fun s => s!"{s.sc},{s.ph},{s.sm}"
+
+abbrev chain (c : Nat) : Chain St := chainOf Float c
 
 def customers (ref : Option Float) : Property St :=
   { name := "customers", prism := "R{\"customers\"}=? [ S ]",

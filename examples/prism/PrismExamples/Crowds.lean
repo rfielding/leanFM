@@ -15,13 +15,13 @@ holding every variable (all twenty observe counters, whatever CrowdSize is, as t
 and `choices` returns one choice per enabled command, which `build` takes with equal probability, as PRISM
 does. Each command is a guard and its outcomes, each a probability and the next state written with `{ x with
 .. }`. The six `recordLast & CrowdSize=k` commands are one, guarded by CrowdSize being one of those sizes, and
-the twenty `lastSeen=i & badObserve` commands one per i. -/
+the twenty `lastSeen=i & badObserve` commands one, for the i that lastSeen holds. -/
 
 namespace PrismExamples.Crowds
 open LeanFM.Probabilistic
 
-def PF : Float := 0.8
-def badC : Float := 0.091
+def PF {W : Type} [Weight W] : W := 0.8
+def badC {W : Type} [Weight W] : W := 0.091
 def MaxGood : Nat := 20
 
 structure St where
@@ -39,13 +39,14 @@ structure St where
   done : Bool := false
   /-- observe0 .. observe19 -/
   observe : Array Nat := .replicate MaxGood 0
+  deriving DecidableEq
 
 def key (x : St) : String :=
   s!"{x.launch},{x.new},{x.runCount},{x.start},{x.run},{x.lastSeen},{x.good},{x.bad},{x.recordLast},{x.badObserve},{x.deliver},{x.done}|{x.observe}"
 
 /-- The enabled commands of the one module `crowds`, each a distribution over next states. -/
-def commands (TotalRuns CrowdSize : Nat) (x : St) : List (List (Float × St)) :=
-  let one : St → List (Float × St) := fun y => [(1.0, y)]
+def commands (W : Type) [Weight W] (TotalRuns CrowdSize : Nat) (x : St) : List (List (W × St)) :=
+  let one : St → List (W × St) := fun y => [(1, y)]
   (if x.launch then [one { x with new := true, runCount := TotalRuns, launch := false }] else []) ++
   (if x.new && x.runCount > 0 then [one { x with runCount := x.runCount - 1, new := false, start := true }] else []) ++
   (if x.start then [one { x with lastSeen := 0, run := true, deliver := false, start := false }] else []) ++
@@ -56,19 +57,23 @@ def commands (TotalRuns CrowdSize : Nat) (x : St) : List (List (Float × St)) :=
    else []) ++
   (if x.recordLast && [2, 4, 5, 10, 15, 20].contains CrowdSize then
     [(List.range CrowdSize).map fun i =>
-      (1.0 / CrowdSize.toFloat, { x with lastSeen := i, recordLast := false, run := true })] else []) ++
-  ((List.range MaxGood).filterMap fun i =>
-    if x.lastSeen == i && x.badObserve && x.observe[i]! < TotalRuns then
-      some (one { x with observe := x.observe.modify i (· + 1), deliver := true, run := true, badObserve := false })
-    else none) ++
+      (1 / Weight.ofNat CrowdSize, { x with lastSeen := i, recordLast := false, run := true })] else []) ++
+  (let i := x.lastSeen
+   if i < MaxGood && x.badObserve && x.observe[i]! < TotalRuns then
+     [one { x with observe := x.observe.modify i (· + 1), deliver := true, run := true, badObserve := false }]
+   else []) ++
   (if x.deliver && x.run then
     [one { x with done := true, deliver := false, run := false, good := false, bad := false }] else []) ++
   (if x.done then [one { x with new := true, done := false, run := false, lastSeen := MaxGood }] else [])
 
-def chain (TotalRuns CrowdSize : Nat) : Chain St where
+/-- The module over any weight type: `chain` (floats) is checked, and its `Rat` instance is what
+Proofs/Crowds.lean proves. -/
+def chainOf (W : Type) [Weight W] (TotalRuns CrowdSize : Nat) : ChainOf W St where
   init := [{ runCount := TotalRuns }]
-  choices := fun x => (commands TotalRuns CrowdSize x).map fun d => ("", d)
+  choices := fun x => (commands W TotalRuns CrowdSize x).map fun d => ("", d)
   key := key
+
+abbrev chain (TotalRuns CrowdSize : Nat) : Chain St := chainOf Float TotalRuns CrowdSize
 
 def positive (ref : Float) : Property St :=
   { name := "positive", prism := "P=? [ F observe0>1 ]", eval := P (·.observe[0]! > 1), reference := some ref,

@@ -24,13 +24,31 @@ inductive Kind where
 instance : ToString Kind where
   toString | .dtmc => "DTMC" | .mdp => "MDP" | .ctmc => "CTMC"
 
-/-- A probabilistic model: each choice is a name and its successors with their probabilities
-(rates for a CTMC). -/
-structure Chain (σ : Type) where
+/-- A probabilistic model over weights `W`: each choice is a name and its successors with their
+probabilities (rates for a CTMC). Written once over any `Weight`, the same model is a `Chain` (floats) for
+checking and a chain over `Rat` for proofs (LeanFM.ProbabilisticExact). -/
+structure ChainOf (W σ : Type) where
   kind : Kind := .dtmc
   init : List σ
-  choices : σ → List (String × List (Float × σ))
+  choices : σ → List (String × List (W × σ))
   key : σ → String
+
+/-- A model with float probabilities, as the checker runs it. -/
+abbrev Chain (σ : Type) := ChainOf Float σ
+
+/-- What a model written over any weight type needs: arithmetic, decimal literals (`0.5`) and naturals. -/
+class Weight (W : Type) extends Add W, Sub W, Mul W, Div W, OfScientific W where
+  ofNat : Nat → W
+
+instance : Weight Float where ofNat := Nat.toFloat
+instance : Weight Rat where ofNat n := n
+
+instance (priority := low) {W : Type} [Weight W] {n : Nat} : OfNat W n := ⟨Weight.ofNat n⟩
+
+/-- The same model with its weights mapped, e.g. from `Rat` to `Float`. -/
+def ChainOf.map {V W σ : Type} (f : V → W) (C : ChainOf V σ) : ChainOf W σ :=
+  { kind := C.kind, init := C.init, key := C.key,
+    choices := fun s => (C.choices s).map fun (n, d) => (n, d.map fun (p, t) => (f p, t)) }
 
 /-- Over an MDP's schedulers: the most, the least; `none` for a DTMC or CTMC. -/
 inductive Opt where

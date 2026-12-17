@@ -47,34 +47,35 @@ structure St where
   defend : Nat
   ip : Nat
   l : Nat
-  deriving Inhabited
+  deriving Inhabited, DecidableEq
 
 /-- A guarded command: its action ("" when unlabelled), guard, and outcomes, each a probability and an
 update whose new values are read from the old state. -/
-structure Cmd where
+structure Cmd (W : Type) where
   act : String := ""
   guard : St → Bool
-  outcomes : St → List (Float × (St → St))
+  outcomes : St → List (W × (St → St))
 
 /-- PRISM's MDP choices in a state: each enabled unlabelled command alone; for each action, one choice per
 combination of one enabled command from every module that uses it (none if one of them has no enabled
 command), its outcomes the product of theirs, the modules' updates applied in turn. -/
-def choicesOf (mods : List (List Cmd)) : St → List (String × List (Float × St)) :=
+def choicesOf {W : Type} [Weight W] (mods : List (List (Cmd W))) : St → List (String × List (W × St)) :=
   let acts := (mods.flatMap fun m => m.filterMap fun c => if c.act == "" then none else some c.act).eraseDups
   fun s =>
   let unlabelled := mods.flatMap fun m =>
     (m.filter fun c => c.act == "" && c.guard s).map fun c => ("", (c.outcomes s).map fun (p, u) => (p, u s))
   let synced := acts.flatMap fun a =>
     let enabled := (mods.filter fun m => m.any (·.act == a)).map fun m => m.filter fun c => c.act == a && c.guard s
-    let combos := (product (enabled.map (·.map fun c => (1.0, c)))).map (·.2)
+    let combos := (product (enabled.map (·.map fun c => ((1 : W), c)))).map (·.2)
     combos.map fun cs =>
       (a, (product (cs.map (·.outcomes s))).map fun (p, us) => (p, us.foldl (fun t u => u t) s))
   unlabelled ++ synced
 
 /-- One certain outcome. -/
-def det (u : St → St) : List (Float × (St → St)) := [(1.0, u)]
+def det {W : Type} [Weight W] (u : St → St) : List (W × (St → St)) := [(1.0, u)]
 
-def loss : Float := 0.1
+/-- The medium loses a message with probability 0.1. -/
+def loss (W : Type) [Weight W] : W := 0.1
 def LONGWAIT := 60
 def DEFEND := 10
 def TIME_MAX_X := 60
@@ -86,7 +87,7 @@ def B1 := 8
 def shift (bip : Array Nat) : Array Nat := (bip.extract 1 8).push 0
 
 /-- The environment: the host's output buffer, the other hosts' messages, and the medium. -/
-def environment (reset : Bool) : List Cmd :=
+def environment (W : Type) [Weight W] (reset : Bool) : List (Cmd W) :=
   [ -- reconfiguration: every message now carries an old address
     { act := "reset", guard := fun _ => true,
       outcomes := fun s => det fun t =>
@@ -106,15 +107,15 @@ def environment (reset : Bool) : List Cmd :=
     -- start sending a message from the host
     { guard := fun s => s.l > 0 && s.b == 0 && s.n > 0,
       outcomes := fun s =>
-        [(1 - loss, fun t => { t with b := 1, ipMess := s.bip[0]!, n := s.n - 1, bip := shift s.bip }),
-         (loss, fun t => { t with n := s.n - 1, bip := shift s.bip })] },
+        [(1 - loss W, fun t => { t with b := 1, ipMess := s.bip[0]!, n := s.n - 1, bip := shift s.bip }),
+         (loss W, fun t => { t with n := s.n - 1, bip := shift s.bip })] },
     -- start sending a message to the host (a different address, then the same)
     { guard := fun s => s.l > 0 && s.b == 0 && s.n0 > 0,
-      outcomes := fun s => [(1 - loss, fun t => { t with b := 2, ipMess := 0, n0 := s.n0 - 1 }),
-                            (loss, fun t => { t with n0 := s.n0 - 1 })] },
+      outcomes := fun s => [(1 - loss W, fun t => { t with b := 2, ipMess := 0, n0 := s.n0 - 1 }),
+                            (loss W, fun t => { t with n0 := s.n0 - 1 })] },
     { guard := fun s => s.l > 0 && s.b == 0 && s.n1 > 0,
-      outcomes := fun s => [(1 - loss, fun t => { t with b := 2, ipMess := 1, n1 := s.n1 - 1 }),
-                            (loss, fun t => { t with n1 := s.n1 - 1 })] },
+      outcomes := fun s => [(1 - loss W, fun t => { t with b := 2, ipMess := 1, n1 := s.n1 - 1 }),
+                            (loss W, fun t => { t with n1 := s.n1 - 1 })] },
     -- finish sending a message from the host
     { guard := fun s => s.l > 0 && s.b == 1 && s.ipMess == 0,
       outcomes := fun s => det fun t => { t with b := 0, z := 0, n0 := min (s.n0 + 1) B0, ipMess := 0 } },
@@ -128,13 +129,13 @@ def environment (reset : Bool) : List Cmd :=
 
 /-- The host picks an address: in use with probability `old`, fresh with `new`, its clock starting at 0, 1
 or 2 with equal probability. -/
-def pick (old : Float) : List (Float × (St → St)) :=
+def pick {W : Type} [Weight W] (old : W) : List (W × (St → St)) :=
   let new := 1 - old
   [(1/3 * old, 1, 0), (1/3 * old, 1, 1), (1/3 * old, 1, 2), (1/3 * new, 2, 0), (1/3 * new, 2, 1),
    (1/3 * new, 2, 2)].map fun (p, ip, x) => (p, fun t => { t with l := 2, ip, x })
 
 /-- The concrete host, with `old` the probability of picking an address in use and `k` probes. -/
-def host (old : Float) (k : Nat) : List Cmd :=
+def host {W : Type} [Weight W] (old : W) (k : Nat) : List (Cmd W) :=
   [ -- RECONFIGURE
     { act := "reset", guard := fun s => s.l == 0, outcomes := fun _ => det fun t => { t with l := 1 } },
     -- RANDOM: ignore messages; pick at once, or after LONGWAIT once collisions reach MAXCOLL
@@ -173,14 +174,17 @@ def host (old : Float) (k : Nat) : List Cmd :=
     -- USE
     { guard := fun s => s.l == 4, outcomes := fun _ => det id } ]
 
-/-- zeroconf.nm with constants `reset`, `N` (`hosts`) and `K`. -/
-def chain (reset : Bool) (hosts k : Nat) : Chain St where
+/-- zeroconf.nm with constants `reset`, `N` (`hosts`) and `K`, over any weight type: `chain` (floats) is
+checked, and its `Rat` instance is what Proofs/Zeroconf.lean proves. -/
+def chainOf (W : Type) [Weight W] (reset : Bool) (hosts k : Nat) : ChainOf W St where
   kind := .mdp
   init := [{ bip := .replicate 8 0, n := 0, n0 := 0, n1 := 0, b := 0, z := 0, ipMess := 0, x := 0, y := 0,
              coll := 0, probes := 0, mess := 0, defend := 0, ip := 1, l := 1 }]
-  choices := choicesOf [environment reset, host (hosts.toFloat / 65024) k]
+  choices := choicesOf [environment W reset, host (Weight.ofNat hosts / 65024 : W) k]
   key := fun s => String.intercalate "," (s.bip.toList.map toString) ++
     s!"|{s.n},{s.n0},{s.n1},{s.b},{s.z},{s.ipMess}|{s.x},{s.y},{s.coll},{s.probes},{s.mess},{s.defend},{s.ip},{s.l}"
+
+abbrev chain (reset : Bool) (hosts k : Nat) : Chain St := chainOf Float reset hosts k
 
 def correct (s : St) : Bool := s.l == 4 && s.ip == 1
 

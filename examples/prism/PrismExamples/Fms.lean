@@ -29,21 +29,21 @@ open LeanFM.Probabilistic
 
 /-- A command: its action label (`""` unlabelled), its rate, and its update of the module's own
 variables (applied to the successor being built; it reads the source state from its closure). -/
-structure Cmd (σ : Type) where
+structure Cmd (W σ : Type) where
   act : String
-  rate : Float
+  rate : W
   next : σ → σ
 
 /-- A module: the labels it synchronises on, and its enabled commands in a state. -/
-structure Module (σ : Type) where
+structure Module (W σ : Type) where
   acts : List String
-  cmds : σ → List (Cmd σ)
+  cmds : σ → List (Cmd W σ)
 
-def cmd {σ : Type} (guard : Bool) (act : String) (rate : Float) (next : σ → σ) : List (Cmd σ) :=
+def cmd {W σ : Type} (guard : Bool) (act : String) (rate : W) (next : σ → σ) : List (Cmd W σ) :=
   if guard then [⟨act, rate, next⟩] else []
 
 /-- PRISM's parallel composition of modules, as a CTMC's choices in state `s`. -/
-def compose {σ : Type} (ms : List (Module σ)) (s : σ) : List (String × List (Float × σ)) :=
+def compose {W σ : Type} [Weight W] (ms : List (Module W σ)) (s : σ) : List (String × List (W × σ)) :=
   let en := ms.map fun m => (m.acts, m.cmds s)
   let solo := en.flatMap fun (_, cs) => (cs.filter (·.act == "")).map fun c => ("", [(c.rate, c.next s)])
   let labels := (ms.flatMap (·.acts)).eraseDups
@@ -75,6 +75,7 @@ structure St where
   P12M3 : Nat
   P12s : Nat
   M3 : Nat
+  deriving DecidableEq
 
 def key (x : St) : String :=
   s!"{x.P1},{x.P1wM1},{x.P1M1},{x.P1d},{x.P1s},{x.P1wP2},{x.M1},{x.P2},{x.P2wM2},{x.P2M2},{x.P2s},{x.P2wP1},{x.M2},{x.P3},{x.P3M2},{x.P3s},{x.P12},{x.P12wM3},{x.P12M3},{x.P12s},{x.M3}"
@@ -83,35 +84,38 @@ def key (x : St) : String :=
 def np (n : Nat) : Nat := 3 * n / 2
 def r (x : St) : Nat := x.P1 + x.P2 + x.P3 + x.P12
 
-/-- A transition's rate scaled by `min(1, np/r)`. -/
-def scaled (n tokens : Nat) (x : St) : Float :=
-  let q := (np n).toFloat / (r x).toFloat
-  tokens.toFloat * (if q < 1 then q else 1)
+section
+variable {W : Type} [Weight W]
 
-def machine1 (n : Nat) : Module St where
+/-- A transition's rate scaled by `min(1, np/r)` (`np/r < 1` exactly when `np < r`). -/
+def scaled (n tokens : Nat) (x : St) : W :=
+  let q : W := Weight.ofNat (np n) / Weight.ofNat (r x)
+  Weight.ofNat tokens * (if np n < r x then q else 1)
+
+def machine1 (n : Nat) : Module W St where
   acts := ["t1", "p1p2", "fp12"]
   cmds x :=
     cmd (x.P1 > 0 && x.M1 > 0 && x.P1M1 < 3) "t1" (scaled n x.P1 x)
       (fun t => { t with P1 := x.P1 - 1, P1M1 := x.P1M1 + 1, M1 := x.M1 - 1 }) ++
     cmd (x.P1 > 0 && x.M1 == 0 && x.P1wM1 < n) "t1" (scaled n x.P1 x)
       (fun t => { t with P1 := x.P1 - 1, P1wM1 := x.P1wM1 + 1 }) ++
-    cmd (x.P1M1 > 0 && x.P1wM1 == 0 && x.M1 < 3 && x.P1s < n) "" (0.2 * x.P1M1.toFloat)
+    cmd (x.P1M1 > 0 && x.P1wM1 == 0 && x.M1 < 3 && x.P1s < n) "" (0.2 * Weight.ofNat x.P1M1)
       (fun t => { t with P1M1 := x.P1M1 - 1, M1 := x.M1 + 1, P1s := x.P1s + 1 }) ++
-    cmd (x.P1M1 > 0 && x.P1wM1 > 0 && x.P1s < n) "" (0.2 * x.P1M1.toFloat)
+    cmd (x.P1M1 > 0 && x.P1wM1 > 0 && x.P1s < n) "" (0.2 * Weight.ofNat x.P1M1)
       (fun t => { t with P1wM1 := x.P1wM1 - 1, P1s := x.P1s + 1 }) ++
-    cmd (x.P1M1 > 0 && x.P2wP1 == 0 && x.P1wM1 == 0 && x.M1 < 3 && x.P1wP2 < n) "" (0.05 * x.P1M1.toFloat)
+    cmd (x.P1M1 > 0 && x.P2wP1 == 0 && x.P1wM1 == 0 && x.M1 < 3 && x.P1wP2 < n) "" (0.05 * Weight.ofNat x.P1M1)
       (fun t => { t with P1M1 := x.P1M1 - 1, M1 := x.M1 + 1, P1wP2 := x.P1wP2 + 1 }) ++
-    cmd (x.P1M1 > 0 && x.P2wP1 == 0 && x.P1wM1 > 0 && x.P1wP2 < n) "" (0.05 * x.P1M1.toFloat)
+    cmd (x.P1M1 > 0 && x.P2wP1 == 0 && x.P1wM1 > 0 && x.P1wP2 < n) "" (0.05 * Weight.ofNat x.P1M1)
       (fun t => { t with P1wM1 := x.P1wM1 - 1, P1wP2 := x.P1wP2 + 1 }) ++
-    cmd (x.P1M1 > 0 && x.P2wP1 > 0 && x.P1wM1 == 0 && x.M1 < 3) "p1p2" (0.05 * x.P1M1.toFloat)
+    cmd (x.P1M1 > 0 && x.P2wP1 > 0 && x.P1wM1 == 0 && x.M1 < 3) "p1p2" (0.05 * Weight.ofNat x.P1M1)
       (fun t => { t with P1M1 := x.P1M1 - 1, M1 := x.M1 + 1 }) ++
-    cmd (x.P1M1 > 0 && x.P2wP1 > 0 && x.P1wM1 > 0) "p1p2" (0.05 * x.P1M1.toFloat)
+    cmd (x.P1M1 > 0 && x.P2wP1 > 0 && x.P1wM1 > 0) "p1p2" (0.05 * Weight.ofNat x.P1M1)
       (fun t => { t with P1wM1 := x.P1wM1 - 1 }) ++
     cmd (x.P1wP2 > 0) "p1p2" 1 (fun t => { t with P1wP2 := x.P1wP2 - 1 }) ++
     cmd (x.P1s > 0 && x.P1 + x.P1s ≤ n) "" (1 / 60) (fun t => { t with P1s := 0, P1 := x.P1 + x.P1s }) ++
     cmd (x.P1 + x.P12s ≤ n) "fp12" 1 (fun t => { t with P1 := x.P1 + x.P12s })
 
-def machine2 (n : Nat) : Module St where
+def machine2 (n : Nat) : Module W St where
   acts := ["t2", "p1p2", "fp12", "p2p3"]
   cmds x :=
     cmd (x.P2 > 0 && x.M2 > 0 && x.P2M2 < 1) "t2" (scaled n x.P2 x)
@@ -135,14 +139,14 @@ def machine2 (n : Nat) : Module St where
     cmd (x.P2 + x.P12s ≤ n) "fp12" 1 (fun t => { t with P2 := x.P2 + x.P12s }) ++
     cmd (x.M2 > 0) "p2p3" 1 id
 
-def machine3 (n : Nat) : Module St where
+def machine3 (n : Nat) : Module W St where
   acts := ["t3", "p2p3"]
   cmds x :=
     cmd (x.P3 > 0 && x.P3M2 < n) "t3" (scaled n x.P3 x) (fun t => { t with P3 := x.P3 - 1, P3M2 := x.P3M2 + 1 }) ++
     cmd (x.P3M2 > 0 && x.P3s < n) "p2p3" (1 / 2) (fun t => { t with P3M2 := x.P3M2 - 1, P3s := x.P3s + 1 }) ++
     cmd (x.P3s > 0 && x.P3 + x.P3s ≤ n) "" (1 / 60) (fun t => { t with P3s := 0, P3 := x.P3 + x.P3s })
 
-def machine12 (n : Nat) : Module St where
+def machine12 (n : Nat) : Module W St where
   acts := ["p1p2", "t12", "fp12"]
   cmds x :=
     cmd (x.P12 < n) "p1p2" 1 (fun t => { t with P12 := x.P12 + 1 }) ++
@@ -150,29 +154,37 @@ def machine12 (n : Nat) : Module St where
       (fun t => { t with P12 := x.P12 - 1, P12M3 := x.P12M3 + 1, M3 := x.M3 - 1 }) ++
     cmd (x.P12 > 0 && x.M3 == 0 && x.P12wM3 < n) "t12" (scaled n x.P12 x)
       (fun t => { t with P12 := x.P12 - 1, P12wM3 := x.P12wM3 + 1 }) ++
-    cmd (x.P12M3 > 0 && x.P12wM3 == 0 && x.P12s < n && x.M3 < 2) "" x.P12M3.toFloat
+    cmd (x.P12M3 > 0 && x.P12wM3 == 0 && x.P12s < n && x.M3 < 2) "" (Weight.ofNat x.P12M3)
       (fun t => { t with P12M3 := x.P12M3 - 1, P12s := x.P12s + 1, M3 := x.M3 + 1 }) ++
-    cmd (x.P12M3 > 0 && x.P12wM3 > 0 && x.P12s < n) "" x.P12M3.toFloat
+    cmd (x.P12M3 > 0 && x.P12wM3 > 0 && x.P12s < n) "" (Weight.ofNat x.P12M3)
       (fun t => { t with P12wM3 := x.P12wM3 - 1, P12s := x.P12s + 1 }) ++
     cmd (x.P12s > 0) "fp12" (1 / 60) (fun t => { t with P12s := 0 })
 
-def modules (n : Nat) : List (Module St) := [machine1 n, machine2 n, machine3 n, machine12 n]
+def modules (n : Nat) : List (Module W St) := [machine1 n, machine2 n, machine3 n, machine12 n]
 
-def chain (n : Nat) : Chain St where
+end
+
+/-- The system over any weight type: `chain` (floats) is checked, and its `Rat` instance is what
+Proofs/Fms.lean proves. -/
+def chainOf (W : Type) [Weight W] (n : Nat) : ChainOf W St where
   kind := .ctmc
   init := [{ P1 := n, P1wM1 := 0, P1M1 := 0, P1d := 0, P1s := 0, P1wP2 := 0, M1 := 3,
              P2 := n, P2wM2 := 0, P2M2 := 0, P2s := 0, P2wP1 := 0, M2 := 1,
              P3 := n, P3M2 := 0, P3s := 0, P12 := 0, P12wM3 := 0, P12M3 := 0, P12s := 0, M3 := 2 }]
-  choices := compose (modules n)
+  choices := compose (modules (W := W) n)
   key := key
 
+abbrev chain (n : Nat) : Chain St := chainOf Float n
+
 /-- The action rewards of `productivity`. -/
-def weight : String → Float
+def weight {W : Type} [Weight W] : String → W
   | "t1" => 400 | "t2" => 600 | "t3" => 100 | "t12" => 1100 | _ => 0
 
 /-- `productivity` per unit of time in a state: each enabled weighted action's reward times its rate. -/
-def productivityRate (n : Nat) (x : St) : Float :=
-  (compose (modules n) x).foldl (fun a (l, d) => a + weight l * d.foldl (fun b (p, _) => b + p) 0) 0
+def productivityRateOf (W : Type) [Weight W] (n : Nat) (x : St) : W :=
+  (compose (modules (W := W) n) x).foldl (fun a (l, d) => a + weight l * d.foldl (fun b (p, _) => b + p) 0) 0
+
+abbrev productivityRate (n : Nat) (x : St) : Float := productivityRateOf Float n x
 
 def productivity (n : Nat) (ref : Option Float) : Property St :=
   { name := "productivity", prism := "R{\"productivity\"}=? [ S ]", eval := Rsteady (productivityRate n),

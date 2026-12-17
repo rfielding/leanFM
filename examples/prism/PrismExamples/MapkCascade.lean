@@ -60,41 +60,44 @@ def kkkp := 20
 def kkkp_e2 := 21
 
 /-- One module's enabled commands for an action: each a rate and an update. -/
-abbrev Cmds := List (Float × (St → St))
+abbrev Cmds (W : Type) := List (W × (St → St))
 
-def cmd (guard : Bool) (rate : Float) (u : St → St) : Cmds := if guard then [(rate, u)] else []
+def cmd {W : Type} (guard : Bool) (rate : W) (u : St → St) : Cmds W := if guard then [(rate, u)] else []
 
 /-- Take one from `i` and give one to `j`. -/
 def move (i j : Nat) (s : St) : St := (s.modify i (· - 1)).modify j (· + 1)
 
 /-- Modules synchronising on one action: every combination of one enabled command per module, the rates
 multiplied, the updates applied together (each changes only its own module's variables). -/
-def sync (s : St) (mods : List Cmds) : List (Float × St) :=
+def sync {W : Type} [Weight W] (s : St) (mods : List (Cmds W)) : List (W × St) :=
   (product mods).map fun (r, us) => (r, us.foldl (fun a u => u a) s)
 
+section
+variable {W : Type} [Weight W]
+
 /-- Rates: binding 1/N, unbinding and catalysis 150, for every reaction. -/
-def rateA (n : Nat) : Float := 1.0 / n.toFloat
-def rateD : Float := 150
-def rateK : Float := 150
+def rateA (n : Nat) : W := 1.0 / Weight.ofNat n
+def rateD : W := 150
+def rateK : W := 150
 
 /-- The substrate module's commands for substrate ⇌ complex → product, for the labels a, d, k. -/
-def reaction (n : Nat) (s : St) (sub cpx prod : Nat) : Cmds × Cmds × Cmds :=
-  (cmd (s[sub]! > 0 && s[cpx]! < n) (rateA n * s[sub]!.toFloat) (move sub cpx),
-   cmd (s[sub]! < n && s[cpx]! > 0) (rateD * s[cpx]!.toFloat) (move cpx sub),
-   cmd (s[cpx]! > 0 && s[prod]! < n) (rateK * s[cpx]!.toFloat) (move cpx prod))
+def reaction (n : Nat) (s : St) (sub cpx prod : Nat) : Cmds W × Cmds W × Cmds W :=
+  (cmd (s[sub]! > 0 && s[cpx]! < n) (rateA n * Weight.ofNat s[sub]!) (move sub cpx),
+   cmd (s[sub]! < n && s[cpx]! > 0) (rateD * Weight.ofNat s[cpx]!) (move cpx sub),
+   cmd (s[cpx]! > 0 && s[prod]! < n) (rateK * Weight.ofNat s[cpx]!) (move cpx prod))
 
 /-- One enzyme's three labels: `a_<name>`, `d_<name>`, `k_<name>`; the enzyme (position `enz`, at most
 `cap`) binds at rate its count and is given back at rate 1; `rs` are the reactions it takes part in. -/
 def enzymeLabels (n : Nat) (s : St) (name : String) (enz cap : Nat) (rs : List (Nat × Nat × Nat)) :
-    List (String × List (Float × St)) :=
-  let cs := rs.map fun (a, b, c) => reaction n s a b c
-  let bind := cmd (s[enz]! > 0) s[enz]!.toFloat (·.modify enz (· - 1))
+    List (String × List (W × St)) :=
+  let cs := rs.map fun (a, b, c) => reaction (W := W) n s a b c
+  let bind := cmd (s[enz]! > 0) (Weight.ofNat s[enz]! : W) (·.modify enz (· - 1))
   let free := cmd (s[enz]! < cap) 1 (·.modify enz (· + 1))
   [(s!"a_{name}", sync s [bind, cs.flatMap (·.1)]),
    (s!"d_{name}", sync s [free, cs.flatMap (·.2.1)]),
    (s!"k_{name}", sync s [free, cs.flatMap (·.2.2)])]
 
-def choices (n : Nat) (s : St) : List (String × List (Float × St)) :=
+def choices (n : Nat) (s : St) : List (String × List (W × St)) :=
   let all :=
     enzymeLabels n s "kkk_e1" e1 1 [(kkk, kkk_e1, kkkp)] ++
     enzymeLabels n s "kkk_e2" e2 1 [(kkkp, kkkp_e2, kkk)] ++
@@ -104,19 +107,25 @@ def choices (n : Nat) (s : St) : List (String × List (Float × St)) :=
     enzymeLabels n s "k_ptase" kptase 1 [(kp, kp_ptase, k), (kpp, kpp_ptase, kp)]
   all.filter fun (_, d) => !d.isEmpty
 
+end
+
 def init (n : Nat) : St :=
   (Array.replicate 22 0).set! e1 1 |>.set! e2 1 |>.set! kptase 1 |>.set! kkptase 1
     |>.set! k n |>.set! kk n |>.set! kkk n
 
-def chain (n : Nat) : Chain St where
+/-- The cascade over any weight type: `chain` (floats) is checked, and its `Rat` instance is what
+Proofs/MapkCascade.lean proves. -/
+def chainOf (W : Type) [Weight W] (n : Nat) : ChainOf W St where
   kind := .ctmc
   init := [init n]
   choices := choices n
   key := fun s => ",".intercalate (s.toList.map toString)
 
+abbrev chain (n : Nat) : Chain St := chainOf Float n
+
 /-- The rate of the reactions between MAPK and MAPKK: reward `[a_k_kk] [d_k_kk] [k_k_kk] : 1` as a rate. -/
 def reactionRate (n : Nat) (s : St) : Float :=
-  ((choices n s).filter fun (l, _) => l == "a_k_kk" || l == "d_k_kk" || l == "k_k_kk").foldl
+  ((choices (W := Float) n s).filter fun (l, _) => l == "a_k_kk" || l == "d_k_kk" || l == "k_k_kk").foldl
     (fun a (_, d) => d.foldl (fun b (r, _) => b + r) a) 0.0
 
 def activatedTime (n : Nat) (ref : Option Float) (src := "Storm (exact)") : Property St :=

@@ -23,13 +23,13 @@ open LeanFM.Probabilistic
 
 /-- A PRISM command: its action ("" for none), guard, and updates, each outcome a probability and a function
 reading the old state and writing into the new one. -/
-structure Cmd (σ : Type) where
+structure Cmd (W σ : Type) where
   act : String := ""
   guard : σ → Bool
-  upd : σ → List (Float × (σ → σ))
+  upd : σ → List (W × (σ → σ))
 
 /-- A command with a single outcome: `f old new`. -/
-def cmd {σ : Type} (act : String) (guard : σ → Bool) (f : σ → σ → σ) : Cmd σ :=
+def cmd {W σ : Type} [Weight W] (act : String) (guard : σ → Bool) (f : σ → σ → σ) : Cmd W σ :=
   { act, guard, upd := fun o => [(1.0, f o)] }
 
 /-- Every way of taking one element from each list. -/
@@ -38,7 +38,7 @@ def cartesian {α : Type} : List (List α) → List (List α)
   | xs :: rest => xs.flatMap fun x => (cartesian rest).map (x :: ·)
 
 /-- The parallel composition of modules (each a list of commands), as PRISM composes them. -/
-def step {σ : Type} (mods : List (List (Cmd σ))) : σ → List (String × List (Float × σ)) :=
+def step {W σ : Type} [Weight W] (mods : List (List (Cmd W σ))) : σ → List (String × List (W × σ)) :=
   let acts := (mods.flatMap fun m => m.filterMap fun c => if c.act == "" then none else some c.act).eraseDups
   fun s =>
     let alone := mods.flatMap fun m => (m.filter fun c => c.act == "" && c.guard s).map fun c =>
@@ -57,6 +57,7 @@ structure St where
   u : Array Bool
   v : Array Nat
   p : Array Nat
+  deriving DecidableEq
 
 def key (x : St) : String :=
   s!"{x.c}|{x.s}|{x.u}|{x.v}|{x.p}"
@@ -64,7 +65,7 @@ def key (x : St) : String :=
 /-- `u1|u2|...|uN`. -/
 def someUnique (x : St) : Bool := x.u.any id
 
-def counter (N : Nat) : List (Cmd St) :=
+def counter (W : Type) [Weight W] (N : Nat) : List (Cmd W St) :=
   [cmd "read" (·.c < N - 1) fun o n => { n with c := o.c + 1 },
    cmd "read" (·.c == N - 1) fun o n => { n with c := o.c },
    cmd "done" someUnique fun o n => { n with c := o.c },
@@ -72,12 +73,12 @@ def counter (N : Nat) : List (Cmd St) :=
    cmd "loop" (·.s[0]! == 3) fun o n => { n with c := o.c }]
 
 /-- Process i (0-based), reading process (i+1) % N; `set` writes its four variables. -/
-def process (N K i : Nat) : List (Cmd St) :=
+def process (W : Type) [Weight W] (N K i : Nat) : List (Cmd W St) :=
   let j := (i + 1) % N
   let set (n : St) (s : Nat) (u : Bool) (v p : Nat) : St :=
     { n with s := n.s.set! i s, u := n.u.set! i u, v := n.v.set! i v, p := n.p.set! i p }
   [{ act := "pick", guard := (·.s[i]! == 0),
-     upd := fun _ => (List.range K).map fun x => (1.0 / K.toFloat, fun n => set n 1 true x x) },
+     upd := fun _ => (List.range K).map fun x => (1.0 / Weight.ofNat K, fun n => set n 1 true x x) },
    cmd "read" (fun x => x.s[i]! == 1 && x.u[i]! && x.c < N - 1) fun o n =>
      set n 1 (o.p[i]! != o.v[j]!) o.v[j]! o.p[i]!,
    cmd "read" (fun x => x.s[i]! == 1 && !x.u[i]! && x.c < N - 1) fun o n => set n 1 false o.v[j]! 0,
@@ -87,10 +88,14 @@ def process (N K i : Nat) : List (Cmd St) :=
    cmd "retry" (·.s[i]! == 2) fun _ n => set n 0 false 0 0,
    cmd "loop" (·.s[i]! == 3) fun o n => set n 3 o.u[i]! o.v[i]! o.p[i]!]
 
-def chain (N K : Nat) : Chain St where
+/-- Written over any weight type: `chain` (floats) is checked, and its `Rat` instance is what
+Proofs/LeaderSync.lean proves. -/
+def chainOf (W : Type) [Weight W] (N K : Nat) : ChainOf W St where
   init := [{ c := 1, s := .replicate N 0, u := .replicate N false, v := .replicate N 0, p := .replicate N 0 }]
-  choices := step (counter N :: (List.range N).map (process N K))
+  choices := step (counter W N :: (List.range N).map (process W N K))
   key := key
+
+abbrev chain (N K : Nat) : Chain St := chainOf Float N K
 
 /-- label "elected" = s1=3 & ... & sN=3 -/
 def elected (x : St) : Bool := x.s.all (· == 3)

@@ -35,26 +35,31 @@ structure St where
   a : Nat
   /-- station i's bit at index i-1 -/
   st : Array Nat
+  deriving DecidableEq
 
-def mu : Float := 1
-def gamma : Float := 200
+def mu {W : Type} [Weight W] : W := 1
+def gamma {W : Type} [Weight W] : W := 200
 
-def chain (n : Nat) : Chain St where
+/-- The system over any weight type: `chain` (floats) is checked, and its `Rat` instance is what
+Proofs/Polling.lean proves. -/
+def chainOf (W : Type) [Weight W] (n : Nat) : ChainOf W St where
   kind := .ctmc
   init := [⟨1, 0, .replicate n 0⟩]
   choices := fun x =>
     let i := x.s
     let full := x.st[i - 1]! == 1
     let next := if i == n then 1 else i + 1
-    let server : List (String × List (Float × St)) :=
+    let server : List (String × List (W × St)) :=
       if x.a == 0 && !full then [(s!"loop{i}a", [(gamma * 1, { x with s := next })])]
       else if x.a == 0 && full then [(s!"loop{i}b", [(gamma * 1, { x with a := 1 })])]
       else if x.a == 1 && full then [(s!"serve{i}", [(mu * 1, { s := next, a := 0, st := x.st.set! (i - 1) 0 })])]
       else []
     let arrivals := (List.range n).filterMap fun j =>
-      if x.st[j]! == 0 then some (s!"arrive{j+1}", [(mu / n.toFloat, { x with st := x.st.set! j 1 })]) else none
+      if x.st[j]! == 0 then some (s!"arrive{j+1}", [(mu / Weight.ofNat n, { x with st := x.st.set! j 1 })]) else none
     server ++ arrivals
   key := fun x => s!"{x.s},{x.a}," ++ ",".intercalate (x.st.toList.map toString)
+
+abbrev chain (n : Nat) : Chain St := chainOf Float n
 
 def s1 (ref : Option Float) : Property St :=
   { name := "s1", prism := "S=? [ s1=1 & !(s=1 & a=1) ]",

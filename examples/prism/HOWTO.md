@@ -67,3 +67,30 @@ and the tool that computed it. `make check` builds every model of at most 100,00
 (except those listed in `All.lean` as taking over 10 s) and compares: counts exactly, values within a relative
 error of 1e-6. `make check-slow` does the rest. A model PRISM counts over 5,000,000 states is listed with its
 counts and references but not built here.
+
+## Proofs
+
+`PrismExamples/Proofs/` proves values exactly, over `Rat`, about the same chains the check runs over floats:
+a family's chain is written once over its weight type (`chainOf (W : Type) [Weight W] …`, with
+`abbrev chain … := chainOf Float …`), as `Herman.lean` shows. `make proofs` builds the proof files one at a
+time (each kernel check takes up to about 3 GB), and every theorem pins `#print axioms` to Lean's own.
+
+| What | How | Where |
+|---|---|---|
+| `P=? [F t]`, `R=? [F t]` of a DTMC | a certificate: each state's value, a ranking towards `t`; `check`/`checkReward`, soundness proved once (`Cert.reachProb`, `RewardCert.expReward`) | `LeanFM/ProbabilisticExact.lean`, `Proofs/Herman.lean` |
+| `filter(max, …, "init")` | `checkRewardMax`, `rewardMax_of_check` (`FilterMax`) | `Proofs/Herman.lean` |
+| an action reward | a state reward agreeing with it, checked (`rounds_agree`) | `Proofs/LeaderSync.lean` |
+| a value in closed form | each state's value a formula of its fields, checked over the numbered reachable states in parts | `Proofs/Table.lean`, `Proofs/Brp.lean`, `Proofs/Crowds.lean` |
+| `Pmax`, `Pmin`, `Rmax`, `Rmin` of an MDP | a policy attaining the value, the value bounding every choice; progress under every scheduler for `Pmin` | `LeanFM/ProbabilisticExactMdp.lean`, `Proofs/Zeroconf.lean`, `Proofs/Consensus.lean` |
+| a CTMC's untimed `P`, `R` | the embedded chain (rate / exit rate; reward / exit rate) | `LeanFM/ProbabilisticExactCtmc.lean`, `Proofs/Polling.lean`, `Proofs/MapkCascade.lean` |
+| `S=?` of a CTMC | a stationary distribution of an irreducible reachable set, proved unique | `Proofs/Tandem.lean`, `Proofs/Fms.lean` |
+| probability 1 for every parameter | an invariant and a ranking proved by hand (`Cert.ofRanks`, `MinCert.one`) | `Proofs/Herman.lean` (every odd N), `Proofs/Consensus.lean` (every N, K ≥ 1), `Proofs/FirewireAbst.lean` (every delay ≤ 168) |
+| the reachable states for every parameter | an inductive invariant and its converse | `Proofs/Tandem.lean` (every capacity) |
+
+The kernel's cost is what limits a concrete certificate: comparing whole states in list lookups runs it out
+of memory past a few hundred states, so larger families number their states (`Proofs/Table.lean`, the MDP
+library's `Tab`) and check in parts. The suite's larger instances (egl, nand, embedded, erlangen, cluster,
+kanban, csma, wlan, firewire with its deadlines, zeroconf_dl) have no exact proof here; a value for every
+parameter is the way past their size. That PRISM's long-run average is the stationary distribution is the
+textbook ergodic theorem, named in `ProbabilisticExactCtmc.lean` and not proved; time-bounded values are not
+rational and have no exact proof.

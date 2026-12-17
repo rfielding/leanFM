@@ -24,18 +24,20 @@ open LeanFM.Probabilistic
 structure St where
   x : Nat := 0
   s : Nat := 0
+  deriving DecidableEq
 
 def kx : Nat := 167
-def fast : Float := 0.5
-def slow : Float := 1 - fast
 
-/-- The module's commands enabled in `v`, each a choice: its action and its distribution. -/
-def choices (delay : Nat) (v : St) : List (String × List (Float × St)) :=
+/-- The module's commands enabled in `v`, each a choice: its action and its distribution, over any weight
+type: `chain` (floats) is checked, and its `Rat` instance is what Proofs/FirewireAbst.lean proves. -/
+def choicesOf (W : Type) [Weight W] (delay : Nat) (v : St) : List (String × List (W × St)) :=
+  let fast : W := 0.5
+  let slow : W := 1 - fast
   let tick : St := { v with x := min (v.x + 1) (kx + 1) }
   let go (n : Nat) : St := { s := n, x := 0 }
-  let pick (a b : Nat) : List (Float × St) := [(fast, go a), (slow, go b)]
-  let time (g : Bool) := if g then [("time", [(1.0, tick)])] else []
-  let cmd (g : Bool) (a : String) (d : List (Float × St)) := if g then [(a, d)] else []
+  let pick (a b : Nat) : List (W × St) := [(fast, go a), (slow, go b)]
+  let time (g : Bool) : List (String × List (W × St)) := if g then [("time", [(1.0, tick)])] else []
+  let cmd (g : Bool) (a : String) (d : List (W × St)) := if g then [(a, d)] else []
   match v.s with
   | 0 => time (v.x < delay) ++ [("round", [(fast, { v with s := 1 }), (slow, { v with s := 4 })]),
                                  ("round", [(fast, { v with s := 2 }), (slow, { v with s := 3 })])]
@@ -48,11 +50,13 @@ def choices (delay : Nat) (v : St) : List (String × List (Float × St)) :=
   | 8 => time (v.x < 167) ++ cmd (v.x ≥ 159) "" [(1.0, go 0)] ++ cmd (v.x + delay ≥ 159) "" [(1.0, go 9)]
   | _ => [("", [(1.0, v)])]
 
-def chain (delay : Nat) : Chain St where
+def chainOf (W : Type) [Weight W] (delay : Nat) : ChainOf W St where
   kind := .mdp
   init := [{}]
-  choices := choices delay
+  choices := choicesOf W delay
   key := fun v => s!"{v.x},{v.s}"
+
+abbrev chain (delay : Nat) : Chain St := chainOf Float delay
 
 /-- `label "done"`: s=9. -/
 def done (v : St) : Bool := v.s == 9

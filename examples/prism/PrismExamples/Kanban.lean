@@ -29,13 +29,19 @@ open LeanFM.Probabilistic
 /-- The variables `w x y z` of the four cells, cell k at `4(k-1)`. -/
 abbrev St := Array Nat
 
-def in1 : Float := 1.0
-def out4 : Float := 0.9
-def synch123 : Float := 0.4
-def synch234 : Float := 0.5
-def back : Float := 0.3
-def redo : Array Float := #[0.36, 0.42, 0.39, 0.33]
-def ok : Array Float := #[0.84, 0.98, 0.91, 0.77]
+section
+variable {W : Type} [Weight W]
+
+def in1 : W := 1.0
+def out4 : W := 0.9
+def synch123 : W := 0.4
+def synch234 : W := 0.5
+def back : W := 0.3
+/-- Cell k's rates of `redo` and `ok`. -/
+def redo : Nat → W | 0 => 0.36 | 1 => 0.42 | 2 => 0.39 | _ => 0.33
+def ok : Nat → W | 0 => 0.84 | 1 => 0.98 | 2 => 0.91 | _ => 0.77
+
+end
 
 def w (k : Nat) : Nat := 4 * k
 def x (k : Nat) : Nat := 4 * k + 1
@@ -43,35 +49,38 @@ def y (k : Nat) : Nat := 4 * k + 2
 def z (k : Nat) : Nat := 4 * k + 3
 
 /-- One module's enabled commands for an action: each a rate and an update. -/
-abbrev Cmds := List (Float × (St → St))
+abbrev Cmds (W : Type) := List (W × (St → St))
 
 /-- A command: present when its guard holds. -/
-def cmd (guard : Bool) (rate : Float) (u : St → St) : Cmds := if guard then [(rate, u)] else []
+def cmd {W : Type} (guard : Bool) (rate : W) (u : St → St) : Cmds W := if guard then [(rate, u)] else []
 
 def inc (i : Nat) (s : St) : St := s.modify i (· + 1)
 def dec (i : Nat) (s : St) : St := s.modify i (· - 1)
 
 /-- Modules synchronising on one action: every combination of one enabled command per module, the rates
 multiplied, the updates applied together (each changes only its own module's variables). -/
-def sync (s : St) (mods : List Cmds) : List (Float × St) :=
+def sync {W : Type} [Weight W] (s : St) (mods : List (Cmds W)) : List (W × St) :=
   (product mods).map fun (r, us) => (r, us.foldl (fun a u => u a) s)
 
+section
+variable {W : Type} [Weight W]
+
 /-- Cell k's unlabelled commands: redo, ok, back (cell 4's leaving is added in `choices`). -/
-def local_ (t : Nat) (s : St) (k : Nat) : List (String × List (Float × St)) :=
+def local_ (t : Nat) (s : St) (k : Nat) : List (String × List (W × St)) :=
   let mv (a b : Nat) := fun st => inc b (dec a st)
-  [("redo", cmd (s[x k]! > 0 && s[y k]! < t) redo[k]! (mv (x k) (y k))),
-   ("ok", cmd (s[x k]! > 0 && s[z k]! < t) ok[k]! (mv (x k) (z k))),
+  [("redo", cmd (s[x k]! > 0 && s[y k]! < t) (redo k) (mv (x k) (y k))),
+   ("ok", cmd (s[x k]! > 0 && s[z k]! < t) (ok k) (mv (x k) (z k))),
    ("back", cmd (s[y k]! > 0 && s[x k]! < t) back (mv (y k) (x k)))].map fun (n, c) => (n, sync s [c])
 
 /-- A cell taking a part in: w and x up. -/
-def takes (t : Nat) (s : St) (k : Nat) (rate : Float) : Cmds :=
+def takes (t : Nat) (s : St) (k : Nat) (rate : W) : Cmds W :=
   cmd (s[w k]! < t && s[x k]! < t) rate fun st => inc (x k) (inc (w k) st)
 
 /-- A cell handing a finished part on: z and w down. -/
-def hands (s : St) (k : Nat) (rate : Float) : Cmds :=
+def hands (s : St) (k : Nat) (rate : W) : Cmds W :=
   cmd (s[z k]! > 0 && s[w k]! > 0) rate fun st => dec (w k) (dec (z k) st)
 
-def choices (t : Nat) (s : St) : List (String × List (Float × St)) :=
+def choices (t : Nat) (s : St) : List (String × List (W × St)) :=
   let all :=
     [("in", sync s [takes t s 0 in1]),
      ("s1", sync s [hands s 0 synch123, takes t s 1 1, takes t s 2 1]),
@@ -79,15 +88,23 @@ def choices (t : Nat) (s : St) : List (String × List (Float × St)) :=
      ("out", sync s [hands s 3 out4])] ++ (List.range 4).flatMap (local_ t s)
   all.filter fun (_, d) => !d.isEmpty
 
-def chain (t : Nat) : Chain St where
+end
+
+/-- The system over any weight type: `chain` (floats) is checked; its `Rat` instance has exact rates, for
+proofs (LeanFM.ProbabilisticExactCtmc). -/
+def chainOf (W : Type) [Weight W] (t : Nat) : ChainOf W St where
   kind := .ctmc
   init := [.replicate 16 0]
   choices := choices t
   key := fun s => ",".intercalate (s.toList.map toString)
 
+abbrev chain (t : Nat) : Chain St := chainOf Float t
+
 /-- The rate of the `in` transitions: reward `[in] true : 1` as a rate. -/
-def inRate (t : Nat) (s : St) : Float :=
-  ((choices t s).filter (·.1 == "in")).foldl (fun a (_, d) => d.foldl (fun b (r, _) => b + r) a) 0.0
+def inRateOf (W : Type) [Weight W] (t : Nat) (s : St) : W :=
+  ((choices (W := W) t s).filter (·.1 == "in")).foldl (fun a (_, d) => d.foldl (fun b (r, _) => b + r) a) 0
+
+abbrev inRate (t : Nat) (s : St) : Float := inRateOf Float t s
 
 def throughput (t : Nat) (ref : Option Float) : Property St :=
   { name := "throughput", prism := "R{\"throughput\"}=? [ S ]", eval := Rsteady (inRate t),

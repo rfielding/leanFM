@@ -30,18 +30,18 @@ structure St where
   counter : Nat
   pc : Array Nat
   coin : Array Nat
-  deriving Inhabited
+  deriving Inhabited, DecidableEq
 
 /-- A guarded command: its action ("" when unlabelled), guard, and outcomes, each a probability and an
 update whose new values are read from the old state. -/
-structure Cmd where
+structure Cmd (W : Type) where
   act : String := ""
   guard : St → Bool
-  outcomes : St → List (Float × (St → St))
+  outcomes : St → List (W × (St → St))
 
 /-- process1 of coinN.nm, renamed to process `i` (0-based); `range`, `left` and `right` are the model's
 constants. -/
-def process (n k i : Nat) : List Cmd :=
+def process (W : Type) [Weight W] (n k i : Nat) : List (Cmd W) :=
   let range := 2 * (k + 1) * n
   let left := n
   let right := 2 * (k + 1) * n - n
@@ -68,24 +68,28 @@ def process (n k i : Nat) : List Cmd :=
 /-- PRISM's MDP choices in a state: each enabled unlabelled command alone; for each action, one choice per
 combination of one enabled command from every module that uses it (none if one of them has no enabled
 command), its outcomes the product of theirs, the modules' updates applied in turn. -/
-def choicesOf (mods : List (List Cmd)) : St → List (String × List (Float × St)) :=
+def choicesOf {W : Type} [Weight W] (mods : List (List (Cmd W))) : St → List (String × List (W × St)) :=
   let acts := (mods.flatMap fun m => m.filterMap fun c => if c.act == "" then none else some c.act).eraseDups
   fun s =>
   let unlabelled := mods.flatMap fun m =>
     (m.filter fun c => c.act == "" && c.guard s).map fun c => ("", (c.outcomes s).map fun (p, u) => (p, u s))
   let synced := acts.flatMap fun a =>
     let enabled := (mods.filter fun m => m.any (·.act == a)).map fun m => m.filter fun c => c.act == a && c.guard s
-    let combos := (product (enabled.map (·.map fun c => (1.0, c)))).map (·.2)
+    let combos := (product (enabled.map (·.map fun c => ((1 : W), c)))).map (·.2)
     combos.map fun cs =>
       (a, (product (cs.map (·.outcomes s))).map fun (p, us) => (p, us.foldl (fun t u => u t) s))
   unlabelled ++ synced
 
-def chain (n k : Nat) : Chain St where
+/-- The model over any weight type: `chain` (floats) is checked, and its `Rat` instance is what
+Proofs/Consensus.lean proves. -/
+def chainOf (W : Type) [Weight W] (n k : Nat) : ChainOf W St where
   kind := .mdp
   init := [{ counter := (k + 1) * n, pc := .replicate n 0, coin := .replicate n 0 }]
-  choices := choicesOf ((List.range n).map (process n k))
+  choices := choicesOf ((List.range n).map (process W n k))
   key := fun s => toString s.counter ++ "|" ++ String.intercalate "," ((List.range s.pc.size).map fun i =>
     s!"{s.pc[i]!}{s.coin[i]!}")
+
+abbrev chain (n k : Nat) : Chain St := chainOf Float n k
 
 def finished (s : St) : Bool := s.pc.all (· == 3)
 def allCoinsEqual1 (s : St) : Bool := s.coin.all (· == 1)

@@ -30,21 +30,21 @@ open LeanFM.Probabilistic
 
 /-- A command: its action label (`""` unlabelled), its rate, and its update of the module's own
 variables (applied to the successor being built; it reads the source state from its closure). -/
-structure Cmd (σ : Type) where
+structure Cmd (W σ : Type) where
   act : String
-  rate : Float
+  rate : W
   next : σ → σ
 
 /-- A module: the labels it synchronises on, and its enabled commands in a state. -/
-structure Module (σ : Type) where
+structure Module (W σ : Type) where
   acts : List String
-  cmds : σ → List (Cmd σ)
+  cmds : σ → List (Cmd W σ)
 
-def cmd {σ : Type} (guard : Bool) (act : String) (rate : Float) (next : σ → σ) : List (Cmd σ) :=
+def cmd {W σ : Type} (guard : Bool) (act : String) (rate : W) (next : σ → σ) : List (Cmd W σ) :=
   if guard then [⟨act, rate, next⟩] else []
 
 /-- PRISM's parallel composition of modules, as a CTMC's choices in state `s`. -/
-def compose {σ : Type} (ms : List (Module σ)) (s : σ) : List (String × List (Float × σ)) :=
+def compose {W σ : Type} [Weight W] (ms : List (Module W σ)) (s : σ) : List (String × List (W × σ)) :=
   let en := ms.map fun m => (m.acts, m.cmds s)
   let solo := en.flatMap fun (_, cs) => (cs.filter (·.act == "")).map fun c => ("", [(c.rate, c.next s)])
   let labels := (ms.flatMap (·.acts)).eraseDups
@@ -66,28 +66,32 @@ structure St where
   toleftN : Bool
   toright : Bool
   torightN : Bool
+  deriving DecidableEq
 
 def b2s (b : Bool) : String := if b then "1" else "0"
 
 def key (s : St) : String :=
   s!"{s.leftN},{b2s s.left},{s.rightN},{b2s s.right},{b2s s.r},{b2s s.line},{b2s s.lineN},{b2s s.toleft},{b2s s.toleftN},{b2s s.toright},{b2s s.torightN}"
 
-def wsFail : Float := 1 / 500
-def switchFail : Float := 1 / 4000
-def lineFail : Float := 1 / 5000
+section
+variable {W : Type} [Weight W]
+
+def wsFail : W := 1 / 500
+def switchFail : W := 1 / 4000
+def lineFail : W := 1 / 5000
 
 /-- Module `Left` (and `Right`, renamed): the operational workstations and whether they are being repaired. -/
 def stations (mx : Nat) (start repair : String) (n : St → Nat) (rep : St → Bool)
-    (setN : St → Nat → St) (setRep : St → Bool → St) : Module St where
+    (setN : St → Nat → St) (setRep : St → Bool → St) : Module W St where
   acts := [start, repair]
   cmds s :=
     cmd (!rep s && n s < mx) start 1 (setRep · true) ++
     cmd (rep s && n s < mx) repair 1 (fun t => setN (setRep t false) (n s + 1)) ++
-    cmd (n s > 0) "" (wsFail * (n s).toFloat) (setN · (n s - 1))
+    cmd (n s > 0) "" (wsFail * Weight.ofNat (n s)) (setN · (n s - 1))
 
 /-- Module `Line` (and the switches `ToLeft`, `ToRight`, renamed): working, and being repaired. -/
-def component (fail : Float) (start repair : String) (rep up : St → Bool)
-    (setRep setUp : St → Bool → St) : Module St where
+def component (fail : W) (start repair : String) (rep up : St → Bool)
+    (setRep setUp : St → Bool → St) : Module W St where
   acts := [start, repair]
   cmds s :=
     cmd (!rep s && !up s) start 1 (setRep · true) ++
@@ -95,7 +99,7 @@ def component (fail : Float) (start repair : String) (rep up : St → Bool)
     cmd (up s) "" fail (setUp · false)
 
 /-- Module `Repairman`: inspects at rate 10, repairs at the component's rate. -/
-def repairman : Module St where
+def repairman : Module W St where
   acts := ["startLeft", "startRight", "startToLeft", "startToRight", "startLine",
            "repairLeft", "repairRight", "repairToLeft", "repairToRight", "repairLine"]
   cmds s :=
@@ -105,7 +109,7 @@ def repairman : Module St where
     cmd s.r "repairLeft" 2 free ++ cmd s.r "repairRight" 2 free ++ cmd s.r "repairToLeft" 0.25 free ++
     cmd s.r "repairToRight" 0.25 free ++ cmd s.r "repairLine" 0.125 free
 
-def modules (n : Nat) : List (Module St) :=
+def modules (n : Nat) : List (Module W St) :=
   [stations n "startLeft" "repairLeft" (·.leftN) (·.left) (fun t v => { t with leftN := v }) (fun t v => { t with left := v }),
    stations n "startRight" "repairRight" (·.rightN) (·.right) (fun t v => { t with rightN := v }) (fun t v => { t with right := v }),
    repairman,
@@ -113,12 +117,18 @@ def modules (n : Nat) : List (Module St) :=
    component switchFail "startToLeft" "repairToLeft" (·.toleft) (·.toleftN) (fun t v => { t with toleft := v }) (fun t v => { t with toleftN := v }),
    component switchFail "startToRight" "repairToRight" (·.toright) (·.torightN) (fun t v => { t with toright := v }) (fun t v => { t with torightN := v })]
 
-def chain (n : Nat) : Chain St where
+end
+
+/-- The cluster over any weight type: `chain` (floats) is checked; its `Rat` instance has exact rates, for
+proofs (LeanFM.ProbabilisticExactCtmc). -/
+def chainOf (W : Type) [Weight W] (n : Nat) : ChainOf W St where
   kind := .ctmc
   init := [{ leftN := n, left := false, rightN := n, right := false, r := false, line := false, lineN := true,
              toleft := false, toleftN := true, toright := false, torightN := true }]
-  choices := compose (modules n)
+  choices := compose (modules (W := W) n)
   key := key
+
+abbrev chain (n : Nat) : Chain St := chainOf Float n
 
 /-- `k = floor(0.75*N)` and the label `minimum`: 3/4 of N workstations connected. -/
 def minimum (n : Nat) (s : St) : Bool :=

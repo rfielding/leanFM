@@ -11,7 +11,14 @@ path = "../.."
 
 [[lean_lib]]
 name = "PrismExamples"
-globs = ["PrismExamples.+"]
+# the family files, Model and All (a new family file is added here and in All.lean)
+roots = ["PrismExamples.All", "PrismExamples.Bluetooth", "PrismExamples.Brp", "PrismExamples.Cluster", "PrismExamples.Consensus", "PrismExamples.Crowds", "PrismExamples.Csma", "PrismExamples.Egl", "PrismExamples.Embedded", "PrismExamples.Erlangen", "PrismExamples.FirewireAbst", "PrismExamples.FirewireDl", "PrismExamples.FirewireImplDl", "PrismExamples.Firewire", "PrismExamples.Fms", "PrismExamples.Herman", "PrismExamples.Kanban", "PrismExamples.LeaderSync", "PrismExamples.MapkCascade", "PrismExamples.Model", "PrismExamples.Nand", "PrismExamples.Polling", "PrismExamples.Tandem", "PrismExamples.WlanDl", "PrismExamples.Wlan", "PrismExamples.ZeroconfDl", "PrismExamples.Zeroconf"]
+
+# Proofs about the models: exact values and facts for every parameter (selfhost.logic.probabilistic-proofs).
+# Their kernel checks take up to about 3 GB each, so make proofs builds them one at a time.
+[[lean_lib]]
+name = "PrismProofs"
+globs = ["PrismExamples.Proofs.*"]
 
 # The check is compiled: value iteration over hundreds of thousands of transitions is numeric work that
 # Lean's interpreter runs some 60 times slower. It is a Lean program of this repository, built by the same

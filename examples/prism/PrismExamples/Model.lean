@@ -142,8 +142,8 @@ def Rsteady {σ : Type} (stateRew : σ → Float) (actRew : σ → String → Fl
 
 /-- The product of independent distributions, one per component: how modules synchronising on one
 action step together. -/
-def product {α : Type} : List (List (Float × α)) → List (Float × List α)
-  | [] => [(1.0, [])]
+def product {W α : Type} [Weight W] : List (List (W × α)) → List (W × List α)
+  | [] => [(1, [])]
   | d :: ds => d.flatMap fun (p, a) => (product ds).map fun (q, as) => (p * q, a :: as)
 
 /-- A directory of the benchmark suite with no model compared, and why. -/
