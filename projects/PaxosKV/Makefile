@@ -26,6 +26,8 @@ spec-check:
 	lake build -q spec.WriteRefines
 # Paxos's voting agrees for every number of acceptors (selfhost.logic.search-to-proof)
 	lake build -q spec.Voting spec.VotingAxioms
+# the houdini tactic proves one value per ballot and stops at agreement (selfhost.logic.houdini-tactic)
+	lake build -q spec.VotingHoudini
 
 # Diagrams and SVGs derived from the requirements, written to renders/.
 views: need-views
