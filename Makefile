@@ -706,3 +706,10 @@ lock-probe:
 	@echo "start $$(date +%s%N)" >> $(LOCK_PROBE_LOG); sleep 2; echo "end $$(date +%s%N)" >> $(LOCK_PROBE_LOG)
 
 endif
+
+# The TLA+ project's examples in LeanFM.Inductive Search, compared with TLC's counts (selfhost.logic.tla-examples)
+tla-examples:
+	$(MAKE) -C examples/tla check
+
+tla-counts:
+	$(MAKE) -C examples/tla counts

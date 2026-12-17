@@ -1,0 +1,15 @@
+name = "TlaExamples"
+version = "0.1.0"
+defaultTargets = ["TlaExamples"]
+
+# The TLA+ project's examples transliterated into LeanFM.Inductive Search (selfhost.logic.tla-examples).
+# A library only: Check.lean runs as a Lean script (lake env lean --run), so LeanFM's runtime stays one binary.
+# It depends on LeanFM by path; what it builds stays below this directory, in .lake.
+
+[[require]]
+name = "LeanFM"
+path = "../.."
+
+[[lean_lib]]
+name = "TlaExamples"
+globs = ["TlaExamples.+"]
