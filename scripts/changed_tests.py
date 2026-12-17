@@ -101,6 +101,9 @@ def by_kind(changed):
     for p in project_checks(changed):
         t = project_target(p)
         runs.append((f"{p}'s make {t}", ["make", "--no-print-directory", "-C", f"projects/{p}", t]))
+    # the TLA+ examples: a changed model or proof is checked by their fast check (each model against TLC's result)
+    if any(c.startswith("examples/tla/") for c in changed):
+        runs.append(("the TLA+ examples' fast check", ["make", "--no-print-directory", "-C", "examples/tla", "check"]))
     # a change to a pipeline stage's file, or to the stages, checks the pipeline's order
     if any(c == "pipeline.json" or "/.kiro/" in "/" + c or c.startswith("openspec/") or "/openspec/" in c or c.endswith(".leanfm") for c in changed):
         runs.append(("the pipeline's order", ["python3", "-I", "scripts/pipeline_order_check.py"]))
@@ -130,7 +133,7 @@ def by_kind(changed):
     for c in changed:
         project_book = c.startswith("projects/") and "/book/" in c and c.endswith(".tex") and \
             os.path.exists(os.path.join(ROOT, "projects", c.split("/")[1], "book", "Makefile"))
-        if (project_book or project_code(c) in project_checks([c]) or c.endswith(".leanfm") or (c.startswith("book/") and c.endswith(".tex")) or c.startswith("LeanFM/LLMGenerated/")
+        if (project_book or c.startswith("examples/tla/") or project_code(c) in project_checks([c]) or c.endswith(".leanfm") or (c.startswith("book/") and c.endswith(".tex")) or c.startswith("LeanFM/LLMGenerated/")
                 or c in ("Main.lean", "Diagrams.lean", "LeanFM.lean", "Validate.lean") or generated(c)):
             covered.add(c)
     return runs, covered

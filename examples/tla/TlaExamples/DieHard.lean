@@ -22,7 +22,7 @@ def spec : Search St where
   key := fun s => s!"{s.big},{s.small}"
 
 def models : List Model :=
-  [Model.ofSearch "DieHard" "DieHard.tla" "DieHard.cfg" spec
+  [Model.ofSearch "DieHard" "DieHard.tla" "DieHard.cfg" (result := "NotSolved") spec
     [("TypeOK", fun s => decide (s.small ≤ 3 ∧ s.big ≤ 5)), ("NotSolved", fun s => decide (s.big ≠ 4))]]
 
 end TlaExamples.DieHard
