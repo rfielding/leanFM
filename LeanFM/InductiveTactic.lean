@@ -26,19 +26,34 @@ register_option houdini.goalHeartbeats : Nat := {
   descr := "the heartbeats (in thousands, as maxHeartbeats counts them) houdini gives one obligation before it leaves the obligation open"
 }
 
+register_option houdini.grindInstances : Nat := {
+  defValue := 20000
+  descr := "the E-matching instances grind may generate on one houdini obligation, when its own default is not enough"
+}
+
+register_option houdini.grindGen : Nat := {
+  defValue := 20
+  descr := "the term generation grind may reach on one houdini obligation, when its own default is not enough"
+}
+
 namespace LeanFM.Inductive.Tactic
 
 open Lean Elab Tactic Meta
 
 
-/-- Take apart every hypothesis that is an `∃` or an `∧` (which state the action came from, and
-what its guard said), as often as that makes new ones, then substitute every variable an equation
-determines. -/
+/-- An if over functions, applied: the if of the applications. -/
+theorem ite_app {α β : Sort _} (c : Prop) [Decidable c] (f g : α → β) (a : α) :
+    (if c then f else g) a = if c then f a else g a := by
+  split <;> rfl
+
+/-- Take apart every hypothesis that is an `∃`, an `∧` or an `∨` (which state and action the step
+came from, and what its guard said), as often as that makes new ones, one goal per case of an `∨`,
+then substitute every variable an equation determines. -/
 partial def destruct (g : MVarId) : MetaM (List MVarId) := g.withContext do
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
     let ty ← whnfR (← instantiateMVars d.type)
-    if ty.isAppOf ``Exists || ty.isAppOf ``And then
+    if ty.isAppOf ``Exists || ty.isAppOf ``And || ty.isAppOf ``Or then
       let subgoals ← g.cases d.fvarId
       return (← subgoals.toList.mapM fun s => destruct s.mvarId).flatten
   return [g]
@@ -123,20 +138,41 @@ def conj (cs : Array Term) : TermElabM Term := do
     -- stx: "houdini" "[" candidates "]" (unfolding [names])? (using tac)?
     if stx[5].isNone then `(Lean.Parser.Tactic.tacticSeq| houdini_auto) else pure ⟨stx[5][1]⟩
   let extra : Array Ident := if stx[4].isNone then #[] else stx[4][2].getSepArgs.map (⟨·⟩)
-  -- with unfolding and no using: the default, with the same definitions unfolded again after the
+  let (S, p) ← goalParts (← getMainTarget)
+  -- with unfolding and no using: the default, with the same names rewritten again after the
   -- hypotheses are taken apart (substituting the step's result exposes them)
   let tac ← if !stx[5].isNone || extra.isEmpty then pure tac else do
-    -- some a = some b as a = b, so the step's result can be substituted
-    let ls ← (extra.push (mkIdent ``Option.some.injEq)).mapM fun i => `(Lean.Parser.Tactic.simpLemma| $i:ident)
+    let env ← getEnv
+    -- the state's fields read through an if (each projection of the state structure), an if over
+    -- functions applied, some a = some b as a = b, and membership of a literal list as an or
+    let σ ← whnfR (← inferType S)
+    let projs : Array Name := match σ.appArg!.getAppFn.constName? with
+      | some sn => if isStructure env sn then (getStructureFields env sn).map (sn ++ ·) else #[]
+      | none => #[]
+    let projLemmas ← projs.mapM fun f => `(Lean.Parser.Tactic.simpLemma| apply_ite $(mkIdent f))
+    let general ← #[``ite_app, ``Option.some.injEq, ``List.mem_cons, ``List.mem_singleton,
+      ``List.not_mem_nil, ``or_false].mapM fun n => `(Lean.Parser.Tactic.simpLemma| $(mkIdent n):ident)
+    let named ← extra.mapM fun i => `(Lean.Parser.Tactic.simpLemma| $i:ident)
+    let ls := named ++ projLemmas ++ general
+    -- grind gets the definitions among the names, so it can unfold them where a case split exposes them
+    let defs : Array Ident ← extra.filterM fun (i : Ident) => do
+      match (← observing? (realizeGlobalConstNoOverload i)) with
+      | some n => pure (env.find? n matches some (.defnInfo _))
+      | none => pure false
+    let gs ← defs.mapM fun i => `(Lean.Parser.Tactic.grindParam| $i:ident)
+    let inst := Syntax.mkNumLit (toString (houdini.grindInstances.get (← getOptions)))
+    let gen := Syntax.mkNumLit (toString (houdini.grindGen.get (← getOptions)))
     `(Lean.Parser.Tactic.tacticSeq|
       try simp only [$ls,*] at *
       all_goals try houdini_destruct
       all_goals try simp only [$ls,*] at *
+      all_goals try houdini_destruct
       all_goals first
         | (simp_all; done)
-        | grind
+        | grind [$gs,*]
+        -- the candidates kept are hypotheses grind instantiates freely: more room for that
+        | grind (instances := $inst) (gen := $gen) [$gs,*]
         | (simp_all <;> omega))
-  let (S, p) ← goalParts (← getMainTarget)
   -- unfold the search when it is a definition, so its initial states and actions are literals
   let fixed ← #[``List.forall_mem_cons, ``List.not_mem_nil, ``false_implies, ``implies_true, ``and_true].mapM
     fun n => `(Lean.Parser.Tactic.simpLemma| $(mkIdent n):ident)
