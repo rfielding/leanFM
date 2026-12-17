@@ -41,7 +41,7 @@ BASE_URL := http://$(HOST):$(PORT)
 
 .DEFAULT_GOAL := all
 
-.PHONY: all lean build run serve claude stop check test go-toolchain zig-toolchain paxos-check tla-examples tla-examples-slow goserver-check projects-spec-check http-check validate diagrams mdp-example-check scripts bakery-data bakery-stats book book-clean video-check video video-narrated clean
+.PHONY: all lean build run serve claude stop check test go-toolchain zig-toolchain paxos-check tla-examples tla-examples-slow prism-examples prism-examples-slow goserver-check projects-spec-check http-check validate diagrams mdp-example-check scripts bakery-data bakery-stats book book-clean video-check video video-narrated clean
 
 # `make` rebuilds everything: every Lean target, and the book. The book is an
 # artifact make all may skip: when its programs are missing it is named with them, not failed
@@ -126,7 +126,7 @@ stop:
 
 # The long tier (clause selfhost.build.changed-tests): CI runs its steps on every push with
 # make check-steps, which skips only the tool check, since CI installs just what the steps use.
-CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams skeleton-check mdp-example-check paxos-check tla-examples goserver-check projects-spec-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check through-check ctl-tiny-check ctl-oracle-check python-session-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
+CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams skeleton-check mdp-example-check paxos-check tla-examples prism-examples goserver-check projects-spec-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check through-check ctl-tiny-check ctl-oracle-check python-session-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
 check: needs-check $(CHECK_STEPS)
 .PHONY: check-steps
 check-steps: $(CHECK_STEPS)
@@ -714,3 +714,12 @@ tla-examples:
 # the models over 100,000 states, minutes each; in no test tier
 tla-examples-slow:
 	$(MAKE) -C examples/tla check-slow
+
+# PRISM's benchmark models transliterated into LeanFM.Probabilistic (selfhost.logic.prism-examples):
+# each model's counts and values compared with PRISM's and the reference values'
+prism-examples:
+	$(MAKE) -C examples/prism check
+
+# the models over 100,000 states or 1,000,000 transitions; in no test tier
+prism-examples-slow:
+	$(MAKE) -C examples/prism check-slow

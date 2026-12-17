@@ -1,0 +1,21 @@
+name = "PrismExamples"
+version = "0.1.0"
+defaultTargets = ["PrismExamples"]
+
+# PRISM's benchmark models transliterated into LeanFM.Probabilistic Chains (selfhost.logic.prism-examples).
+# It depends on LeanFM by path; what it builds stays below this directory, in .lake.
+
+[[require]]
+name = "LeanFM"
+path = "../.."
+
+[[lean_lib]]
+name = "PrismExamples"
+globs = ["PrismExamples.+"]
+
+# The check is compiled: value iteration over hundreds of thousands of transitions is numeric work that
+# Lean's interpreter runs some 60 times slower. It is a Lean program of this repository, built by the same
+# toolchain from the same library, so no second tool runs in a check.
+[[lean_exe]]
+name = "prism-check"
+root = "Check"
