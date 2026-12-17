@@ -209,7 +209,7 @@ def conj (cs : Array Term) : TermElabM Term := do
   let final ← `(tactic| (
     intro s hs
     have hK := LeanFM.Inductive.invariant $Sstx $inv (by ($split); all_goals ($tac)) (by ($split); all_goals ($tac)) s hs
-    simp only [] at hK
+    try simp only [] at hK
     first | (simp_all; done) | grind | exact hK))
   try
     evalTactic final

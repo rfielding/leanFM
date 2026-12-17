@@ -62,6 +62,14 @@ def buffer (cap : Nat) : Search Nat where
 theorem buffer_bounded (cap : Nat) : ∀ s, (buffer cap).toSpec.Reachable s → s ≤ cap := by
   houdini [fun s => s ≤ cap]
 
+-- one named candidate kept: its invariant is already in the goal's form, with nothing to beta-reduce
+def withinCap (cap s : Nat) : Prop := s ≤ cap
+
+/-- info: houdini: kept [withinCap cap] -/
+#guard_msgs in
+theorem buffer_within (cap : Nat) : ∀ s, (buffer cap).toSpec.Reachable s → withinCap cap s := by
+  houdini [withinCap cap] unfolding [withinCap]
+
 -- no sorry and no axiom of the tactic's own: only Lean's standard ones
 /-- info: 'LeanFM.InductiveTacticTests.evens_even' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms evens_even

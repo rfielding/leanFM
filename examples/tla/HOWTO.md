@@ -62,7 +62,43 @@ model of at most 100,000 states with `explore` and compares; `make check-slow` r
 ## Proving instead of searching
 
 A search checks one instance, state by state. A proof covers every reachable state, and when the spec is a
-function of its constants, every instance at once. `TlaExamples/Proofs/` holds the proofs: each theorem says that
-every reachable state of a model's search satisfies its invariants, by the `houdini` tactic
-(`LeanFM/InductiveTactic.lean`): give it the invariants and the strengthening candidates they need, and it keeps
-those Lean proves inductive and reports what is missing.
+function of its constants, every instance at once, including instances too large for any search.
+`TlaExamples/Proofs/` holds 48 proof files. Each opens with what it proves, the strengthening invariants it
+needed and why, and the TLC configs it covers, and ends with `#print axioms` showing only Lean's own axioms.
+
+**For every value of the constants** (TLC checks one instance): CoffeeCan (any number of beans), GameOfLife,
+Chameneos, Majority, NbacgGuer01, Cf1sFolklore (whose 2-million-state model is too large for the check),
+MovingCatPuzzle, NbaccRay97, Byihive, Ewd426, ReadersWriters, PrisonersSingleSwitch, Prisoners, SlushProtocol,
+DiningPhilosophers (exclusive access), LoopInvariance (binary search over any list), TeachingConcurrency,
+BcastFolklore, BcastByz (up to 16 processes), SpanningTree, DijkstraMutex (any number of processes, covering
+the 33-million-state config), Ewd840, Ewd998, TransactionCommit (any number of resource managers),
+PaxosHowToWinATuringAward's Consensus, Byzpaxos's Consensus, NanoBlockchain's type invariant.
+
+**For the config's constants**: TwoPhase, DieHard (TypeOK), Barriers, GlowingRaccoon, Allocator, Ewd687a
+(two of four invariants), CigaretteSmokers, ChangRoberts, SingleLaneBridge, MisraReachability, Paxos's
+Consensus, Btree's kvstore, SpecifyingSystems (seven configs, the constrained ones without their CONSTRAINT),
+LearnProofs, FiniteMonotonic, LocksAuxiliaryVars, GermanProtocol (control and mutex), Tcp (TypeOK),
+SimplifiedFastPaxos, SDPVerification (no attacker packet reaches the server), SpecificationRefinement (a
+refinement mapping, and bad.cfg's lost update proved reachable).
+
+**Techniques that recur**:
+
+- Constants as parameters: copy the search as `specOf n` and prove `spec = specOf 4` by `rfl`, then prove
+  the theorem for every `n` (`Ewd426`, `Chameneos`).
+- `houdini [candidates] unfolding [defs]` first; its report of each dropped candidate's open goals shows
+  which strengthening is missing (`CoffeeCan`'s `black + white ≤ maxBeans`).
+- A conservation law is usually the strengthening a count needs (`Chameneos`: the meeting counts sum to
+  `2 * numMeetings`; `Cf1sFolklore`: processes past their vote equal the messages sent).
+- An action written as `Id.run do … for …` becomes one obligation per pass with `forIn_inv` (`NbaccRay97`).
+- Per-process facts over lists use `getElem!_set'` and a per-index invariant kept packed while the step
+  is split (`Byihive`; `GermanProtocol` keeps its per-node invariant packed).
+
+**What a proof found**: in byihive, VTPConsistent holds only vacuously; no party ever reaches the committed
+outcome, because the receive guard needs a state the coordinator's decision has already ruled out
+(`Proofs/Byihive.lean`). TLC, finding no violation, reports success.
+
+**Not yet proved**, each needing a real argument rather than a few strengthening invariants: the Paxos safety
+invariants (Voting's VotesSafe, VoteProof, MultiPaxos), Booth's algorithm (LeastCircularSubstring), EWD687a's
+tree, Safra's token invariant (EWD998ChanID), the German data invariants, FLASH, Bakery, Quicksort
+(permutations), Huang (reduced dyadic fractions), MultiCarElevator, Disruptor, Braf, Echo, YoYo, DagConsensus,
+Bosco, C1cs, StaleViewShrink and Tcp's Inv.
