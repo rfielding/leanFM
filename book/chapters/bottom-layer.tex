@@ -299,3 +299,61 @@ every order against the shared variables, which is where its cost becomes expone
 role owns its state and handles one message at a time, so the bottom layer is one function per
 message and the protocol above orders them; shared memory, where a design needs it, sits behind one
 owner with its small bound stated.
+
+\section{The TLA+ examples, written in Lean}\label{sec:tla-corpus}
+
+The examples repository of TLA+ (\url{github.com/tlaplus/Examples}) is the community's collection of
+specifications, from Dijkstra's mutual exclusion to Paxos. LeanFM carries a transliteration of it in
+\texttt{examples/tla}: 70 files and 141 models, each a Lean search over states with the constants its TLC
+configuration fixes. Each model records what TLC reports, its number of distinct states and the invariant
+broken or the deadlock found, and LeanFM's own exploration matches every one with no TLC, Java or TLA+
+source in the check. \texttt{examples/tla/HOWTO.md} indexes how each TLA+ construct is written in Lean:
+sets, functions, records, sequences, \texttt{CHOOSE}, PlusCal, constraints and symmetry.
+
+TLC checks one configuration at a time, and so does the search. Proofs go further: 48 files in
+\texttt{examples/tla/TlaExamples/Proofs} prove the invariants a configuration checks for every reachable
+state, most for every value of the constants (any number of processes, nodes or resource managers),
+including configurations far too large to search. Sixteen use the \texttt{houdini} tactic, which keeps
+the candidate invariants that are inductive together; the rest are written by hand. One proof found a property that TLC reports
+as passing to be vacuous: the outcome it constrains is never reached.
+
+\section{PRISM's models, written in Lean}\label{sec:prism-corpus}
+
+PRISM asks a different question of a model: not whether a bad state is reachable, but how likely it is,
+or how long it takes on average. Its benchmark suite (\url{github.com/prismmodelchecker/prism-benchmarks})
+is transliterated in \texttt{examples/prism}: 25 families of DTMCs, MDPs and CTMCs, 219 models. A model is
+a chain: initial states and, for each state, its choices, each a distribution over successors.
+LeanFM's own checker builds it, counts states and transitions as PRISM does, and answers its questions;
+each count must match PRISM's, and each value the Quantitative Verification Benchmark Set's reference.
+
+Herman's protocol is a ring of processes passing tokens by coin flips until one token is left. The chain
+is written once over its weight type, so the check runs it over floats and proofs run it over exact
+rationals; it is the same definition.
+
+\lstinputlisting[language={},basicstyle=\ttfamily\scriptsize,breaklines=true,firstline=24,lastline=33]{../examples/prism/PrismExamples/Herman.lean}
+
+The probability of reaching a state is defined without measure theory: the least upper bound of the
+probabilities of reaching it within $n$ steps, each a rational computed by recursion over $n$. A value
+is proved by a certificate, each state's value and a ranking towards the goal, whose soundness Lean proves
+once for every chain. For a small instance the kernel checks the certificate itself, so the most expected
+steps until Herman's ring of five stabilises is proved to be exactly $16/5$, the value QVBS records.
+
+\lstinputlisting[language={},basicstyle=\ttfamily\scriptsize,breaklines=true,firstline=378,lastline=380]{../examples/prism/PrismExamples/Proofs/Herman.lean}
+
+The larger result is one PRISM cannot state: a ranking proved by hand shows that every ring of odd size
+stabilises with probability 1, for every size at once.
+
+\lstinputlisting[language={},basicstyle=\ttfamily\scriptsize,breaklines=true,firstline=329,lastline=330]{../examples/prism/PrismExamples/Proofs/Herman.lean}
+
+Proofs in \texttt{examples/prism/PrismExamples/Proofs} cover eleven families. Consensus reaches agreement
+with probability 1 under every scheduler for any number of processes, and FireWire's root contention
+elects a leader for every delay up to 168. Exact values are proved for small instances of others,
+including brp, crowds, zeroconf and tandem; a CTMC's steady state is proved as the unique stationary
+distribution of its reachable states. The kernel's memory limits a concrete certificate to some hundreds
+of states, so the suite's larger instances have values for their parameters only where a proof for every
+parameter exists. \texttt{examples/prism/HOWTO.md} lists how each construct and property is written, and
+how each kind of proof is made.
+
+With both corpora in one library, a TLA+ specification and a PRISM model are Lean definitions checked by the
+same binary, and a fact about either is a Lean theorem. TLC and PRISM remain the references the counts and
+values were taken from; neither runs in a check.
