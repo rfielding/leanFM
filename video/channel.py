@@ -94,6 +94,19 @@ def load_episode(video_dir, bib=None, sections=None):
     for s in ep.get("book", []):
         if s not in sections:
             raise SystemExit(f"{path}: book section {s} is not a label of the book")
+    if ep.get("series"):
+        # an episode of a series takes the series' narrator and music, its own settings winning
+        sp = os.path.join(ROOT, "video", "series", ep["series"]["name"] + ".json")
+        if not os.path.exists(sp):
+            raise SystemExit(f"{path}: series {ep['series']['name']} has no {sp}")
+        s = json.load(open(sp, encoding="utf-8"))
+        nums = [x["number"] for x in s["episodes"]]
+        if ep["series"]["number"] not in nums:
+            raise SystemExit(f"{path}: episode {ep['series']['number']} is not listed in {sp}")
+        ep["narrator"] = {**s.get("narrator", {}), **ep.get("narrator", {})}
+        if s.get("music") or ep.get("music"):
+            ep["music"] = {**s.get("music", {}), **ep.get("music", {})}
+        ep["series_info"] = s
     return ep
 
 

@@ -348,6 +348,7 @@ video-search-to-proof: needs-videos needs-tla build
 	lake -d projects/PaxosKV build -q voting-search spec.Voting spec.VotingAxioms
 	$(MAKE) -C projects/Maqam/impl/zig/source build
 	python3 video/search-to-proof/capture.py
+	$(VIDEO_PYTHON) video/pronounce.py video/search-to-proof
 	$(VIDEO_PYTHON) video/search-to-proof/produce.py
 	$(LISTEN_SCOPE) $(VIDEO_PYTHON) video/listen.py video/search-to-proof
 

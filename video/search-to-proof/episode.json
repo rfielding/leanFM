@@ -31,21 +31,8 @@
     "Claude",
     "LeanFM"
   ],
-  "narrator": {
-    "pitch": "0.66",
-    "length_scale": "1.2",
-    "filter": "lowshelf=g=3:f=150,equalizer=f=1200:t=q:w=1:g=5,equalizer=f=3000:t=q:w=1.2:g=5,lowpass=f=7000,aecho=0.8:0.6:9|17:0.25|0.12,volume=1.4,alimiter=limit=0.95",
-    "subtitles": true,
-    "sentence_pause": "0.8",
-    "paragraph_pause": "1.8",
-    "chapter_pause": "3.0",
-    "lead_pause": "1.0"
-  },
-  "music": {
-    "session": "projects/Maqam/impl/zig/source/meshuggah.mq",
-    "engine": "projects/Maqam/impl/zig/source/zig-out/bin/maqam-live",
-    "cycle_seconds": "240",
-    "volume": "0.18",
-    "fade_seconds": "6"
+  "series": {
+    "name": "synthetic-but-sound",
+    "number": 4
   }
 }

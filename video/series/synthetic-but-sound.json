@@ -1,0 +1,61 @@
+{
+ "name": "Synthetic, but sound",
+ "joke": "An inside joke about AI slop: the voice is synthetic and the episode is made by an assistant, but every claim in it is checked (by Lean, TLC or LeanFM, run for the episode). Complain about the voice all you like; the work is checked.",
+ "opening": "Synthetic, but sound. A {voice_words}, and real proofs. Episode {number_words}: {topic}.",
+ "closing": "Every count in this video came from {sources}, run for it, and every proof was checked by Lean. Synthetic, but sound.",
+ "episodes": [
+  {
+   "number": 1,
+   "title": "One protocol, four views",
+   "where": "~/code/seLean/video (build-four.sh)",
+   "voice_words": "robot voice"
+  },
+  {
+   "number": 2,
+   "title": "The Sorcerer's Apprentice",
+   "where": "~/code/seLean/video (build-tftp.sh)",
+   "voice_words": "robot voice"
+  },
+  {
+   "number": 3,
+   "title": "One global type",
+   "where": "~/code/seLean/video (build-goserver.sh)",
+   "voice_words": "robot voice"
+  },
+  {
+   "number": 4,
+   "title": "Lean over TLA+, search becomes proof",
+   "where": "video/search-to-proof (make video-search-to-proof)",
+   "voice_words": "deep voice"
+  }
+ ],
+ "title_format": "Synthetic, but sound — {number:02d}: {title}",
+ "title_card_tag": "Synthetic, but sound · {number:02d}",
+ "narrator": {
+  "pitch": "0.66",
+  "length_scale": "1.2",
+  "filter": "lowshelf=g=3:f=150,equalizer=f=1200:t=q:w=1:g=5,equalizer=f=3000:t=q:w=1.2:g=5,lowpass=f=7000,aecho=0.8:0.6:9|17:0.25|0.12,volume=1.4,alimiter=limit=0.95",
+  "subtitles": true,
+  "sentence_pause": "0.8",
+  "paragraph_pause": "1.8",
+  "chapter_pause": "3.0",
+  "lead_pause": "1.0"
+ },
+ "music": {
+  "session": "projects/Maqam/impl/zig/source/meshuggah.mq",
+  "engine": "projects/Maqam/impl/zig/source/zig-out/bin/maqam-live",
+  "cycle_seconds": "240",
+  "volume": "0.18",
+  "fade_seconds": "6"
+ },
+ "craft": [
+  "every number, chart point, line of code and output on screen comes from capture.py's real run; capture.py checks each identity the narration states and stops at the first that fails",
+  "a new idea starts a paragraph; the pauses (sentence < paragraph < chapter) carry the structure, so the narration is never crowded",
+  "never a word the voice can read two ways (read, lead, live, record, close, object, present...): reword it rather than respell it; python3 video/pronounce.py VIDEO_DIR lists them",
+  "counts are spoken as words, over a million rounded down with 'more than'; the screen shows them exactly",
+  "after the render, video/listen.py must hear every scene as written; python3 video/pronounce.py VIDEO_DIR --heard prints each scene's misheard words, which show what the deep voice smears (short words like Lean, run, lemmas)",
+  "audition a new voice or filter on a few sentences before a full render, and transcribe them",
+  "check cards with ONLY=<scene> renders and a contact sheet before narrating; code panels at 24 points or more",
+  "end with what is not covered; never claim a proof was found without an assistant or a person"
+ ]
+}
