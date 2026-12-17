@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -364,6 +365,31 @@ func TestWriteLogForQuorumWrite(t *testing.T) {
 		if !strings.Contains(string(data), `"label":"`+label+`"`) {
 			t.Fatalf("no %s event in the log", label)
 		}
+	}
+	// each replica's answered prefixes, in the log's order, never go back (the model's answered
+	// prefix only grows): concurrent writes read their listing and log PutResult as one step
+	answered := map[string]uint64{}
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var ev struct {
+			Actor  string         `json:"actor"`
+			Label  string         `json:"label"`
+			Fields map[string]any `json:"fields"`
+		}
+		if json.Unmarshal([]byte(line), &ev) != nil || ev.Label != "PutResult" {
+			continue
+		}
+		s, _ := ev.Fields["committed"].(string)
+		c, e := strconv.ParseUint(s, 10, 64)
+		if e != nil {
+			t.Fatalf("a PutResult without a committed prefix: %s", line)
+		}
+		if c < answered[ev.Actor] {
+			t.Fatalf("%s's answered prefix goes back from %d to %d", ev.Actor, answered[ev.Actor], c)
+		}
+		answered[ev.Actor] = c
+	}
+	if len(answered) == 0 {
+		t.Fatal("no PutResult was read from the log")
 	}
 }
 

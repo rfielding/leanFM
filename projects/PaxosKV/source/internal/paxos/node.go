@@ -38,6 +38,7 @@ type Node struct {
 	ready    atomic.Bool // set once Recovery is done: only then does the replica answer clients
 	takeover sync.Mutex  // one takeover at a time
 	mu       sync.Mutex  // guards leading, ballot and next
+	answer   sync.Mutex  // a write's listing is read and its PutResult logged as one step, so logged prefixes never go back
 	leading  bool
 	ballot   Ballot
 	next     uint64
@@ -596,13 +597,17 @@ func (n *Node) Put(ctx context.Context, requestID, key, value, propose string) (
 			last = e
 			continue
 		}
-		m, last, e := n.applied(ctx, slot)
-		if e != nil {
+		if _, _, e := n.applied(ctx, slot); e != nil {
 			return nil, 0, "", e
 		}
+		// read again under the answer lock: the committed prefix only grows, so the prefixes logged
+		// in PutResult order never go back, as the model's answered prefix never does
+		n.answer.Lock()
+		m, last := n.Store.Entries()
 		res := w.emit(trace.Event{Label: "PutResult", From: "Kv0", To: "Web", Cause: propose, Fields: map[string]any{
 			"requestId": requestID, "success": true, "slot": strconv.FormatUint(slot, 10),
 			"committed": strconv.FormatUint(last, 10), "store": Digest(m)}})
+		n.answer.Unlock()
 		return m, slot, res, nil
 	}
 	return nil, 0, "", fmt.Errorf("write failed: %w", last)
