@@ -73,7 +73,7 @@ theorem buffer_within (cap : Nat) : ∀ s, (buffer cap).toSpec.Reachable s → w
 -- no sorry and no axiom of the tactic's own: only Lean's standard ones
 /-- info: 'LeanFM.InductiveTacticTests.evens_even' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms evens_even
-/-- info: 'LeanFM.InductiveTacticTests.mutex_exclusive' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'LeanFM.InductiveTacticTests.mutex_exclusive' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms mutex_exclusive
 
 end LeanFM.InductiveTacticTests

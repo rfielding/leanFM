@@ -63,7 +63,7 @@ model of at most 100,000 states with `explore` and compares; `make check-slow` r
 
 A search checks one instance, state by state. A proof covers every reachable state, and when the spec is a
 function of its constants, every instance at once, including instances too large for any search.
-`TlaExamples/Proofs/` holds 48 proof files. Each opens with what it proves, the strengthening invariants it
+`TlaExamples/Proofs/` holds 58 proof files. Each opens with what it proves, the strengthening invariants it
 needed and why, and the TLC configs it covers, and ends with `#print axioms` showing only Lean's own axioms.
 
 **For every value of the constants** (TLC checks one instance): CoffeeCan (any number of beans), GameOfLife,
@@ -72,20 +72,33 @@ MovingCatPuzzle, NbaccRay97, Byihive, Ewd426, ReadersWriters, PrisonersSingleSwi
 DiningPhilosophers (exclusive access), LoopInvariance (binary search over any list), TeachingConcurrency,
 BcastFolklore, BcastByz (up to 16 processes), SpanningTree, DijkstraMutex (any number of processes, covering
 the 33-million-state config), Ewd840, Ewd998, TransactionCommit (any number of resource managers),
-PaxosHowToWinATuringAward's Consensus, Byzpaxos's Consensus, NanoBlockchain's type invariant.
+PaxosHowToWinATuringAward's Consensus, Voting (VotesSafe and OneValuePerBallot, any acceptors, quorums,
+values and ballots) and Paxos (its invariant, through which Voting's VotesSafe), Byzpaxos's Consensus and
+VoteProof (VInv1 to VInv4, any constants), NanoBlockchain's type invariant, Bakery (mutual exclusion, any
+number of processes), EWD998ChanID (Safra's invariant, any N), Quicksort (sorted and a permutation, any
+input), Disruptor with one producer (no data race, any number of readers).
 
 **For the config's constants**: TwoPhase, DieHard (TypeOK), Barriers, GlowingRaccoon, Allocator, Ewd687a
 (two of four invariants), CigaretteSmokers, ChangRoberts, SingleLaneBridge, MisraReachability, Paxos's
 Consensus, Btree's kvstore, SpecifyingSystems (seven configs, the constrained ones without their CONSTRAINT),
 LearnProofs, FiniteMonotonic, LocksAuxiliaryVars, GermanProtocol (control and mutex), Tcp (TypeOK),
 SimplifiedFastPaxos, SDPVerification (no attacker packet reaches the server), SpecificationRefinement (a
-refinement mapping, and bad.cfg's lost update proved reachable).
+refinement mapping, and bad.cfg's lost update proved reachable), Ewd687a (all four invariants, counters of
+any size), GermanProtocol's data invariants, Huang (reduced dyadic weights summing to one, halvings of any
+depth), Bosco (bosco.cfg's 1,072,452 states), Tcp's Inv (the constrained search's 1,182 states, numbered
+and checked closed by the kernel: `Proofs/Closed.lean`).
 
 **Techniques that recur**:
 
 - Constants as parameters: copy the search as `specOf n` and prove `spec = specOf 4` by `rfl`, then prove
   the theorem for every `n` (`Ewd426`, `Chameneos`).
-- `houdini [candidates] unfolding [defs]` first; its report of each dropped candidate's open goals shows
+- `houdini? unfolding [defs]` first: it proposes candidates from the state's fields (bounds, sums against
+  a parameter, counts, implications between field values, per-index facts and exclusions over lists),
+  keeps those a search of small instances and Houdini over unreached states built from reached ones do
+  not refute, proves the rest, and suggests the `houdini [...]` call it found. It finds CoffeeCan's
+  `black + white ≤ maxBeans`, and proves TransactionCommit's consistency for any number of resource
+  managers with no candidate given; `LeanFM/InductiveSynthTests.lean` pins what it finds on small specs.
+- `houdini [candidates] unfolding [defs]` next; its report of each dropped candidate's open goals shows
   which strengthening is missing (`CoffeeCan`'s `black + white ≤ maxBeans`).
 - A conservation law is usually the strengthening a count needs (`Chameneos`: the meeting counts sum to
   `2 * numMeetings`; `Cf1sFolklore`: processes past their vote equal the messages sent).
@@ -97,8 +110,8 @@ refinement mapping, and bad.cfg's lost update proved reachable).
 outcome, because the receive guard needs a state the coordinator's decision has already ruled out
 (`Proofs/Byihive.lean`). TLC, finding no violation, reports success.
 
-**Not yet proved**, each needing a real argument rather than a few strengthening invariants: the Paxos safety
-invariants (Voting's VotesSafe, VoteProof, MultiPaxos), Booth's algorithm (LeastCircularSubstring), EWD687a's
-tree, Safra's token invariant (EWD998ChanID), the German data invariants, FLASH, Bakery, Quicksort
-(permutations), Huang (reduced dyadic fractions), MultiCarElevator, Disruptor, Braf, Echo, YoYo, DagConsensus,
-Bosco, C1cs, StaleViewShrink and Tcp's Inv.
+**Not yet proved**, each needing a real argument rather than a few strengthening invariants: MultiPaxos
+(whose specification lives in another repository), Booth's algorithm (LeastCircularSubstring), FLASH,
+Bakery's Boulanger variant, EWD998's Max3TokenRounds, MultiCarElevator, Disruptor with several producers,
+Braf, Echo and C1cs (whose sorted insertion the kernel cannot evaluate, so no numbered check either), YoYo,
+DagConsensus, StaleViewShrink, and Tcp's Inv for every value.

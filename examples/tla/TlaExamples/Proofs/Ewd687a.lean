@@ -1,11 +1,12 @@
 import TlaExamples.Ewd687a
+import Lean
 
-/-! # EWD687a: TypeOK and CountersConsistent proved
+/-! # EWD687a: all four invariants proved, for counters of any size
 
 MCEWD687a.cfg checks four invariants of Dijkstra and Scholten's termination detection, over the
 graph MCEWD687a.tla fixes (four processes, four edges) and under a state constraint (counters below
-3). Two are proved here, for every reachable state of `spec` with *no* constraint, so for counters
-of any size:
+3). All four are proved here, for every reachable state of `spec` with *no* constraint, so for
+counters of any size:
 
 * `CountersConsistent`: on each edge, messages sent and not yet acknowledged are those received and
   not acknowledged, plus acknowledgements in flight, plus messages in flight. It is inductive with
@@ -15,9 +16,17 @@ of any size:
 * `TypeOK`: a process's up edge, when it has one, is one of its incoming edges, since `RcvMsg`
   sets it to the edge the message came in on and `SendAck` only clears it.
 
-`TreeWithRoot` and `DT1Inv` are not proved: they are the algorithm's correctness (the up edges form
-a tree rooted at the leader over the non-neutral processes), whose inductive argument is the
-paper's, over the transliteration's bounded loop that follows parents. -/
+* `TreeWithRoot` and `DT1Inv` (`MCEWD687a_TreeWithRoot_DT1Inv`): the up edges form a tree rooted at
+  the leader over the non-neutral processes, and a neutral leader means every process is neutral. The
+  strengthening (`J`) is Dijkstra and Scholten's: a process's up edge carries a message it has received
+  and not yet acknowledged, so its parent's counter of unacknowledged messages on that edge is positive
+  (by `CountersConsistent`) and the parent is not neutral; a process that is not neutral has an up edge,
+  since it takes one when engaged from neutral and drops it only on becoming neutral; and processes 1 and
+  2, which have edges both ways, are not each other's parent, since whichever was engaged second found
+  the other not neutral. Following parents from any non-neutral process then reaches the leader, the
+  only process without an up edge that can be non-neutral. Over the fixed graph each list has four
+  entries, so the proof names them (`len4`) and each step's obligations are linear arithmetic over the
+  counters (`k_step`); the tree is checked for each of the twelve combinations of up edges. -/
 
 namespace TlaExamples.Proofs.Ewd687a
 open LeanFM.Inductive TlaExamples.Ewd687a
@@ -177,5 +186,115 @@ theorem MCEWD687a_TypeOK_CountersConsistent : ∀ s, spec.toSpec.Reachable s →
 
 /-- info: 'TlaExamples.Proofs.Ewd687a.MCEWD687a_TypeOK_CountersConsistent' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms MCEWD687a_TypeOK_CountersConsistent
+
+/-! ## The tree: TreeWithRoot and DT1Inv -/
+
+theorem len4 {α} (l : List α) (h : l.length = 4) : ∃ a b c d, l = [a, b, c, d] := by
+  match l, h with
+  | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
+
+/-- The tree's invariant over the fixed graph: the leader has no up edge; a process's up edge is one
+of its incoming edges with a message received and not yet acknowledged; a process that is not neutral
+has an up edge; and processes 1 and 2 are not each other's parent. -/
+def J (s : St) : Prop :=
+  s.upEdge[0]! = none ∧
+  (s.upEdge[1]! = none ∨ (s.upEdge[1]! = some 0 ∧ 1 ≤ s.rcvdUnacked[0]!) ∨
+    (s.upEdge[1]! = some 2 ∧ 1 ≤ s.rcvdUnacked[2]!)) ∧
+  (s.upEdge[2]! = none ∨ (s.upEdge[2]! = some 1 ∧ 1 ≤ s.rcvdUnacked[1]!)) ∧
+  (s.upEdge[3]! = none ∨ (s.upEdge[3]! = some 3 ∧ 1 ≤ s.rcvdUnacked[3]!)) ∧
+  (neutral s 1 = false → s.upEdge[1]! ≠ none) ∧
+  (neutral s 2 = false → s.upEdge[2]! ≠ none) ∧
+  (neutral s 3 = false → s.upEdge[3]! ≠ none) ∧
+  ¬(s.upEdge[1]! = some 2 ∧ s.upEdge[2]! = some 1)
+
+open Lean Elab Tactic Meta in
+/-- Take apart every hypothesis that is an `∃`, an `∧` or an `∨`, one goal per case. -/
+partial def splitHyps (g : MVarId) : MetaM (List MVarId) := g.withContext do
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let ty ← whnfR (← instantiateMVars d.type)
+    if ty.isAppOf ``Exists || ty.isAppOf ``And || ty.isAppOf ``Or then
+      let subgoals ← g.cases d.fvarId
+      return (← subgoals.toList.mapM fun s => splitHyps s.mvarId).flatten
+  return [g]
+
+open Lean Elab Tactic in
+elab "split_hyps" : tactic => do
+  let gs ← (← getMainGoal).withContext do splitHyps (← getMainGoal)
+  replaceMainGoal gs
+
+theorem in0 : inEdges 0 = [] := rfl
+theorem in1 : inEdges 1 = [0, 2] := rfl
+theorem in2 : inEdges 2 = [1] := rfl
+theorem in3 : inEdges 3 = [3] := rfl
+theorem out0 : outEdges 0 = [0] := rfl
+theorem out1 : outEdges 1 = [1] := rfl
+theorem out2 : outEdges 2 = [2, 3] := rfl
+theorem out3 : outEdges 3 = [] := rfl
+
+structure K (s : St) : Prop where
+  inv : Inv s
+  lenAct : s.active.length = 4
+  lenUp : s.upEdge.length = 4
+  j : J s
+
+set_option maxHeartbeats 4000000 in
+theorem k_step : ∀ a ∈ spec.actions, ∀ s, K s → ∀ t ∈ a.2 s, K t := by
+  intro a ha s hs t ht
+  have hinv := inv_step a ha s hs.inv t ht
+  obtain ⟨act, su, ru, up, ms, ak⟩ := s
+  obtain ⟨a0, a1, a2, a3, rfl⟩ := len4 act hs.lenAct
+  obtain ⟨s0, s1, s2, s3, rfl⟩ := len4 su hs.inv.lenS
+  obtain ⟨r0, r1, r2, r3, rfl⟩ := len4 ru hs.inv.lenR
+  obtain ⟨u0, u1, u2, u3, rfl⟩ := len4 up hs.lenUp
+  obtain ⟨m0, m1, m2, m3, rfl⟩ := len4 ms hs.inv.lenM
+  obtain ⟨k0, k1, k2, k3, rfl⟩ := len4 ak hs.inv.lenA
+  have cc := hs.inv.cc
+  have c0 := cc 0 (by omega); have c1 := cc 1 (by omega); have c2 := cc 2 (by omega); have c3 := cc 3 (by omega)
+  have hj := hs.j
+  simp [J, neutral, in1, in2, in3, out1, out2, out3] at hj c0 c1 c2 c3
+  simp only [spec, actions, List.mem_cons, List.not_mem_nil, or_false] at ha
+  rcases ha with rfl | rfl | rfl | rfl | rfl <;>
+    simp [procs, in0, in1, in2, in3, out0, out1, out2, out3, inc, dec, neutral] at ht
+  all_goals (revert hj; split_hyps)
+  all_goals intro hj
+  all_goals subst_vars
+  all_goals refine ⟨hinv, by simp, by first | rfl | (split <;> rfl), ?_⟩
+  all_goals (try split) <;> simp [J, neutral, in1, in2, in3, out1, out2, out3]
+  all_goals (first | grind | (simp_all; done) | omega)
+
+theorem k_reachable : ∀ s, spec.toSpec.Reachable s → K s := by
+  apply invariant
+  · intro s hs
+    have hinv := inv_reachable s (LeanFM.Refinement.Spec.Reachable.init hs)
+    simp only [spec, List.mem_singleton] at hs; subst hs
+    exact ⟨hinv, rfl, rfl, by simp [J, neutral, in1, in2, in3, out1, out2, out3, procs, leader]⟩
+  · exact k_step
+
+theorem tree_dt1 (s : St) (hs : K s) : treeWithRoot s = true ∧ dt1Inv s = true := by
+  obtain ⟨act, su, ru, up, ms, ak⟩ := s
+  obtain ⟨a0, a1, a2, a3, rfl⟩ := len4 act hs.lenAct
+  obtain ⟨s0, s1, s2, s3, rfl⟩ := len4 su hs.inv.lenS
+  obtain ⟨r0, r1, r2, r3, rfl⟩ := len4 ru hs.inv.lenR
+  obtain ⟨u0, u1, u2, u3, rfl⟩ := len4 up hs.lenUp
+  obtain ⟨m0, m1, m2, m3, rfl⟩ := len4 ms hs.inv.lenM
+  obtain ⟨k0, k1, k2, k3, rfl⟩ := len4 ak hs.inv.lenA
+  have cc := hs.inv.cc
+  have c0 := cc 0 (by omega); have c1 := cc 1 (by omega); have c2 := cc 2 (by omega); have c3 := cc 3 (by omega)
+  have hj := hs.j
+  simp [J, neutral, in1, in2, in3, out1, out2, out3] at hj c0 c1 c2 c3
+  obtain ⟨rfl, h1, h2, h3, n1, n2, n3, hc⟩ := hj
+  rcases h1 with rfl | ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rcases h2 with rfl | ⟨rfl, _⟩ <;> rcases h3 with rfl | ⟨rfl, _⟩
+  all_goals simp [treeWithRoot, dt1Inv, parent, neutral, procs, leader, edges, in1, in2, in3, out0, out1, out2, out3, List.range', List.forIn_cons, List.forIn_nil]
+  all_goals (first | omega | grind | (simp_all; done))
+
+#guard_msgs (drop info) in
+/-- MCEWD687a.cfg, its other two invariants: `TreeWithRoot` and `DT1Inv` in every reachable state, with
+no state constraint. -/
+theorem MCEWD687a_TreeWithRoot_DT1Inv : ∀ s, spec.toSpec.Reachable s →
+    treeWithRoot s = true ∧ dt1Inv s = true :=
+  fun s h => tree_dt1 s (k_reachable s h)
+/-- info: 'TlaExamples.Proofs.Ewd687a.MCEWD687a_TreeWithRoot_DT1Inv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms MCEWD687a_TreeWithRoot_DT1Inv
 
 end TlaExamples.Proofs.Ewd687a

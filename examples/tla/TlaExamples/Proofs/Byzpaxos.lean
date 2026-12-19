@@ -7,9 +7,8 @@ Consensus.cfg (three values): `TypeOK` (every chosen value is a value) and `Inv`
 most one value chosen) hold in every reachable state of `consensus values`, for every `values`.
 `Inv` is inductive as it stands: the one step chooses a single value, and only when none is chosen.
 
-VoteProof.cfg is not proved here (see the report of this corpus): its `VInv2` speaks of `SafeAt`,
-which the transliteration computes by a loop over ballots, and its proof needs the voting
-algorithm's own argument (VoteProof.tla's TLAPS proof), not a strengthening houdini can find. -/
+VoteProof.cfg is proved, for any constants, in `ByzpaxosVoteProof.lean`.
+-/
 
 namespace TlaExamples.Proofs.Byzpaxos
 open LeanFM.Inductive TlaExamples.Byzpaxos
@@ -26,7 +25,7 @@ theorem Consensus_invariants (values : Nat) : ∀ s, (consensus values).toSpec.R
   simp only [consensusInvariants, List.mem_cons, List.not_mem_nil, or_false] at hi
   rcases hi with rfl | rfl <;> simp_all
 
-/-- info: 'TlaExamples.Proofs.Byzpaxos.Consensus_invariants' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'TlaExamples.Proofs.Byzpaxos.Consensus_invariants' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Consensus_invariants
 
 end TlaExamples.Proofs.Byzpaxos

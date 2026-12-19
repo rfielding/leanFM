@@ -1,0 +1,97 @@
+import LeanFM.InductiveSynth
+
+/-! Tests of houdini? (selfhost.logic.houdini-synthesis): the counter, the mutex and the bounded
+buffer of LeanFM/InductiveTacticTests.lean, proved with no candidates given, and a commit protocol over
+any number of resource managers, whose consistency is a fact about lists read by index. Each report and
+suggestion is pinned, so a candidate found differently fails the build. -/
+
+namespace LeanFM.InductiveSynthTests
+open LeanFM.Inductive
+
+def evens : Search Nat where
+  init := [0]
+  actions := [("Add2", fun s => if s < 6 then [s + 2] else [])]
+  key := toString
+
+-- s ≤ 6 is not inductive alone: from 5 a step reaches 7. The parity it needs is found.
+/--
+info: houdini?: 5 candidates generated, 4 decidable, 3 true in every state reached at 1 samples, 3 kept by Houdini over their mutations, 2 needed; the proof keeps 2
+---
+info: Try this:
+  [apply] houdini [fun s => s ≤ 6, fun (s : Nat) => s % 2 = 0]
+-/
+#guard_msgs in
+theorem evens_bounded : ∀ s, evens.toSpec.Reachable s → s ≤ 6 := by
+  houdini?
+
+structure Mx where
+  pc0 : Nat
+  pc1 : Nat
+  lock : Bool
+
+def mutex : Search Mx where
+  init := [⟨0, 0, false⟩]
+  actions := [("Acquire0", fun s => if s.pc0 = 0 ∧ s.lock = false then [{ s with pc0 := 2, lock := true }] else []),
+              ("Acquire1", fun s => if s.pc1 = 0 ∧ s.lock = false then [{ s with pc1 := 2, lock := true }] else []),
+              ("Release0", fun s => if s.pc0 = 2 then [{ s with pc0 := 0, lock := false }] else []),
+              ("Release1", fun s => if s.pc1 = 2 then [{ s with pc1 := 0, lock := false }] else [])]
+  key := fun s => s!"{s.pc0},{s.pc1},{s.lock}"
+
+-- the candidates tying each critical section to the lock, written by hand in InductiveTacticTests, found
+/--
+info: houdini?: 37 candidates generated, 35 decidable, 12 true in every state reached at 1 samples, 12 kept by Houdini over their mutations, 3 needed; the proof keeps 3
+---
+info: Try this:
+  [apply] houdini [fun s => ¬(s.pc0 = 2 ∧ s.pc1 = 2), fun (s : Mx) => s.pc0 = 2 → s.lock = true, fun (s : Mx) => s.pc1 = 2 → s.lock = true]
+-/
+#guard_msgs in
+theorem mutex_exclusive : ∀ s, mutex.toSpec.Reachable s → ¬(s.pc0 = 2 ∧ s.pc1 = 2) := by
+  houdini?
+
+def buffer (cap : Nat) : Search Nat where
+  init := [0]
+  actions := [("Put", fun n => if n < cap then [n + 1] else []), ("Get", fun n => if 0 < n then [n - 1] else [])]
+  key := toString
+
+-- sampled at capacities 1, 2 and 3, proved for every capacity
+/--
+info: houdini?: 7 candidates generated, 6 decidable, 2 true in every state reached at 3 samples, 2 kept by Houdini over their mutations, 1 needed; the proof keeps 1
+---
+info: Try this:
+  [apply] houdini [fun s => s ≤ cap]
+-/
+#guard_msgs in
+theorem buffer_bounded (cap : Nat) : ∀ s, (buffer cap).toSpec.Reachable s → s ≤ cap := by
+  houdini?
+
+structure TC where
+  rm : List String
+
+/-- Resource managers prepare; one that is prepared commits once all are prepared or committed, and one
+working or prepared aborts while none has committed. -/
+def commit (n : Nat) : Search TC where
+  init := [⟨List.replicate n "working"⟩]
+  actions :=
+    [("Prepare", fun s => (List.range n).filterMap fun r =>
+        if s.rm[r]! = "working" then some ⟨s.rm.set r "prepared"⟩ else none),
+     ("Decide", fun s => (List.range n).flatMap fun r =>
+        (if s.rm[r]! = "prepared" ∧ s.rm.all (· ∈ ["prepared", "committed"]) then [⟨s.rm.set r "committed"⟩] else []) ++
+        (if s.rm[r]! ∈ ["working", "prepared"] ∧ s.rm.all (· ≠ "committed") then [⟨s.rm.set r "aborted"⟩] else []))]
+  key := fun s => s!"{s.rm}"
+
+def consistent (s : TC) : Bool := !(s.rm.any (· = "aborted") && s.rm.any (· = "committed"))
+
+-- consistency, for any number of resource managers, read through houdini_lists
+#guard_msgs (drop info) in
+theorem commit_consistent (n : Nat) : ∀ s, (commit n).toSpec.Reachable s → consistent s = true := by
+  houdini [fun s => consistent s = true] unfolding [consistent]
+
+-- and found: the goal alone is inductive once lists are read by index
+#guard_msgs (drop info) in
+theorem commit_consistent' (n : Nat) : ∀ s, (commit n).toSpec.Reachable s → consistent s = true := by
+  houdini? unfolding [consistent]
+
+/-- info: 'LeanFM.InductiveSynthTests.commit_consistent'' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms commit_consistent'
+
+end LeanFM.InductiveSynthTests

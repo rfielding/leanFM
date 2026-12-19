@@ -11,9 +11,8 @@ a literal from the eleven, and changes a queue only by taking from its front (`t
 appending a literal message kind; one lemma per queue operation (`netOK_*`) and one for a receive
 (`recv_ok`) close every action.
 
-`Inv` is not proved: it is not inductive, and a strengthening must describe, for each pair of
-connection states, which queue contents can go with it (the handshake and the close as the two
-peers see them), under the constraints; that was not attempted. -/
+`Inv` is not inductive; `Proofs/TcpInv.lean` proves it for the config's constrained search by its reachable
+set, which the kernel checks. -/
 
 namespace TlaExamples.Proofs.Tcp
 set_option linter.unusedSimpArgs false

@@ -14,9 +14,7 @@ needs is that a sorted sequence is monotone (`sorted_le`, by induction from the 
 comparisons `sorted` makes): when `val < seq[mid]` no occurrence lies at or above `mid`, and when
 `val > seq[mid]` none lies at or below it.
 
-`MCQuicksort.cfg` is not proved: its `Inv` speaks of the partition of the indices into the
-intervals still to sort and the singletons sorted, and of multiset equality with the original
-sequence through `perms`; that needs a theory of permutations not written here. -/
+`MCQuicksort.cfg` is proved in `Proofs/Quicksort.lean`, also for every value set and length. -/
 
 namespace TlaExamples.Proofs.LoopInvariance
 open LeanFM.Inductive TlaExamples.LoopInvariance
