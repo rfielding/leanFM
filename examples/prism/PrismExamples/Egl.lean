@@ -25,13 +25,13 @@ open LeanFM.Probabilistic
 
 /-- A PRISM command: its action ("" for none), guard, and updates, each outcome a probability and a function
 reading the old state and writing into the new one. -/
-structure Cmd (σ : Type) where
+structure Cmd (W σ : Type) where
   act : String := ""
   guard : σ → Bool
-  upd : σ → List (Float × (σ → σ))
+  upd : σ → List (W × (σ → σ))
 
 /-- A command with a single outcome: `f old new`. -/
-def cmd {σ : Type} (act : String) (guard : σ → Bool) (f : σ → σ → σ) : Cmd σ :=
+def cmd {W σ : Type} [Weight W] (act : String) (guard : σ → Bool) (f : σ → σ → σ) : Cmd W σ :=
   { act, guard, upd := fun o => [(1.0, f o)] }
 
 /-- Every way of taking one element from each list. -/
@@ -40,7 +40,7 @@ def cartesian {α : Type} : List (List α) → List (List α)
   | xs :: rest => xs.flatMap fun x => (cartesian rest).map (x :: ·)
 
 /-- The parallel composition of modules (each a list of commands), as PRISM composes them. -/
-def step {σ : Type} (mods : List (List (Cmd σ))) : σ → List (String × List (Float × σ)) :=
+def step {W σ : Type} [Weight W] (mods : List (List (Cmd W σ))) : σ → List (String × List (W × σ)) :=
   let acts := (mods.flatMap fun m => m.filterMap fun c => if c.act == "" then none else some c.act).eraseDups
   fun s =>
     let alone := mods.flatMap fun m => (m.filter fun c => c.act == "" && c.guard s).map fun c =>
@@ -63,7 +63,7 @@ structure St where
 
 def key (x : St) : String := s!"{x.b},{x.n},{x.phase},{x.party}|{x.bA}|{x.aB}"
 
-def counter (N L : Nat) : List (Cmd St) :=
+def counter (W : Type) [Weight W] (N L : Nat) : List (Cmd W St) :=
   let mid := fun (x : St) => 2 ≤ x.phase && x.phase ≤ 3
   [cmd "receiveB" (fun x => x.phase == 1 && x.party == 1) fun _ n => { n with party := 2 },
    cmd "receiveA" (fun x => x.phase == 1 && x.party == 2 && x.n < N - 1) fun o n => { n with party := 1, n := o.n + 1 },
@@ -82,7 +82,8 @@ def counter (N L : Nat) : List (Cmd St) :=
 
 /-- Party A (`get`, `set` its array, action receiveA) or, renamed, party B (its array, receiveB): commands for
 n = 0..19, as the PRISM file writes them. -/
-def party (L : Nat) (act : String) (get : St → Array Nat) (set : St → Array Nat → St) : List (Cmd St) :=
+def party (W : Type) [Weight W] (L : Nat) (act : String) (get : St → Array Nat) (set : St → Array Nat → St) :
+    List (Cmd W St) :=
   (List.range 20).flatMap fun i =>
     [{ act, guard := fun x => x.phase == 1 && x.n == i,
        upd := fun _ => [(0.5, fun n => set n ((get n).set! i L)), (0.5, fun n => set n ((get n).set! (20 + i) L))] },
@@ -90,11 +91,15 @@ def party (L : Nat) (act : String) (get : St → Array Nat) (set : St → Array 
      cmd act (fun x => x.phase == 3 && x.n == i) fun o n =>
        set n ((get n).set! (20 + i) (min ((get o)[20 + i]! + 1) L))]
 
-def chain (N L : Nat) : Chain St where
+/-- Written over any weight type: `chain` (floats) is checked, and its `Rat` instance is what Proofs/Egl.lean
+proves. -/
+def chainOf (W : Type) [Weight W] (N L : Nat) : ChainOf W St where
   init := [{}]
-  choices := step [counter N L, party L "receiveA" (·.bA) (fun n v => { n with bA := v }),
-                   party L "receiveB" (·.aB) (fun n v => { n with aB := v })]
+  choices := step [counter W N L, party W L "receiveA" (·.bA) (fun n v => { n with bA := v }),
+                   party W L "receiveB" (·.aB) (fun n v => { n with aB := v })]
   key := key
+
+abbrev chain (N L : Nat) : Chain St := chainOf Float N L
 
 /-- Some pair i, i+20 of the array is fully known. -/
 def knows (L : Nat) (v : Array Nat) : Bool := (List.range 20).any fun i => v[i]! == L && v[20 + i]! == L

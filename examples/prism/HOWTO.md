@@ -86,11 +86,15 @@ time (each kernel check takes up to about 3 GB), and every theorem pins `#print 
 | `S=?` of a CTMC | a stationary distribution of an irreducible reachable set, proved unique | `Proofs/Tandem.lean`, `Proofs/Fms.lean` |
 | probability 1 for every parameter | an invariant and a ranking proved by hand (`Cert.ofRanks`, `MinCert.one`) | `Proofs/Herman.lean` (every odd N), `Proofs/Consensus.lean` (every N, K ≥ 1), `Proofs/FirewireAbst.lean` (every delay ≤ 168) |
 | the reachable states for every parameter | an inductive invariant and its converse | `Proofs/Tandem.lean` (every capacity) |
+| a value in closed form for every parameter | the value a formula of the state's fields, over an inductive invariant listing the reachable states by kind, with a ranking (`Cert.ofRanks`, `MinCert`, `MaxCert`) | `Proofs/Egl.lean` (unfairA and unfairB, 1/2 ± 2^-(N+1), every N from 2 to 20 and every L), `Proofs/Csma.lean` (two stations, every backoff limit K) |
+| probability 1 through an abstraction | a finite abstraction whose ranking the kernel checks, and a hand proof that every concrete choice matches an abstract one | `Proofs/Wlan.lean` (`sent` for every MAX_BACKOFF; `WlanAbstract`, `WlanLift`, `WlanTable`, `WlanCheck1`–`4`) |
 
 The kernel's cost is what limits a concrete certificate: comparing whole states in list lookups runs it out
 of memory past a few hundred states, so larger families number their states (`Proofs/Table.lean`, the MDP
-library's `Tab`) and check in parts. The suite's larger instances (egl, nand, embedded, erlangen, cluster,
-kanban, csma, wlan, firewire with its deadlines, zeroconf_dl) have no exact proof here; a value for every
-parameter is the way past their size. That PRISM's long-run average is the stationary distribution is the
+library's `Tab`) and check in parts. A value for every parameter is the way past an instance's size:
+egl at N=20 has some 10^14 states, and its unfairness is proved for it. firewire is proved for delay 3 by a
+numbered table (`Proofs/Firewire.lean`), not for every delay: its two clocks per wire and one per node need an
+invariant relating them. The rest (nand, embedded, erlangen, cluster, kanban, zeroconf_dl, csma with three or
+four stations, the expected times of csma and wlan, egl's message counts) have no exact proof here. That PRISM's long-run average is the stationary distribution is the
 textbook ergodic theorem, named in `ProbabilisticExactCtmc.lean` and not proved; time-bounded values are not
 rational and have no exact proof.

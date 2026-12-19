@@ -43,20 +43,20 @@ structure St where
 
 /-- A guarded command: its action ("" when unlabelled), guard, and outcomes, each a probability and an
 update whose new values are read from the old state. -/
-structure Cmd where
+structure Cmd (W : Type) where
   act : String := ""
   guard : St → Bool
-  outcomes : St → List (Float × (St → St))
+  outcomes : St → List (W × (St → St))
 
 /-- PRISM's MDP choices in a state, from the modules' commands. -/
-def choicesOf (mods : List (List Cmd)) : St → List (String × List (Float × St)) :=
+def choicesOf {W : Type} [Weight W] (mods : List (List (Cmd W))) : St → List (String × List (W × St)) :=
   let acts := (mods.flatMap fun m => m.filterMap fun c => if c.act == "" then none else some c.act).eraseDups
   fun s =>
   let unlabelled := mods.flatMap fun m =>
     (m.filter fun c => c.act == "" && c.guard s).map fun c => ("", (c.outcomes s).map fun (p, u) => (p, u s))
   let synced := acts.flatMap fun a =>
     let enabled := (mods.filter fun m => m.any (·.act == a)).map fun m => m.filter fun c => c.act == a && c.guard s
-    let combos := (product (enabled.map (·.map fun c => (1.0, c)))).map (·.2)
+    let combos := (product (enabled.map (·.map fun c => ((1 : W), c)))).map (·.2)
     combos.map fun cs =>
       (a, (product (cs.map (·.outcomes s))).map fun (p, us) => (p, us.foldl (fun t u => u t) s))
   unlabelled ++ synced
@@ -66,10 +66,10 @@ def lambda := 30
 def slot := 2 * sigma
 
 /-- One certain outcome. -/
-def det (u : St → St) : List (Float × (St → St)) := [(1.0, u)]
+def det {W : Type} [Weight W] (u : St → St) : List (W × (St → St)) := [(1, u)]
 
 /-- The bus, for `n` stations. -/
-def bus (n : Nat) : List Cmd :=
+def bus (W : Type) [Weight W] (n : Nat) : List (Cmd W) :=
   (List.range n).flatMap (fun i =>
     [ -- a sender sends (ok: no other message being sent)
       { act := s!"send{i+1}", guard := fun s => s.b == 0, outcomes := fun _ => det fun t => { t with b := 1 } },
@@ -92,7 +92,7 @@ def bus (n : Nat) : List Cmd :=
       outcomes := fun s => det fun t => { t with y1 := min (s.y1 + 1) (sigma + 1), y2 := min (s.y2 + 1) (sigma + 1) } } ]
 
 /-- Station `i` (0-based; station i+1 of the model), with backoff limit `k`. -/
-def station (k i : Nat) : List Cmd :=
+def station (W : Type) [Weight W] (k i : Nat) : List (Cmd W) :=
   let st (s : St) := s.s[i]!
   let x (s : St) := s.x[i]!
   let bc (s : St) := s.bc[i]!
@@ -119,7 +119,7 @@ def station (k i : Nat) : List Cmd :=
     let c := j + 1
     { guard := fun s => st s == 2 && cd s == c,
       outcomes := fun _ => (List.range (2 ^ c)).map fun v =>
-        ((1.0 / (2 ^ c).toFloat), fun t => upd t 3 (x t) (bc' := v)) }) ++
+        (((1 : W) / Weight.ofNat (2 ^ c)), fun t => upd t 3 (x t) (bc' := v)) }) ++
   [ -- wait until the backoff counter reaches 0, then send again
     { act := "time", guard := fun s => st s == 3 && x s < slot, outcomes := fun s => det fun t => upd t 3 (x s + 1) },
     { act := "time", guard := fun s => st s == 3 && x s == slot && bc s > 0,
@@ -130,13 +130,17 @@ def station (k i : Nat) : List Cmd :=
     -- once finished nothing matters
     { act := "time", guard := fun s => st s ≥ 4, outcomes := fun s => det fun t => upd t (st s) 0 } ]
 
-def chain (n k : Nat) : Chain St where
+/-- The model over any weight type: `chain` (floats) is checked, and its `Rat` instance is what
+Proofs/Csma.lean proves. -/
+def chainOf (W : Type) [Weight W] (n k : Nat) : ChainOf W St where
   kind := .mdp
   init := [{ b := 0, y1 := 0, y2 := 0, s := .replicate n 0, x := .replicate n 0, bc := .replicate n 0,
              cd := .replicate n 0 }]
-  choices := choicesOf (bus n :: (List.range n).map (station k))
+  choices := choicesOf (bus W n :: (List.range n).map (station W k))
   key := fun s => s!"{s.b},{s.y1},{s.y2}|" ++ String.intercalate "|" ((List.range s.s.size).map fun i =>
     s!"{s.s[i]!},{s.x[i]!},{s.bc[i]!},{s.cd[i]!}")
+
+abbrev chain (n k : Nat) : Chain St := chainOf Float n k
 
 def allDelivered (s : St) : Bool := s.s.all (· == 4)
 def collisionMaxBackoff (k : Nat) (s : St) : Bool :=

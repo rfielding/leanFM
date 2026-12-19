@@ -36,10 +36,10 @@ open LeanFM.Probabilistic
 
 /-- A PRISM command: its action label ("" when unlabelled), guard, and updates, each a probability and a
 function from the old state and the state being built to the new one. -/
-structure Cmd (σ : Type) where
+structure Cmd (W σ : Type) where
   act : String := ""
   guard : σ → Bool
-  upd : List (Float × (σ → σ → σ))
+  upd : List (W × (σ → σ → σ))
 
 /-- Every way of picking one element from each list. -/
 def combos {α : Type} : List (List α) → List (List α)
@@ -47,7 +47,7 @@ def combos {α : Type} : List (List α) → List (List α)
   | xs :: rest => xs.flatMap fun x => (combos rest).map (x :: ·)
 
 /-- PRISM's parallel composition of modules as an MDP's choices in a state. -/
-def compose {σ : Type} (mods : List (List (Cmd σ))) : σ → List (String × List (Float × σ)) :=
+def compose {W σ : Type} [Weight W] (mods : List (List (Cmd W σ))) : σ → List (String × List (W × σ)) :=
   let acts := (mods.flatMap fun m => m.filterMap fun c => if c.act == "" then none else some c.act).eraseDups
   -- each action with, per module using it, that module's commands labelled with it
   let users := acts.map fun a => (a, (mods.filter (·.any (·.act == a))).map (·.filter (·.act == a)))
@@ -66,11 +66,13 @@ structure Wire where
   w : Nat := 0
   y1 : Nat := 0
   y2 : Nat := 0
+  deriving DecidableEq
 
 /-- node1's variables: its clock x1 and its state s1. -/
 structure Node where
   x : Nat := 0
   s : Nat := 0
+  deriving DecidableEq
 
 /-- All variables: w12, y1, y2, x1, s1, w21, z1, z2, x2, s2. -/
 structure St where
@@ -78,6 +80,7 @@ structure St where
   n1 : Node := {}
   w21 : Wire := {}
   n2 : Node := {}
+  deriving DecidableEq
 
 def key (s : St) : String :=
   s!"{s.w12.w},{s.w12.y1},{s.w12.y2},{s.n1.x},{s.n1.s},{s.w21.w},{s.w21.y1},{s.w21.y2},{s.n2.x},{s.n2.s}"
@@ -98,8 +101,9 @@ def labels21 : Labels :=
 
 /-- Module wire12 (and wire21 by renaming): `get`/`set` give its own variables, `L` its actions, `cap`
 the clocks' bound (`delay+1`). -/
-def wire (get : St → Wire) (set : St → Wire → St) (L : Labels) (delay cap : Nat) : List (Cmd St) :=
-  let go (act : String) (g : Wire → Bool) (f : Wire → Wire) : Cmd St :=
+def wire (W : Type) [Weight W] (get : St → Wire) (set : St → Wire → St) (L : Labels) (delay cap : Nat) :
+    List (Cmd W St) :=
+  let go (act : String) (g : Wire → Bool) (f : Wire → Wire) : Cmd W St :=
     { act, guard := fun s => g (get s), upd := [(1.0, fun o a => set a (f (get o)))] }
   let to (n : Nat) : Wire → Wire := fun v => { v with w := n }
   let reset (n : Nat) : Wire → Wire := fun _ => { w := n, y1 := 0, y2 := 0 }
@@ -125,21 +129,22 @@ def rcFastMax : Nat := 85
 def rcFastMin : Nat := 76
 def rcSlowMax : Nat := 167
 def rcSlowMin : Nat := 159
-def fast : Float := 0.5
-def slow : Float := 1 - fast
+def fast (W : Type) [Weight W] : W := 0.5
+def slow (W : Type) [Weight W] : W := 1 - fast W
 
 /-- Module node1 (and node2 by renaming): `get`/`set` give its own variables, `other` the other node's
 state, `snd` the wire it sends on and `rec` the wire it receives from. -/
-def node (get : St → Node) (set : St → Node → St) (other : St → Nat) (snd rec : Labels) : List (Cmd St) :=
-  let cmd (act : String) (g : Node → Bool) (u : List (Float × (Node → Node))) : Cmd St :=
+def node (W : Type) [Weight W] (get : St → Node) (set : St → Node → St) (other : St → Nat) (snd rec : Labels) :
+    List (Cmd W St) :=
+  let cmd (act : String) (g : Node → Bool) (u : List (W × (Node → Node))) : Cmd W St :=
     { act, guard := fun s => g (get s), upd := u.map fun (p, f) => (p, fun o a => set a (f (get o))) }
   let go (act : String) (g : Node → Bool) (f : Node → Node) := cmd act g [(1.0, f)]
   let to (n : Nat) : Node → Node := fun v => { v with s := n }
   let reset (n : Nat) : Node → Node := fun _ => { s := n, x := 0 }
   let tick : Node → Node := fun v => { v with x := min (v.x + 1) 168 }
   let at_ (n : Nat) (v : Node) := v.s == n
-  [cmd snd.sndIdle (at_ 0) [(fast, reset 2), (slow, reset 3)], go rec.recIdle (at_ 0) (to 1),
-   cmd snd.sndIdle (at_ 1) [(fast, reset 4), (slow, reset 5)], go rec.recReq (at_ 1) (to 0),
+  [cmd snd.sndIdle (at_ 0) [(fast W, reset 2), (slow W, reset 3)], go rec.recIdle (at_ 0) (to 1),
+   cmd snd.sndIdle (at_ 1) [(fast W, reset 4), (slow W, reset 5)], go rec.recReq (at_ 1) (to 0),
    go rec.recIdle (at_ 2) (to 4), go snd.sndAck (fun v => at_ 2 v && v.x ≥ rcFastMin) (reset 7),
    go "time" (fun v => at_ 2 v && v.x < rcFastMax) tick,
    go rec.recIdle (at_ 3) (to 5), go snd.sndAck (fun v => at_ 3 v && v.x ≥ rcSlowMin) (reset 7),
@@ -153,16 +158,19 @@ def node (get : St → Node) (set : St → Node → St) (other : St → Nat) (sn
    { guard := fun s => (get s).s == 8 && other s == 7, upd := [(1.0, fun _ a => a)] },
    go "time" (at_ 7) id, go "time" (at_ 8) id]
 
-/-- The four modules composed; `delay` is the wire's delay. -/
-def chain (delay : Nat) : Chain St where
+/-- The four modules composed; `delay` is the wire's delay. Over any weight type: `chain` (floats) is
+checked, and its `Rat` instance is what Proofs/Firewire.lean proves. -/
+def chainOf (W : Type) [Weight W] (delay : Nat) : ChainOf W St where
   kind := .mdp
   init := [{}]
   choices := compose
-    [wire (·.w12) (fun s v => { s with w12 := v }) labels12 delay (delay + 1),
-     node (·.n1) (fun s v => { s with n1 := v }) (·.n2.s) labels12 labels21,
-     wire (·.w21) (fun s v => { s with w21 := v }) labels21 delay (delay + 1),
-     node (·.n2) (fun s v => { s with n2 := v }) (·.n1.s) labels21 labels12]
+    [wire W (·.w12) (fun s v => { s with w12 := v }) labels12 delay (delay + 1),
+     node W (·.n1) (fun s v => { s with n1 := v }) (·.n2.s) labels12 labels21,
+     wire W (·.w21) (fun s v => { s with w21 := v }) labels21 delay (delay + 1),
+     node W (·.n2) (fun s v => { s with n2 := v }) (·.n1.s) labels21 labels12]
   key := key
+
+abbrev chain (delay : Nat) : Chain St := chainOf Float delay
 
 /-- `label "done"`: one node almost child (8), the other almost root (7). -/
 def done (s : St) : Bool := (s.n1.s == 8 && s.n2.s == 7) || (s.n1.s == 7 && s.n2.s == 8)
