@@ -233,7 +233,7 @@ tool and tools/list must stay under the client's result limit. -/
 def schema : Json :=
   Json.mkObj
     [ ("type", "object")
-    , ("description", Json.str "optional, this call only: raise or lower a limit an answer stopped at, as name: whole number, such as {\"states\": 100000}; the server instructions list the limits")
+    , ("description", Json.str "optional, this call only: limits to raise, such as {\"states\": 100000} (listed in the instructions)")
     , ("additionalProperties", Json.mkObj [("type", "integer"), ("minimum", toJson (1 : Nat))]) ]
 
 end LeanFM.CallLimits
