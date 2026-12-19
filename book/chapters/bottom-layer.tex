@@ -345,7 +345,21 @@ stabilises with probability 1, for every size at once.
 
 \lstinputlisting[language={},basicstyle=\ttfamily\scriptsize,breaklines=true,firstline=329,lastline=330]{../examples/prism/PrismExamples/Proofs/Herman.lean}
 
-Proofs in \texttt{examples/prism/PrismExamples/Proofs} cover eleven families. Consensus reaches agreement
+A value for every parameter also reaches instances no model checker can build. In the EGL contract-signing
+protocol with $N$ pairs of secrets of $L$ bits, the probability that one party learns the other's secrets
+while its own are still unknown is exactly $1/2 + 2^{-(N+1)}$, proved for every $L$ and every $N$ the model
+defines, up to 20 pairs, where the chain has some $10^{14}$ states. The proof gives each counter of a
+reachable state as a function of the coins and the position, and each state's value as a formula of its
+fields.
+
+\lstinputlisting[language={},basicstyle=\ttfamily\scriptsize,breaklines=true,firstline=893,lastline=894]{../examples/prism/PrismExamples/Proofs/Egl.lean}
+
+The same method gives CSMA's two stations their probability of delivering before the backoff limit $K$ is
+hit, $1 - 2^{-K(K+1)/2}$ under every scheduler, for every $K$. For the wireless LAN a finite abstraction
+does the work: the kernel checks a ranking over its 7,919 states, a proof by hand matches every concrete
+choice to an abstract one, and both stations send with probability 1 for every maximum backoff.
+
+Proofs in \texttt{examples/prism/PrismExamples/Proofs} cover fifteen families. Consensus reaches agreement
 with probability 1 under every scheduler for any number of processes, and FireWire's root contention
 elects a leader for every delay up to 168. Exact values are proved for small instances of others,
 including brp, crowds, zeroconf and tandem; a CTMC's steady state is proved as the unique stationary
