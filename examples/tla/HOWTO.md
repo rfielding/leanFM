@@ -92,12 +92,16 @@ and checked closed by the kernel: `Proofs/Closed.lean`).
 
 - Constants as parameters: copy the search as `specOf n` and prove `spec = specOf 4` by `rfl`, then prove
   the theorem for every `n` (`Ewd426`, `Chameneos`).
-- `houdini? unfolding [defs]` first: it proposes candidates from the state's fields (bounds, sums against
-  a parameter, counts, implications between field values, per-index facts and exclusions over lists),
-  keeps those a search of small instances and Houdini over unreached states built from reached ones do
-  not refute, proves the rest, and suggests the `houdini [...]` call it found. It finds CoffeeCan's
-  `black + white ≤ maxBeans`, and proves TransactionCommit's consistency for any number of resource
-  managers with no candidate given; `LeanFM/InductiveSynthTests.lean` pins what it finds on small specs.
+- `houdini? unfolding [defs]` first: it splits the goal at each `∧`, proposes candidates from the
+  state's fields (bounds, sums against a parameter, counts, conditional bounds `0 < a → k ≤ b`,
+  implications between field values, per-index facts and exclusions over lists), keeps those a search
+  of small instances and Houdini over unreached states built from reached ones do not refute, proves
+  the rest, and suggests the `houdini [...]` call it found. With no candidate given it finds CoffeeCan's
+  `black + white ≤ maxBeans`, GlowingRaccoon product's chain from each molecule back to the cycle that
+  makes it, ReadersWriters' type and exclusion for any number of actors, the first part of TeachingConcurrency's `Inv`
+  for any N (both register kinds), and TransactionCommit's consistency for any number of resource
+  managers; `LeanFM/InductiveSynthTests.lean` pins what it finds on small specs. Give a goal as a
+  conjunction of its facts, with no other hypothesis reverted into it, so each part is a candidate.
 - `houdini [candidates] unfolding [defs]` next; its report of each dropped candidate's open goals shows
   which strengthening is missing (`CoffeeCan`'s `black + white ≤ maxBeans`).
 - A conservation law is usually the strengthening a count needs (`Chameneos`: the meeting counts sum to

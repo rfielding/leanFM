@@ -59,11 +59,20 @@ def ranges (reached : Array σ) (probes : List (σ → Int)) : List String :=
       let (lo, hi) := reached.foldl (fun (lo, hi) s => let v := pr s; (min lo v, max hi v)) (pr s0, pr s0)
       s!"{lo},{hi}"
 
-/-- The probes of one sample: the reached states, then `values` and `ranges` over them. -/
+/-- For each pair of numeric probes `a`, `b`: the least `b` over the states where `a` is positive,
+rendered as a number, or `-` when `a` is never positive. -/
+def condMins (reached : Array σ) (probes : List (σ → Int)) : List String :=
+  probes.flatMap fun a => probes.map fun b =>
+    match reached.foldl (fun (m : Option Int) s => if (0 : Int) < a s then some (match m with
+        | some m => min m (b s) | none => b s) else m) none with
+    | some m => toString m
+    | none => "-"
+
+/-- The probes of one sample: the reached states, then `ranges`, `condMins` and `values` over them. -/
 def probe (S : Search σ) (limit cap : Nat) (vals : List (σ → List String)) (nums : List (σ → Int)) :
     List (List String) :=
   let r := (explore S [] limit).reached
-  [ranges r nums] ++ values r vals cap
+  [ranges r nums, condMins r nums] ++ values r vals cap
 
 /-- The candidates (by name) of a sample true in every reached state. -/
 def holding (S : Search σ) (limit : Nat) (cands : List (String × (σ → Bool))) : List String :=
@@ -79,7 +88,7 @@ def survivorsAll (samples : List (Search σ × Array σ × Array σ × List (Str
 /-- Filters 1 and 2, and the minimisation: answers the names true in every reached state, those Houdini
 keeps over the mutations, and those left after removing each survivor the goal does not need. -/
 def pipeline (samples : List (Search σ × (σ → List σ) × (σ → σ → List σ) × List (String × (σ → Bool))))
-    (limit domainCap : Nat) (goal : Option String) : List (List String) :=
+    (limit domainCap : Nat) (goal : List String) : List (List String) :=
   let prepared := samples.map fun (S, mutate, cross, cands) =>
     let r := (explore S [] limit).reached
     -- each reached state, its mutations, and its crossings with two others (one or two fields taken
@@ -99,15 +108,14 @@ def pipeline (samples : List (Search σ × (σ → List σ) × (σ → σ → Li
     keep.filter fun n => match cands.find? (·.1 == n) with
       | some (_, c) => r.all c | none => false) names
   let surv := survivorsAll prepared true1
-  let minimal := match goal with
-    | none => surv
-    | some g =>
-      if !surv.contains g then surv else
-      -- each other survivor, last first, is removed when the goal survives without it
+  let minimal :=
+    if goal.isEmpty || !goal.all surv.contains then surv else
+      -- each other survivor, last first, is removed when every part of the goal survives without it
       surv.reverse.foldl (fun cur n =>
-        if n == g then cur else
+        if goal.contains n then cur else
         let without := cur.filter (· != n)
-        if (survivorsAll prepared without).contains g then without else cur) surv
+        let kept := survivorsAll prepared without
+        if goal.all kept.contains then without else cur) surv
   [true1, surv, minimal]
 
 end LeanFM.Inductive.Synth
@@ -170,6 +178,10 @@ def decideCand (σ c : Expr) : MetaM (Option Expr) := do
       let body ← mkDecide (← whnfCore (mkApp c s)).headBeta
       return some (← mkLambdaFVars #[s] body)
   catch _ => return none
+
+/-- The parts of a conjunction. -/
+partial def andParts (e : Expr) : List Expr :=
+  if e.isAppOfArity ``And 2 then andParts e.appFn!.appArg! ++ andParts e.appArg! else [e]
 
 def mkStrLit' (s : String) : Expr := mkStrLit s
 
@@ -247,13 +259,15 @@ def samplesOf (k : Nat) (vals : List Nat) : List (List Nat) :=
     | [a, b] => (a.toInt?.getD 0, b.toInt?.getD 0)
     | _ => (0, 0)
   let valsOf (i : Nat) : List String := probeOut.foldl (fun acc out =>
-    ((out.drop 1)[i]?.getD []).foldl (fun a v => if a.contains v then a else a ++ [v]) acc) []
+    ((out.drop 2)[i]?.getD []).foldl (fun a v => if a.contains v then a else a ++ [v]) acc) []
   let named : Array (String × Kind × List String) := (valFields.zipIdx.map fun ((a, k), i) => (a, k, valsOf i))
   let small := named.filter fun (_, _, vs) => vs.length ≤ 8 && !vs.isEmpty
   -- the templates, in order
   let mut texts : Array String := #[]
-  let pp ← ppExpr p
-  texts := texts.push s!"{pp}"
+  -- the goal, split at each ∧: each part a candidate the proof must keep
+  let goalTexts : Array String ← lambdaTelescope p fun xs body => do
+    (andParts body).toArray.mapM fun c => do return toString (← ppExpr (← mkLambdaFVars xs c))
+  texts := texts ++ goalTexts
   for ((t, _), i) in numTerms.zipIdx do
     let rs := rangesOf i
     let hi := rs.map (·.2)
@@ -266,6 +280,16 @@ def samplesOf (k : Nat) (vals : List Nat) : List (List Nat) :=
   for (t, int) in numTerms do
     unless int do
       texts := texts ++ #[lam s!"{t} % 2 = 0", lam s!"{t} % 2 = 1"]
+  -- a number that is positive only once another has reached a bound: 0 < a → k ≤ b, with k the
+  -- least b seen while a is positive (when that is above b's least value)
+  let nN := numTerms.size
+  for ((a, _), ia) in numTerms.zipIdx do
+    for ((b, _), ib) in numTerms.zipIdx do
+      if ia != ib then
+        let ks := probeOut.filterMap fun out => ((out[1]?.getD [])[ia * nN + ib]?).bind String.toInt?
+        let los := (rangesOf ib).map (·.1)
+        if let some k := ks.min? then
+          if los.all (· < k) then texts := texts.push (lam s!"0 < {a} → {k} ≤ {b}")
   for ((t₁, i₁), j₁) in numTerms.zipIdx do
     for ((t₂, i₂), j₂) in numTerms.zipIdx do
       if j₁ < j₂ && i₁ == i₂ then
@@ -287,6 +311,12 @@ def samplesOf (k : Nat) (vals : List Nat) : List (List Nat) :=
     match k with
     | .list _ => texts := texts.push (lam s!"∀ x ∈ {a}, {alts}")
     | _ => texts := texts.push (lam s!"∀ x, x = {a} → {alts}")
+  -- the greatest element of a list of numbers, at every index inside it and (as the default 0 is
+  -- below it) at every index
+  for (a, k, vs) in small do
+    if let .list (some (.num false)) := k then
+      if let some m := (vs.filterMap String.toNat?).max? then
+        texts := texts ++ #[lam s!"∀ i < {a}.length, {a}[i]! ≤ {m}", lam s!"∀ i : Nat, {a}[i]! ≤ {m}"]
   for (a, k) in fields do
     if let .list (some (.num false)) := k then
       for pn in pnames do texts := texts.push (lam s!"∀ x ∈ {a}, x < {pn}")
@@ -327,7 +357,9 @@ def samplesOf (k : Nat) (vals : List Nat) : List (List Nat) :=
   let mut cands : Array (String × Expr) := #[]
   -- evaluated without a panic: l[i]! read as l[i]?.getD default, which it is
   let evalText (t : String) : String := lists.foldl (fun acc (l, _, _) =>
-    (acc.replace s!"{l}[i]!" s!"({l}[i]?.getD default)").replace s!"{l}[j]!" s!"({l}[j]?.getD default)") t
+    (acc.replace s!"{l}[i]!" s!"({l}[i]?.getD default)").replace s!"{l}[j]!" s!"({l}[j]?.getD default)")
+    -- every index, read as the first 64 (past a list's end each reads the default)
+    ((t.replace "∀ i : Nat," "∀ i < 64,").replace "∀ (i : Nat)," "∀ i < 64,")
   for t in texts do
     if let some c ← elabText (evalText t) propTy then
       if let some d ← decideCand σty c then cands := cands.push (t, d)
@@ -375,32 +407,31 @@ def samplesOf (k : Nat) (vals : List Nat) : List (List Nat) :=
     | throwError "houdini?: the crossings of {σText} did not elaborate:\n{crossText}"
   -- filters 1 and 2 and the minimisation, at every sample
   let pairTy ← mkAppM ``Prod #[mkConst ``String, ← mkArrow σty (mkConst ``Bool)]
-  let goalName : Option String := if cands.any (·.1 == s!"{pp}") then some "0" else none
+  let goalNames : List String := goalTexts.toList.filterMap fun g =>
+    (cands.findIdx? (·.1 == g)).map fun i => toString (i + 1)
   let sampleExprs ← samples.mapM fun t => do
     let cs ← cands.zipIdx.toList.mapM fun ((txt, d), i) => do
-      let name := if txt == s!"{pp}" then "0" else toString (i + 1)
-      mkAppM ``Prod.mk #[mkStrLit name, subst d t]
+      mkAppM ``Prod.mk #[mkStrLit (toString (i + 1)), subst d t]
     let csE ← mkListLit pairTy cs
     mkAppM ``Prod.mk #[subst S t, ← mkAppM ``Prod.mk #[subst mutate t, ← mkAppM ``Prod.mk #[subst cross t, csE]]]
-  let nameOf (n : String) : Option String :=
-    if n == "0" then some s!"{pp}" else (cands[(n.toNat?.getD 0) - 1]?).map (·.1)
+  let nameOf (n : String) : Option String := (cands[(n.toNat?.getD 0) - 1]?).map (·.1)
   let sampleTy ← inferType (sampleExprs.headD (mkNatLit 0))
   let out ← evalStringss (← mkAppM ``pipeline #[← mkListLit sampleTy sampleExprs, mkNatLit limit,
     mkNatLit (houdini.domainStates.get (← getOptions)),
-    ← mkAppOptM ``Option.some #[mkConst ``String, ← match goalName with
-      | some g => pure (mkStrLit g) | none => pure (mkStrLit "none")]])
+    ← mkListLit (mkConst ``String) (goalNames.map mkStrLit)])
   let true1 := out.headD []
   let surv := out[1]?.getD []
   let minimal := out[2]?.getD []
   let stats := m!"houdini?: {generated} candidates generated, {elaborated} decidable, {true1.length} true in every state reached at {samples.length} samples, {surv.length} kept by Houdini over their mutations, {minimal.length} needed"
+  -- the parts of the goal no search can evaluate go to the proof as they are
+  let forced := goalTexts.filter fun g => !cands.any (·.1 == g)
   let toTerms (ns : List String) : TacticM (Array Term) := do
     let mut out : Array Term := #[]
-    for n in ns do
-      if let some txt := nameOf n then
-        if let some t ← parseTerm txt then out := out.push t
+    for txt in (ns.filterMap nameOf) ++ forced.toList do
+      if let some t ← parseTerm txt then out := out.push t
     return out
   let render (ts : List String) : String :=
-    let cs := ", ".intercalate (ts.filterMap nameOf)
+    let cs := ", ".intercalate (ts.filterMap nameOf ++ forced.toList)
     let unf := if extra.isEmpty then "" else s!" unfolding [{", ".intercalate (extra.toList.map (·.getId.toString))}]"
     s!"houdini [{cs}]{unf}"
   -- the proof: the minimal set, then every survivor when they are few (many hypotheses make each

@@ -1,7 +1,8 @@
 import LeanFM.InductiveSynth
 
 /-! Tests of houdini? (selfhost.logic.houdini-synthesis): the counter, the mutex and the bounded
-buffer of LeanFM/InductiveTacticTests.lean, proved with no candidates given, and a commit protocol over
+buffer of LeanFM/InductiveTacticTests.lean, proved with no candidates given, a stage counter whose goal
+needs a conditional bound, and a commit protocol over
 any number of resource managers, whose consistency is a fact about lists read by index. Each report and
 suggestion is pinned, so a candidate found differently fails the build. -/
 
@@ -62,6 +63,31 @@ info: Try this:
 -/
 #guard_msgs in
 theorem buffer_bounded (cap : Nat) : ∀ s, (buffer cap).toSpec.Reachable s → s ≤ cap := by
+  houdini?
+
+structure Stages where
+  stage : Nat
+  a : Nat
+  b : Nat
+
+/-- A stage counter; `a` grows from stage 2 on, and `b` grows from `a` (with no look at the stage). -/
+def stages : Search Stages where
+  init := [⟨0, 0, 0⟩]
+  actions := [("Next", fun s => if s.stage < 3 then [{ s with stage := s.stage + 1 }] else []),
+              ("A", fun s => if 2 ≤ s.stage ∧ s.a < 2 then [{ s with a := s.a + 1 }] else []),
+              ("B", fun s => if 0 < s.a ∧ s.b < 2 then [{ s with b := s.b + 1 }] else [])]
+  key := fun s => s!"{s.stage},{s.a},{s.b}"
+
+-- The goal is split at ∧, and `0 < b → 2 ≤ stage` is not inductive alone: `b` grows from `a`. The
+-- fact it needs, `0 < a → 2 ≤ stage`, is a conditional bound read from the states reached.
+/--
+info: houdini?: 92 candidates generated, 89 decidable, 15 true in every state reached at 1 samples, 15 kept by Houdini over their mutations, 3 needed; the proof keeps 3
+---
+info: Try this:
+  [apply] houdini [fun s => s.stage ≤ 3, fun s => 0 < s.b → 2 ≤ s.stage, fun (s : Stages) => 0 < s.a → 2 ≤ s.stage]
+-/
+#guard_msgs in
+theorem stages_ordered : ∀ s, stages.toSpec.Reachable s → s.stage ≤ 3 ∧ (0 < s.b → 2 ≤ s.stage) := by
   houdini?
 
 structure TC where
