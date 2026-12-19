@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof steps</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #000; color: #fff; font: 20px/1.45 system-ui, sans-serif; }
+#app { padding: 20px; max-width: 1180px; }
+h1 { font-size: 28px; margin: 0 0 6px; }
+h2 { font-size: 26px; color: #ffd84d; margin: 28px 0 10px; border-bottom: 2px solid #ffd84d; }
+h2 .ln { font-size: 17px; color: #ddd; font-weight: 400; margin-left: 12px; }
+p.note, #where { color: #ddd; max-width: 60em; margin: 4px 0; }
+#banner { display: none; border: 3px solid #ff9f4d; color: #fff; background: #2a1600; padding: 10px 14px; border-radius: 8px; margin: 10px 0; }
+#banner code { font-size: 19px; color: #ffd84d; overflow-wrap: anywhere; }
+#controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 12px 0; }
+label { font-weight: 600; }
+select { font: inherit; background: #111; color: #fff; border: 3px solid #888; border-radius: 8px; padding: 4px 8px; }
+select:focus { outline: 5px solid #4dc3ff; outline-offset: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.card { border: 3px solid #888; border-radius: 10px; padding: 12px 16px; background: #111; }
+.card:focus { outline: 5px solid #4dc3ff; outline-offset: 3px; }
+.start { border-color: #ffd84d; }
+.arrow { font-size: 28px; color: #bbb; padding-left: 30px; line-height: 1.1; }
+.tac { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+code { font: 22px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #fff; white-space: pre-wrap; }
+.hyp, .turn, .case { font: 19px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hyp { color: #ddd; }
+.hyp.new, .hyp.changed, .turn.changed { color: #000; display: inline-block; padding: 0 6px; border-radius: 4px; margin: 2px 0; }
+.hyp.new { background: #7dff8a; }
+.hyp.changed { background: #9fdcff; }
+.turn { color: #fff; font-weight: 700; margin-top: 4px; }
+.turn.changed { background: #ffd84d; }
+.case { color: #ffd84d; }
+.goal { border-left: 4px solid #4dc3ff; padding-left: 10px; margin-top: 8px; }
+.goal + .goal { margin-top: 14px; }
+.count { color: #ddd; font-size: 17px; margin-top: 8px; }
+.done { color: #7dff8a; font-weight: 700; font-size: 22px; margin-top: 8px; }
+.desc { color: #ddd; font-size: 17px; margin: 4px 0; }
+.ln { color: #ccc; font-size: 16px; margin-left: auto; }
+.lbl { color: #ccc; font-size: 16px; }
+.msg { font: 18px/1.4 ui-monospace, monospace; white-space: pre-wrap; border-left: 4px solid #ff7d9c; padding-left: 10px; margin: 6px 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.badge { font-weight: 700; font-size: 16px; padding: 3px 10px; border-radius: 999px; color: #000; background: #ddd; white-space: nowrap; }
+.k-have { background: #7dff8a; } .k-simp, .k-simpa { background: #4dc3ff; } .k-rw { background: #ffd84d; }
+.k-unfold { background: #ff9f4d; } .k-change { background: #e0a0ff; } .k-norm_num { background: #ff7d9c; }
+.k-norm_cast { background: #c0ff4d; } .k-ring_nf { background: #9cf; } .k-intro { background: #ffb3e6; }
+.k-cases, .k-induction { background: #ffc285; } .k-apply, .k-exact { background: #b8f0ff; }
+.k-constructor { background: #d9c2ff; } .k-closing { background: #a6ffcb; } .k-focus { background: #fff; }
+.nested { margin-left: 40px; }
+.omitted { color: #ffd84d; }
+</style>
+</head>
+<body>
+<div id="app">
+<h1>Proof steps, as Lean recorded them</h1>
+<p id="where"></p>
+<div id="banner" role="status"></div>
+<p class="note">Each card is one tactic you wrote: what it does, then the goals Lean recorded after it (new hypotheses green, changed ones blue, a changed goal yellow), or ✓ when it closes the goal. Tab, J and K, or the arrow keys move between cards; Home and End go to the first and last.</p>
+<div id="controls"><label for="decl">Declaration</label><select id="decl"></select></div>
+<div class="legend" id="legend" aria-label="Kinds of step"></div>
+<div id="messages"></div>
+<div id="proofs"></div>
+</div>
+<script type="application/json" id="proof-data"></script>
+<script>
+"use strict";
+// The proof view (clause selfhost.mcp.proof-view): draws a Lean proof tactic by tactic from the goals
+// Lean recorded (tools/proof-steps/Extract.lean, read back by proof_view). It reconstructs nothing,
+// and sets every text with textContent; the page is built with createElement only.
+const KINDS = {
+  have: ["new fact", "Adds a hypothesis to the context."],
+  rw: ["rewrite", "Replaces one side of an equation with the other, left to right (or right to left with ←)."],
+  unfold: ["unfold", "Replaces a defined name with its definition."],
+  simp: ["simplify", "Rewrites with simp lemmas until nothing more applies."],
+  simpa: ["simplify and close", "Simplifies the goal and the given term until they match, closing the goal."],
+  norm_num: ["arithmetic", "Evaluates and normalizes numerals and arithmetic."],
+  norm_cast: ["casts", "Moves type casts (ℕ to ℤ, ℤ to ℚ, ℚ to ℝ) out of the way."],
+  ring_nf: ["ring normal form", "Puts both sides into a normal form for commutative rings."],
+  change: ["restate", "Replaces a statement with one Lean accepts as the same by computation."],
+  intro: ["introduce", "Moves an assumption or variable of the goal into the context."],
+  cases: ["split cases", "Splits a hypothesis into the cases it can be built from."],
+  induction: ["induction", "Proves the goal for a base case and a step."],
+  apply: ["apply", "Works backwards: the goal follows from a lemma, whose premises become the goals."],
+  exact: ["exact", "Closes the goal with a term of exactly its type."],
+  constructor: ["split the goal", "Splits the goal into the parts its constructor needs."],
+  closing: ["closing", "A decision procedure that closes the goal or fails."],
+  focus: ["focus", "Works on the first goal alone, which must be closed inside."],
+  step: ["step", "A tactic step."]
+};
+const HEADS = {
+  have: "have", haveI: "have", let: "have", obtain: "cases", suffices: "have",
+  rw: "rw", rewrite: "rw", rwa: "rw", erw: "rw", nth_rewrite: "rw", nth_rw: "rw",
+  unfold: "unfold", delta: "unfold", unfold_let: "unfold",
+  simp: "simp", dsimp: "simp", simp_all: "simp", simp_rw: "simp", field_simp: "simp", simpa: "simpa",
+  norm_num: "norm_num", norm_cast: "norm_cast", push_cast: "norm_cast", exact_mod_cast: "norm_cast", zify: "norm_cast", qify: "norm_cast",
+  ring_nf: "ring_nf", change: "change", show: "change",
+  intro: "intro", intros: "intro", rintro: "intro",
+  cases: "cases", rcases: "cases", cases_type: "cases", match: "cases", split: "cases", by_cases: "cases",
+  induction: "induction", apply: "apply", refine: "apply", "refine'": "apply", exact: "exact", use: "exact",
+  constructor: "constructor", And: "constructor", refine_lift: "apply",
+  omega: "closing", grind: "closing", decide: "closing", linarith: "closing", nlinarith: "closing", positivity: "closing",
+  ring: "closing", tauto: "closing", trivial: "closing", rfl: "closing", aesop: "closing", contradiction: "closing",
+  assumption: "closing", native_decide: "closing", polyrith: "closing", norm_num1: "closing", exfalso: "change",
+  "·": "focus", ".": "focus", next: "focus", case: "focus", focus: "focus"
+};
+function kindOf(step) {
+  const head = String(step.head || "").trim();
+  if (HEADS[head]) return HEADS[head];
+  const word = String(step.tactic || "").trim().split(/[\s\[(]/)[0];
+  return HEADS[word] || "step";
+}
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  return n;
+}
+const proofs = document.getElementById("proofs"), picker = document.getElementById("decl"),
+  banner = document.getElementById("banner"), where = document.getElementById("where"), messages = document.getElementById("messages");
+
+// ---- a goal as Lean printed it: an optional case line, hypotheses (a line indented further continues
+// the one before), and the ⊢ line ----
+function parseGoal(text) {
+  const g = { caseName: "", hyps: [], turn: "" };
+  let inTurn = false;
+  for (const line of String(text).split("\n")) {
+    if (line.startsWith("case ") && !g.hyps.length && !inTurn) { g.caseName = line; continue; }
+    if (line.startsWith("⊢")) { inTurn = true; g.turn = line; continue; }
+    if (inTurn) { g.turn += "\n" + line; continue; }
+    if (/^\s/.test(line) && g.hyps.length) g.hyps[g.hyps.length - 1] += "\n" + line;
+    else if (line.length) g.hyps.push(line);
+  }
+  return g;
+}
+function hypNames(h) { const i = h.indexOf(" : "); return i < 0 ? [] : h.slice(0, i).split(/\s+/).filter(Boolean); }
+// the goal before that an after goal continues: the one with its case name, else the first
+function matchBefore(after, befores) {
+  if (after.caseName) { const m = befores.find((b) => b.caseName === after.caseName); if (m) return m; }
+  return befores[0] || null;
+}
+function goalBox(goal, prev, index, count) {
+  const box = el("div", "goal");
+  if (count > 1) box.append(el("div", "lbl", "Goal " + (index + 1) + " of " + count));
+  if (goal.caseName) box.append(el("div", "case", goal.caseName));
+  const old = prev ? new Set(prev.hyps) : null;
+  const oldNames = new Set(prev ? prev.hyps.flatMap(hypNames) : []);
+  for (const h of goal.hyps) {
+    let cls = "hyp", mark = "";
+    if (old && !old.has(h)) {
+      const changed = hypNames(h).some((n) => oldNames.has(n));
+      cls += changed ? " changed" : " new"; mark = changed ? " (changed)" : " (new)";
+    }
+    const d = el("div", cls, h);
+    if (mark) d.append(el("span", "sr", mark));
+    box.append(d);
+  }
+  const turnChanged = prev && prev.turn !== goal.turn;
+  const t = el("div", "turn" + (turnChanged ? " changed" : ""), goal.turn);
+  if (turnChanged) t.append(el("span", "sr", " (changed goal)"));
+  box.append(t);
+  return box;
+}
+function statementCard(decl) {
+  const card = el("div", "card start");
+  card.tabIndex = 0;
+  card.setAttribute("aria-label", "statement of " + decl.name);
+  card.append(el("div", "lbl", "Statement"));
+  const goals = (decl.statement || []).map(parseGoal);
+  goals.forEach((g, i) => {
+    if (goals.length > 1) card.append(el("div", "lbl", "Goal " + (i + 1) + " of " + goals.length));
+    if (g.caseName) card.append(el("div", "case", g.caseName));
+    for (const h of g.hyps) card.append(el("div", "hyp", h));
+    card.append(el("div", "turn", g.turn));
+  });
+  return card;
+}
+// a tactic over several lines: the lines after the first lose their common indentation and are
+// indented two spaces under it, as the first line's column is not in the text
+function tacticText(t) {
+  const lines = String(t).split("\n");
+  if (lines.length < 2) return lines[0];
+  const rest = lines.slice(1), ind = Math.min(...rest.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length));
+  return [lines[0], ...rest.map((l) => "  " + l.slice(Number.isFinite(ind) ? ind : 0))].join("\n");
+}
+function stepCard(step) {
+  const kind = kindOf(step), [name, desc] = KINDS[kind];
+  const card = el("div", "card" + (step.depth > 0 ? " nested" : ""));
+  if (step.depth > 0) card.style.marginLeft = Math.min(step.depth, 6) * 40 + "px";
+  card.tabIndex = 0;
+  const line = step.endLine && step.endLine !== step.line ? "lines " + step.line + "–" + step.endLine : "line " + step.line;
+  card.setAttribute("aria-label", line + ": " + step.tactic + ", " + name);
+  const head = el("div", "tac");
+  head.append(el("span", "badge k-" + kind, name), el("code", "", tacticText(step.tactic)), el("span", "ln", line));
+  card.append(head, el("div", "desc", desc));
+  const before = (step.before || []).map(parseGoal), after = (step.after || []).map(parseGoal);
+  if (!after.length) card.append(el("div", "done", before.length ? "✓ goal closed" : "✓ no goals"));
+  else {
+    after.forEach((g, i) => card.append(goalBox(g, matchBefore(g, before), i, after.length)));
+    if (after.length < before.length) card.append(el("div", "count", "✓ closed " + (before.length - after.length) + " of " + before.length + " goals"));
+  }
+  return card;
+}
+
+// ---- the page ----
+let data = null, call = null;
+function legend() {
+  const l = document.getElementById("legend");
+  l.replaceChildren();
+  for (const k of Object.keys(KINDS)) l.append(el("span", "badge k-" + k, KINDS[k][0]));
+}
+function say(parts) {
+  banner.replaceChildren();
+  if (!parts) { banner.style.display = "none"; return; }
+  for (const p of parts) banner.append(typeof p === "string" ? document.createTextNode(p) : p);
+  banner.style.display = "block";
+}
+function render(d) {
+  data = d;
+  where.textContent = [d.project ? "project " + d.project : "", d.file ? "file " + d.file : "",
+    d.toolchain ? "Lean " + d.toolchain : "", d.generated ? "recorded " + d.generated : ""].filter(Boolean).join(" · ");
+  const cmd = d.run ? el("code", "", d.run) : null;
+  if (d.status === "missing") say(["No steps have been recorded for this file yet. Run ", cmd || "make proof-steps", " and open it again."]);
+  else if (d.status === "stale") say(["The source changed after these steps were recorded, so they may not match it. Run ", cmd || "make proof-steps", " to record them again."]);
+  else if (d.cut) say([String(d.cut)]);
+  else say(null);
+  messages.replaceChildren();
+  const errs = (d.messages || []).filter((m) => m.severity === "error");
+  if (errs.length) {
+    messages.append(el("h2", "", "Lean reported " + errs.length + " error" + (errs.length > 1 ? "s" : "")));
+    for (const m of errs.slice(0, 20)) messages.append(el("div", "msg", "line " + m.line + ": " + m.text));
+  }
+  const keep = picker.value;
+  picker.replaceChildren(el("option", "", "All declarations"));
+  picker.firstChild.value = "";
+  for (const decl of d.declarations || []) {
+    const o = el("option", "", decl.name + " (line " + decl.line + ")"); o.value = decl.name; picker.append(o);
+  }
+  if ([...picker.options].some((o) => o.value === keep)) picker.value = keep;
+  draw();
+}
+function draw() {
+  proofs.replaceChildren();
+  const only = picker.value;
+  for (const decl of (data && data.declarations) || []) {
+    if (only && decl.name !== only) continue;
+    const sec = el("section", "thm");
+    sec.setAttribute("aria-label", "declaration " + decl.name);
+    const h = el("h2", "", decl.name);
+    h.append(el("span", "ln", "line " + decl.line));
+    sec.append(h, statementCard(decl));
+    if (decl.omitted) {
+      const o = el("p", "omitted", decl.stepCount + " steps left out of this answer to keep it small: pick " + decl.name + " above to see them.");
+      sec.append(o);
+    }
+    for (const step of decl.steps || []) {
+      const a = el("div", "arrow", "↓"); a.setAttribute("aria-hidden", "true");
+      sec.append(a, stepCard(step));
+    }
+    proofs.append(sec);
+  }
+  reportSize();
+}
+picker.addEventListener("change", async () => {
+  const name = picker.value;
+  const decl = data && (data.declarations || []).find((x) => x.name === name);
+  // a declaration left out of a large answer is asked for alone
+  if (decl && decl.omitted && call) {
+    try {
+      const r = await call({ project: data.project, file: data.file, declaration: name });
+      if (r && r.structuredContent && !r.isError) {
+        const fresh = (r.structuredContent.declarations || []).find((x) => x.name === name);
+        if (fresh) Object.assign(decl, fresh, { omitted: false });
+      }
+    } catch (e) { say(["LeanFM did not answer: " + String((e && e.message) || e)]); }
+  }
+  draw();
+  const first = proofs.querySelector(".card");
+  if (first) first.focus();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target === picker || e.altKey || e.ctrlKey || e.metaKey) return;
+  const cards = [...proofs.querySelectorAll(".card")];
+  if (!cards.length) return;
+  const i = cards.indexOf(document.activeElement);
+  let j = null;
+  if (e.key === "j" || e.key === "ArrowDown" || e.key === "ArrowRight") j = i < 0 ? 0 : Math.min(i + 1, cards.length - 1);
+  else if (e.key === "k" || e.key === "ArrowUp" || e.key === "ArrowLeft") j = i < 0 ? 0 : Math.max(i - 1, 0);
+  else if (e.key === "Home") j = 0;
+  else if (e.key === "End") j = cards.length - 1;
+  if (j === null) return;
+  e.preventDefault();
+  cards[j].focus();
+  cards[j].scrollIntoView({ block: "nearest" });
+});
+
+// ---- where the steps come from: embedded by make proof-steps, or proof_view through an MCP Apps host ----
+let nextId = 1;
+const pending = new Map();
+const embedded = document.getElementById("proof-data").textContent.trim();
+const inFrame = window.parent && window.parent !== window;
+function send(msg) { window.parent.postMessage(msg, "*"); }
+function rpc(method, params, timeoutMs) {
+  const id = nextId++;
+  send({ jsonrpc: "2.0", id, method, params });
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(new Error("timeout")); } }, timeoutMs);
+  });
+}
+function notify(method, params) { send({ jsonrpc: "2.0", method, params }); }
+let lastHeight = 0;
+function reportSize() {
+  if (!inFrame || embedded) return;
+  const height = Math.ceil(document.getElementById("app").getBoundingClientRect().bottom);
+  if (height !== lastHeight) { lastHeight = height; notify("ui/notifications/size-changed", { width: Math.ceil(document.documentElement.scrollWidth), height }); }
+}
+function shown(result) {
+  if (!result) return;
+  const sc = result.structuredContent;
+  if (result.isError || !sc) {
+    const text = (sc && sc.reason) || (result.content && result.content[0] && result.content[0].text) || "LeanFM refused the proof.";
+    say([String(text)]);
+    return;
+  }
+  render(sc);
+}
+legend();
+if (embedded) {
+  try { render(JSON.parse(embedded)); } catch (e) { say(["The recorded steps could not be read: " + String(e.message)]); }
+} else if (inFrame) {
+  call = async (args) => rpc("tools/call", { name: "proof_view", arguments: args }, 60000);
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    let msg = event.data;
+    if (typeof msg === "string") { try { msg = JSON.parse(msg); } catch (_) { return; } }
+    if (!msg || msg.jsonrpc !== "2.0") return;
+    if (msg.method === undefined && msg.id !== undefined) {
+      const p = pending.get(msg.id);
+      if (p) { pending.delete(msg.id); msg.error ? p.reject(msg.error) : p.resolve(msg.result); }
+      return;
+    }
+    if (msg.method === "ui/notifications/tool-result") shown(msg.params || {});
+    else if (msg.id !== undefined) send({ jsonrpc: "2.0", id: msg.id, result: {} });
+  });
+  (async () => {
+    let delay = 400; const started = Date.now();
+    while (Date.now() - started < 30000) {
+      try {
+        await rpc("ui/initialize", { appInfo: { name: "leanfm-proof-view", version: "1.0.0" },
+          appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] }, protocolVersion: "2026-01-26" }, delay);
+        notify("ui/notifications/initialized", {});
+        return;
+      } catch (_) { delay = Math.min(delay * 2, 5000); }
+    }
+    say(["Could not connect to the host."]);
+  })();
+} else {
+  say(["No steps to show: open this view through LeanFM (/view?view=proof&file=...) or a page make proof-steps wrote."]);
+}
+</script>
+</body>
+</html>

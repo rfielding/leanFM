@@ -7,6 +7,7 @@ import LeanFM.LLMGenerated.Implementation
 import LeanFM.Logic
 import LeanFM.MCPView
 import LeanFM.ProtocolView
+import LeanFM.ProofView
 import LeanFM.DiagramRegistry
 import LeanFM.SessionView
 import LeanFM.SessionTools
@@ -123,6 +124,8 @@ def resources : Array Json := #[
     "Interactive view of session_check, session_diagram and session_simulate results: the generated diagram, typestate, calls and the animated event stream (MCP Apps)." logicViewMimeType,
   resource protocolViewUri "protocol-view" "LeanFM protocol view"
     "A protocol's text beside LeanFM's drawing of the part selected, moved through with the arrow keys (MCP Apps)." logicViewMimeType,
+  resource LeanFM.ProofView.proofViewUri "proof-view" "LeanFM proof view"
+    "A Lean proof drawn tactic by tactic, with the goals Lean recorded after each step (MCP Apps)." logicViewMimeType,
   resource logicViewUri "logic-view" "LeanFM logic view"
     "Interactive view of check_protocol, check_ctl, check_reassembly and derives results (MCP Apps)." logicViewMimeType
 ]
@@ -194,7 +197,10 @@ def resourceContents (uri : String) : IO (Except String Json) := do
             ("text", logicViewHtml), ("_meta", logicViewResourceMeta)]
       | _ =>
         -- the session view, at its versioned address or the bare one (selfhost.mcp.session.view)
-        if uri == protocolViewUri || uri == protocolViewBareUri then
+        if uri == LeanFM.ProofView.proofViewUri || uri == LeanFM.ProofView.proofViewBareUri then
+          pure <| Json.mkObj [("uri", uri), ("mimeType", logicViewMimeType),
+            ("text", LeanFM.ProofView.proofViewHtml), ("_meta", logicViewResourceMeta)]
+        else if uri == protocolViewUri || uri == protocolViewBareUri then
           pure <| Json.mkObj [("uri", uri), ("mimeType", logicViewMimeType),
             ("text", protocolViewHtml), ("_meta", logicViewResourceMeta)]
         else if uri == sessionViewUri || uri == sessionViewBareUri then
@@ -422,6 +428,10 @@ def toolDefinitions : Array Json := #[
       ("assuming", stringSchema "optional, with allowing: an assumption over (down R) atoms, such as (never (and (down SupA) (down SupB))); a crash it rules out is drawn muted"),
       ("down", Json.mkObj [("type", "array"), ("items", Json.mkObj [("type", "string")]), ("description", "optional, the crash view: the roles drawn as already crashed (their sends not sent, messages to them lost); the set must be one the assumption allows")]),
       ("theme", stringSchema "dark (default) or light")] []),
+  tool "proof_view" "A Lean proof, tactic by tactic"
+    "A Lean file's proofs step by step, from the goals make proof-steps FILE=path recorded; never elaborates. status is current, stale or missing (run: the command)."
+    (schema [("project", stringSchema "default LeanFM"), ("file", stringSchema ".lean path in the project"),
+      ("declaration", stringSchema "one declaration alone")] ["file"]),
   tool "diagram" "What a numbered diagram is"
     "Every drawing protocol_view (or session_explore with node) shows is Diagram N. Answer what Diagram N is: its file, the part of the protocol (the path of labels down to it) and its lines, drawn again from the text as it is now, with whether the text changed since it was drawn. Use it when a person says \"go back to diagram 22\": the answer names the lines to edit."
     (schema [("n", Json.mkObj [("type", "integer"), ("description", Json.str "the diagram's number; without it, every diagram so far is listed")]),
@@ -467,7 +477,7 @@ def withLimitsReport (applied : List LeanFM.CallLimits.Applied) (result : Json) 
   | _ => result
 
 /-- Tool definitions as listed: the logic tools the view draws carry `_meta.ui.resourceUri`. -/
-def tools : Array Json := toolDefinitions.map (withLimitsArgument ∘ withProtocolView ∘ withSessionView ∘ withLogicView ∘ withExampleArgument)
+def tools : Array Json := toolDefinitions.map (withLimitsArgument ∘ LeanFM.ProofView.withProofView ∘ withProtocolView ∘ withSessionView ∘ withLogicView ∘ withExampleArgument)
 
 /-- Listed only where `LeanFM.ServerLogs.enabled` is on: leanfm-mcp --stdio and leanfm-server on
 127.0.0.1 turn it on; an embedding of this module that does not stays without it (LeanFM/ServerLogs.lean). -/
@@ -1161,6 +1171,17 @@ def dispatchJsonCore (request : Json) (trace : Option Trace := none) : IO Respon
           let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
           pure (ok id (Json.mkObj [("content", content), ("structuredContent", body)]))
         | .error err => pure <| rpcError id (-32602) err
+      | .ok "proof_view" =>
+        if !(← LeanFM.ServerLogs.enabled.get) then pure <| rpcError id (-32602) "proof_view reads project files, which this server does not serve" else
+        let raw := (field params "arguments").toOption.getD (Json.mkObj [])
+        match LeanFM.CallLimits.validate raw (← LeanFM.CallLimits.ceilingFactor.get) with
+        | .error e => pure (ok id (logicResult "proof_view" (.error e)))
+        | .ok applied =>
+        match ← LeanFM.ProofView.answer (LeanFM.CallLimits.rewrite raw applied) with
+        | .ok (text, body) =>
+          let content := Json.arr #[Json.mkObj [("type", "text"), ("text", text)]]
+          pure (ok id (withLimitsReport applied (Json.mkObj [("content", content), ("structuredContent", body), ("isError", false)])))
+        | .error r => pure (ok id (refusedResult "proof_view" r))
       | .ok "project_view" =>
         let page := asksPage request trace
         -- its limits (answerChars, fileChars) checked and capped like every tool's (selfhost.mcp.limits)

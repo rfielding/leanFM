@@ -36,7 +36,7 @@
 "use strict";
 const VIEW_TOOLS = ["session_check", "session_diagram", "session_mdp", "session_simulate", "session_conform", "session_ctl",
   "session_compat", "session_actor", "session_dataset", "session_openapi", "session_types", "session_explore", "session_review",
-  "session_sla", "session_instances", "session_skeleton", "session_next", "project_view", "kiro_diagram", "openspec_diagram", "protocol_view", "diagram"];
+  "session_sla", "session_instances", "session_skeleton", "session_next", "project_view", "kiro_diagram", "openspec_diagram", "protocol_view", "diagram", "proof_view"];
 const STAGES = ["book", "requirements", "impl", "code"];
 // the view's own policy (sessionAppPolicy), carried into the frame's document with it
 const APP_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'";
@@ -47,10 +47,12 @@ const theme = query.get("theme") === "light" ? "light" : "dark";
 // view=protocol: the protocol view (selfhost.mcp.protocol-view) instead of the session view, shown as
 // a host shows it inline in the conversation when mode=inline
 // a .leanfm file opens in the protocol view, its default view; view=session keeps the session view
-const PROTOCOL_VIEW = query.get("view") === "protocol" || (!!query.get("file") && query.get("view") !== "session");
-const MODE = PROTOCOL_VIEW && query.get("mode") === "inline" ? "inline" : "fullscreen";
+// view=proof: the proof view (selfhost.mcp.proof-view), a Lean file's proofs tactic by tactic
+const PROOF_VIEW = query.get("view") === "proof";
+const PROTOCOL_VIEW = !PROOF_VIEW && (query.get("view") === "protocol" || (!!query.get("file") && query.get("view") !== "session"));
+const MODE = (PROTOCOL_VIEW || PROOF_VIEW) && query.get("mode") === "inline" ? "inline" : "fullscreen";
 // the protocol view shows no events, so the switch is not on screen and the frame fills the window
-if (PROTOCOL_VIEW) { document.getElementById("switch").style.display = "none"; frame.style.marginTop = "0"; frame.style.height = "100vh"; frame.title = "LeanFM protocol view"; }
+if (PROTOCOL_VIEW || PROOF_VIEW) { document.getElementById("switch").style.display = "none"; frame.style.marginTop = "0"; frame.style.height = "100vh"; frame.title = PROOF_VIEW ? "LeanFM proof view" : "LeanFM protocol view"; }
 document.documentElement.dataset.theme = theme;
 if (theme === "light") { document.body.style.background = "#ffffff"; frame.style.background = "#ffffff"; }
 let nextId = 1, opened = false;
@@ -216,6 +218,19 @@ async function openFirst() {
     await started;
     const open = await hostEvent("Open");
     openEvent = open;
+    if (PROOF_VIEW) {
+      // project, file and decl from the address, each length checked; proof_view checks the rest
+      const args = { project: firstArguments().project || "LeanFM" };
+      const file = query.get("file"), decl = query.get("decl");
+      if (file && file.length <= 1000) args.file = file;
+      if (decl && decl.length <= 300) args.declaration = decl;
+      toView({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: args } });
+      const answer = await mcp("tools/call", { name: "proof_view", arguments: args }, open);
+      await shownOrFailed(answer, open);
+      toView({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: answer });
+      if (answer && answer.isError) say(String((answer.structuredContent && answer.structuredContent.reason) || "LeanFM refused the proof."));
+      return;
+    }
     if (PROTOCOL_VIEW) {
       const file = query.get("file"), example = query.get("example");
       const args = example && /^[a-z]{1,20}$/.test(example) ? { example }
@@ -335,7 +350,7 @@ window.addEventListener("message", async (event) => {
 // The view, fetched from /view/app and given to the frame as its own document with its policy at
 // the start of its head: the frame never navigates, so a browser that refuses a navigating frame
 // (the Claude desktop app's browser pane) still shows it (selfhost.mcp.session.standalone).
-const APP_PATH = PROTOCOL_VIEW ? "/view/protocol" : "/view/app";
+const APP_PATH = PROOF_VIEW ? "/view/proof" : PROTOCOL_VIEW ? "/view/protocol" : "/view/app";
 fetch(APP_PATH, { cache: "no-store" }).then((r) => {
   if (!r.ok) throw new Error("GET " + APP_PATH + " answered " + r.status);
   return r.text();

@@ -85,7 +85,10 @@ def registry : List Limit :=
   , ⟨"signalPoints", 2000, "points", "points of each series check_signal returns or draws"⟩
   , ⟨"reduceEvents", 100000, "events", "events of the run one reduce_run reads"⟩
   , ⟨"answerChars", 8589934592, "characters", "one project_view answer, text and structured content together (by default the machine's total memory, read at startup; this is the fallback)"⟩
-  , ⟨"fileChars", 40000, "characters", "a protocol file project_view opens whole in the view, or a tool loads whole by file"⟩ ]
+  , ⟨"fileChars", 40000, "characters", "a protocol file project_view opens whole in the view, or a tool loads whole by file"⟩
+  -- the proof view (selfhost.mcp.proof-view)
+  , ⟨"proofCacheBytes", 8388608, "bytes", "the recorded steps of one Lean file proof_view reads (what make proof-steps wrote)"⟩
+  , ⟨"proofSteps", 400, "steps", "tactic steps one proof_view answer carries; the rest are asked for by declaration"⟩ ]
 
 def names : List String := registry.map (·.name)
 

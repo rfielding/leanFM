@@ -999,7 +999,8 @@ def main : IO Unit := do
     let uri := ((t.getObjValD "_meta").getObjValD "ui").getObjValAs? String "resourceUri" |>.toOption
     let expected := if logicViewTools.contains name then some logicViewUri
       else if sessionViewTools.contains name then some sessionViewUri
-      else if protocolViewTools.contains name then some protocolViewUri else none
+      else if protocolViewTools.contains name then some protocolViewUri
+      else if LeanFM.ProofView.proofViewTools.contains name then some LeanFM.ProofView.proofViewUri else none
     if uri != expected then throw <| IO.userError s!"MCP view: {name} declares {uri}, not {expected}"
   IO.println "ok: MCP views are declared on exactly the tools they draw"
   assertContains "MCP lists the view resource" listed.body logicViewUri
@@ -1207,17 +1208,17 @@ def main : IO Unit := do
   expect "a long tree row wraps in its panel" (LeanFM.MCP.sessionViewHtml.contains ".frow .fname { min-width: 0; overflow-wrap: anywhere; }" && !LeanFM.MCP.sessionViewHtml.contains "padding: 1px 10px; white-space: nowrap;")
   expect "the standalone page passes a rate from the address only when it is a positive number of at most 4 digits and 3 decimals"
     (host.contains "if (rate && /^[0-9]{1,4}(\\.[0-9]{1,3})?$/.test(rate) && Number(rate) > 0) args.rate = Number(rate);")
-  expect "the standalone page frames the view with scripts only, as the frame's own document" (host.contains "sandbox=\"allow-scripts\"></iframe>" && host.contains "const APP_PATH = PROTOCOL_VIEW ? \"/view/protocol\" : \"/view/app\";" && host.contains "fetch(APP_PATH" && host.contains "frame.srcdoc")
+  expect "the standalone page frames the view with scripts only, as the frame's own document" (host.contains "sandbox=\"allow-scripts\"></iframe>" && host.contains "const APP_PATH = PROOF_VIEW ? \"/view/proof\" : PROTOCOL_VIEW ? \"/view/protocol\" : \"/view/app\";" && host.contains "fetch(APP_PATH" && host.contains "frame.srcdoc")
   expect "the view keeps its own policy inside the standalone page's frame" (host.contains ("const APP_POLICY = \"" ++ LeanFM.MCP.sessionAppPolicy ++ "\""))
   expect "the standalone page offers no chat stage" (!host.contains "\"chat\"")
   -- nor does the view: picking a project before any stage opened its spec, never stage chat (refused)
   expect "the view asks for no chat stage, and a project picked first opens on its spec"
     (!LeanFM.MCP.sessionViewHtml.contains "\"chat\"" && LeanFM.MCP.sessionViewHtml.contains "openStage(nav.stage || \"requirements\", {})")
   expect "the standalone page forwards tool calls to this server's /mcp" (host.contains "fetch(\"/mcp\"")
-  expect "a .leanfm file opens in the protocol view unless view=session asks for the session view"
-    (host.contains "const PROTOCOL_VIEW = query.get(\"view\") === \"protocol\" || (!!query.get(\"file\") && query.get(\"view\") !== \"session\");")
-  expect "the standalone page offers only full screen, except the protocol view asked to show inline"
-    (host.contains "availableDisplayModes: [MODE]" && host.contains "const MODE = PROTOCOL_VIEW && query.get(\"mode\") === \"inline\" ? \"inline\" : \"fullscreen\";")
+  expect "a .leanfm file opens in the protocol view unless view=session asks for the session view (view=proof is the proof view)"
+    (host.contains "const PROTOCOL_VIEW = !PROOF_VIEW && (query.get(\"view\") === \"protocol\" || (!!query.get(\"file\") && query.get(\"view\") !== \"session\"));")
+  expect "the standalone page offers only full screen, except the protocol or proof view asked to show inline"
+    (host.contains "availableDisplayModes: [MODE]" && host.contains "const MODE = (PROTOCOL_VIEW || PROOF_VIEW) && query.get(\"mode\") === \"inline\" ? \"inline\" : \"fullscreen\";")
   -- the protocol view (clause selfhost.mcp.protocol-view)
   let pv := LeanFM.MCP.protocolViewHtml
   checkScript "protocol view" pv

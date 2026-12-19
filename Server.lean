@@ -118,7 +118,7 @@ def responseBody (path : String) (request : String) : IO Response := do
 /-- What leanfm-server serves (clause selfhost.server.mcp-only): its MCP endpoint and the views an MCP
 client opens; the conversation happens in the agent. -/
 def served (path : String) : Bool :=
-  ["/mcp", "/view", "/view/", "/view/app", "/view/protocol", "/health", "/metrics", "/renders/", "/openapi.yaml", "/report"].contains path ||
+  ["/mcp", "/view", "/view/", "/view/app", "/view/protocol", "/view/proof", "/health", "/metrics", "/renders/", "/openapi.yaml", "/report"].contains path ||
     path.startsWith "/tools/"
 
 def notServedBody : String :=
@@ -184,6 +184,8 @@ def responseForRequest (request : String) : IO Response := do
     view "SessionView.html" LeanFM.MCP.sessionViewHtml LeanFM.MCP.sessionAppPolicy
   else if method == "GET" && path == "/view/protocol" then
     view "ProtocolView.html" LeanFM.MCP.protocolViewHtml LeanFM.MCP.sessionAppPolicy
+  else if method == "GET" && path == "/view/proof" then
+    view "ProofView.html" LeanFM.ProofView.proofViewHtml LeanFM.MCP.sessionAppPolicy
   else if path == "/mcp" then
     if method == "POST" then
       let mcpResponse ← LeanFM.MCP.dispatchWith (requestBody request) (LeanFM.HttpRequest.headerValue? request LeanFM.CallLimits.headerName)

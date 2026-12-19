@@ -112,6 +112,16 @@ serve:
 serve-dev:
 	LEANFM_VIEW_DIR=LeanFM $(MAKE) serve
 
+# a Lean file's proofs tactic by tactic for the proof view (clause selfhost.mcp.proof-view): elaborated
+# with the file's own Lake project and toolchain, memory capped, written below that project's root
+# (OUT=dir writes there instead; LAKE_ROOT=dir elaborates a file in no project with that one's packages);
+# never run inside the server
+PROOF_MEMORY ?= 8G
+.PHONY: proof-steps
+proof-steps:
+	@test -n "$(FILE)" || { echo "make proof-steps FILE=path/to/File.lean [OUT=dir] [LAKE_ROOT=dir] [PROOF_MEMORY=8G]"; exit 1; }
+	python3 -I scripts/proof_steps.py "$(FILE)" "$(OUT)" --memory=$(PROOF_MEMORY) --lake="$(LAKE_ROOT)"
+
 claude:
 	bash scripts/claude.sh
 

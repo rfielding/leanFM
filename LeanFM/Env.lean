@@ -36,7 +36,7 @@ def registry : List Variable :=
   , { name := "HOME", readers := [server, mcp], accepts := "the user's home directory, where Claude Desktop's logs are found and where the single binary extracts its bundle ($HOME/.cache/leanfm)", default := "Claude Desktop's logs are not read, and the single binary refuses to start outside a checkout" }
     -- leanfm-server
   , { name := "LEANFM_PORT", readers := [server], accepts := "a TCP port, 0 to 65535 (0: one the system picks, named in the Listening line)", default := "8080" }
-  , { name := "LEANFM_VIEW_DIR", readers := [server], accepts := "a directory inside the checkout holding SessionHost.html, SessionView.html and ProtocolView.html, read on each request (make serve-dev)", default := "the compiled views" }
+  , { name := "LEANFM_VIEW_DIR", readers := [server], accepts := "a directory inside the checkout holding SessionHost.html, SessionView.html, ProtocolView.html and ProofView.html, read on each request (make serve-dev)", default := "the compiled views" }
   , { name := "LEANFM_PUBLIC_ORIGIN", readers := [server], accepts := "the public origin the server is reached at (scheme and host, no path), admitted beside the loopback", default := "the loopback only" }
     -- leanfm-mcp
   , { name := "LEANFM_THROUGH_WAIT_SECONDS", readers := [mcp], accepts := "seconds a request passed --through waits for a child that can start, 0 to 600", default := "30" } ]
