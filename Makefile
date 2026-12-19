@@ -362,6 +362,17 @@ video-search-to-proof: needs-videos needs-tla build
 	$(VIDEO_PYTHON) video/search-to-proof/produce.py
 	$(LISTEN_SCOPE) $(VIDEO_PYTHON) video/listen.py video/search-to-proof
 
+# Minus one twelfth, finitely (video/minus-twelfth): 1 + 2 + 3 + ... said with finite partial sums, the step
+# at 2n, B fixed by its own sums, the same -1/12 from Sum_S alone and as a 13-adic limit; Lean runs in the
+# Mathlib project MATHLIB_PROJECT (default ~/code/lean) (selfhost.video.minus-twelfth)
+.PHONY: video-minus-twelfth
+video-minus-twelfth: needs-videos
+	$(MAKE) -C projects/Maqam/impl/zig/source build
+	python3 video/minus-twelfth/capture.py
+	$(VIDEO_PYTHON) video/pronounce.py video/minus-twelfth
+	$(VIDEO_PYTHON) video/minus-twelfth/produce.py
+	$(LISTEN_SCOPE) $(VIDEO_PYTHON) video/listen.py video/minus-twelfth
+
 # The book in an hour (video/book-summary): every chapter of LeanFM's book in order, its own figures and
 # passages, and the answers it prints asked again of LeanFM during the capture.
 .PHONY: video-book-summary

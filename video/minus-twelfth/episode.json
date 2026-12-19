@@ -1,0 +1,30 @@
+{
+  "video": "minus-twelfth.mp4",
+  "title": "Synthetic, but sound — 05: Minus one twelfth, finitely",
+  "summary": "Synthetic, but sound, episode five. One plus two plus three, and so on, equals minus one twelfth: written that way the claim is ambiguous, and every argument about it starts with the dots. This episode says it with finite partial sums only. The usual step S − B = 0 + 4 + 0 + 8 + … = 4S becomes Sum_S(2n) − Sum_B(2n) = 4·Sum_S(n), true for every n; for any value given to 1 − 2 + 3 − …, every n cancels; that value is fixed at 1/4 by its own partial sums; so sum plus tail is −1/12 at every n. The same number comes from Sum_S alone as an integral over [−1, 0], and 1 + 13 + 13² + … converges to −1/12 in the 13-adic numbers. Lean checks every step against Mathlib, resting only on its standard axioms. It ends with what is not claimed: the partial sums grow without bound.",
+  "code": [
+    "video/minus-twelfth/MinusTwelfth.lean",
+    "video/minus-twelfth/capture.py",
+    "scripts/proof_steps.py"
+  ],
+  "bibliography": [
+    "hardy1949divergent",
+    "mathlib2020",
+    "leanfmrepo"
+  ],
+  "tags": [
+    "Lean 4",
+    "Mathlib",
+    "divergent series",
+    "1+2+3+4",
+    "minus one twelfth",
+    "p-adic numbers",
+    "theorem proving",
+    "Claude",
+    "LeanFM"
+  ],
+  "series": {
+    "name": "synthetic-but-sound",
+    "number": 5
+  }
+}

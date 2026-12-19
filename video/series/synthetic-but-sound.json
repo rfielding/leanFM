@@ -27,6 +27,12 @@
    "title": "Lean over TLA+, search becomes proof",
    "where": "video/search-to-proof (make video-search-to-proof)",
    "voice_words": "deep voice"
+  },
+  {
+   "number": 5,
+   "title": "Minus one twelfth, finitely",
+   "where": "video/minus-twelfth (make video-minus-twelfth)",
+   "voice_words": "deep voice"
   }
  ],
  "title_format": "Synthetic, but sound — {number:02d}: {title}",
