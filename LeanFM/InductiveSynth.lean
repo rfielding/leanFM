@@ -30,6 +30,11 @@ register_option houdini.domainStates : Nat := {
   descr := "the unreached states (mutations and crossings) houdini?'s executable Houdini runs over at each sample, at most"
 }
 
+register_option houdini.maxValues : Nat := {
+  defValue := 12
+  descr := "the distinct values a field may take for houdini? to name them in candidates"
+}
+
 register_option houdini.maxCandidates : Nat := {
   defValue := 1500
   descr := "the candidates houdini? generates at most, the templates taken in order"
@@ -139,12 +144,31 @@ inductive Kind where
   | other
 deriving Inhabited, BEq
 
+/-- Whether values of `ty` can be compared and printed back as terms (`DecidableEq` and `Repr`). -/
+def comparable (ty : Expr) : MetaM Bool := do
+  let ok (c : Name) : MetaM Bool := do
+    try return (← synthInstance? (← mkAppM c #[ty])).isSome catch _ => return false
+  return (← ok ``DecidableEq) && (← ok ``Repr)
+
 partial def kindOf (ty : Expr) : MetaM Kind := do
   let ty ← whnfR ty
   if ty.isConstOf ``Nat then return .num false
   if ty.isConstOf ``Int then return .num true
   if ty.isConstOf ``Bool then return .val "Bool"
   if ty.isConstOf ``String then return .val "String"
+  -- an enumeration (every constructor without fields), and an option of a number or a value
+  if let some n := ty.constName? then
+    if let some (.inductInfo ii) := (← getEnv).find? n then
+      if ii.numParams == 0 && ii.numIndices == 0 && !ii.isRec && !ii.ctors.isEmpty then
+        let nullary ← ii.ctors.allM fun c => do
+          return match (← getEnv).find? c with
+            | some (.ctorInfo ci) => ci.numFields == 0
+            | _ => false
+        if nullary && (← comparable ty) then return .val n.toString
+  if ty.isAppOfArity ``Option 1 then
+    match ← kindOf ty.appArg! with
+    | .num _ | .val _ => if ← comparable ty then return .val "Option" else return .other
+    | _ => return .other
   if ty.isAppOfArity ``List 1 then
     let e ← kindOf ty.appArg!
     return .list (match e with | .num false => some (.num false) | .num true => some (.num true)
@@ -202,6 +226,7 @@ def samplesOf (k : Nat) (vals : List Nat) : List (List Nat) :=
   let extra : Array Ident := if stx[2].isNone then #[] else stx[2][2].getSepArgs.map (⟨·⟩)
   let using? : Option (TSyntax ``Lean.Parser.Tactic.tacticSeq) := if stx[3].isNone then none else some ⟨stx[3][1]⟩
   let limit := houdini.searchStates.get (← getOptions)
+  let maxVals := houdini.maxValues.get (← getOptions)
   let maxCands := houdini.maxCandidates.get (← getOptions)
   let (S, p) ← goalParts (← getMainTarget)
   let σ := (← whnfR (← inferType S)).appArg!
@@ -219,12 +244,45 @@ def samplesOf (k : Nat) (vals : List Nat) : List (List Nat) :=
   let subst (e : Expr) (t : List Nat) : Expr := e.replaceFVars (params.map mkFVar) (t.toArray.map mkNatLit)
   -- the fields of the state: (accessor text, kind)
   let env ← getEnv
+  -- a field of a nested structure is read through its path (s.dir.dirty), and a field of the
+  -- structures in a list as the list of its values (s.cars.map (·.floor)), which is read only
   let fields : Array (String × Kind) ← match σ.getAppFn.constName? with
     | some sn =>
       if isStructure env sn then
-        withLocalDeclD `s σ fun s => (getStructureFields env sn).filterMapM fun f => do
-          let k ← kindOf (← inferType (← mkProjection s f))
-          return if k == .other then none else some (s!"s.{f}", k)
+        withLocalDeclD `s σ fun s => do
+          let mut out : Array (String × Kind) := #[]
+          for f in getStructureFields env sn do
+            let fe ← mkProjection s f
+            let fty ← whnfR (← inferType fe)
+            let k ← kindOf fty
+            if k != .other && k != .list none then out := out.push (s!"s.{f}", k); continue
+            -- a list of lists: each inner list's length, and its head when its elements compare
+            if fty.isAppOfArity ``List 1 && fty.appArg!.isAppOfArity ``List 1 then
+              out := out.push (s!"(s.{f}.map List.length)", .list (some (.num false)))
+              let hk ← kindOf (← mkAppM ``Option #[fty.appArg!.appArg!])
+              if hk != .other then out := out.push (s!"(s.{f}.map List.head?)", .list (some hk))
+              continue
+            let structOf (e : Expr) : Option Name :=
+              e.getAppFn.constName?.bind fun n => if isStructure env n then some n else none
+            let sub? : Option (Name × Bool) :=
+              match structOf fty with
+              | some n => some (n, false)
+              | none => if fty.isAppOfArity ``List 1 then (structOf fty.appArg!).map (·, true) else none
+            if let some (n, inList) := sub? then
+              let inner := if inList then fty.appArg! else fty
+              let fields' ← withLocalDeclD `t inner fun t => (getStructureFields env n).filterMapM fun g => do
+                let gk ← kindOf (← inferType (← mkProjection t g))
+                return match gk with
+                  | .num _ | .val _ => some (g, gk)
+                  | _ => none
+              for (g, gk) in fields' do
+                if inList then
+                  out := out.push (s!"(s.{f}.map (·.{g}))",
+                    .list (match gk with | .num i => some (.num i) | .val t => some (.val t) | _ => none))
+                else out := out.push (s!"s.{f}.{g}", gk)
+            -- a list whose elements are not read still has a length
+            if k == .list none then out := out.push (s!"s.{f}", k)
+          return out
       else do
         let k ← kindOf σ
         pure (if k == .other then #[] else #[("s", k)])
@@ -249,7 +307,7 @@ def samplesOf (k : Nat) (vals : List Nat) : List (List Nat) :=
   unless numProbes.size == numTerms.size && valProbes.size == valFields.size do
     throwError "houdini?: a field of {σText} could not be read"
   let probeOut ← samples.mapM fun t => do
-    let e ← mkAppM ``probe #[subst S t, mkNatLit limit, mkNatLit 9,
+    let e ← mkAppM ``probe #[subst S t, mkNatLit limit, mkNatLit (maxVals + 1),
       ← mkListLit valFnTy (valProbes.toList.map (subst · t)),
       ← mkListLit numFnTy (numProbes.toList.map (subst · t))]
     evalStringss e
@@ -261,7 +319,7 @@ def samplesOf (k : Nat) (vals : List Nat) : List (List Nat) :=
   let valsOf (i : Nat) : List String := probeOut.foldl (fun acc out =>
     ((out.drop 2)[i]?.getD []).foldl (fun a v => if a.contains v then a else a ++ [v]) acc) []
   let named : Array (String × Kind × List String) := (valFields.zipIdx.map fun ((a, k), i) => (a, k, valsOf i))
-  let small := named.filter fun (_, _, vs) => vs.length ≤ 8 && !vs.isEmpty
+  let small := named.filter fun (_, _, vs) => vs.length ≤ maxVals && !vs.isEmpty
   -- the templates, in order
   let mut texts : Array String := #[]
   -- the goal, split at each ∧: each part a candidate the proof must keep
@@ -383,7 +441,7 @@ def samplesOf (k : Nat) (vals : List Nat) : List (List Nat) :=
     | .val _ => muts := muts ++ (vs.map fun v => upd v).toArray
     | _ => pure ()
   let listMuts := small.filterMap fun (a, k, vs) => match k with
-    | .list _ =>
+    | .list _ => if a.startsWith "(" then none else
       let f := a.drop 2
       let upd := if isStruct then s!"\{ s with {f} := {a}.set i v }" else s!"{a}.set i v"
       some s!"(List.range {a}.length).flatMap (fun i => [{", ".intercalate vs}].map fun v => {upd})"
@@ -436,6 +494,11 @@ def samplesOf (k : Nat) (vals : List Nat) : List (List Nat) :=
     s!"houdini [{cs}]{unf}"
   -- the proof: the minimal set, then every survivor when they are few (many hypotheses make each
   -- obligation large; past that the survivors are reported for a person to choose from)
+  -- a part of the goal Houdini dropped has a counterexample to induction among the unreached states:
+  -- no proof from these candidates can keep it
+  let refuted := goalNames.filter (!surv.contains ·) |>.filterMap nameOf
+  if !refuted.isEmpty then
+    throwError m!"{stats}; Houdini over the unreached states dropped part of the goal, so a fact it needs is not among the candidates: {", ".intercalate refuted}.\nThe survivors: {render surv}"
   let attempts := if surv.length ≤ 24 && surv != minimal then [minimal, surv] else [minimal]
   for attempt in attempts do
     let saved ← saveState

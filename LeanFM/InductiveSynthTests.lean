@@ -2,7 +2,7 @@ import LeanFM.InductiveSynth
 
 /-! Tests of houdini? (selfhost.logic.houdini-synthesis): the counter, the mutex and the bounded
 buffer of LeanFM/InductiveTacticTests.lean, proved with no candidates given, a stage counter whose goal
-needs a conditional bound, and a commit protocol over
+needs a conditional bound, a traffic light read through a nested structure and an enumeration, and a commit protocol over
 any number of resource managers, whose consistency is a fact about lists read by index. Each report and
 suggestion is pinned, so a candidate found differently fails the build. -/
 
@@ -88,6 +88,44 @@ info: Try this:
 -/
 #guard_msgs in
 theorem stages_ordered : ∀ s, stages.toSpec.Reachable s → s.stage ≤ 3 ∧ (0 < s.b → 2 ≤ s.stage) := by
+  houdini?
+
+inductive Light where
+  | red | green | yellow
+  deriving DecidableEq, Repr, Inhabited
+
+structure Signal where
+  light : Light
+  waiting : Nat
+
+structure Junction where
+  signal : Signal
+  passed : Nat
+
+/-- A traffic light: cars wait while it is red and pass while it is green, at most two. -/
+def junction : Search Junction where
+  init := [⟨⟨.red, 0⟩, 0⟩]
+  actions := [("Arrive", fun s => if s.signal.light = .red ∧ s.signal.waiting < 2 then
+                [{ s with signal := { s.signal with waiting := s.signal.waiting + 1 } }] else []),
+              ("Green", fun s => if s.signal.light = .red then [{ s with signal := { s.signal with light := .green } }] else []),
+              ("Pass", fun s => if s.signal.light = .green ∧ 0 < s.signal.waiting then
+                [{ s with signal := { s.signal with waiting := s.signal.waiting - 1 }, passed := s.passed + 1 }] else []),
+              ("Yellow", fun s => if s.signal.light = .green ∧ s.signal.waiting = 0 then
+                [{ s with signal := { s.signal with light := .yellow } }] else []),
+              ("Red", fun s => if s.signal.light = .yellow then [{ signal := ⟨.red, 0⟩, passed := 0 }] else [])]
+  key := fun s => s!"{repr s.signal.light},{s.signal.waiting},{s.passed}"
+
+-- A field of a nested structure is read through its path, an enumeration's values are named: no car
+-- waits at a yellow light, which needs the light's other values tied to the count.
+/--
+info: houdini?: 68 candidates generated, 65 decidable, 8 true in every state reached at 1 samples, 8 kept by Houdini over their mutations, 6 needed; the proof keeps 6
+---
+info: Try this:
+  [apply] houdini [fun s => s.signal.light = Light.yellow → s.signal.waiting = 0, fun s => s.passed ≤ 2, fun (s : Junction) => s.signal.waiting ≤ 2, fun (s : Junction) => s.signal.light = LeanFM.InductiveSynthTests.Light.red → s.passed = 0, fun (s : Junction) => s.signal.waiting = 2 → s.passed = 0, fun (s : Junction) => s.passed = 2 → s.signal.waiting = 0]
+-/
+#guard_msgs in
+theorem junction_yellow : ∀ s, junction.toSpec.Reachable s →
+    (s.signal.light = .yellow → s.signal.waiting = 0) ∧ s.passed ≤ 2 := by
   houdini?
 
 structure TC where

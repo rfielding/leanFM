@@ -102,6 +102,10 @@ and checked closed by the kernel: `Proofs/Closed.lean`).
   for any N (both register kinds), and TransactionCommit's consistency for any number of resource
   managers; `LeanFM/InductiveSynthTests.lean` pins what it finds on small specs. Give a goal as a
   conjunction of its facts, with no other hypothesis reverted into it, so each part is a candidate.
+  Its search counts against the theorem's heartbeats, so a theorem that goes on after it needs
+  `set_option maxHeartbeats 0 in` while searching; the suggested `houdini [...]` call does not. When
+  Houdini over unreached states drops a part of the goal, `houdini?` stops and names it: a fact it
+  needs is missing from the candidates.
 - `houdini [candidates] unfolding [defs]` next; its report of each dropped candidate's open goals shows
   which strengthening is missing (`CoffeeCan`'s `black + white ≤ maxBeans`).
 - A conservation law is usually the strengthening a count needs (`Chameneos`: the meeting counts sum to
@@ -118,4 +122,7 @@ outcome, because the receive guard needs a state the coordinator's decision has 
 (whose specification lives in another repository), Booth's algorithm (LeastCircularSubstring), FLASH,
 Bakery's Boulanger variant, EWD998's Max3TokenRounds, MultiCarElevator, Disruptor with several producers,
 Braf, Echo and C1cs (whose sorted insertion the kernel cannot evaluate, so no numbered check either), YoYo,
-DagConsensus, StaleViewShrink, and Tcp's Inv for every value.
+DagConsensus, StaleViewShrink, and Tcp's Inv for every value. `houdini?` finds none of these: each needs a fact
+beyond its templates (Bakery's ordering of pairs, Booth's bounds as multiples of a field, bit-mask
+cardinalities, per-pair queue contents, graph reachability, the elevator's rider tied to its car by an
+index held in a field), or a lemma its proof step lacks (Braf's element bounds through take and drop).
