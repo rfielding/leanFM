@@ -54,7 +54,7 @@ def _(p):
     y = 270
     for k, item in enumerate(["Finite partial sums, nothing added forever", "The step at 2n", "Every n cancels",
                               "B is fixed by its own sums", "−1/12", "The same number from Sum_S alone",
-                              "1 + 13 + 13² + … converges to −1/12", "Nothing assumed", "What is not claimed"]):
+                              "1 + 13 + 13² + … converges to −1/12", "Walking the source, tactic by tactic", "Nothing assumed", "What is not claimed"]):
         d.text((80, y), f"{k + 1}.", font=F(B, 32), fill=AMBER); d.text((140, y), item, font=F(R, 32), fill=TEXT); y += 50
     links(d, max(y + 30, 760)); img.save(p)
 
@@ -165,19 +165,135 @@ def _(p):
     img.save(p)
 
 
-@scene("goals", "Every step above is a step Lean took. Here is the step at two n as Lean states it."
-       "\n\nAfter unfolding, the sign that flips is gone: at two n it is always plus one, and Sum B at two n is minus n, "
-       "written as a fraction. Then ring finishes it: an identity of polynomials, true for every n.", chapter="Lean's own steps")
-def _(p):
-    img, d = base("8 · make proof-steps", "The step at 2n, as Lean states it", "the goal before each tactic, and after")
-    st = CAP["steps"]
-    lines = ["goal:", "  " + st["statement"], ""]
-    for s in st["steps"]:
-        lines += [f"tactic: {s['tactic']}", "  " + (s["after"][0] if s["after"] else "no goals: proved"), ""]
-    tool_out(d, 80, 250, W - 160, 520, "Lean's goals for self_similar", lines, 30, plain=True)
-    d.text((80, 830), f"{st['declarations']} declarations, {st['count']} tactic steps in the file, each recorded the same way",
-           font=F(R, 32), fill=MUTED)
-    img.save(p)
+WALK = CAP["steps"]["walk"]
+RED = (248, 113, 113)
+
+
+def parse(state):
+    """Lean's goal text: the hypotheses (each with its names) and the goal after ⊢."""
+    hyps, goal, lines = [], "", state.split("\n")
+    for k, l in enumerate(lines):
+        if l.startswith("⊢"):
+            goal = " ".join(x.strip() for x in [l[1:]] + lines[k + 1:]); break
+        if l.startswith("case "):
+            continue
+        if l.startswith(" ") and hyps:
+            hyps[-1] += " " + l.strip()
+        else:
+            hyps.append(l)
+    return hyps, goal
+
+
+def names(h):
+    return set(h.split(" : ")[0].split()) if " : " in h else {h}
+
+
+def box(d, x, y, w, text, edge, size, tag=None):
+    """A wrapped box: green for a hypothesis, red for the goal; answers the y below it."""
+    f = F(M, size); cw = d.textlength("M", font=f); room = max(8, int((w - 30) / cw))
+    parts = [text[k:k + room] for k in range(0, len(text), room)] or [""]
+    h = 16 + len(parts) * int(size * 1.3) + (int(size * 1.1) if tag else 0)
+    d.rounded_rectangle([x, y, x + w, y + h], radius=10, fill=CARD, outline=edge, width=3)
+    yy = y + 8
+    if tag:
+        d.text((x + 14, yy), tag, font=F(B, int(size * 0.8)), fill=AMBER); yy += int(size * 1.1)
+    for part in parts:
+        d.text((x + 14, yy), part, font=f, fill=TEXT); yy += int(size * 1.3)
+    return y + h + 10
+
+
+def walk_frame(path, name, k):
+    """The source on the left with step k's lines lit (k = -1: the statement), Lean's state on the right."""
+    wk = WALK[name]; st = wk["steps"][k] if k >= 0 else None
+    img, d = base(f"8 · walking the source · MinusTwelfth.lean, line {wk['first']}", f"theorem {name}",
+                  "the statement: what Lean must prove" if st is None else f"tactic: {st['tactic'].splitlines()[0]}")
+    x, y, w, size = 80, 240, 1080, 24
+    d.rectangle([x, y, x + w, H - 60], fill=CARD); d.rectangle([x, y, x + w, H - 60], outline=(128, 128, 128), width=2)
+    f = F(M, size); cw = d.textlength("M", font=f); room = int((w - 110) / cw); lh = int(size * 1.4); yy = y + 16
+    for i, line in enumerate(wk["source"]):
+        no = wk["first"] + i
+        lit = st is not None and st["line"] <= no <= st["end"]
+        pieces = [line[j:j + room] for j in range(0, max(1, len(line)), room)]
+        if lit:
+            d.rectangle([x + 4, yy - 4, x + w - 4, yy + lh * len(pieces) - 4], fill=(70, 55, 10))
+        d.text((x + 14, yy), f"{no:>3}", font=f, fill=AMBER if lit else MUTED)
+        for j, piece in enumerate(pieces):
+            d.text((x + 80 + (0 if j == 0 else 2 * cw), yy), piece, font=f, fill=TEXT); yy += lh
+    rx, rw = 1200, W - 1200 - 80
+    if st is None:
+        hyps, goal = parse(wk["statement"]); before = set()
+    elif not st["after"]:
+        d.text((rx, 250), "after this tactic", font=F(R, 28), fill=MUTED)
+        d.rounded_rectangle([rx, 300, rx + rw, 400], radius=12, fill=CARD, outline=GREEN, width=4)
+        d.text((rx + 30, 325), "✓ no goals: proved", font=F(B, 40), fill=GREEN)
+        img.save(path); return
+    else:
+        hyps, goal = parse(st["after"][0])
+        before = set().union(*[names(h) for h in parse(st["before"])[0]]) if st["before"] else set()
+    d.text((rx, 250), "what Lean has" if st is None else "after this tactic", font=F(R, 28), fill=MUTED)
+    yy = 300
+    for h in hyps:
+        new = st is not None and not (names(h) & before)
+        yy = box(d, rx, yy, rw, h, GREEN, 24, "NEW" if new else None)
+    yy = box(d, rx, yy + 10, rw, "⊢ " + goal, RED, 24, "GOAL")
+    img.save(path)
+
+
+def walk_scene(name, sid, paras, chapter="Walking the source"):
+    """A moving scene: paragraph 0 on the statement, then one paragraph per top-level tactic."""
+    if len(paras) != len(WALK[name]["steps"]) + 1:
+        sys.exit(f"{sid}: {len(paras)} paragraphs for {len(WALK[name]['steps'])} tactics of {name}")
+
+    # a piece may hold several paragraphs: its frame stays up through all of them
+    counts = [len([q for q in piece.split("\n\n") if q.strip()]) for piece in paras]
+
+    def draw(p):
+        frames, at = [], 0
+        for k in range(-1, len(WALK[name]["steps"])):
+            fp = p.replace(".png", f".{k + 1}.png"); walk_frame(fp, name, k)
+            frames += [(fp, at + j) for j in range(counts[k + 1])]; at += counts[k + 1]
+        walk_frame(p, name, -1)
+        return frames
+    scene(sid, "\n\n".join(paras), chapter=chapter)(draw)
+
+
+walk_scene("self_similar", "walk_step", [
+    "Now walk through the Lean source, one tactic at a time. On the left is the file; on the right, what Lean has, and "
+    "what is left to prove.\n\nFirst, the step at two n. The goal is the whole identity.",
+    "simp unfolds both sums and writes the sign at two n as a square, so it is always plus one. What remains is an "
+    "equation between fractions in n.",
+    "ring finishes it. Both sides are the same polynomial in n, so nothing is left to prove."])
+walk_scene("n_cancels", "walk_cancel", [
+    "Next, every n cancels. The goal is sum plus tail equals minus b over three, for any b and any n.",
+    "have brings in the step at two n as a fact, named h.",
+    "linarith finishes it. Put four times Sum S at n in place of the difference at two n, and everything but minus b "
+    "over three cancels. Only linear arithmetic is needed."])
+walk_scene("constant_unique", "walk_fixed", [
+    "Then, why B is fixed. Two splittings, with constants c and c prime and polynomials q and q prime, agree at every n. "
+    "The goal is c equals c prime.",
+    "set gives the difference of the constants a name: d.",
+    "At even places the sign is plus one, so q minus q prime equals minus d there. Infinitely many even places pin the "
+    "polynomial down: q minus q prime is the constant minus d.",
+    "At odd places the sign is minus one, so the same polynomial is the constant d.",
+    "So the constant minus d equals the constant d.",
+    "Constants that are equal as polynomials are equal as numbers: minus d equals d.",
+    "linarith finishes it. d is zero, so c equals c prime."])
+walk_scene("S_value", "walk_value", [
+    "With B at one quarter, the constant for S. The goal names minus one twelfth outright.",
+    "rw puts minus one quarter over three in place of the left side, by the theorem just proved.",
+    "norm num does the arithmetic: minus one twelfth. Done."])
+walk_scene("S_integral", "walk_integral", [
+    "The second route. P is any polynomial agreeing with Sum S at every n. The goal is its integral from minus one to zero.",
+    "rw puts the one polynomial P can be in its place: one half t squared, plus one half t.",
+    "simp only carries the polynomial into the real numbers and evaluates it at t.",
+    "rw splits the integral over the sum, takes the halves out, and applies the power rule.",
+    "norm num does the arithmetic: one sixth minus one quarter is minus one twelfth."])
+walk_scene("thirteen_adic", "walk_adic", [
+    "Last, the thirteen-adic sum. The goal says one plus thirteen plus thirteen squared, and so on, has the sum minus one twelfth.",
+    "First a fact: in the thirteen-adic numbers, the size of thirteen is one thirteenth, less than one.",
+    "Mathlib's geometric series theorem then gives a sum: one over one minus thirteen.",
+    "The next tactic matches that sum to the goal, leaving one equation between two numbers.",
+    "norm num checks it: one over one minus thirteen is minus one twelfth."])
 
 
 @scene("trust", f"Can the proof cheat?\n\nLean prints what each theorem rests on: only its three standard axioms. "

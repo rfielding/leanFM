@@ -1,0 +1,80 @@
+{
+ "chapters": [
+  {
+   "title": "1. The definitions",
+   "decls": [
+    "Sum_S_succ",
+    "Sum_B_succ"
+   ],
+   "text": "Sum_S n is 1 + 2 + … + n and Sum_B n is 1 − 2 + 3 − … ± n: finite partial sums, each given in closed form. Nothing here adds forever."
+  },
+  {
+   "title": "2. The step at 2n",
+   "decls": [
+    "self_similar",
+    "n_cancels"
+   ],
+   "text": "The internet writes S − B = 0 + 4 + 0 + 8 + … = 4S. The finite statement reads the left side at 2n and the right side at n, and the n's cancel by algebra, leaving a constant."
+  },
+  {
+   "title": "3. The value of B is fixed by Sum_B alone",
+   "decls": [
+    "Sum_B_split",
+    "constant_unique",
+    "S_value"
+   ],
+   "text": "Sum_B n is the constant 1/4 plus (−1)ⁿ times a polynomial in n. No other splitting of Sum_B has a different constant, so B = 1/4 is not a choice; with it, the constant for S is −1/12."
+  },
+  {
+   "title": "4. The same number from Sum_S alone",
+   "decls": [
+    "S_poly_unique",
+    "S_integral"
+   ],
+   "text": "A second route: Sum_S is the polynomial t(t+1)/2, the only one agreeing with it at every n, and ∫₋₁⁰ t(t+1)/2 dt = −1/12."
+  },
+  {
+   "title": "5. 1 + 13 + 13² + … converges to −1/12",
+   "decls": [
+    "instFactPrimeOfNatNat",
+    "thirteen_adic",
+    "minus_one_all_twelves"
+   ],
+   "text": "In the 13-adic numbers 13ᵏ shrinks as k grows, so this series converges in the ordinary sense, and its limit is 1/(1 − 13) = −1/12. The same algebra as an inverse in a prime field."
+  }
+ ],
+ "intro": {
+  "Sum_S_succ": "Sum_S is the sum of the first n terms: going from n to n + 1 adds the term n + 1.",
+  "Sum_B_succ": "Sum_B is the sum of the first n terms of 1 − 2 + 3 − …: going from n to n + 1 adds (−1)ⁿ(n + 1).",
+  "self_similar": "Your identity, for every n: Sum_S(2n) − Sum_B(2n) = 4·Sum_S(n).",
+  "n_cancels": "Give 1 − 2 + 3 − … any value b and define the tail of S by the step at 2n. Then sum plus tail is −b/3 at every n: every n cancels.",
+  "Sum_B_split": "Sum_B n = 1/4 + (−1)ⁿ·(−n/2 − 1/4): a constant plus an alternating part.",
+  "constant_unique": "If c + (−1)ⁿq(n) = c' + (−1)ⁿq'(n) at every n, for polynomials q and q', then c = c'. The even places force q − q' to be −(c − c'), the odd places force it to be c − c', so c − c' = 0.",
+  "S_value": "With b = 1/4: sum plus tail is −1/12 at every n.",
+  "S_poly_unique": "A polynomial that agrees with Sum_S at every n is t(t+1)/2: two polynomials agreeing at infinitely many points are equal.",
+  "S_integral": "So ∫₋₁⁰ of it is −1/12, from Sum_S alone, with no B at all.",
+  "instFactPrimeOfNatNat": "13 is prime, which the 13-adic numbers need.",
+  "thirteen_adic": "1 + 13 + 13² + … converges in the 13-adic numbers, and its sum is −1/12.",
+  "minus_one_all_twelves": "12 + 12·13 + 12·13² + … = −1: −1 is the 13-adic number with every digit 12."
+ },
+ "steps": {
+  "self_similar#0": "Unfolds both definitions. At 2n, (−1)^(2n) = ((−1)²)ⁿ = 1, so Sum_B(2n) = −n.",
+  "self_similar#1": "n(2n + 1) + n = 2n² + 2n = 4·n(n + 1)/2. Every n cancels; the identity holds exactly.",
+  "n_cancels#0": "Brings in the step at 2n as hypothesis h.",
+  "n_cancels#1": "Linear arithmetic: replace Sum_S(2n) − Sum_B(2n) by 4·Sum_S(n) and everything but −b/3 cancels.",
+  "constant_unique#1": "At even places (−1)ⁿ = 1, so q − q' equals the constant −d at every even n.",
+  "constant_unique#2": "Two polynomials that agree at infinitely many points are equal.",
+  "constant_unique#13": "At odd places (−1)ⁿ = −1, so q − q' equals the constant d at every odd n.",
+  "constant_unique#25": "So C(−d) = C(d): both equal q − q'.",
+  "constant_unique#27": "−d = d forces d = 0, that is c = c'.",
+  "S_value#0": "n_cancels with b = 1/4 leaves −(1/4)/3.",
+  "S_value#1": "−(1/4)/3 = −1/12.",
+  "S_integral#2": "The integral splits over the sum; ½ comes out of each part; the power rule gives ∫₋₁⁰ t² = 1/3 and ∫₋₁⁰ t = −1/2.",
+  "S_integral#7": "½·⅓ + ½·(−½) = 1/6 − 1/4 = −1/12.",
+  "thirteen_adic#0": "In the 13-adic numbers the size of 13 is 1/13, which is less than 1.",
+  "thirteen_adic#5": "The geometric series theorem: with size below 1, 1 + x + x² + … converges to 1/(1 − x).",
+  "thirteen_adic#7": "1/(1 − 13) = 1/(−12) = −1/12.",
+  "minus_one_all_twelves#0": "Multiply the series by 12: the sum becomes 12·(−1/12) = −1."
+ },
+ "axioms": "propext, Classical.choice, Quot.sound"
+}

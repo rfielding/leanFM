@@ -46,6 +46,264 @@
  "secs": 4.8,
  "lines": 126,
  "steps": {
+  "walk": {
+   "self_similar": {
+    "first": 34,
+    "source": [
+     "theorem self_similar (n : \u2115) : Sum_S (2 * n) - Sum_B (2 * n) = 4 * Sum_S n := by",
+     "  simp [Sum_S, Sum_B, pow_mul]; ring"
+    ],
+    "statement": "n : \u2115\n\u22a2 Sum_S (2 * n) - Sum_B (2 * n) = 4 * Sum_S n",
+    "steps": [
+     {
+      "line": 35,
+      "end": 35,
+      "tactic": "simp [Sum_S, Sum_B, pow_mul]",
+      "before": "n : \u2115\n\u22a2 Sum_S (2 * n) - Sum_B (2 * n) = 4 * Sum_S n",
+      "after": [
+       "n : \u2115\n\u22a2 2 * \u2191n * (2 * \u2191n + 1) / 2 - -(2 * (2 * \u2191n)) / 4 = 4 * (\u2191n * (\u2191n + 1) / 2)"
+      ]
+     },
+     {
+      "line": 35,
+      "end": 35,
+      "tactic": "ring",
+      "before": "n : \u2115\n\u22a2 2 * \u2191n * (2 * \u2191n + 1) / 2 - -(2 * (2 * \u2191n)) / 4 = 4 * (\u2191n * (\u2191n + 1) / 2)",
+      "after": []
+     }
+    ]
+   },
+   "n_cancels": {
+    "first": 39,
+    "source": [
+     "theorem n_cancels (b : \u211a) (n : \u2115) :",
+     "    Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (b - Sum_B (2 * n)))) / 3 - Sum_S n) = -b / 3 := by",
+     "  have h := self_similar n",
+     "  linarith"
+    ],
+    "statement": "b : \u211a\nn : \u2115\n\u22a2 Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (b - Sum_B (2 * n)))) / 3 - Sum_S n) = -b / 3",
+    "steps": [
+     {
+      "line": 41,
+      "end": 41,
+      "tactic": "have h := self_similar n",
+      "before": "b : \u211a\nn : \u2115\n\u22a2 Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (b - Sum_B (2 * n)))) / 3 - Sum_S n) = -b / 3",
+      "after": [
+       "b : \u211a\nn : \u2115\nh : Sum_S (2 * n) - Sum_B (2 * n) = 4 * Sum_S n\n\u22a2 Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (b - Sum_B (2 * n)))) / 3 - Sum_S n) = -b / 3"
+      ]
+     },
+     {
+      "line": 42,
+      "end": 42,
+      "tactic": "linarith",
+      "before": "b : \u211a\nn : \u2115\nh : Sum_S (2 * n) - Sum_B (2 * n) = 4 * Sum_S n\n\u22a2 Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (b - Sum_B (2 * n)))) / 3 - Sum_S n) = -b / 3",
+      "after": []
+     }
+    ]
+   },
+   "constant_unique": {
+    "first": 52,
+    "source": [
+     "theorem constant_unique (c c' : \u211a) (q q' : \u211a[X])",
+     "    (h : \u2200 n : \u2115, c + (-1) ^ n * q.eval (n : \u211a) = c' + (-1) ^ n * q'.eval (n : \u211a)) : c = c' := by",
+     "  set d := c - c'",
+     "  have hev : q - q' = C (-d) := by",
+     "    apply Polynomial.eq_of_infinite_eval_eq",
+     "    apply Set.infinite_of_injective_forall_mem (f := fun m : \u2115 => ((2 * m : \u2115) : \u211a))",
+     "    \u00b7 intro a b hab; simp at hab; omega",
+     "    \u00b7 intro m; have := h (2 * m); simp [pow_mul] at this \u22a2; linarith",
+     "  have hod : q - q' = C d := by",
+     "    apply Polynomial.eq_of_infinite_eval_eq",
+     "    apply Set.infinite_of_injective_forall_mem (f := fun m : \u2115 => ((2 * m + 1 : \u2115) : \u211a))",
+     "    \u00b7 intro a b hab; simp at hab; omega",
+     "    \u00b7 intro m; have := h (2 * m + 1); simp [pow_succ, pow_mul] at this \u22a2; linarith",
+     "  have : C (-d) = C d := hev.symm.trans hod",
+     "  have : -d = d := C_injective this",
+     "  linarith"
+    ],
+    "statement": "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\n\u22a2 c = c'",
+    "steps": [
+     {
+      "line": 54,
+      "end": 54,
+      "tactic": "set d := c - c'",
+      "before": "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\n\u22a2 c = c'",
+      "after": [
+       "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\nd : \u211a := c - c'\n\u22a2 c = c'"
+      ]
+     },
+     {
+      "line": 55,
+      "end": 59,
+      "tactic": "have hev : q - q' = C (-d) := by\n    apply Polynomial.eq_of_infinite_eval_eq\n    apply Set.infinite_of_injective_forall_mem (f := fun m : \u2115 => ((2 * m : \u2115) : \u211a))\n    \u00b7 intro a b hab; simp at hab; omega\n    \u00b7 intro m; have := h (2 * m); simp [pow_mul] at this \u22a2; linarith",
+      "before": "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\nd : \u211a := c - c'\n\u22a2 c = c'",
+      "after": [
+       "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\nd : \u211a := c - c'\nhev : q - q' = C (-d)\n\u22a2 c = c'"
+      ]
+     },
+     {
+      "line": 60,
+      "end": 64,
+      "tactic": "have hod : q - q' = C d := by\n    apply Polynomial.eq_of_infinite_eval_eq\n    apply Set.infinite_of_injective_forall_mem (f := fun m : \u2115 => ((2 * m + 1 : \u2115) : \u211a))\n    \u00b7 intro a b hab; simp at hab; omega\n    \u00b7 intro m; have := h (2 * m + 1); simp [pow_succ, pow_mul] at this \u22a2; linarith",
+      "before": "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\nd : \u211a := c - c'\nhev : q - q' = C (-d)\n\u22a2 c = c'",
+      "after": [
+       "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\nd : \u211a := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\n\u22a2 c = c'"
+      ]
+     },
+     {
+      "line": 65,
+      "end": 65,
+      "tactic": "have : C (-d) = C d := hev.symm.trans hod",
+      "before": "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\nd : \u211a := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\n\u22a2 c = c'",
+      "after": [
+       "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\nd : \u211a := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\nthis : C (-d) = C d\n\u22a2 c = c'"
+      ]
+     },
+     {
+      "line": 66,
+      "end": 66,
+      "tactic": "have : -d = d := C_injective this",
+      "before": "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\nd : \u211a := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\nthis : C (-d) = C d\n\u22a2 c = c'",
+      "after": [
+       "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\nd : \u211a := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\nthis\u271d : C (-d) = C d\nthis : -d = d\n\u22a2 c = c'"
+      ]
+     },
+     {
+      "line": 67,
+      "end": 67,
+      "tactic": "linarith",
+      "before": "c c' : \u211a\nq q' : \u211a[X]\nh : \u2200 (n : \u2115), c + (-1) ^ n * eval (\u2191n) q = c' + (-1) ^ n * eval (\u2191n) q'\nd : \u211a := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\nthis\u271d : C (-d) = C d\nthis : -d = d\n\u22a2 c = c'",
+      "after": []
+     }
+    ]
+   },
+   "S_value": {
+    "first": 75,
+    "source": [
+     "theorem S_value (n : \u2115) :",
+     "    Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (1/4 - Sum_B (2 * n)))) / 3 - Sum_S n) = -1/12 := by",
+     "  rw [n_cancels]; norm_num"
+    ],
+    "statement": "n : \u2115\n\u22a2 Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (1 / 4 - Sum_B (2 * n)))) / 3 - Sum_S n) = -1 / 12",
+    "steps": [
+     {
+      "line": 77,
+      "end": 77,
+      "tactic": "rw [n_cancels]",
+      "before": "n : \u2115\n\u22a2 Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (1 / 4 - Sum_B (2 * n)))) / 3 - Sum_S n) = -1 / 12",
+      "after": [
+       "n : \u2115\n\u22a2 -(1 / 4) / 3 = -1 / 12"
+      ]
+     },
+     {
+      "line": 77,
+      "end": 77,
+      "tactic": "norm_num",
+      "before": "n : \u2115\n\u22a2 -(1 / 4) / 3 = -1 / 12",
+      "after": []
+     }
+    ]
+   },
+   "S_integral": {
+    "first": 91,
+    "source": [
+     "theorem S_integral (P : \u211a[X]) (h : \u2200 n : \u2115, P.eval (n : \u211a) = Sum_S n) :",
+     "    \u222b t in (-1 : \u211d)..0, (P.map (algebraMap \u211a \u211d)).eval t = -1/12 := by",
+     "  rw [S_poly_unique P h]",
+     "  simp only [Polynomial.map_add, Polynomial.map_mul, map_C, Polynomial.map_pow, map_X, eval_add,",
+     "    eval_mul, eval_C, eval_pow, eval_X]",
+     "  rw [intervalIntegral.integral_add (by apply Continuous.intervalIntegrable; fun_prop)",
+     "      (by apply Continuous.intervalIntegrable; fun_prop),",
+     "    intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul, integral_pow,",
+     "    integral_id]",
+     "  norm_num"
+    ],
+    "statement": "P : \u211a[X]\nh : \u2200 (n : \u2115), eval (\u2191n) P = Sum_S n\n\u22a2 \u222b (t : \u211d) in -1..0, eval t (map (algebraMap \u211a \u211d) P) = -1 / 12",
+    "steps": [
+     {
+      "line": 93,
+      "end": 93,
+      "tactic": "rw [S_poly_unique P h]",
+      "before": "P : \u211a[X]\nh : \u2200 (n : \u2115), eval (\u2191n) P = Sum_S n\n\u22a2 \u222b (t : \u211d) in -1..0, eval t (map (algebraMap \u211a \u211d) P) = -1 / 12",
+      "after": [
+       "P : \u211a[X]\nh : \u2200 (n : \u2115), eval (\u2191n) P = Sum_S n\n\u22a2 \u222b (t : \u211d) in -1..0, eval t (map (algebraMap \u211a \u211d) (C (1 / 2) * X ^ 2 + C (1 / 2) * X)) = -1 / 12"
+      ]
+     },
+     {
+      "line": 94,
+      "end": 95,
+      "tactic": "simp only [Polynomial.map_add, Polynomial.map_mul, map_C, Polynomial.map_pow, map_X, eval_add,\n    eval_mul, eval_C, eval_pow, eval_X]",
+      "before": "P : \u211a[X]\nh : \u2200 (n : \u2115), eval (\u2191n) P = Sum_S n\n\u22a2 \u222b (t : \u211d) in -1..0, eval t (map (algebraMap \u211a \u211d) (C (1 / 2) * X ^ 2 + C (1 / 2) * X)) = -1 / 12",
+      "after": [
+       "P : \u211a[X]\nh : \u2200 (n : \u2115), eval (\u2191n) P = Sum_S n\n\u22a2 \u222b (t : \u211d) in -1..0, (algebraMap \u211a \u211d) (1 / 2) * t ^ 2 + (algebraMap \u211a \u211d) (1 / 2) * t = -1 / 12"
+      ]
+     },
+     {
+      "line": 96,
+      "end": 99,
+      "tactic": "rw [intervalIntegral.integral_add (by apply Continuous.intervalIntegrable; fun_prop)\n      (by apply Continuous.intervalIntegrable; fun_prop),\n    intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul, integral_pow,\n    integral_id]",
+      "before": "P : \u211a[X]\nh : \u2200 (n : \u2115), eval (\u2191n) P = Sum_S n\n\u22a2 \u222b (t : \u211d) in -1..0, (algebraMap \u211a \u211d) (1 / 2) * t ^ 2 + (algebraMap \u211a \u211d) (1 / 2) * t = -1 / 12",
+      "after": [
+       "P : \u211a[X]\nh : \u2200 (n : \u2115), eval (\u2191n) P = Sum_S n\n\u22a2 (algebraMap \u211a \u211d) (1 / 2) * ((0 ^ (2 + 1) - (-1) ^ (2 + 1)) / (\u21912 + 1)) +\n      (algebraMap \u211a \u211d) (1 / 2) * ((0 ^ 2 - (-1) ^ 2) / 2) =\n    -1 / 12"
+      ]
+     },
+     {
+      "line": 100,
+      "end": 100,
+      "tactic": "norm_num",
+      "before": "P : \u211a[X]\nh : \u2200 (n : \u2115), eval (\u2191n) P = Sum_S n\n\u22a2 (algebraMap \u211a \u211d) (1 / 2) * ((0 ^ (2 + 1) - (-1) ^ (2 + 1)) / (\u21912 + 1)) +\n      (algebraMap \u211a \u211d) (1 / 2) * ((0 ^ 2 - (-1) ^ 2) / 2) =\n    -1 / 12",
+      "after": []
+     }
+    ]
+   },
+   "thirteen_adic": {
+    "first": 109,
+    "source": [
+     "theorem thirteen_adic : HasSum (fun k : \u2115 => (13 : \u211a_[13]) ^ k) (-1/12) := by",
+     "  have h : \u2016(13 : \u211a_[13])\u2016 < 1 := by",
+     "    have := Padic.norm_p (p := 13); push_cast at this; rw [this]; norm_num",
+     "  have := hasSum_geometric_of_norm_lt_one h",
+     "  convert this using 1; norm_num"
+    ],
+    "statement": "\u22a2 HasSum (fun k => 13 ^ k) (-1 / 12)",
+    "steps": [
+     {
+      "line": 110,
+      "end": 111,
+      "tactic": "have h : \u2016(13 : \u211a_[13])\u2016 < 1 := by\n    have := Padic.norm_p (p := 13); push_cast at this; rw [this]; norm_num",
+      "before": "\u22a2 HasSum (fun k => 13 ^ k) (-1 / 12)",
+      "after": [
+       "h : \u201613\u2016 < 1\n\u22a2 HasSum (fun k => 13 ^ k) (-1 / 12)"
+      ]
+     },
+     {
+      "line": 112,
+      "end": 112,
+      "tactic": "have := hasSum_geometric_of_norm_lt_one h",
+      "before": "h : \u201613\u2016 < 1\n\u22a2 HasSum (fun k => 13 ^ k) (-1 / 12)",
+      "after": [
+       "h : \u201613\u2016 < 1\nthis : HasSum (fun n => 13 ^ n) (1 - 13)\u207b\u00b9\n\u22a2 HasSum (fun k => 13 ^ k) (-1 / 12)"
+      ]
+     },
+     {
+      "line": 113,
+      "end": 113,
+      "tactic": "convert this using 1",
+      "before": "h : \u201613\u2016 < 1\nthis : HasSum (fun n => 13 ^ n) (1 - 13)\u207b\u00b9\n\u22a2 HasSum (fun k => 13 ^ k) (-1 / 12)",
+      "after": [
+       "case h.e'_6\nh : \u201613\u2016 < 1\nthis : HasSum (fun n => 13 ^ n) (1 - 13)\u207b\u00b9\n\u22a2 -1 / 12 = (1 - 13)\u207b\u00b9"
+      ]
+     },
+     {
+      "line": 113,
+      "end": 113,
+      "tactic": "norm_num",
+      "before": "case h.e'_6\nh : \u201613\u2016 < 1\nthis : HasSum (fun n => 13 ^ n) (1 - 13)\u207b\u00b9\n\u22a2 -1 / 12 = (1 - 13)\u207b\u00b9",
+      "after": []
+     }
+    ]
+   }
+  },
   "statement": "Sum_S (2 * n) - Sum_B (2 * n) = 4 * Sum_S n",
   "steps": [
    {

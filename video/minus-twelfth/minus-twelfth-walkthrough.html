@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MinusTwelfth.lean, tactic by tactic</title>
+<style>
+:root { --bg:#000; --fg:#fff; --dim:#b8b8b8; --hyp:#3ddc84; --hypbg:#062812; --goal:#ff6b6b; --goalbg:#2e0707;
+        --tac:#ffd24d; --tacbg:#2a2100; --chg:#6cb8ff; --chgbg:#04203a; --focus:#4da3ff; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:20px/1.45 system-ui, sans-serif; }
+code, .lean { font-family:"DejaVu Sans Mono", "Noto Sans Mono", monospace; }
+header { padding:10px 18px; border-bottom:2px solid #444; display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+header h1 { font-size:22px; margin:0 12px 0 0; }
+select, button { font:inherit; font-size:18px; background:#111; color:var(--fg); border:2px solid #777; border-radius:6px; padding:4px 10px; }
+button:focus, select:focus, .trail button:focus { outline:4px solid var(--focus); outline-offset:2px; }
+.wrap { display:grid; grid-template-columns: 320px 1fr; min-height:calc(100vh - 60px); }
+nav.trail { border-right:2px solid #444; padding:10px; overflow:auto; max-height:calc(100vh - 60px); position:sticky; top:0; }
+.trail button { display:block; width:100%; text-align:left; margin:3px 0; font-size:15px; border-color:#333; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.trail button.cur { border-color:var(--tac); background:var(--tacbg); }
+.trail button.done { color:var(--dim); }
+main { padding:14px 22px 80px; max-width:1300px; }
+.chapter { color:var(--tac); font-weight:700; font-size:18px; }
+.chaptext { color:var(--dim); margin:4px 0 10px; }
+h2 { margin:6px 0; font-size:26px; }
+.pos { color:var(--dim); font-size:17px; }
+.intro { font-size:21px; margin:8px 0 14px; }
+.tactic { border:3px solid var(--tac); background:var(--tacbg); border-radius:10px; padding:10px 14px; margin:10px 0; }
+.tactic .lean { white-space:pre-wrap; font-size:19px; }
+.tactic .lab { color:var(--tac); font-weight:700; font-size:16px; }
+.note { font-size:21px; margin:10px 0; border-left:6px solid var(--tac); padding:4px 12px; }
+.auto { color:var(--dim); font-size:17px; margin:6px 0 14px; }
+.state { display:flex; flex-direction:column; gap:10px; }
+.hyps { display:flex; flex-wrap:wrap; gap:8px; }
+.hyp { border:3px solid var(--hyp); background:var(--hypbg); border-radius:10px; padding:6px 12px; white-space:pre-wrap; font-size:18px; }
+.hyp.changed { border-color:var(--chg); background:var(--chgbg); }
+.hyp.gone { border-style:dashed; opacity:.55; text-decoration:line-through; }
+.hyp .tag, .goal .tag { font-family:system-ui, sans-serif; font-size:13px; font-weight:700; letter-spacing:.05em; margin-right:8px; }
+.goals { display:flex; flex-wrap:wrap; gap:12px; }
+.goal { border:3px solid var(--goal); background:var(--goalbg); border-radius:10px; padding:10px 14px; white-space:pre-wrap; font-size:20px; }
+.goal.old { opacity:.5; text-decoration:line-through; font-size:17px; border-style:dashed; }
+.goal.changed { border-color:#ffe066; }
+.closed { border:3px solid var(--hyp); color:var(--hyp); border-radius:10px; padding:12px 16px; font-size:24px; font-weight:700; }
+.case { color:var(--dim); font-size:16px; }
+.anim .enter { animation: enter .7s ease-out both; }
+.anim .flash { animation: flash 1.2s ease-out both; }
+.anim .closed { animation: stamp .6s ease-out both; }
+.anim .goal.new { animation: enter .7s ease-out .25s both; }
+.anim .goal.old { animation: leave .9s ease-out both; }
+@keyframes enter { from { opacity:0; transform:translateY(-18px) scale(.97); } to { opacity:1; transform:none; } }
+@keyframes leave { from { opacity:1; } to { opacity:.5; } }
+@keyframes flash { 0% { box-shadow:0 0 0 8px var(--chg); } 100% { box-shadow:0 0 0 0 transparent; } }
+@keyframes stamp { from { transform:scale(1.4); opacity:0; } to { transform:none; opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .anim * { animation:none !important; } }
+.keys { color:var(--dim); font-size:15px; margin-top:24px; }
+.sr { position:absolute; left:-9999px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="ttl"></h1>
+  <label>Chapter <select id="chap"></select></label>
+  <label>Theorem <select id="decl"></select></label>
+  <button id="prev" title="Previous step (Left, K)">◀ Step</button>
+  <button id="next" title="Next step (Right, J)">Step ▶</button>
+  <button id="play" title="Play / pause (Space)">▶ Play</button>
+</header>
+<div class="wrap">
+  <nav class="trail" id="trail" aria-label="Steps of this theorem"></nav>
+  <main id="main" aria-live="polite"></main>
+</div>
+<script>
+const DATA = {"title": "MinusTwelfth.lean, tactic by tactic", "chapters": [{"title": "1. The definitions", "text": "Sum_S n is 1 + 2 + … + n and Sum_B n is 1 − 2 + 3 − … ± n: finite partial sums, each given in closed form. Nothing here adds forever.", "decls": [{"name": "Sum_S_succ", "line": 23, "statement": ["n : ℕ\n⊢ Sum_S (n + 1) = Sum_S n + (↑n + 1)"], "intro": "Sum_S is the sum of the first n terms: going from n to n + 1 adds the term n + 1.", "steps": [{"t": "unfold Sum_S", "line": 24, "depth": 0, "head": "unfold", "before": ["n : ℕ\n⊢ Sum_S (n + 1) = Sum_S n + (↑n + 1)"], "after": ["n : ℕ\n⊢ ↑(n + 1) * (↑(n + 1) + 1) / 2 = ↑n * (↑n + 1) / 2 + (↑n + 1)"], "note": ""}, {"t": "push_cast", "line": 24, "depth": 0, "head": "push_cast", "before": ["n : ℕ\n⊢ ↑(n + 1) * (↑(n + 1) + 1) / 2 = ↑n * (↑n + 1) / 2 + (↑n + 1)"], "after": ["n : ℕ\n⊢ (↑n + 1) * (↑n + 1 + 1) / 2 = ↑n * (↑n + 1) / 2 + (↑n + 1)"], "note": ""}, {"t": "ring", "line": 24, "depth": 0, "head": "ring", "before": ["n : ℕ\n⊢ (↑n + 1) * (↑n + 1 + 1) / 2 = ↑n * (↑n + 1) / 2 + (↑n + 1)"], "after": [], "note": ""}]}, {"name": "Sum_B_succ", "line": 26, "statement": ["n : ℕ\n⊢ Sum_B (n + 1) = Sum_B n + (-1) ^ n * (↑n + 1)"], "intro": "Sum_B is the sum of the first n terms of 1 − 2 + 3 − …: going from n to n + 1 adds (−1)ⁿ(n + 1).", "steps": [{"t": "unfold Sum_B", "line": 27, "depth": 0, "head": "unfold", "before": ["n : ℕ\n⊢ Sum_B (n + 1) = Sum_B n + (-1) ^ n * (↑n + 1)"], "after": ["n : ℕ\n⊢ (1 - (2 * ↑(n + 1) + 1) * (-1) ^ (n + 1)) / 4 = (1 - (2 * ↑n + 1) * (-1) ^ n) / 4 + (-1) ^ n * (↑n + 1)"], "note": ""}, {"t": "push_cast", "line": 27, "depth": 0, "head": "push_cast", "before": ["n : ℕ\n⊢ (1 - (2 * ↑(n + 1) + 1) * (-1) ^ (n + 1)) / 4 = (1 - (2 * ↑n + 1) * (-1) ^ n) / 4 + (-1) ^ n * (↑n + 1)"], "after": ["n : ℕ\n⊢ (1 - (2 * (↑n + 1) + 1) * (-1) ^ (n + 1)) / 4 = (1 - (2 * ↑n + 1) * (-1) ^ n) / 4 + (-1) ^ n * (↑n + 1)"], "note": ""}, {"t": "rw [pow_succ]", "line": 27, "depth": 0, "head": "rw", "before": ["n : ℕ\n⊢ (1 - (2 * (↑n + 1) + 1) * (-1) ^ (n + 1)) / 4 = (1 - (2 * ↑n + 1) * (-1) ^ n) / 4 + (-1) ^ n * (↑n + 1)"], "after": ["n : ℕ\n⊢ (1 - (2 * (↑n + 1) + 1) * ((-1) ^ n * -1)) / 4 = (1 - (2 * ↑n + 1) * (-1) ^ n) / 4 + (-1) ^ n * (↑n + 1)"], "note": ""}, {"t": "ring", "line": 27, "depth": 0, "head": "ring", "before": ["n : ℕ\n⊢ (1 - (2 * (↑n + 1) + 1) * ((-1) ^ n * -1)) / 4 = (1 - (2 * ↑n + 1) * (-1) ^ n) / 4 + (-1) ^ n * (↑n + 1)"], "after": [], "note": ""}]}]}, {"title": "2. The step at 2n", "text": "The internet writes S − B = 0 + 4 + 0 + 8 + … = 4S. The finite statement reads the left side at 2n and the right side at n, and the n's cancel by algebra, leaving a constant.", "decls": [{"name": "self_similar", "line": 34, "statement": ["n : ℕ\n⊢ Sum_S (2 * n) - Sum_B (2 * n) = 4 * Sum_S n"], "intro": "Your identity, for every n: Sum_S(2n) − Sum_B(2n) = 4·Sum_S(n).", "steps": [{"t": "simp [Sum_S, Sum_B, pow_mul]", "line": 35, "depth": 0, "head": "simp", "before": ["n : ℕ\n⊢ Sum_S (2 * n) - Sum_B (2 * n) = 4 * Sum_S n"], "after": ["n : ℕ\n⊢ 2 * ↑n * (2 * ↑n + 1) / 2 - -(2 * (2 * ↑n)) / 4 = 4 * (↑n * (↑n + 1) / 2)"], "note": "Unfolds both definitions. At 2n, (−1)^(2n) = ((−1)²)ⁿ = 1, so Sum_B(2n) = −n."}, {"t": "ring", "line": 35, "depth": 0, "head": "ring", "before": ["n : ℕ\n⊢ 2 * ↑n * (2 * ↑n + 1) / 2 - -(2 * (2 * ↑n)) / 4 = 4 * (↑n * (↑n + 1) / 2)"], "after": [], "note": "n(2n + 1) + n = 2n² + 2n = 4·n(n + 1)/2. Every n cancels; the identity holds exactly."}]}, {"name": "n_cancels", "line": 40, "statement": ["b : ℚ\nn : ℕ\n⊢ Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (b - Sum_B (2 * n)))) / 3 - Sum_S n) = -b / 3"], "intro": "Give 1 − 2 + 3 − … any value b and define the tail of S by the step at 2n. Then sum plus tail is −b/3 at every n: every n cancels.", "steps": [{"t": "have h := self_similar n", "line": 41, "depth": 0, "head": "have", "before": ["b : ℚ\nn : ℕ\n⊢ Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (b - Sum_B (2 * n)))) / 3 - Sum_S n) = -b / 3"], "after": ["b : ℚ\nn : ℕ\nh : Sum_S (2 * n) - Sum_B (2 * n) = 4 * Sum_S n\n⊢ Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (b - Sum_B (2 * n)))) / 3 - Sum_S n) = -b / 3"], "note": "Brings in the step at 2n as hypothesis h."}, {"t": "linarith", "line": 42, "depth": 0, "head": "linarith", "before": ["b : ℚ\nn : ℕ\nh : Sum_S (2 * n) - Sum_B (2 * n) = 4 * Sum_S n\n⊢ Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (b - Sum_B (2 * n)))) / 3 - Sum_S n) = -b / 3"], "after": [], "note": "Linear arithmetic: replace Sum_S(2n) − Sum_B(2n) by 4·Sum_S(n) and everything but −b/3 cancels."}]}]}, {"title": "3. The value of B is fixed by Sum_B alone", "text": "Sum_B n is the constant 1/4 plus (−1)ⁿ times a polynomial in n. No other splitting of Sum_B has a different constant, so B = 1/4 is not a choice; with it, the constant for S is −1/12.", "decls": [{"name": "Sum_B_split", "line": 49, "statement": ["n : ℕ\n⊢ Sum_B n = 1 / 4 + (-1) ^ n * eval (↑n) (C (-1 / 2) * X + C (-1 / 4))"], "intro": "Sum_B n = 1/4 + (−1)ⁿ·(−n/2 − 1/4): a constant plus an alternating part.", "steps": [{"t": "simp [Sum_B]", "line": 50, "depth": 0, "head": "simp", "before": ["n : ℕ\n⊢ Sum_B n = 1 / 4 + (-1) ^ n * eval (↑n) (C (-1 / 2) * X + C (-1 / 4))"], "after": ["n : ℕ\n⊢ (1 - (2 * ↑n + 1) * (-1) ^ n) / 4 = 4⁻¹ + (-1) ^ n * (-1 / 2 * ↑n + -1 / 4)"], "note": ""}, {"t": "ring", "line": 50, "depth": 0, "head": "ring", "before": ["n : ℕ\n⊢ (1 - (2 * ↑n + 1) * (-1) ^ n) / 4 = 4⁻¹ + (-1) ^ n * (-1 / 2 * ↑n + -1 / 4)"], "after": [], "note": ""}]}, {"name": "constant_unique", "line": 53, "statement": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\n⊢ c = c'"], "intro": "If c + (−1)ⁿq(n) = c' + (−1)ⁿq'(n) at every n, for polynomials q and q', then c = c'. The even places force q − q' to be −(c − c'), the odd places force it to be c − c', so c − c' = 0.", "steps": [{"t": "set d := c - c'", "line": 54, "depth": 0, "head": "set", "before": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\n⊢ c = c'"], "after": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\n⊢ c = c'"], "note": ""}, {"t": "have hev : q - q' = C (-d) := by\n    apply Polynomial.eq_of_infinite_eval_eq\n    apply Set.infinite_of_injective_forall_mem (f := fun m : ℕ => ((2 * m : ℕ) : ℚ))\n    · intro a b hab; simp at hab; omega\n    · intro m; have := h (2 * m); simp [pow_mul] at this ⊢; linarith", "line": 55, "depth": 0, "head": "have", "before": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\n⊢ c = c'"], "after": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\n⊢ c = c'"], "note": "At even places (−1)ⁿ = 1, so q − q' equals the constant −d at every even n."}, {"t": "apply Polynomial.eq_of_infinite_eval_eq", "line": 56, "depth": 1, "head": "apply", "before": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\n⊢ q - q' = C (-d)"], "after": ["case h\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\n⊢ {x | eval x (q - q') = eval x (C (-d))}.Infinite"], "note": "Two polynomials that agree at infinitely many points are equal."}, {"t": "apply Set.infinite_of_injective_forall_mem (f := fun m : ℕ => ((2 * m : ℕ) : ℚ))", "line": 57, "depth": 1, "head": "apply", "before": ["case h\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\n⊢ {x | eval x (q - q') = eval x (C (-d))}.Infinite"], "after": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\n⊢ Function.Injective fun m => ↑(2 * m)", "case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\n⊢ ∀ (x : ℕ), ↑(2 * x) ∈ {x | eval x (q - q') = eval x (C (-d))}"], "note": ""}, {"t": "· intro a b hab; simp at hab; omega", "line": 58, "depth": 1, "head": "·", "before": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\n⊢ Function.Injective fun m => ↑(2 * m)", "case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\n⊢ ∀ (x : ℕ), ↑(2 * x) ∈ {x | eval x (q - q') = eval x (C (-d))}"], "after": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\n⊢ ∀ (x : ℕ), ↑(2 * x) ∈ {x | eval x (q - q') = eval x (C (-d))}"], "note": ""}, {"t": "intro a b hab", "line": 58, "depth": 2, "head": "intro", "before": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\n⊢ Function.Injective fun m => ↑(2 * m)"], "after": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\na b : ℕ\nhab : (fun m => ↑(2 * m)) a = (fun m => ↑(2 * m)) b\n⊢ a = b"], "note": ""}, {"t": "simp at hab", "line": 58, "depth": 2, "head": "simp", "before": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\na b : ℕ\nhab : (fun m => ↑(2 * m)) a = (fun m => ↑(2 * m)) b\n⊢ a = b"], "after": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\na b : ℕ\nhab : a = b\n⊢ a = b"], "note": ""}, {"t": "omega", "line": 58, "depth": 2, "head": "omega", "before": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\na b : ℕ\nhab : a = b\n⊢ a = b"], "after": [], "note": ""}, {"t": "· intro m; have := h (2 * m); simp [pow_mul] at this ⊢; linarith", "line": 59, "depth": 1, "head": "·", "before": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\n⊢ ∀ (x : ℕ), ↑(2 * x) ∈ {x | eval x (q - q') = eval x (C (-d))}"], "after": [], "note": ""}, {"t": "intro m", "line": 59, "depth": 2, "head": "intro", "before": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\n⊢ ∀ (x : ℕ), ↑(2 * x) ∈ {x | eval x (q - q') = eval x (C (-d))}"], "after": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nm : ℕ\n⊢ ↑(2 * m) ∈ {x | eval x (q - q') = eval x (C (-d))}"], "note": ""}, {"t": "have := h (2 * m)", "line": 59, "depth": 2, "head": "have", "before": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nm : ℕ\n⊢ ↑(2 * m) ∈ {x | eval x (q - q') = eval x (C (-d))}"], "after": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nm : ℕ\nthis : c + (-1) ^ (2 * m) * eval (↑(2 * m)) q = c' + (-1) ^ (2 * m) * eval (↑(2 * m)) q'\n⊢ ↑(2 * m) ∈ {x | eval x (q - q') = eval x (C (-d))}"], "note": ""}, {"t": "simp [pow_mul] at this ⊢", "line": 59, "depth": 2, "head": "simp", "before": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nm : ℕ\nthis : c + (-1) ^ (2 * m) * eval (↑(2 * m)) q = c' + (-1) ^ (2 * m) * eval (↑(2 * m)) q'\n⊢ ↑(2 * m) ∈ {x | eval x (q - q') = eval x (C (-d))}"], "after": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nm : ℕ\nthis : c + eval (2 * ↑m) q = c' + eval (2 * ↑m) q'\n⊢ eval (2 * ↑m) q - eval (2 * ↑m) q' = -d"], "note": ""}, {"t": "linarith", "line": 59, "depth": 2, "head": "linarith", "before": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nm : ℕ\nthis : c + eval (2 * ↑m) q = c' + eval (2 * ↑m) q'\n⊢ eval (2 * ↑m) q - eval (2 * ↑m) q' = -d"], "after": [], "note": ""}, {"t": "have hod : q - q' = C d := by\n    apply Polynomial.eq_of_infinite_eval_eq\n    apply Set.infinite_of_injective_forall_mem (f := fun m : ℕ => ((2 * m + 1 : ℕ) : ℚ))\n    · intro a b hab; simp at hab; omega\n    · intro m; have := h (2 * m + 1); simp [pow_succ, pow_mul] at this ⊢; linarith", "line": 60, "depth": 0, "head": "have", "before": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\n⊢ c = c'"], "after": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\n⊢ c = c'"], "note": "At odd places (−1)ⁿ = −1, so q − q' equals the constant d at every odd n."}, {"t": "apply Polynomial.eq_of_infinite_eval_eq", "line": 61, "depth": 1, "head": "apply", "before": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\n⊢ q - q' = C d"], "after": ["case h\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\nhev : q - q' = C (-d)\n⊢ {x | eval x (q - q') = eval x (C d)}.Infinite"], "note": ""}, {"t": "apply Set.infinite_of_injective_forall_mem (f := fun m : ℕ => ((2 * m + 1 : ℕ) : ℚ))", "line": 62, "depth": 1, "head": "apply", "before": ["case h\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\nhev : q - q' = C (-d)\n⊢ {x | eval x (q - q') = eval x (C d)}.Infinite"], "after": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\nhev : q - q' = C (-d)\n⊢ Function.Injective fun m => ↑(2 * m + 1)", "case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\nhev : q - q' = C (-d)\n⊢ ∀ (x : ℕ), ↑(2 * x + 1) ∈ {x | eval x (q - q') = eval x (C d)}"], "note": ""}, {"t": "· intro a b hab; simp at hab; omega", "line": 63, "depth": 1, "head": "·", "before": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\nhev : q - q' = C (-d)\n⊢ Function.Injective fun m => ↑(2 * m + 1)", "case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\nhev : q - q' = C (-d)\n⊢ ∀ (x : ℕ), ↑(2 * x + 1) ∈ {x | eval x (q - q') = eval x (C d)}"], "after": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\nhev : q - q' = C (-d)\n⊢ ∀ (x : ℕ), ↑(2 * x + 1) ∈ {x | eval x (q - q') = eval x (C d)}"], "note": ""}, {"t": "intro a b hab", "line": 63, "depth": 2, "head": "intro", "before": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\nhev : q - q' = C (-d)\n⊢ Function.Injective fun m => ↑(2 * m + 1)"], "after": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\na b : ℕ\nhab : (fun m => ↑(2 * m + 1)) a = (fun m => ↑(2 * m + 1)) b\n⊢ a = b"], "note": ""}, {"t": "simp at hab", "line": 63, "depth": 2, "head": "simp", "before": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\na b : ℕ\nhab : (fun m => ↑(2 * m + 1)) a = (fun m => ↑(2 * m + 1)) b\n⊢ a = b"], "after": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\na b : ℕ\nhab : a = b\n⊢ a = b"], "note": ""}, {"t": "omega", "line": 63, "depth": 2, "head": "omega", "before": ["case h.hi\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\na b : ℕ\nhab : a = b\n⊢ a = b"], "after": [], "note": ""}, {"t": "· intro m; have := h (2 * m + 1); simp [pow_succ, pow_mul] at this ⊢; linarith", "line": 64, "depth": 1, "head": "·", "before": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\nhev : q - q' = C (-d)\n⊢ ∀ (x : ℕ), ↑(2 * x + 1) ∈ {x | eval x (q - q') = eval x (C d)}"], "after": [], "note": ""}, {"t": "intro m", "line": 64, "depth": 2, "head": "intro", "before": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := ⋯\nhev : q - q' = C (-d)\n⊢ ∀ (x : ℕ), ↑(2 * x + 1) ∈ {x | eval x (q - q') = eval x (C d)}"], "after": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nm : ℕ\n⊢ ↑(2 * m + 1) ∈ {x | eval x (q - q') = eval x (C d)}"], "note": ""}, {"t": "have := h (2 * m + 1)", "line": 64, "depth": 2, "head": "have", "before": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nm : ℕ\n⊢ ↑(2 * m + 1) ∈ {x | eval x (q - q') = eval x (C d)}"], "after": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nm : ℕ\nthis : c + (-1) ^ (2 * m + 1) * eval (↑(2 * m + 1)) q = c' + (-1) ^ (2 * m + 1) * eval (↑(2 * m + 1)) q'\n⊢ ↑(2 * m + 1) ∈ {x | eval x (q - q') = eval x (C d)}"], "note": ""}, {"t": "simp [pow_succ, pow_mul] at this ⊢", "line": 64, "depth": 2, "head": "simp", "before": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nm : ℕ\nthis : c + (-1) ^ (2 * m + 1) * eval (↑(2 * m + 1)) q = c' + (-1) ^ (2 * m + 1) * eval (↑(2 * m + 1)) q'\n⊢ ↑(2 * m + 1) ∈ {x | eval x (q - q') = eval x (C d)}"], "after": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nm : ℕ\nthis : c + -eval (2 * ↑m + 1) q = c' + -eval (2 * ↑m + 1) q'\n⊢ eval (2 * ↑m + 1) q - eval (2 * ↑m + 1) q' = d"], "note": ""}, {"t": "linarith", "line": 64, "depth": 2, "head": "linarith", "before": ["case h.hf\nc c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nm : ℕ\nthis : c + -eval (2 * ↑m + 1) q = c' + -eval (2 * ↑m + 1) q'\n⊢ eval (2 * ↑m + 1) q - eval (2 * ↑m + 1) q' = d"], "after": [], "note": ""}, {"t": "have : C (-d) = C d := hev.symm.trans hod", "line": 65, "depth": 0, "head": "have", "before": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\n⊢ c = c'"], "after": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\nthis : C (-d) = C d\n⊢ c = c'"], "note": "So C(−d) = C(d): both equal q − q'."}, {"t": "have : -d = d := C_injective this", "line": 66, "depth": 0, "head": "have", "before": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\nthis : C (-d) = C d\n⊢ c = c'"], "after": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\nthis✝ : C (-d) = C d\nthis : -d = d\n⊢ c = c'"], "note": ""}, {"t": "linarith", "line": 67, "depth": 0, "head": "linarith", "before": ["c c' : ℚ\nq q' : ℚ[X]\nh : ∀ (n : ℕ), c + (-1) ^ n * eval (↑n) q = c' + (-1) ^ n * eval (↑n) q'\nd : ℚ := c - c'\nhev : q - q' = C (-d)\nhod : q - q' = C d\nthis✝ : C (-d) = C d\nthis : -d = d\n⊢ c = c'"], "after": [], "note": "−d = d forces d = 0, that is c = c'."}]}, {"name": "S_value", "line": 76, "statement": ["n : ℕ\n⊢ Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (1 / 4 - Sum_B (2 * n)))) / 3 - Sum_S n) = -1 / 12"], "intro": "With b = 1/4: sum plus tail is −1/12 at every n.", "steps": [{"t": "rw [n_cancels]", "line": 77, "depth": 0, "head": "rw", "before": ["n : ℕ\n⊢ Sum_S n + ((4 * Sum_S n - (Sum_S (2 * n) + (1 / 4 - Sum_B (2 * n)))) / 3 - Sum_S n) = -1 / 12"], "after": ["n : ℕ\n⊢ -(1 / 4) / 3 = -1 / 12"], "note": "n_cancels with b = 1/4 leaves −(1/4)/3."}, {"t": "norm_num", "line": 77, "depth": 0, "head": "norm_num", "before": ["n : ℕ\n⊢ -(1 / 4) / 3 = -1 / 12"], "after": [], "note": "−(1/4)/3 = −1/12."}]}]}, {"title": "4. The same number from Sum_S alone", "text": "A second route: Sum_S is the polynomial t(t+1)/2, the only one agreeing with it at every n, and ∫₋₁⁰ t(t+1)/2 dt = −1/12.", "decls": [{"name": "S_poly_unique", "line": 86, "statement": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ P = C (1 / 2) * X ^ 2 + C (1 / 2) * X"], "intro": "A polynomial that agrees with Sum_S at every n is t(t+1)/2: two polynomials agreeing at infinitely many points are equal.", "steps": [{"t": "apply Polynomial.eq_of_infinite_eval_eq", "line": 87, "depth": 0, "head": "apply", "before": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ P = C (1 / 2) * X ^ 2 + C (1 / 2) * X"], "after": ["case h\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ {x | eval x P = eval x (C (1 / 2) * X ^ 2 + C (1 / 2) * X)}.Infinite"], "note": ""}, {"t": "apply Set.infinite_of_injective_forall_mem (f := fun n : ℕ => (n : ℚ)) Nat.cast_injective", "line": 88, "depth": 0, "head": "apply", "before": ["case h\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ {x | eval x P = eval x (C (1 / 2) * X ^ 2 + C (1 / 2) * X)}.Infinite"], "after": ["case h\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ ∀ (x : ℕ), ↑x ∈ {x | eval x P = eval x (C (1 / 2) * X ^ 2 + C (1 / 2) * X)}"], "note": ""}, {"t": "intro n", "line": 89, "depth": 0, "head": "intro", "before": ["case h\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ ∀ (x : ℕ), ↑x ∈ {x | eval x P = eval x (C (1 / 2) * X ^ 2 + C (1 / 2) * X)}"], "after": ["case h\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\nn : ℕ\n⊢ ↑n ∈ {x | eval x P = eval x (C (1 / 2) * X ^ 2 + C (1 / 2) * X)}"], "note": ""}, {"t": "simp [h, Sum_S]", "line": 89, "depth": 0, "head": "simp", "before": ["case h\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\nn : ℕ\n⊢ ↑n ∈ {x | eval x P = eval x (C (1 / 2) * X ^ 2 + C (1 / 2) * X)}"], "after": ["case h\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\nn : ℕ\n⊢ ↑n * (↑n + 1) / 2 = 2⁻¹ * ↑n ^ 2 + 2⁻¹ * ↑n"], "note": ""}, {"t": "ring", "line": 89, "depth": 0, "head": "ring", "before": ["case h\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\nn : ℕ\n⊢ ↑n * (↑n + 1) / 2 = 2⁻¹ * ↑n ^ 2 + 2⁻¹ * ↑n"], "after": [], "note": ""}]}, {"name": "S_integral", "line": 92, "statement": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ ∫ (t : ℝ) in -1..0, eval t (map (algebraMap ℚ ℝ) P) = -1 / 12"], "intro": "So ∫₋₁⁰ of it is −1/12, from Sum_S alone, with no B at all.", "steps": [{"t": "rw [S_poly_unique P h]", "line": 93, "depth": 0, "head": "rw", "before": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ ∫ (t : ℝ) in -1..0, eval t (map (algebraMap ℚ ℝ) P) = -1 / 12"], "after": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ ∫ (t : ℝ) in -1..0, eval t (map (algebraMap ℚ ℝ) (C (1 / 2) * X ^ 2 + C (1 / 2) * X)) = -1 / 12"], "note": ""}, {"t": "simp only [Polynomial.map_add, Polynomial.map_mul, map_C, Polynomial.map_pow, map_X, eval_add,\n    eval_mul, eval_C, eval_pow, eval_X]", "line": 94, "depth": 0, "head": "simp", "before": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ ∫ (t : ℝ) in -1..0, eval t (map (algebraMap ℚ ℝ) (C (1 / 2) * X ^ 2 + C (1 / 2) * X)) = -1 / 12"], "after": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ ∫ (t : ℝ) in -1..0, (algebraMap ℚ ℝ) (1 / 2) * t ^ 2 + (algebraMap ℚ ℝ) (1 / 2) * t = -1 / 12"], "note": ""}, {"t": "rw [intervalIntegral.integral_add (by apply Continuous.intervalIntegrable; fun_prop)\n      (by apply Continuous.intervalIntegrable; fun_prop),\n    intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul, integral_pow,\n    integral_id]", "line": 96, "depth": 0, "head": "rw", "before": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ ∫ (t : ℝ) in -1..0, (algebraMap ℚ ℝ) (1 / 2) * t ^ 2 + (algebraMap ℚ ℝ) (1 / 2) * t = -1 / 12"], "after": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ (algebraMap ℚ ℝ) (1 / 2) * ((0 ^ (2 + 1) - (-1) ^ (2 + 1)) / (↑2 + 1)) +\n      (algebraMap ℚ ℝ) (1 / 2) * ((0 ^ 2 - (-1) ^ 2) / 2) =\n    -1 / 12"], "note": "The integral splits over the sum; ½ comes out of each part; the power rule gives ∫₋₁⁰ t² = 1/3 and ∫₋₁⁰ t = −1/2."}, {"t": "apply Continuous.intervalIntegrable", "line": 96, "depth": 1, "head": "apply", "before": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ IntervalIntegrable (fun t => (algebraMap ℚ ℝ) (1 / 2) * t ^ 2) MeasureTheory.volume (-1) 0"], "after": ["case hu\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ Continuous fun t => (algebraMap ℚ ℝ) (1 / 2) * t ^ 2"], "note": ""}, {"t": "fun_prop", "line": 96, "depth": 1, "head": "fun_prop", "before": ["case hu\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ Continuous fun t => (algebraMap ℚ ℝ) (1 / 2) * t ^ 2"], "after": [], "note": ""}, {"t": "apply Continuous.intervalIntegrable", "line": 97, "depth": 1, "head": "apply", "before": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ IntervalIntegrable (HMul.hMul ((algebraMap ℚ ℝ) (1 / 2))) MeasureTheory.volume (-1) 0"], "after": ["case hu\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ Continuous (HMul.hMul ((algebraMap ℚ ℝ) (1 / 2)))"], "note": ""}, {"t": "fun_prop", "line": 97, "depth": 1, "head": "fun_prop", "before": ["case hu\nP : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ Continuous (HMul.hMul ((algebraMap ℚ ℝ) (1 / 2)))"], "after": [], "note": ""}, {"t": "norm_num", "line": 100, "depth": 0, "head": "norm_num", "before": ["P : ℚ[X]\nh : ∀ (n : ℕ), eval (↑n) P = Sum_S n\n⊢ (algebraMap ℚ ℝ) (1 / 2) * ((0 ^ (2 + 1) - (-1) ^ (2 + 1)) / (↑2 + 1)) +\n      (algebraMap ℚ ℝ) (1 / 2) * ((0 ^ 2 - (-1) ^ 2) / 2) =\n    -1 / 12"], "after": [], "note": "½·⅓ + ½·(−½) = 1/6 − 1/4 = −1/12."}]}]}, {"title": "5. 1 + 13 + 13² + … converges to −1/12", "text": "In the 13-adic numbers 13ᵏ shrinks as k grows, so this series converges in the ordinary sense, and its limit is 1/(1 − 13) = −1/12. The same algebra as an inverse in a prime field.", "decls": [{"name": "instFactPrimeOfNatNat", "line": 107, "statement": ["⊢ Nat.Prime 13"], "intro": "13 is prime, which the 13-adic numbers need.", "steps": [{"t": "norm_num", "line": 107, "depth": 0, "head": "norm_num", "before": ["⊢ Nat.Prime 13"], "after": [], "note": ""}]}, {"name": "thirteen_adic", "line": 109, "statement": ["⊢ HasSum (fun k => 13 ^ k) (-1 / 12)"], "intro": "1 + 13 + 13² + … converges in the 13-adic numbers, and its sum is −1/12.", "steps": [{"t": "have h : ‖(13 : ℚ_[13])‖ < 1 := by\n    have := Padic.norm_p (p := 13); push_cast at this; rw [this]; norm_num", "line": 110, "depth": 0, "head": "have", "before": ["⊢ HasSum (fun k => 13 ^ k) (-1 / 12)"], "after": ["h : ‖13‖ < 1\n⊢ HasSum (fun k => 13 ^ k) (-1 / 12)"], "note": "In the 13-adic numbers the size of 13 is 1/13, which is less than 1."}, {"t": "have := Padic.norm_p (p := 13)", "line": 111, "depth": 1, "head": "have", "before": ["⊢ ‖13‖ < 1"], "after": ["this : ‖↑13‖ = (↑13)⁻¹\n⊢ ‖13‖ < 1"], "note": ""}, {"t": "push_cast at this", "line": 111, "depth": 1, "head": "push_cast", "before": ["this : ‖↑13‖ = (↑13)⁻¹\n⊢ ‖13‖ < 1"], "after": ["this : ‖13‖ = 13⁻¹\n⊢ ‖13‖ < 1"], "note": ""}, {"t": "rw [this]", "line": 111, "depth": 1, "head": "rw", "before": ["this : ‖13‖ = 13⁻¹\n⊢ ‖13‖ < 1"], "after": ["this : ‖13‖ = 13⁻¹\n⊢ 13⁻¹ < 1"], "note": ""}, {"t": "norm_num", "line": 111, "depth": 1, "head": "norm_num", "before": ["this : ‖13‖ = 13⁻¹\n⊢ 13⁻¹ < 1"], "after": [], "note": ""}, {"t": "have := hasSum_geometric_of_norm_lt_one h", "line": 112, "depth": 0, "head": "have", "before": ["h : ‖13‖ < 1\n⊢ HasSum (fun k => 13 ^ k) (-1 / 12)"], "after": ["h : ‖13‖ < 1\nthis : HasSum (fun n => 13 ^ n) (1 - 13)⁻¹\n⊢ HasSum (fun k => 13 ^ k) (-1 / 12)"], "note": "The geometric series theorem: with size below 1, 1 + x + x² + … converges to 1/(1 − x)."}, {"t": "convert this using 1", "line": 113, "depth": 0, "head": "convert", "before": ["h : ‖13‖ < 1\nthis : HasSum (fun n => 13 ^ n) (1 - 13)⁻¹\n⊢ HasSum (fun k => 13 ^ k) (-1 / 12)"], "after": ["case h.e'_6\nh : ‖13‖ < 1\nthis : HasSum (fun n => 13 ^ n) (1 - 13)⁻¹\n⊢ -1 / 12 = (1 - 13)⁻¹"], "note": ""}, {"t": "norm_num", "line": 113, "depth": 0, "head": "norm_num", "before": ["case h.e'_6\nh : ‖13‖ < 1\nthis : HasSum (fun n => 13 ^ n) (1 - 13)⁻¹\n⊢ -1 / 12 = (1 - 13)⁻¹"], "after": [], "note": "1/(1 − 13) = 1/(−12) = −1/12."}]}, {"name": "minus_one_all_twelves", "line": 116, "statement": ["⊢ HasSum (fun k => 12 * 13 ^ k) (-1)"], "intro": "12 + 12·13 + 12·13² + … = −1: −1 is the 13-adic number with every digit 12.", "steps": [{"t": "have := thirteen_adic.mul_left 12", "line": 117, "depth": 0, "head": "have", "before": ["⊢ HasSum (fun k => 12 * 13 ^ k) (-1)"], "after": ["this : HasSum (fun i => 12 * 13 ^ i) (12 * (-1 / 12))\n⊢ HasSum (fun k => 12 * 13 ^ k) (-1)"], "note": "Multiply the series by 12: the sum becomes 12·(−1/12) = −1."}, {"t": "convert this using 1", "line": 118, "depth": 0, "head": "convert", "before": ["this : HasSum (fun i => 12 * 13 ^ i) (12 * (-1 / 12))\n⊢ HasSum (fun k => 12 * 13 ^ k) (-1)"], "after": ["case h.e'_6\nthis : HasSum (fun i => 12 * 13 ^ i) (12 * (-1 / 12))\n⊢ -1 = 12 * (-1 / 12)"], "note": ""}, {"t": "norm_num", "line": 118, "depth": 0, "head": "norm_num", "before": ["case h.e'_6\nthis : HasSum (fun i => 12 * 13 ^ i) (12 * (-1 / 12))\n⊢ -1 = 12 * (-1 / 12)"], "after": [], "note": ""}]}]}], "toolchain": "4.27.0", "axioms": "propext, Classical.choice, Quot.sound"};
+document.getElementById("ttl").textContent = DATA.title;
+const flat = [];
+DATA.chapters.forEach((c, ci) => c.decls.forEach((d, di) => flat.push({ci, di, c, d})));
+let cur = 0, step = -1, timer = null;
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function parse(s) {
+  const lines = s.split("\n"); const hyps = []; let caseName = ""; let i = 0;
+  for (; i < lines.length && !lines[i].startsWith("⊢"); i++) {
+    const L = lines[i];
+    if (L.startsWith("case ")) { caseName = L.slice(5); continue; }
+    if (/^\s/.test(L) && hyps.length) hyps[hyps.length - 1].text += "\n" + L;
+    else hyps.push({text: L});
+  }
+  const goal = lines.slice(i).join("\n").replace(/^⊢\s?/, "");
+  hyps.forEach(h => { const k = h.text.indexOf(" : "); h.names = (k < 0 ? h.text : h.text.slice(0, k)).trim().split(/\s+/); h.type = k < 0 ? "" : h.text.slice(k + 3); });
+  return {hyps, goal, caseName};
+}
+function reused(state, bt) { const r = new Set(); state.hyps.forEach(h => h.names.forEach(n => { if (n.endsWith("✝")) { const base = n.replace(/✝+$/, ""); if (bt[base] === h.type) r.add(base); } })); return r; }
+function typeOf(state) { const m = {}; state.hyps.forEach(h => h.names.forEach(n => m[n] = h.type)); return m; }
+
+const HEADS = {
+  intro: "Moves the named variables and assumptions out of the goal into the hypotheses.",
+  rintro: "Moves the named parts out of the goal into the hypotheses, taking them apart by the pattern.",
+  rw: "Rewrites with the listed equations, left to right (← means right to left).",
+  rwa: "Rewrites, then closes the goal with a hypothesis.",
+  simp: "Simplifies with Lean's simp lemmas and the listed ones.",
+  simp_rw: "Rewrites with the listed lemmas, also under binders.",
+  dsimp: "Simplifies by unfolding definitions, without changing the meaning.",
+  simpa: "Simplifies the goal and the given term until they match, which closes the goal.",
+  norm_num: "Evaluates the arithmetic on numerals.",
+  push_cast: "Moves the type casts (ℕ → ℚ → ℝ → ℂ) inward, onto the numbers themselves.",
+  field_simp: "Clears denominators, using that they are not zero.",
+  ring: "Proves the goal as an identity of commutative ring arithmetic.",
+  ring_nf: "Puts both sides in ring normal form.",
+  linarith: "Proves the goal from the hypotheses by linear arithmetic.",
+  omega: "Proves the goal by integer and natural-number arithmetic.",
+  linear_combination: "Proves an equation as the stated combination of hypotheses, checked by ring.",
+  exact: "Closes the goal with the named term.",
+  exacts: "Closes each remaining goal with the listed terms, in order.",
+  exact_mod_cast: "Closes the goal with the named term, up to type casts.",
+  apply: "Applies the named lemma backwards: what remains to prove are its premises.",
+  have: "Proves a new fact and adds it to the hypotheses.",
+  obtain: "Takes apart an existence statement, naming its witness and its property.",
+  rcases: "Takes apart a hypothesis; for an \"or\", one case per alternative.",
+  induction: "Induction: one case per way the object is built, each with its induction hypothesis.",
+  by_contra: "Assumes the opposite of the goal; what remains is to derive False.",
+  by_cases: "Splits into two cases: the condition holds, or it does not.",
+  refine: "Gives the shape of the proof, leaving each ?_ as a goal.",
+  calc: "A chain of steps, each proved, joined by transitivity.",
+  set: "Names an expression, so later steps can refer to it.",
+  funext: "Two functions are equal when they agree at every argument; fixes that argument.",
+  show: "Restates the goal in an equal form.",
+  "·": "Focuses on the first remaining goal.",
+  cdot: "Focuses on the first remaining goal.",
+};
+
+function narrate(s, before, after) {
+  const head = s.t.trim().startsWith("·") ? "·" : s.head;
+  const parts = [HEADS[head] || ("Runs " + head + ".")];
+  if (s.head === "rw" && / at /.test(s.t) && !/⊢/.test(s.t)) parts[0] = "Rewrites the hypothesis named after \"at\" with the listed equations.";
+  if (!after.length) parts.push(s.depth > 0 ? "This part is proved; Lean returns to the enclosing goal." : "No goals remain.");
+  else {
+    const b = before.length ? typeOf(parse(before[0])) : {};
+    const a = parse(after[0]);
+    const added = [], changed = [];
+    let shadowed = false; const rb = reused(a, b);
+    a.hyps.forEach(h => h.names.forEach(n => { if (n.endsWith("✝")) shadowed = true; else if (!(n in b) || rb.has(n)) added.push(n); else if (b[n] !== h.type) changed.push(n); }));
+    if (added.length) parts.push("New hypotheses: " + added.join(", ") + ".");
+    if (changed.length) parts.push("Changed: " + changed.join(", ") + ".");
+    if (shadowed) parts.push("A hypothesis whose name was reused is kept, marked ✝ (no longer usable by that name).");
+    if (before.length && parse(before[0]).goal !== a.goal) parts.push("The goal changed.");
+    if (after.length > 1) parts.push(after.length + " goals now remain.");
+  }
+  return parts.join(" ");
+}
+
+function renderState(container, before, after, depth) {
+  const st = el("div", "state");
+  if (after === null) {
+    before.forEach((g, k) => { const p = parse(g); const hs = el("div", "hyps");
+      p.hyps.forEach(h => hs.appendChild(hypBox(h, ""))); st.appendChild(hs);
+      st.appendChild(goalBox(p.goal, "", before.length > 1 ? `GOAL ${k + 1} OF ${before.length}` : "GOAL")); });
+    container.appendChild(st); return;
+  }
+  if (!after.length) { st.appendChild(el("div", "closed", depth > 0 ? "✓ This part is proved" : "✓ Goal closed: the theorem is proved")); container.appendChild(st); return; }
+  const pb = before.length ? parse(before[0]) : {hyps: [], goal: ""};
+  const bt = typeOf(pb);
+  after.forEach((g, k) => {
+    const p = parse(g);
+    if (p.caseName) st.appendChild(el("div", "case", "case " + p.caseName));
+    const hs = el("div", "hyps");
+    const names = new Set(); p.hyps.forEach(h => h.names.forEach(n => names.add(n))); const rb = reused(p, bt);
+    p.hyps.forEach(h => {
+      const shadow = h.names.every(n => n.endsWith("✝"));
+      const isNew = !shadow && h.names.every(n => !(n in bt) || rb.has(n)); const isChg = !shadow && !isNew && h.names.some(n => bt[n] !== h.type);
+      hs.appendChild(hypBox(h, shadow ? "shadow" : isNew ? "new" : isChg ? "changed" : ""));
+    });
+    if (k === 0) pb.hyps.filter(h => h.names.every(n => !names.has(n))).forEach(h => hs.appendChild(hypBox(h, "gone")));
+    st.appendChild(hs);
+    const goalChanged = k === 0 && pb.goal && pb.goal !== p.goal;
+    if (goalChanged) st.appendChild(goalBox(pb.goal, "old", "BEFORE"));
+    st.appendChild(goalBox(p.goal, goalChanged ? "new changed" : (k > 0 ? "new" : ""), after.length > 1 ? `GOAL ${k + 1} OF ${after.length}` : "GOAL"));
+  });
+  container.appendChild(st);
+}
+function hypBox(h, kind) {
+  const b = el("div", "hyp lean" + (kind === "new" ? " enter" : kind === "changed" ? " changed flash" : kind === "gone" ? " gone" : ""));
+  const tag = kind === "new" ? "NEW" : kind === "changed" ? "CHANGED" : kind === "gone" ? "USED UP" : kind === "shadow" ? "NAME REUSED ✝" : "";
+  if (tag) b.appendChild(el("span", "tag", tag));
+  b.appendChild(document.createTextNode(h.text)); return b;
+}
+function goalBox(text, cls, tag) { const g = el("div", "goal lean " + cls); g.appendChild(el("span", "tag", tag)); g.appendChild(document.createTextNode(text)); return g; }
+
+function render(animate) {
+  const {c, d, ci} = flat[cur];
+  const main = document.getElementById("main"); main.replaceChildren(); main.className = animate ? "anim" : "";
+  main.appendChild(el("div", "chapter", c.title));
+  main.appendChild(el("div", "chaptext", c.text));
+  main.appendChild(el("h2", "lean", d.name));
+  main.appendChild(el("div", "pos", `Theorem ${cur + 1} of ${flat.length} · line ${d.line} · ` + (step < 0 ? `statement, then ${d.steps.length} step${d.steps.length === 1 ? "" : "s"}` : `step ${step + 1} of ${d.steps.length}`)));
+  main.appendChild(el("div", "intro", d.intro));
+  if (step < 0) {
+    main.appendChild(el("div", "auto", "What is to be proved. Green boxes are hypotheses, the red box is the goal. Press Right or J for the first tactic."));
+    renderState(main, d.statement, null, 0);
+  } else {
+    const s = d.steps[step];
+    const t = el("div", "tactic"); t.appendChild(el("div", "lab", `TACTIC · line ${s.line}` + (s.depth ? ` · inside a sub-proof (depth ${s.depth})` : "")));
+    t.appendChild(el("div", "lean", s.t)); main.appendChild(t);
+    if (s.note) main.appendChild(el("div", "note", s.note));
+    main.appendChild(el("div", "auto", narrate(s, s.before, s.after)));
+    renderState(main, s.before, s.after, s.depth);
+  }
+  main.appendChild(el("div", "keys", "Keys: Right/J next step · Left/K previous · N/P next or previous theorem · Space play/pause · Home/End first/last step. Checked by Lean " + DATA.toolchain + "; axioms " + DATA.axioms + "."));
+  // trail
+  const tr = document.getElementById("trail"); tr.replaceChildren();
+  const st = el("button", step < 0 ? "cur" : "done", "Statement"); st.onclick = () => go(cur, -1, false); tr.appendChild(st);
+  d.steps.forEach((s, i) => { const b = el("button", i === step ? "cur" : i < step ? "done" : "", "  ".repeat(s.depth) + s.t.split("\n")[0]);
+    b.style.paddingLeft = (10 + 18 * s.depth) + "px"; b.onclick = () => go(cur, i, false); tr.appendChild(b); });
+  const curB = tr.querySelector(".cur"); if (curB) curB.scrollIntoView({block: "nearest"});
+  document.getElementById("chap").value = ci; fillDecls(); document.getElementById("decl").value = cur;
+}
+function go(f, s, animate) { cur = Math.max(0, Math.min(flat.length - 1, f)); step = s; render(animate); }
+function next() { const d = flat[cur].d; if (step < d.steps.length - 1) go(cur, step + 1, true); else if (cur < flat.length - 1) go(cur + 1, -1, true); else pause(); }
+function prev() { if (step > -1) go(cur, step - 1, false); else if (cur > 0) go(cur - 1, flat[cur - 1].d.steps.length - 1, false); }
+function play() { if (timer) return pause(); timer = setInterval(next, 4500); document.getElementById("play").textContent = "❚❚ Pause"; }
+function pause() { clearInterval(timer); timer = null; document.getElementById("play").textContent = "▶ Play"; }
+function fillDecls() {
+  const ci = +document.getElementById("chap").value; const sel = document.getElementById("decl"); sel.replaceChildren();
+  flat.forEach((f, i) => { if (f.ci === ci) { const o = el("option", "", f.d.name); o.value = i; sel.appendChild(o); } });
+}
+const chap = document.getElementById("chap");
+DATA.chapters.forEach((c, i) => { const o = el("option", "", c.title); o.value = i; chap.appendChild(o); });
+chap.onchange = () => { const i = flat.findIndex(f => f.ci === +chap.value); go(i, -1, false); };
+document.getElementById("decl").onchange = e => go(+e.target.value, -1, false);
+document.getElementById("next").onclick = next; document.getElementById("prev").onclick = prev; document.getElementById("play").onclick = play;
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT") return;
+  const k = e.key;
+  if (k === "ArrowRight" || k === "j" || k === "J") { e.preventDefault(); next(); }
+  else if (k === "ArrowLeft" || k === "k" || k === "K") { e.preventDefault(); prev(); }
+  else if (k === "n" || k === "N" || k === "PageDown") { e.preventDefault(); go(cur + 1, -1, true); }
+  else if (k === "p" || k === "P" || k === "PageUp") { e.preventDefault(); go(cur - 1, -1, false); }
+  else if (k === " ") { e.preventDefault(); play(); }
+  else if (k === "Home") { e.preventDefault(); go(cur, -1, false); }
+  else if (k === "End") { e.preventDefault(); go(cur, flat[cur].d.steps.length - 1, false); }
+});
+const h = new URLSearchParams(location.hash.slice(1)); const want = h.get("decl");
+go(want ? Math.max(0, flat.findIndex(f => f.d.name === want)) : 0, -1, false);
+</script>
+</body>
+</html>

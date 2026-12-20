@@ -272,17 +272,22 @@ def music(OUT, m, secs, WORK):
     cycles = int(secs // float(m["cycle_seconds"])) + 1
     run([engine, "--render", session, "--cycles", str(cycles), "--rate", "48000", "--wav", wav],
         stdout=subprocess.DEVNULL)
+    # the engine stops a render at its own length, whatever the cycles: the music is looped until it
+    # lasts the whole video
+    got = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wav],
+                               capture_output=True, text=True, check=True).stdout)
+    loops = int(secs // got)
     mixed = os.path.join(WORK, "with-music.mp4")
     fade = float(m.get("fade_seconds", 6))
     graph = (f"[0:a]asplit=2[v][key];[1:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{secs:.3f},"
              f"volume={m.get('volume', 0.2)},afade=t=in:st=0:d=2,afade=t=out:st={max(0, secs - fade):.3f}:d={fade}[bed];"
              f"[bed][key]sidechaincompress=threshold=0.02:ratio=6:attack=30:release=500[duck];"
              f"[v][duck]amix=inputs=2:normalize=0,alimiter=limit=0.95[a]")
-    run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", OUT, "-i", wav, "-filter_complex", graph,
+    run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", OUT, "-stream_loop", str(loops), "-i", wav, "-filter_complex", graph,
          "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
          "-t", f"{secs:.3f}", mixed])
     os.replace(mixed, OUT)
-    print(f"music: {m['session']}, {cycles} cycles, under the narration")
+    print(f"music: {m['session']}, {got:.0f} s played {loops + 1} times for a {secs:.0f} s video, under the narration")
 
 
 def hide_root(s):

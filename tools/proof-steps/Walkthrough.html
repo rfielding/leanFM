@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>/*TITLE*/</title>
+<style>
+:root { --bg:#000; --fg:#fff; --dim:#b8b8b8; --hyp:#3ddc84; --hypbg:#062812; --goal:#ff6b6b; --goalbg:#2e0707;
+        --tac:#ffd24d; --tacbg:#2a2100; --chg:#6cb8ff; --chgbg:#04203a; --focus:#4da3ff; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:20px/1.45 system-ui, sans-serif; }
+code, .lean { font-family:"DejaVu Sans Mono", "Noto Sans Mono", monospace; }
+header { padding:10px 18px; border-bottom:2px solid #444; display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+header h1 { font-size:22px; margin:0 12px 0 0; }
+select, button { font:inherit; font-size:18px; background:#111; color:var(--fg); border:2px solid #777; border-radius:6px; padding:4px 10px; }
+button:focus, select:focus, .trail button:focus { outline:4px solid var(--focus); outline-offset:2px; }
+.wrap { display:grid; grid-template-columns: 320px 1fr; min-height:calc(100vh - 60px); }
+nav.trail { border-right:2px solid #444; padding:10px; overflow:auto; max-height:calc(100vh - 60px); position:sticky; top:0; }
+.trail button { display:block; width:100%; text-align:left; margin:3px 0; font-size:15px; border-color:#333; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.trail button.cur { border-color:var(--tac); background:var(--tacbg); }
+.trail button.done { color:var(--dim); }
+main { padding:14px 22px 80px; max-width:1300px; }
+.chapter { color:var(--tac); font-weight:700; font-size:18px; }
+.chaptext { color:var(--dim); margin:4px 0 10px; }
+h2 { margin:6px 0; font-size:26px; }
+.pos { color:var(--dim); font-size:17px; }
+.intro { font-size:21px; margin:8px 0 14px; }
+.tactic { border:3px solid var(--tac); background:var(--tacbg); border-radius:10px; padding:10px 14px; margin:10px 0; }
+.tactic .lean { white-space:pre-wrap; font-size:19px; }
+.tactic .lab { color:var(--tac); font-weight:700; font-size:16px; }
+.note { font-size:21px; margin:10px 0; border-left:6px solid var(--tac); padding:4px 12px; }
+.auto { color:var(--dim); font-size:17px; margin:6px 0 14px; }
+.state { display:flex; flex-direction:column; gap:10px; }
+.hyps { display:flex; flex-wrap:wrap; gap:8px; }
+.hyp { border:3px solid var(--hyp); background:var(--hypbg); border-radius:10px; padding:6px 12px; white-space:pre-wrap; font-size:18px; }
+.hyp.changed { border-color:var(--chg); background:var(--chgbg); }
+.hyp.gone { border-style:dashed; opacity:.55; text-decoration:line-through; }
+.hyp .tag, .goal .tag { font-family:system-ui, sans-serif; font-size:13px; font-weight:700; letter-spacing:.05em; margin-right:8px; }
+.goals { display:flex; flex-wrap:wrap; gap:12px; }
+.goal { border:3px solid var(--goal); background:var(--goalbg); border-radius:10px; padding:10px 14px; white-space:pre-wrap; font-size:20px; }
+.goal.old { opacity:.5; text-decoration:line-through; font-size:17px; border-style:dashed; }
+.goal.changed { border-color:#ffe066; }
+.closed { border:3px solid var(--hyp); color:var(--hyp); border-radius:10px; padding:12px 16px; font-size:24px; font-weight:700; }
+.case { color:var(--dim); font-size:16px; }
+.anim .enter { animation: enter .7s ease-out both; }
+.anim .flash { animation: flash 1.2s ease-out both; }
+.anim .closed { animation: stamp .6s ease-out both; }
+.anim .goal.new { animation: enter .7s ease-out .25s both; }
+.anim .goal.old { animation: leave .9s ease-out both; }
+@keyframes enter { from { opacity:0; transform:translateY(-18px) scale(.97); } to { opacity:1; transform:none; } }
+@keyframes leave { from { opacity:1; } to { opacity:.5; } }
+@keyframes flash { 0% { box-shadow:0 0 0 8px var(--chg); } 100% { box-shadow:0 0 0 0 transparent; } }
+@keyframes stamp { from { transform:scale(1.4); opacity:0; } to { transform:none; opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .anim * { animation:none !important; } }
+.keys { color:var(--dim); font-size:15px; margin-top:24px; }
+.sr { position:absolute; left:-9999px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="ttl"></h1>
+  <label>Chapter <select id="chap"></select></label>
+  <label>Theorem <select id="decl"></select></label>
+  <button id="prev" title="Previous step (Left, K)">◀ Step</button>
+  <button id="next" title="Next step (Right, J)">Step ▶</button>
+  <button id="play" title="Play / pause (Space)">▶ Play</button>
+</header>
+<div class="wrap">
+  <nav class="trail" id="trail" aria-label="Steps of this theorem"></nav>
+  <main id="main" aria-live="polite"></main>
+</div>
+<script>
+const DATA = /*DATA*/null;
+document.getElementById("ttl").textContent = DATA.title;
+const flat = [];
+DATA.chapters.forEach((c, ci) => c.decls.forEach((d, di) => flat.push({ci, di, c, d})));
+let cur = 0, step = -1, timer = null;
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function parse(s) {
+  const lines = s.split("\n"); const hyps = []; let caseName = ""; let i = 0;
+  for (; i < lines.length && !lines[i].startsWith("⊢"); i++) {
+    const L = lines[i];
+    if (L.startsWith("case ")) { caseName = L.slice(5); continue; }
+    if (/^\s/.test(L) && hyps.length) hyps[hyps.length - 1].text += "\n" + L;
+    else hyps.push({text: L});
+  }
+  const goal = lines.slice(i).join("\n").replace(/^⊢\s?/, "");
+  hyps.forEach(h => { const k = h.text.indexOf(" : "); h.names = (k < 0 ? h.text : h.text.slice(0, k)).trim().split(/\s+/); h.type = k < 0 ? "" : h.text.slice(k + 3); });
+  return {hyps, goal, caseName};
+}
+function reused(state, bt) { const r = new Set(); state.hyps.forEach(h => h.names.forEach(n => { if (n.endsWith("✝")) { const base = n.replace(/✝+$/, ""); if (bt[base] === h.type) r.add(base); } })); return r; }
+function typeOf(state) { const m = {}; state.hyps.forEach(h => h.names.forEach(n => m[n] = h.type)); return m; }
+
+const HEADS = {
+  intro: "Moves the named variables and assumptions out of the goal into the hypotheses.",
+  rintro: "Moves the named parts out of the goal into the hypotheses, taking them apart by the pattern.",
+  rw: "Rewrites with the listed equations, left to right (← means right to left).",
+  rwa: "Rewrites, then closes the goal with a hypothesis.",
+  simp: "Simplifies with Lean's simp lemmas and the listed ones.",
+  simp_rw: "Rewrites with the listed lemmas, also under binders.",
+  dsimp: "Simplifies by unfolding definitions, without changing the meaning.",
+  simpa: "Simplifies the goal and the given term until they match, which closes the goal.",
+  norm_num: "Evaluates the arithmetic on numerals.",
+  push_cast: "Moves the type casts (ℕ → ℚ → ℝ → ℂ) inward, onto the numbers themselves.",
+  field_simp: "Clears denominators, using that they are not zero.",
+  ring: "Proves the goal as an identity of commutative ring arithmetic.",
+  ring_nf: "Puts both sides in ring normal form.",
+  linarith: "Proves the goal from the hypotheses by linear arithmetic.",
+  omega: "Proves the goal by integer and natural-number arithmetic.",
+  linear_combination: "Proves an equation as the stated combination of hypotheses, checked by ring.",
+  exact: "Closes the goal with the named term.",
+  exacts: "Closes each remaining goal with the listed terms, in order.",
+  exact_mod_cast: "Closes the goal with the named term, up to type casts.",
+  apply: "Applies the named lemma backwards: what remains to prove are its premises.",
+  have: "Proves a new fact and adds it to the hypotheses.",
+  obtain: "Takes apart an existence statement, naming its witness and its property.",
+  rcases: "Takes apart a hypothesis; for an \"or\", one case per alternative.",
+  induction: "Induction: one case per way the object is built, each with its induction hypothesis.",
+  by_contra: "Assumes the opposite of the goal; what remains is to derive False.",
+  by_cases: "Splits into two cases: the condition holds, or it does not.",
+  refine: "Gives the shape of the proof, leaving each ?_ as a goal.",
+  calc: "A chain of steps, each proved, joined by transitivity.",
+  set: "Names an expression, so later steps can refer to it.",
+  funext: "Two functions are equal when they agree at every argument; fixes that argument.",
+  show: "Restates the goal in an equal form.",
+  "·": "Focuses on the first remaining goal.",
+  cdot: "Focuses on the first remaining goal.",
+};
+
+function narrate(s, before, after) {
+  const head = s.t.trim().startsWith("·") ? "·" : s.head;
+  const parts = [HEADS[head] || ("Runs " + head + ".")];
+  if (s.head === "rw" && / at /.test(s.t) && !/⊢/.test(s.t)) parts[0] = "Rewrites the hypothesis named after \"at\" with the listed equations.";
+  if (!after.length) parts.push(s.depth > 0 ? "This part is proved; Lean returns to the enclosing goal." : "No goals remain.");
+  else {
+    const b = before.length ? typeOf(parse(before[0])) : {};
+    const a = parse(after[0]);
+    const added = [], changed = [];
+    let shadowed = false; const rb = reused(a, b);
+    a.hyps.forEach(h => h.names.forEach(n => { if (n.endsWith("✝")) shadowed = true; else if (!(n in b) || rb.has(n)) added.push(n); else if (b[n] !== h.type) changed.push(n); }));
+    if (added.length) parts.push("New hypotheses: " + added.join(", ") + ".");
+    if (changed.length) parts.push("Changed: " + changed.join(", ") + ".");
+    if (shadowed) parts.push("A hypothesis whose name was reused is kept, marked ✝ (no longer usable by that name).");
+    if (before.length && parse(before[0]).goal !== a.goal) parts.push("The goal changed.");
+    if (after.length > 1) parts.push(after.length + " goals now remain.");
+  }
+  return parts.join(" ");
+}
+
+function renderState(container, before, after, depth) {
+  const st = el("div", "state");
+  if (after === null) {
+    before.forEach((g, k) => { const p = parse(g); const hs = el("div", "hyps");
+      p.hyps.forEach(h => hs.appendChild(hypBox(h, ""))); st.appendChild(hs);
+      st.appendChild(goalBox(p.goal, "", before.length > 1 ? `GOAL ${k + 1} OF ${before.length}` : "GOAL")); });
+    container.appendChild(st); return;
+  }
+  if (!after.length) { st.appendChild(el("div", "closed", depth > 0 ? "✓ This part is proved" : "✓ Goal closed: the theorem is proved")); container.appendChild(st); return; }
+  const pb = before.length ? parse(before[0]) : {hyps: [], goal: ""};
+  const bt = typeOf(pb);
+  after.forEach((g, k) => {
+    const p = parse(g);
+    if (p.caseName) st.appendChild(el("div", "case", "case " + p.caseName));
+    const hs = el("div", "hyps");
+    const names = new Set(); p.hyps.forEach(h => h.names.forEach(n => names.add(n))); const rb = reused(p, bt);
+    p.hyps.forEach(h => {
+      const shadow = h.names.every(n => n.endsWith("✝"));
+      const isNew = !shadow && h.names.every(n => !(n in bt) || rb.has(n)); const isChg = !shadow && !isNew && h.names.some(n => bt[n] !== h.type);
+      hs.appendChild(hypBox(h, shadow ? "shadow" : isNew ? "new" : isChg ? "changed" : ""));
+    });
+    if (k === 0) pb.hyps.filter(h => h.names.every(n => !names.has(n))).forEach(h => hs.appendChild(hypBox(h, "gone")));
+    st.appendChild(hs);
+    const goalChanged = k === 0 && pb.goal && pb.goal !== p.goal;
+    if (goalChanged) st.appendChild(goalBox(pb.goal, "old", "BEFORE"));
+    st.appendChild(goalBox(p.goal, goalChanged ? "new changed" : (k > 0 ? "new" : ""), after.length > 1 ? `GOAL ${k + 1} OF ${after.length}` : "GOAL"));
+  });
+  container.appendChild(st);
+}
+function hypBox(h, kind) {
+  const b = el("div", "hyp lean" + (kind === "new" ? " enter" : kind === "changed" ? " changed flash" : kind === "gone" ? " gone" : ""));
+  const tag = kind === "new" ? "NEW" : kind === "changed" ? "CHANGED" : kind === "gone" ? "USED UP" : kind === "shadow" ? "NAME REUSED ✝" : "";
+  if (tag) b.appendChild(el("span", "tag", tag));
+  b.appendChild(document.createTextNode(h.text)); return b;
+}
+function goalBox(text, cls, tag) { const g = el("div", "goal lean " + cls); g.appendChild(el("span", "tag", tag)); g.appendChild(document.createTextNode(text)); return g; }
+
+function render(animate) {
+  const {c, d, ci} = flat[cur];
+  const main = document.getElementById("main"); main.replaceChildren(); main.className = animate ? "anim" : "";
+  main.appendChild(el("div", "chapter", c.title));
+  main.appendChild(el("div", "chaptext", c.text));
+  main.appendChild(el("h2", "lean", d.name));
+  main.appendChild(el("div", "pos", `Theorem ${cur + 1} of ${flat.length} · line ${d.line} · ` + (step < 0 ? `statement, then ${d.steps.length} step${d.steps.length === 1 ? "" : "s"}` : `step ${step + 1} of ${d.steps.length}`)));
+  main.appendChild(el("div", "intro", d.intro));
+  if (step < 0) {
+    main.appendChild(el("div", "auto", "What is to be proved. Green boxes are hypotheses, the red box is the goal. Press Right or J for the first tactic."));
+    renderState(main, d.statement, null, 0);
+  } else {
+    const s = d.steps[step];
+    const t = el("div", "tactic"); t.appendChild(el("div", "lab", `TACTIC · line ${s.line}` + (s.depth ? ` · inside a sub-proof (depth ${s.depth})` : "")));
+    t.appendChild(el("div", "lean", s.t)); main.appendChild(t);
+    if (s.note) main.appendChild(el("div", "note", s.note));
+    main.appendChild(el("div", "auto", narrate(s, s.before, s.after)));
+    renderState(main, s.before, s.after, s.depth);
+  }
+  main.appendChild(el("div", "keys", "Keys: Right/J next step · Left/K previous · N/P next or previous theorem · Space play/pause · Home/End first/last step. Checked by Lean " + DATA.toolchain + "; axioms " + DATA.axioms + "."));
+  // trail
+  const tr = document.getElementById("trail"); tr.replaceChildren();
+  const st = el("button", step < 0 ? "cur" : "done", "Statement"); st.onclick = () => go(cur, -1, false); tr.appendChild(st);
+  d.steps.forEach((s, i) => { const b = el("button", i === step ? "cur" : i < step ? "done" : "", "  ".repeat(s.depth) + s.t.split("\n")[0]);
+    b.style.paddingLeft = (10 + 18 * s.depth) + "px"; b.onclick = () => go(cur, i, false); tr.appendChild(b); });
+  const curB = tr.querySelector(".cur"); if (curB) curB.scrollIntoView({block: "nearest"});
+  document.getElementById("chap").value = ci; fillDecls(); document.getElementById("decl").value = cur;
+}
+function go(f, s, animate) { cur = Math.max(0, Math.min(flat.length - 1, f)); step = s; render(animate); }
+function next() { const d = flat[cur].d; if (step < d.steps.length - 1) go(cur, step + 1, true); else if (cur < flat.length - 1) go(cur + 1, -1, true); else pause(); }
+function prev() { if (step > -1) go(cur, step - 1, false); else if (cur > 0) go(cur - 1, flat[cur - 1].d.steps.length - 1, false); }
+function play() { if (timer) return pause(); timer = setInterval(next, 4500); document.getElementById("play").textContent = "❚❚ Pause"; }
+function pause() { clearInterval(timer); timer = null; document.getElementById("play").textContent = "▶ Play"; }
+function fillDecls() {
+  const ci = +document.getElementById("chap").value; const sel = document.getElementById("decl"); sel.replaceChildren();
+  flat.forEach((f, i) => { if (f.ci === ci) { const o = el("option", "", f.d.name); o.value = i; sel.appendChild(o); } });
+}
+const chap = document.getElementById("chap");
+DATA.chapters.forEach((c, i) => { const o = el("option", "", c.title); o.value = i; chap.appendChild(o); });
+chap.onchange = () => { const i = flat.findIndex(f => f.ci === +chap.value); go(i, -1, false); };
+document.getElementById("decl").onchange = e => go(+e.target.value, -1, false);
+document.getElementById("next").onclick = next; document.getElementById("prev").onclick = prev; document.getElementById("play").onclick = play;
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT") return;
+  const k = e.key;
+  if (k === "ArrowRight" || k === "j" || k === "J") { e.preventDefault(); next(); }
+  else if (k === "ArrowLeft" || k === "k" || k === "K") { e.preventDefault(); prev(); }
+  else if (k === "n" || k === "N" || k === "PageDown") { e.preventDefault(); go(cur + 1, -1, true); }
+  else if (k === "p" || k === "P" || k === "PageUp") { e.preventDefault(); go(cur - 1, -1, false); }
+  else if (k === " ") { e.preventDefault(); play(); }
+  else if (k === "Home") { e.preventDefault(); go(cur, -1, false); }
+  else if (k === "End") { e.preventDefault(); go(cur, flat[cur].d.steps.length - 1, false); }
+});
+const h = new URLSearchParams(location.hash.slice(1)); const want = h.get("decl");
+go(want ? Math.max(0, flat.findIndex(f => f.d.name === want)) : 0, -1, false);
+</script>
+</body>
+</html>

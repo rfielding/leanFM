@@ -5,7 +5,8 @@ Saves data/capture.json:
   changes what the video shows or stops this capture;
 - what Lean says now about the file (no error, no warning), the time it takes, and the axioms each
   main theorem rests on;
-- Lean's own goals before and after each step of self_similar, from scripts/proof_steps.py;
+- Lean's own goals before and after each step of self_similar, from scripts/proof_steps.py, and
+  minus-twelfth-walkthrough.html, every step of the file drawn Paperproof-style (tools/proof-steps/walkthrough.py);
 - every table, curve point and 13-adic sum, computed with exact fractions, each identity the
   narration states asserted here.
 The file needs Mathlib, which LeanFM does not have, so Lean runs in the Mathlib project named by
@@ -29,6 +30,8 @@ BUILD = os.path.join(D, "build")
 FILE = os.path.join(D, "MinusTwelfth.lean")
 CAP = ["systemd-run", "--user", "--scope", "--quiet", "-p", "MemoryMax=8G", "-p", "MemorySwapMax=0"]
 AXIOMS = "[propext, Classical.choice, Quot.sound]"
+# the theorems the video walks through, step by step
+WALK = ["self_similar", "n_cancels", "constant_unique", "S_value", "S_integral", "thirteen_adic"]
 
 # the environment, checked once at startup
 MATHLIB = os.path.abspath(os.path.expanduser(os.environ.get("MATHLIB_PROJECT", "~/code/lean")))
@@ -104,7 +107,22 @@ def steps():
     if not decl or len(decl["steps"]) != 2 or decl["steps"][-1]["after"]:
         fail("self_similar is not the two steps simp, then ring, closing the goal")
     goal = lambda g: g.split("⊢ ", 1)[1]
-    return {"statement": goal(decl["statement"][0]),
+    # the walk through the source: each chosen theorem's lines and its top-level steps, with Lean's goals
+    lines = open(FILE, encoding="utf-8").read().splitlines()
+    walk = {}
+    for name in WALK:
+        x = next((x for x in data["declarations"] if x["name"] == "MinusTwelfth." + name), None)
+        if not x:
+            fail(f"no recorded steps for {name}")
+        first = next(k for k in range(x["line"] - 1, -1, -1) if lines[k].startswith("theorem "))
+        last = next((k for k in range(first, len(lines)) if not lines[k].strip()), len(lines))
+        top = [st for st in x["steps"] if st["depth"] == 0]
+        if top[-1]["after"]:
+            fail(f"{name}'s last top-level step leaves goals")
+        walk[name] = {"first": first + 1, "source": lines[first:last], "statement": x["statement"][0],
+                      "steps": [{"line": st["line"], "end": st["endLine"], "tactic": st["tactic"],
+                                 "before": st["before"][0] if st["before"] else "", "after": st["after"]} for st in top]}
+    return {"walk": walk, "statement": goal(decl["statement"][0]),
             "steps": [{"tactic": s["tactic"], "after": [goal(g) for g in s["after"]]} for s in decl["steps"]],
             "declarations": len(data["declarations"]), "count": sum(len(x["steps"]) for x in data["declarations"])}
 
@@ -175,6 +193,11 @@ def main():
     print(f"capture: Lean checked MinusTwelfth.lean in {secs} s with no error or warning")
     st = steps()
     print(f"capture: {st['declarations']} declarations, {st['count']} steps")
+    # the Paperproof-style walkthrough of every step, from the same recorded steps
+    sys.path.insert(0, os.path.join(ROOT, "tools", "proof-steps"))
+    import walkthrough
+    walkthrough.build(os.path.join(BUILD, "steps", "MinusTwelfth.lean.json"), os.path.join(D, "walkthrough-notes.json"),
+                      os.path.join(D, "minus-twelfth-walkthrough.html"), "MinusTwelfth.lean, tactic by tactic")
     tab = tables()
     save(os.path.join(DATA, "capture.json"), {"lean": cut, "axioms": axioms, "secs": secs,
                                               "lines": len(text.splitlines()), "steps": st, **tab})
