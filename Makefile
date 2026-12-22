@@ -136,7 +136,7 @@ stop:
 
 # The long tier (clause selfhost.build.changed-tests): CI runs its steps on every push with
 # make check-steps, which skips only the tool check, since CI installs just what the steps use.
-CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams skeleton-check mdp-example-check paxos-check tla-examples prism-examples goserver-check projects-spec-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check through-check ctl-tiny-check ctl-oracle-check python-session-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
+CHECK_STEPS := make-lock-check env-registry-check sandbox-check build validate diagrams skeleton-check mdp-example-check paxos-check tla-examples prism-examples goserver-check projects-spec-check video-check selfhost-check spec-check-test constructors-check deps-check book-structure-check book-listings-check keepalive-check through-check ctl-tiny-check actor-shop-check ctl-oracle-check python-session-check video-channel-check log-range-check external-project-check run-log-check ctl-ratio-check project-interface-check shape-check namespace-check philosophy-check book-lean-check pipeline-check ears-check ci-fingerprint-check include-str-check
 check: needs-check $(CHECK_STEPS)
 .PHONY: check-steps
 check-steps: $(CHECK_STEPS)
@@ -530,6 +530,8 @@ book: needs-book lean book-lean structure-book
 	lake -d book/lean env lean --run book/lean/SecretsChapterExample.lean
 	lake -d book/lean env lean --run book/lean/OAuthChapterExample.lean
 	python3 scripts/svg_to_pdf.py book/generated/oauth-signin-*.svg
+	lake -d book/lean env lean --run book/lean/TransportChapterExample.lean
+	python3 scripts/svg_to_pdf.py book/generated/transport-*.svg
 	lake -d book/lean env lean --run book/lean/SessionFiles.lean examples/oauth
 	lake -d book/lean env lean --run book/lean/VersionsChapterExample.lean
 	lake -d book/lean build ctl-book-example
@@ -599,6 +601,11 @@ ctl-oracle-check:
 .PHONY: ctl-tiny-check
 ctl-tiny-check:
 	lake env lean book/examples/CtlTiny.lean
+
+# The actors below PlaceOrder, by hand: bounded searches and the proof (selfhost.book.layers).
+.PHONY: actor-shop-check
+actor-shop-check:
+	lake env lean book/examples/ActorShop.lean
 
 # leanfm-mcp --stdio --through: a rebuild takes effect at the next request (selfhost.mcp.through).
 .PHONY: through-check

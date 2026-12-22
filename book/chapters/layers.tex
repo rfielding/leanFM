@@ -1,0 +1,196 @@
+\chapter{Five Layers, One Kernel}\label{ch:layers}
+
+LeanFM states one idea, and this chapter gives it whole before the parts take it apart. CTL is the
+kernel. A protocol orders messages that carry structure values, and it compiles to CTL.
+Requirements are CTL over the protocol, written directly or in OpenSpec and EARS, which compile to
+the same CTL. Transports label the protocol's edges, so a question about secrets is a CTL question
+over the same small model. Below the protocol, actors hold state, and they are checked against the
+same CTL by bounded search and, where search runs out, by proof in Lean.
+
+Each layer uses only what the layers under it set up, and each one has a home. Prose that is still
+being argued lives in this book. A rule anyone could observe from outside, by reading the messages,
+moves into the requirements (\texttt{LeanFM/LLMGenerated/SelfHosting.lean} for LeanFM itself). How a
+rule is met, when no client can see it, moves into the implementation mapping
+(\texttt{SessionImplementation.lean}, \texttt{McpLogicImplementation.lean}). Every entry in both
+lists turns into CTL or says that it does not yet, so CTL is also what ties the three homes
+together.
+
+\begin{center}
+\begin{tabular}{@{}p{.05\textwidth}p{.3\textwidth}p{.33\textwidth}p{.22\textwidth}@{}}
+\toprule
+ & Layer & What it says & In depth \\
+\midrule
+1 & CTL from two untils & what may and must happen next & Part~\ref{part:ctl} \\
+2 & The protocol language & who sends which value, in what order & Part~\ref{part:language} \\
+3 & Requirements in CTL & what the system promises, in CTL or in prose & Part~\ref{part:lists} \\
+4 & Transports & how each message travels, and who can read it & Part~\ref{part:transport} \\
+5 & Actors below the protocol & what each role holds, and what a message does to it & Part~\ref{part:below} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The parts come in a different order from the layers. The protocol language comes first because the
+full treatment of CTL draws its futures from protocols. This chapter gives the kernel first, in
+miniature, so the order of the parts costs nothing.
+
+\section{Layer 1: CTL from two untils}\label{sec:layer-ctl}
+
+A model is a set of states and, for each, the states that can come next. A state where the
+conversation stops repeats itself forever, so every path goes on. A formula holds or fails at a
+state. A temporal operator pairs a quantifier, on \emph{some} future or on \emph{every} future, with
+a claim about that future. Only three operators are needed: \textsf{someNext} and the two untils,
+\textsf{someUntil} and \textsf{allUntil}. Over a finite list of next states, every is \texttt{and}
+and some is \texttt{or}, so the two untils are one recursive function with two reducers.
+
+\begin{lstlisting}[language=Lean,basicstyle=\ttfamily\footnotesize]
+-- from book/examples/CtlTiny.lean
+/-- until(R, a, b): b here, or a here and the same claim reduced over the next states. Coming
+back to a state already on the path means b was never reached on that future: false. -/
+partial def untilR (R : Reduce) (a b : Pred) (s : String) (path : List String := []) : Bool :=
+  b s || (a s && !path.contains s && R ((next s).map (untilR R a b · (s :: path))))
+
+def tt : Pred := fun _ => true
+def neg (p : Pred) : Pred := fun s => !p s
+
+def allNext   : Pred → Pred := nextR andR
+def someNext  : Pred → Pred := nextR orR
+def allUntil  (a b : Pred) : Pred := untilR andR a b
+def someUntil (a b : Pred) : Pred := untilR orR a b
+
+def possibly   (p : Pred) : Pred := someUntil tt p
+def inevitably (p : Pred) : Pred := allUntil tt p
+def always     (p : Pred) : Pred := neg (possibly (neg p))
+def someAlways (p : Pred) : Pred := neg (inevitably (neg p))
+def eventually (p : Pred) : Pred := inevitably p
+
+/-- The two implications. A feature needs the strong one: its trigger must be able to happen.
+A security guarantee needs the weak one: a trigger that never happens is fine. -/
+def implies (a b : Pred) : Pred := fun s => !a s || b s
+def stronglyImplies (a b : Pred) : Pred := fun s => possibly a s && always (implies a b) s
+def weaklyImplies   (a b : Pred) : Pred := always (implies a b)
+\end{lstlisting}
+
+Coming back to a state already on the path returns false. That one line makes the until a
+\emph{least} fixpoint: $b$ has to arrive, and a future that loops through $a$ forever never
+satisfies it. All of liveness comes from it, and Layer 5 meets it again as an induction. The file
+also defines the two implications, and its \texttt{\#guard}s check them on a four-state example
+whenever \texttt{make check} runs.
+
+With a retry loop, \textsf{possibly}~Ack holds and \textsf{inevitably}~Ack does not: some future
+retries forever. A branching logic can say both and tell them apart. That difference is the reason
+requirements are written in CTL, and it is the difference between the two implications.
+Chapter~\ref{ch:checker} builds the logic in full, and Chapter~\ref{ch:deciding} checks it in time
+close to linear in the model.
+
+\section{Layer 2: ordering structured messages}\label{sec:layer-language}
+
+A protocol declares two things. Its \emph{values} are ordinary Lean structures. Its \emph{order}
+says who sends which value to whom, and why. The checker decides the order without opening a
+value: a field matters only through a \texttt{where} clause, which constrains the values on one edge.
+That split between control and data keeps Layers 2 to 4 finite. In Layer 5 it becomes the boundary
+between what is checked and what is proved.
+
+\input{generated/ctl-placeorder.tex}
+
+\begin{figure}[ht]
+\centering
+\AccessibleFigure{Interaction diagram of PlaceOrder. Message from Client to Shop: CreateOrder. Then either: message from Shop to Client: Quote; message from Client to Shop: Pay; message from Shop to Bank: Charge; then either message from Bank to Shop: Charged and message from Shop to Client: Receipt or message from Bank to Shop: Declined and message from Shop to Client: PaymentDeclined. Or: message from Shop to Client: SoldOut.}{\ThemedDiagram{width=.7\textwidth}{ctl-placeorder}}
+\caption{PlaceOrder, the example every layer of this chapter uses.}
+\label{fig:layers-placeorder}
+\end{figure}
+
+\begin{center}
+\begin{tabular}{@{}p{.24\textwidth}p{.36\textwidth}p{.32\textwidth}@{}}
+\toprule
+Construct & What it orders & In CTL \\
+\midrule
+\texttt{;} & one message after another & one next state (\textsf{allNext}) \\
+\texttt{cause o} & sent because \texttt{o} arrived & \texttt{precedes} \\
+\texttt{choice \{\dots\} or \{\dots\}} & a branch the sender picks & each branch possible (\textsf{someNext}) \\
+\texttt{where p.amount = q.price} & a constraint on values & a guard on the edge: data, not control \\
+\texttt{route}, \texttt{status} & how the message maps onto HTTP & the shape of the call \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Each message label names one typestate, and \texttt{(on M)} holds just after \texttt{M} arrives.
+The protocol compiles to one rule for the start and one for each typestate. A rule says that each
+next typestate is possible and that nothing else can come next:
+
+\ToolOutput{generated/ctl-placeorder-rules.tex}
+
+These rules hold of a system exactly when it is bisimilar to the protocol, and no CTL can say more
+(Chapter~\ref{ch:faithful}). Projected onto one role, the same protocol is that role's typestate API,
+the contract its code is written against (Chapter~\ref{ch:projection}).
+
+\section{Layer 3: requirements in CTL, and two front ends}\label{sec:layer-requirements}
+
+A specification is now a protocol and formulas over its atoms: \texttt{(on M)}, \texttt{stop},
+\texttt{(secret)} and \texttt{(identified receiver)}. Every atom is something that can be observed
+on the wire. So the formula the model checker decides over every reachable state also judges a log
+from production, which is a single path. Here is one formula with three claims in it. Every order
+is answered before the session ends, no receipt comes without a charge, and a receipt can actually
+happen:
+
+\begin{lstlisting}[language=Lisp]
+(and
+  (always (implies (on CreateOrder)
+            (allUntil (not stop) (or (on Receipt) (on PaymentDeclined) (on SoldOut)))))
+  (precedes (on Charge) (on Receipt))
+  (possibly (on Receipt)))
+\end{lstlisting}
+
+The first claim is liveness, an \textsf{allUntil}. The second is safety, a negated
+\textsf{someUntil}. The third rules out a vacuous pass. All three are untils, and each requirement
+of a project stands proved, tested, \texttt{sorry} or failing, computed rather than typed in
+(Chapter~\ref{ch:lists}).
+
+Most teams will not write CTL. They write requirements in prose, and LeanFM compiles two kinds of
+prose to the same CTL, going by the sentence pattern alone. In OpenSpec, a scenario's
+\textsf{WHEN}~T \dots{} \textsf{THEN}~R becomes \texttt{(leadsTo (on T) (on R))}, a feature. A
+\textsf{THEN} that says \textsf{NOT} or never becomes a guarantee written with weak implication. In
+EARS, \textsf{WHEN} is a feature and \textsf{IF} is a guarantee, so the author picks the
+implication without having to know CTL. A deadline, a count or an exception stays \texttt{sorry},
+with the reason. Chapter~\ref{ch:specs} decides both kinds over a protocol and judges them as a game
+between the system and its environment.
+
+\section{Layer 4: transports label the edges}\label{sec:layer-transport}
+
+A deployment places each role on an island and a machine, and gives it interfaces: HTTP, HTTPS, a
+queue, a local call. It adds no message. All it does is label the protocol's edges with the
+conditions each link brings: duplicated, rejected, timed out, hostile, readable. A protocol can also
+say which roles demand TLS, which tells each step whether its receiver has been verified. A secret
+is a field whose name ends in \texttt{\_secr}. Security then comes down to two guarantees over the
+same small model: never send a secret to an unverified receiver, and never send a secret readable
+across the network. A call between roles on one machine passes both automatically.
+
+LeanFM implements the first guarantee today, and the second is proposed. Chapter~\ref{ch:transports}
+runs both on PlaceOrder deployed with a Bank reached over plain HTTP and a ledger fed by a queue. It
+finds four places where the current tools disagree with the rules, and each becomes a proposed
+requirement.
+
+\section{Layer 5: actors below the protocol}\label{sec:layer-actors}
+
+Layers 1 to 4 cover everything observable from outside: order, branching, transport and who can
+read what. That model stays small however much data flows through it. What is left is what each
+role \emph{holds}, such as stock, balances and ledgers, and what one message does to it. TLA+ is the
+usual tool for this layer. LeanFM keeps TLA+'s core, a system as an initial state and a next-state
+relation with refinement as implication, and changes where each piece comes from.
+
+The steps are derived, not written: one for each message a role's projection receives or sends, and
+one for each condition the deployment's links add. The developer writes only the handlers. The
+requirements are the ones Layer 3 already compiled, so a scenario in prose becomes a proof
+obligation on the handlers. Each property says how far its evidence goes. It is \emph{decided} over
+the protocol's finite model, \emph{searched} over a bounded instance as TLC does, or \emph{proved}
+for every size and value in Lean. Chapter~\ref{ch:bottom} carries one handler over from TLA+, and
+Chapter~\ref{ch:actors} shows the three levels on the Bank of PlaceOrder.
+
+\section{Why Lean}\label{sec:layers-lean}
+
+Each layer asks for something Lean already has. Structures hold the message values. A total
+function decides CTL and can be proved correct against its meaning. Inductive relations are the
+steps, and tactics such as \texttt{omega} and \texttt{simp} close routine obligations.
+Well-founded recursion gives ranking functions, and \texttt{sorry} marks what is not shown yet,
+exactly as a requirement stands \texttt{sorry}. With Lean, \emph{proved by the checker} and
+\emph{proved by hand} end up as the same kind of kernel-checked theorem. The boundary between them
+is where a fixpoint stops being iterated and starts being proved by induction.

@@ -550,17 +550,21 @@ LeanFM, the tool this book describes, checks every step, so nothing the LLM writ
 trusted. The LLM reaches LeanFM through the Model Context Protocol (Part~\ref{part:mcp}) and
 asks it the questions this book asks.
 
-The book has four parts. Part~\ref{part:language} is the protocol language of
-LeanFM: global types, their projection onto each role, and the where clauses that
-tie messages to the data that implements them. Part~\ref{part:ctl} turns a
-protocol into claims, shows that nothing is lost, takes it construct by construct,
-and shows how to check it in time close to linear. Part~\ref{part:lists} puts that to
-work: a project's requirements are an actual list, and so is each implementation, and
-every entry of both becomes claims or says plainly that it does not yet, the way
-\texttt{sorry} does in Lean. Part~\ref{part:mcp} is the
-LeanFM server: an agent such as Claude connects to it over the Model Context
-Protocol and asks every question in this book, with the answers shown as they
-arrive.
+The book argues one idea in five layers over one kernel, and Chapter~\ref{ch:layers} gives it
+whole before the parts take it apart. CTL is the kernel. Part~\ref{part:language} is the protocol
+language of LeanFM: global types, their projection onto each role, and the where clauses that tie
+messages to the values they carry. Part~\ref{part:ctl} turns a protocol into claims, shows that
+nothing is lost, takes it construct by construct, and shows how to check it in time close to
+linear. Part~\ref{part:lists} puts that to work: a project's requirements and each implementation
+are lists whose entries become claims or say plainly that they do not yet, and OpenSpec and EARS
+compile to the same claims.
+
+Part~\ref{part:transport} adds how messages travel, over HTTP, TLS, queues or local calls, as labels
+on the protocol's edges, so security questions stay as small as the protocol.
+Part~\ref{part:below} goes below the protocol, to what each role holds: the layer TLA+ is usually
+used for, checked here against the same claims by bounded search and by proof in Lean.
+Part~\ref{part:mcp} is the LeanFM server: an agent such as Claude connects to it over the Model
+Context Protocol and asks every question in this book, with the answers shown as they arrive.
 
 Every listing, diagram, table and answer in this book comes from LeanFM, through
 the same functions its tools call; the generator, \texttt{book/lean/CtlBookExample.lean},
@@ -575,15 +579,14 @@ against the claim checker on broken copies of real protocols. The source is publ
 \tableofcontents
 
 \mainmatter
+\include{chapters/layers}
 \include{chapters/start}
 \include{chapters/walkthrough}
-\include{chapters/specs}
 
 \part{The Protocol Language}\label{part:language}
 \include{chapters/global-types}
 \include{chapters/projection}
 \include{chapters/where-clauses}
-\include{chapters/oauth-example}
 
 \part{From Protocols to Claims}\label{part:ctl}
 \include{chapters/checker-model}
@@ -591,9 +594,17 @@ against the claim checker on broken copies of real protocols. The source is publ
 \include{chapters/constructs}
 \include{chapters/deciding}
 
-\part{Requirements and Implementations}\label{part:lists}
+\part{Requirements in CTL}\label{part:lists}
 \include{chapters/requirement-lists}
+\include{chapters/specs}
+
+\part{Transports and Deployment}\label{part:transport}
+\include{chapters/transports}
+\include{chapters/oauth-example}
+
+\part{Below the Protocol}\label{part:below}
 \include{chapters/bottom-layer}
+\include{chapters/actors}
 
 \part{The LeanFM MCP Server}\label{part:mcp}
 \include{chapters/mcp-tools}

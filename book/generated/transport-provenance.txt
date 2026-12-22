@@ -1,0 +1,7 @@
+prompt: let's explicitly handle http, tls, and queues. when these are all declared, we should be able to easily do security analysis. mainly: never send a secret to an unidentified peer, and never send secrets as plaintext across the network. when we get down into internal API calls, secrets are fine to pass around when on one machine.
+question: Where does each message of PlaceOrderDeployed travel, with what conditions, and does the card number ever reach an unverified role or cross a readable link?
+eventSource: examples/deployment/PlaceOrderDeployed.leanfm (protocol PlaceOrderDeployed and deployment Production)
+reducer: session_deployment (links and conditions), session_ctl (identity and secret atoms), session_review
+unit: links (distinct sender and receiver pairs); verdicts with their paths
+boundary: one session of PlaceOrderDeployed; no message lost, no role crashed
+generator: book/lean/TransportChapterExample.lean

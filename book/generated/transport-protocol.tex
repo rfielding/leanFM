@@ -1,0 +1,22 @@
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\small,breaklines=true]
+-- from examples/deployment/PlaceOrderDeployed.leanfm
+protocol PlaceOrderDeployed (Client, Shop tls, Bank, Ledger) {
+  o: CreateOrder from Client to Shop route "POST /orders";
+  q: Quote from Shop to Client cause o status 201;
+  p: Pay from Client to Shop cause q route "POST /pay";
+  c: Charge from Shop to Bank cause p;
+  d: Charged from Bank to Shop cause c;
+  Record from Shop to Ledger cause d;
+  Receipt from Shop to Client cause p status 200;
+}
+
+-- The Bank outside, reached over plain HTTP; the Shop at the edge behind HTTPS; the Ledger on
+-- another machine of the same island, fed by a queue.
+deployment Production of PlaceOrderDeployed {
+  outside { Client; Bank { ingress api : ingressHttp; } }
+  island us {
+    machine m1 { Shop { ingress web : ingressHttps; } }
+    machine m2 { Ledger { internal q : queue; } }
+  }
+}
+\end{lstlisting}

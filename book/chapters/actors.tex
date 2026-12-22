@@ -1,0 +1,274 @@
+\chapter{Actors, State and Proof}\label{ch:actors}
+
+The layers above the protocol cover everything observable from outside: which messages come in which
+order, where they branch, how they travel and who can read them. That model stays small however
+much data flows through it, because it never opens a value. What is left is what each role
+\emph{holds} and what one message does to it. This is the layer TLA+ is usually used for, and
+Chapter~\ref{ch:bottom} carried one handler over from TLA+ to Lean. This chapter makes a stronger
+claim: the layer can be checked against the same CTL as the protocol, at three stated levels of
+evidence. The last of those levels, proof, does not grow with the state space.
+
+TLA+ gets its core right. A system is an initial state and a next-state relation, a property is a
+temporal formula about its behaviours, and refinement is implication. LeanFM keeps all of that and
+changes where each piece comes from. The steps come from the protocol and the deployment. The
+properties come from the requirements already written. The evidence comes from search where search
+suffices and from proof where it does not.
+
+The example is the Bank of PlaceOrder, written by hand in
+\texttt{book/examples/ActorShop.lean}, which \texttt{make check} elaborates. That file is the shape a
+generator is meant to produce.
+
+\section{The world below PlaceOrder}\label{sec:actors-world}
+
+The Bank's state is the list of orders it has debited and the money it has taken. The world is that
+state and the messages in flight. The Shop's side is reduced to one function, the price it quotes.
+In the protocol a \texttt{where} clause, \texttt{c.amount = p.amount}, says the Shop charges what was
+paid, and below the protocol that clause becomes this function.
+
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize]
+-- from book/examples/ActorShop.lean
+/-- The Shop's quoted price for an order. A `where c.amount = p.amount` clause in the protocol
+becomes this: the Shop only ever charges what it quoted. -/
+def price (order : Nat) : Nat := 10 * order + 5
+
+/-- A message in flight between the Shop and the Bank. -/
+inductive Msg where
+  | charge (order amount : Nat)
+  | charged (order : Nat)
+deriving DecidableEq, Repr
+
+/-- The Bank's state: the orders it has debited, and the money it has taken. -/
+structure Bank where
+  debited : List Nat
+  total : Nat
+deriving DecidableEq, Repr
+
+/-- Everything below the protocol: the Bank's state and the network. -/
+structure World where
+  bank : Bank
+  inflight : List Msg
+deriving DecidableEq, Repr
+
+def init : World := { bank := { debited := [], total := 0 }, inflight := [] }
+\end{lstlisting}
+
+\section{The handler}\label{sec:actors-handler}
+
+The developer writes one function per message a role receives: from the role's state and the value
+that arrived, to the role's new state. Here are two handlers for Charge. The naive one trusts that
+each Charge arrives once. The idempotent one remembers which orders it has debited.
+
+\begin{lstlisting}[language=Lean,basicstyle=\ttfamily\footnotesize]
+-- from book/examples/ActorShop.lean
+/-- The handler a developer writes: what one Charge does to the Bank. Idempotent, so a Charge
+delivered twice debits once. -/
+def Bank.onCharge (b : Bank) (order amount : Nat) : Bank :=
+  if order ∈ b.debited then b
+  else { debited := order :: b.debited, total := b.total + amount }
+
+/-- The handler someone writes first: it trusts that each Charge arrives once. -/
+def Bank.onChargeNaive (b : Bank) (order amount : Nat) : Bank :=
+  { debited := order :: b.debited, total := b.total + amount }
+\end{lstlisting}
+
+Nothing in the protocol tells these two apart. Both receive Charge and answer Charged, in the order
+PlaceOrder allows, so every CTL requirement over messages holds of both. They differ only in what
+the Bank holds, and that is exactly the layer this chapter is about.
+
+\section{Steps come from the protocol and the deployment}\label{sec:actors-steps}
+
+A step of the world is either something the protocol says a role does, or something the deployment
+says a link can do to a message. The Shop sends Charge, and the Bank receives it: those two steps
+come from PlaceOrder's projections onto the Shop and the Bank, and the receive step calls the
+handler. The Shop to Bank link carries the conditions \texttt{duplicate}, \texttt{reject},
+\texttt{close}, \texttt{timeout} and \texttt{hostile} (Chapter~\ref{ch:transports}). Of these,
+duplicate becomes a step that copies a message in flight, and losing one becomes a step that drops
+it.
+
+\begin{lstlisting}[language=Lean,basicstyle=\ttfamily\footnotesize]
+-- from book/examples/ActorShop.lean
+/-- The steps of the world. `send` and `receive` come from the protocol (one per message);
+`duplicate` and `lose` come from the deployment (one per condition its link carries). -/
+inductive Step (handler : Bank → Nat → Nat → Bank) : World → World → Prop where
+  | send (w : World) (order : Nat) :
+      Step handler w { w with inflight := .charge order (price order) :: w.inflight }
+  | receive (w : World) (order amount : Nat) (h : Msg.charge order amount ∈ w.inflight) :
+      Step handler w { bank := handler w.bank order amount,
+                       inflight := .charged order :: w.inflight.erase (.charge order amount) }
+  | duplicate (w : World) (m : Msg) (h : m ∈ w.inflight) :
+      Step handler w { w with inflight := m :: w.inflight }
+  | lose (w : World) (m : Msg) (h : m ∈ w.inflight) :
+      Step handler w { w with inflight := w.inflight.erase m }
+\end{lstlisting}
+
+In TLA+ these disjuncts of \texttt{Next} are written by hand, the failure model included, and
+nothing ties them to the protocol the team drew. Here every send and receive step is one of the
+protocol's messages, so the actors refine the protocol by construction. Every environment step is
+one of the deployment's conditions, so the failure model is the one the deployment states. Choosing
+which conditions to allow is the same choice \texttt{session\_ctl} offers with
+\texttt{allowing: ["(lost Charge)"]}.
+
+\section{One invariant, three levels of evidence}\label{sec:actors-evidence}
+
+The requirement is the one a customer would state: never charge twice for one order, and charge
+exactly what was quoted. It cannot be observed from the order of messages alone, since a duplicate
+Charge looks like any other, so it is an invariant of the world:
+
+\begin{lstlisting}[language=Lean,basicstyle=\ttfamily\footnotesize]
+-- from book/examples/ActorShop.lean
+/-- Never charge twice, and charge exactly what was quoted: each order is debited at most once, and
+the money taken is the sum of the debited orders' prices. -/
+def Inv (w : World) : Prop :=
+  w.bank.debited.Nodup ∧
+  w.bank.total = (w.bank.debited.map price).sum ∧
+  ∀ order amount, Msg.charge order amount ∈ w.inflight → amount = price order
+\end{lstlisting}
+
+The first level is \emph{decided}. Everything this invariant needs from the protocol, such as
+\texttt{(precedes (on Charge) (on Receipt))}, is decided over PlaceOrder's ten typestates in
+Chapter~\ref{ch:layers}. The second level is \emph{searched}: every world reachable in a few steps
+with two orders, as TLC explores a specification at fixed constants. The search finds the naive
+Bank charging order 1 twice, after the Shop sends a Charge, the link duplicates it and the Bank
+receives both copies. It finds nothing for the idempotent Bank, which makes that handler tested,
+and not proved.
+
+\begin{lstlisting}[language=Lean,basicstyle=\ttfamily\footnotesize]
+-- from book/examples/ActorShop.lean
+/-- A bounded search: every world reachable in `depth` steps with orders 1 and 2, as TLC would
+explore it at fixed constants. Each step a function of the world: the same four kinds as `Step`. -/
+def successors (handler : Bank → Nat → Nat → Bank) (w : World) : List World :=
+  let sends := [1, 2].map fun o => { w with inflight := .charge o (price o) :: w.inflight }
+  let receives := w.inflight.filterMap fun
+    | .charge o a => some { bank := handler w.bank o a,
+                            inflight := .charged o :: w.inflight.erase (.charge o a) }
+    | _ => none
+  let dups := w.inflight.map fun m => { w with inflight := m :: w.inflight }
+  let losses := w.inflight.map fun m => { w with inflight := w.inflight.erase m }
+  sends ++ receives ++ dups ++ losses
+
+def reach (handler : Bank → Nat → Nat → Bank) : Nat → List World
+  | 0 => [init]
+  | n + 1 => let ws := reach handler n; ws ++ ws.flatMap (successors handler)
+
+/-- The first world within `depth` steps that breaks the invariant, if any. -/
+def counterexample (handler : Bank → Nat → Nat → Bank) (depth : Nat) : Option World :=
+  (reach handler depth).find? (fun w => !inv w)
+
+-- The naive Bank: a Charge duplicated in flight is debited twice, found in four steps.
+#guard (counterexample Bank.onChargeNaive 4).isSome
+-- The idempotent Bank: nothing found within four steps (tested, not proved).
+#guard (counterexample Bank.onCharge 4).isNone
+\end{lstlisting}
+
+The third level is \emph{proved}. The invariant holds at the start, and every step keeps it. Doing
+\texttt{cases} on the step leaves one goal per kind of step, and each goal is a short argument about
+one handler and one message. Induction over any number of steps then covers every reachable world:
+any number of orders, any prices, any number of duplicates and losses.
+
+\begin{lstlisting}[language=Lean,basicstyle=\ttfamily\footnotesize]
+-- from book/examples/ActorShop.lean
+theorem inv_init : Inv init := by
+  simp [Inv, init]
+
+/-- One case per step. Each case is a short argument about one handler and one message. -/
+theorem inv_step {w w' : World} (hw : Inv w) (s : Step Bank.onCharge w w') : Inv w' := by
+  obtain ⟨hnd, htot, hamt⟩ := hw
+  cases s with
+  | send order =>
+    refine ⟨hnd, htot, ?_⟩
+    intro o a hm
+    simp only [List.mem_cons, Msg.charge.injEq] at hm
+    rcases hm with ⟨rfl, rfl⟩ | hm
+    · rfl
+    · exact hamt o a hm
+  | receive order amount h =>
+    have hp : amount = price order := hamt order amount h
+    unfold Bank.onCharge
+    split
+    · refine ⟨hnd, htot, ?_⟩
+      intro o a hm
+      simp only [List.mem_cons, reduceCtorEq, false_or] at hm
+      exact hamt o a (mem_erase_of_mem hm)
+    · rename_i hnot
+      refine ⟨List.nodup_cons.mpr ⟨hnot, hnd⟩, ?_, ?_⟩
+      · simp [htot, hp, Nat.add_comm]
+      · intro o a hm
+        simp only [List.mem_cons, reduceCtorEq, false_or] at hm
+        exact hamt o a (mem_erase_of_mem hm)
+  | duplicate m h =>
+    refine ⟨hnd, htot, ?_⟩
+    intro o a hm
+    simp only [List.mem_cons] at hm
+    rcases hm with rfl | hm
+    · exact hamt o a h
+    · exact hamt o a hm
+  | lose m h =>
+    exact ⟨hnd, htot, fun o a hm => hamt o a (mem_erase_of_mem hm)⟩
+
+/-- Every reachable world keeps the invariant: induction over any number of steps. -/
+inductive Reachable : World → Prop where
+  | init : Reachable init
+  | step {w w'} : Reachable w → Step Bank.onCharge w w' → Reachable w'
+
+theorem never_charged_twice {w : World} (r : Reachable w) : Inv w := by
+  induction r with
+  | init => exact inv_init
+  | step _ s ih => exact inv_step ih s
+\end{lstlisting}
+
+\noindent The theorem depends on no axiom beyond Lean's standard ones.
+
+\section{Why the proof does not explode}\label{sec:actors-cost}
+
+The search grows as the product of everything that varies: the Bank's states, the orderings of
+messages in flight, the number of orders and their values. Doubling the depth or adding an order
+multiplies it. The proof grows with the specification: one goal per invariant and per kind of step.
+A new order, a larger price or another duplicate adds no goal, since the goals are about the step
+relation and not about any state it reaches. This is the reason to move from TLC to proof once the
+constants stop being small.
+
+Liveness has the same shape. \textsf{allUntil} is a least fixpoint (Section~\ref{sec:layer-ctl}).
+A model checker computes it by iterating until nothing changes, and a proof shows it with a ranking
+function: a measure that every fair step decreases until the goal holds. They are the same fact,
+reached from opposite ends, so a requirement can stay the same CTL formula while its evidence moves
+from searched to proved.
+
+\section{Against TLA+}\label{sec:actors-tla}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{.25\textwidth}p{.3\textwidth}p{.37\textwidth}@{}}
+\toprule
+Job & In TLA+ & In LeanFM \\
+\midrule
+Interaction design & not a concept & protocol, diagram, projections \\
+Next-state relation & written by hand & from the projections (proposed) \\
+Matches the protocol? & by review, or a refinement proof & by construction \\
+Failure model & written by hand for each spec & from the deployment's link conditions \\
+Requirements in prose & a separate document & OpenSpec and EARS, the same CTL \\
+``Possibly'' & not expressible (linear time) & \textsf{possibly}, so the two implications \\
+Data & untyped sets & Lean structures, shared with the code \\
+Evidence & TLC at fixed constants; TLAPS rarely & decided, searched or proved, stated per requirement \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+This is not yet a measured claim, but it is already being tested at scale.
+Section~\ref{sec:tla-corpus} describes the TLA+ project's examples written in Lean. LeanFM's own
+search reproduces TLC's count of distinct states on every one of their models. The proofs beside
+them cover every value of the constants that TLC checks only at the values a configuration fixes.
+What would settle the claim is a side-by-side port of one well-known specification, such as the
+PaxosKV project in this repository. It would report, for each property, the level of evidence
+reached and the lines written, beside the TLA+ specification and the largest constants TLC can
+handle.
+
+\section{What moved into the requirements}\label{sec:actors-requirements}
+
+The observable part of this chapter is now the proposed clause \texttt{selfhost.actors.generated}.
+LeanFM reports, for each requirement, the level its evidence has reached. The steps are one per
+projected message and one per link condition. An invariant yields one obligation per step, each
+proved, \texttt{sorry} or failing. A searched requirement is never reported proved. The machinery
+nobody observes, the generated \texttt{Step} relation, the handler signature and the generated goal
+file, is the planned decision \texttt{actors-generated} in \texttt{SessionImplementation.lean}, with
+\texttt{ActorShop.lean} as the shape it is to produce. The book's own organization into five layers
+is the implemented clause \texttt{selfhost.book.layers}.

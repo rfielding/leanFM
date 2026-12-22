@@ -2,23 +2,26 @@
 
 # LeanFM
 
-**A programming language whose programs are protocols.**
+**A programming language whose programs are protocols, checked in CTL, and proved in Lean where
+checking runs out.**
 
-[Read the book (PDF)](book/main.pdf) · [Dark PDF](book/main-dark.pdf) ·
-[The book in brief](#the-book-in-brief) · [Install](#install) · [Run](#run-it) ·
-[Claude Desktop](#leanfm-in-claude-desktop) · [Videos](#videos)
+Read the book, *Requirements Logic*: [dark PDF](book/main-dark.pdf) · [light PDF](book/main.pdf).
+Each project here has its own book as well:
+[GoServer](projects/GoServer/book/main-dark.pdf) ·
+[PaxosKV](projects/PaxosKV/book/main-dark.pdf) ·
+[IslandUploads](projects/IslandUploads/book/main-dark.pdf) ·
+[Maqam](projects/Maqam/book/main-dark.pdf).
 
-A protocol names the roles in a conversation, the messages between them and their order, who
-decides at each choice, what is assumed about decisions nobody else can see, and what the system
-promises. Everything else in a LeanFM project is generated from the protocol or checked against
-it: the diagrams people read, the requirements and implementation mapping reviewed in git, the
-interfaces, the code each role is written on, and the verdicts on what the running system logs.
+[Five layers](#five-layers-one-kernel) · [Install](#install) · [Run](#run-it) ·
+[Claude Desktop](#leanfm-in-claude-desktop) · [Videos](#videos) · [Projects](#projects-in-this-repository)
 
-Most LeanFM is written by an LLM. You say in ordinary words what the software must do; the model
-writes the protocol; LeanFM checks it and shows what it means, as diagrams, obligations, witnesses
-and counterexamples. You push back, the protocol changes, the pictures change with it, and only
-then is code written. The model learns the language from LeanFM itself: its server speaks the
-Model Context Protocol and hands any agent that connects the language reference and the tools.
+CTL is the kernel. Everything else in LeanFM compiles to it or is checked against it. A protocol
+names the roles in a conversation, the structured messages they exchange, and the order they come
+in, and that protocol is a set of CTL formulas. Two front ends sit on top of the kernel.
+Requirements written in OpenSpec and EARS say *what* must happen. Actors written in the style of
+TLA+ say *how* it happens. Where the model checker runs out of states, Lean proofs take over.
+This README is the short version. The book's first chapter, *Five Layers, One Kernel*, is the
+long one, and its parts follow the same five layers.
 
 > **Features need strong implication. Security guarantees need weak implication.**
 >
@@ -32,65 +35,268 @@ Model Context Protocol and hands any agent that connects the language reference 
 > The difference is `possibly`: some future reaches `a`. LTL speaks only of every path and cannot say
 > that, so requirements need CTL.
 
+---
+
+## Five layers, one kernel
+
+```
+   OpenSpec ──► EARS                     Actors (TLA+-style handlers)
+   what must happen                      how it happens
+          │                                     │ one proof goal per action
+          ▼                                     ▼
+   ┌──────────────────────────────────────────────────────────────┐
+   │  CTL over the protocol's edges: leadsTo · weaklyImplies ·    │
+   │  precedes … all made of two untils (EU, AU)                  │
+   └──────────────────────────────────────────────────────────────┘
+          ▲                                     ▲
+   protocol: roles, structured messages,  deployment: HTTP, TLS,
+   cause, choice, where                   queues, local calls
+```
+
+Each layer uses only what the layers below it set up.
+
+### 1. CTL, from two untils
+
+A model is a set of states and the possible next steps from each. A state that stops repeats
+itself forever, so every path goes on. Each temporal operator pairs a quantifier with a path
+operator: on *some* path or on *every* path. Only three of them are needed: `someNext`, and the two
+untils `someUntil` (EU) and `allUntil` (AU). Over a finite list of next states, "every" is `and` and
+"some" is `or`. The two untils are the same recursive definition with a different reducer.
+Everything else is one line:
+
+```lean
+def possibly   p := someUntil tt p          -- EF
+def inevitably p := allUntil  tt p          -- AF
+def always     p := neg (possibly (neg p))  -- AG
+def stronglyImplies a b := possibly a ∧ always (a → b)
+def weaklyImplies   a b := always (a → b)
+```
+
+`allUntil` is a *least* fixpoint, so `b` really has to arrive. A path that loops forever in `a`
+never counts. Liveness comes from that one fact, and it comes back in layer 5, where a least
+fixpoint turns into an induction. With a retry loop, `possibly Ack` holds but `inevitably Ack`
+does not. Being able to say both, and to tell them apart, is the reason for a branching logic.
+
+**In depth:** [`book/examples/CtlTiny.lean`](book/examples/CtlTiny.lean) is the whole of CTL in a
+page of plain Lean, with `#guard`s that `make check` runs. In the book: *CTL, a Logic of the
+Future*, and *Deciding It*, which evaluates CTL over a hash-consed DAG in O(distinct subformulas ×
+model).
+
+### 2. The language: putting structured messages in order
+
+A protocol declares two things. Its **values** are ordinary Lean `structure`s. Its **order** says
+who sends which value to whom, and why. The checker decides order without looking inside values.
+Fields matter only through `where` clauses, which sit on edges. That split between control and
+data keeps layers 2 to 4 finite, and in layer 5 it becomes the boundary between checking and
+proof.
+
+```lean
+structure Pay where
+  amount : Nat
+  card_secr : String       -- a field ending in _secr is a secret, never logged
+
+protocol PlaceOrder (Client, Shop, Bank) {
+  o: CreateOrder from Client to Shop route "POST /orders";
+  choice {
+    q: Quote from Shop to Client cause o status 201;
+    p: Pay from Client to Shop cause q where p.amount = q.price;
+    c: Charge from Shop to Bank cause p where c.amount = p.amount;
+    choice {
+      d: Charged from Bank to Shop cause c;
+      Receipt from Shop to Client cause d status 200;
+    } or {
+      x: Declined from Bank to Shop cause c;
+      PaymentDeclined from Shop to Client cause x status 402;
+    }
+  } or {
+    SoldOut from Shop to Client cause o status 409;
+  }
+}
+```
+
+| Construct | Ordering | In CTL |
+|---|---|---|
+| `;` | sequence | one next state (allNext) |
+| `cause o` | happens-before: sent because `o` arrived | `precedes` |
+| `choice … or …` | a branch the sender picks | each branch *possible* (someNext) |
+| `where p.amount = q.price` | a constraint on the values | a guard on the edge: data, not control |
+| `route`, `status` | how the message maps onto HTTP | the shape of the call |
+
+![PlaceOrder as LeanFM draws it](book/generated/ctl-placeorder-dark.svg)
+
+Each message label names one typestate, and `(on M)` holds in the state just after `M` arrives.
+`session_ctl` with `faithful: "rules"` turns PlaceOrder into 11 CTL rules: one for the start, and one
+per typestate. Each rule says that every next typestate is possible and that nothing else can
+happen. For example, `(transition Charge Charged Declined)` and `(final Receipt)`. These rules
+hold exactly when a system is bisimilar to the protocol. Projecting the protocol onto one role
+gives that role's typestate API, the contract its code is written against.
+
+![PlaceOrder's typestates](book/generated/ctl-placeorder-ts-dark.svg)
+
+**In depth:** the book's Part I (*Global Types*, *Projection and Well-Formedness*, *Where Clauses,
+Identity and Logs*) and Part II (*Faithful CTL*, *Construct by Construct*).
+[`examples/sessions/`](examples/sessions) has the protocols used there.
+
+### 3. Specifying software structure in CTL
+
+With layers 1 and 2 in place, a specification is a protocol plus CTL formulas over its atoms
+(`on M`, `stop`, `secret`). Every atom is something you can observe on the wire, so the same
+formula that the model checker proves also judges a production log, because a log is one path.
+
+```lisp
+(and
+  ; every order is answered before the session ends
+  (always (implies (on CreateOrder)
+            (allUntil (not stop) (or (on Receipt) (on PaymentDeclined) (on SoldOut)))))
+  ; no receipt without a charge
+  (precedes (on Charge) (on Receipt))
+  ; and a receipt can actually happen
+  (possibly (on Receipt)))
+```
+
+`session_ctl` proves this over all 10 reachable states of PlaceOrder. Each requirement in a project
+has one of four statuses: **proved**, **tested**, **sorry** (nothing shows it yet) or **failing**.
+The status is computed, never typed in.
+
+**The OpenSpec and EARS front end.** Teams write requirements in prose, and LeanFM compiles them
+to the same CTL. The translation goes by sentence pattern alone, and no model judges anything:
+
+| Source | Pattern | CTL | Kind |
+|---|---|---|---|
+| OpenSpec | WHEN `T` … THEN `R` | `(leadsTo (on T) (on R))` | feature |
+| OpenSpec | THEN … NOT / never `R` | `(weaklyImplies (on T) (never (on R)))` | guarantee |
+| EARS | WHEN `T` THE SYSTEM SHALL `R` | `(leadsTo (on T) (on R))` | feature |
+| EARS | IF `T` THEN THE SYSTEM SHALL `R` | `(weaklyImplies (on T) (inevitably (on R)))` | guarantee |
+| EARS | … SHALL NOT `R` | `(weaklyImplies (on T) (never (on R)))` | prohibition |
+| either | a deadline, a count, "unless", "only if" | none | stays sorry, with the reason |
+
+`openspec_check` with `ears` writes each OpenSpec area out as EARS, and each criterion reads back to
+its scenario's formula. Choosing WHEN or IF is choosing strong or weak implication, so the person
+writing requirements makes the `possibly` decision without having to know CTL. If a WHEN trigger
+can never happen, the scenario is reported as vacuous rather than passing quietly. With
+`system: [roles]`, the criteria are also judged as a game: sets of criteria that no strategy for
+those roles can satisfy come back as conflict cores.
+
+**In depth:** the book's Part III (*Requirements and Implementations*, *Kiro and OpenSpec,
+checked*), and the [OpenSpec](video/openspec) and [Kiro](video/kiro) videos.
+
+### 4. Transports: HTTP, TLS, queues and local calls
+
+A `deployment` places each role on an island and a machine, and gives each role interfaces:
+`ingress` (anyone can reach it), `peering` (any island), `internal` (the same island) or `local`
+(the same machine). Each interface has a kind: `call`, `queue`, `stream`, `http`, `api`,
+`ingressHttp`, `ingressHttps` or `datagram`. A deployment adds no messages. It only **labels the
+edges** of the protocol's model, so security analysis stays as small as the protocol.
+
+```lean
+protocol PlaceOrderDeployed (Client, Shop tls, Bank, Ledger) { ... }
+
+deployment Production of PlaceOrderDeployed {
+  outside { Client; Bank { ingress api : ingressHttp; } }
+  island us {
+    machine m1 { Shop { ingress web : ingressHttps; } }
+    machine m2 { Ledger { internal q : queue; } }
+  }
+}
+```
+
+`session_deployment` works out what each link adds: `duplicate`, `reject`, `close`, `timeout`,
+`hostile` for ingress, and `readable` for plain HTTP. In the role list, `Shop tls` says every
+connection to the Shop is TLS, and `Shop mtls` says the Shop verifies its callers too. Two rules
+cover secrets. Both are security guarantees, so both are written with `never`, which a system that
+sends no secret passes:
+
+```lisp
+; never send a secret to a receiver its sender has not verified   (implemented)
+(never (and (secret) (not (identified receiver))))
+; never send a secret readable across the network                 (proposed)
+(never (and (secret) (onNet) (not (sealed))))
+```
+
+A call between roles on the same machine passes both rules automatically, because `onNet` is
+false and the receiver is local. That is why secrets can move freely between internal APIs on one
+host. Server TLS verifies the server to the client, never the client to the server, so the
+direction of a link matters.
+
+Running both rules on PlaceOrder with its transports declared
+([`examples/deployment/PlaceOrderDeployed.leanfm`](examples/deployment/PlaceOrderDeployed.leanfm))
+turns up four places where today's tools and the rules disagree. Each is now a proposed clause in
+[`SelfHosting.lean`](LeanFM/LLMGenerated/SelfHosting.lean):
+
+- `selfhost.transport.reply`: Pay names `cause q`, so it counts as a reply to Quote, and the
+  identity rule fails at Pay even though the Client connects to a TLS Shop. A message with its own
+  route should open its own connection.
+- `selfhost.transport.declarations-agree`: declaring `Bank tls` makes the identity rule pass, but
+  the deployment still reaches the Bank over plain `ingressHttp` and is accepted. The two texts
+  should be checked against each other.
+- `selfhost.transport.plaintext`: the card number crosses the readable Shop to Bank link, and
+  `session_review` still answers clean. The `onNet` and `sealed` atoms would join those two facts.
+- `selfhost.transport.machine-boundary` and `selfhost.transport.queue-broker`: the Shop to Ledger
+  queue runs from machine m1 to m2 and adds no conditions. Same island is not same machine, and a
+  queue between machines is a third party, the broker.
+
+**In depth:** *Transports and Deployment* (Part IV of the book), whose every verdict and path is
+generated by `book/lean/TransportChapterExample.lean`, and *Worked Example: Signing In over HTTP*.
+
+### 5. Actors with state: replacing TLA+
+
+Layers 1 to 4 cover everything you can observe from outside: order, branching, transport, and who
+can read what. That part of the model stays small however much data flows through it. What is
+left is what the actors *hold*, such as stock, balances and ledgers. TLA+ is the usual tool for
+this layer. LeanFM keeps what TLA+ gets right, a system as an initial state plus a next-state
+relation with refinement as implication, and changes where each piece comes from:
+
+- **The next-state relation is generated, not written.** Each typestate transition in each role's
+  projection becomes one action. You write only the *handler*, a Lean function from local state
+  and a message to a new state and the message to send. `where` clauses become the handler's
+  preconditions. The actors therefore refine the protocol by construction, and everything proved
+  in layers 3 and 4 still holds.
+- **The failure model is generated from the deployment.** Each link condition (lost, duplicated,
+  timed out, crashed) becomes an environment action, and you choose which ones to allow, as
+  `session_ctl allowing: ["(lost Charge)"]` already does.
+- **The goals are the requirements someone already wrote.** The OpenSpec scenarios and EARS
+  criteria from layer 3 become proof obligations on the handlers: one Lean goal per invariant per
+  action, each one proved, sorry or failing. In TLA+, the prose and the spec are separate
+  documents.
+- **Every property says how far its evidence goes.** *Decided* means checked exhaustively on the
+  finite protocol skeleton. *Searched* means checked on bounded instances, which is what TLC does.
+  *Proved* means a Lean theorem that holds for every size and every value.
+
+The proofs avoid enumerating states. An invariant is proved by induction over actions:
+`Inv init`, and `Inv w → Step w w' → Inv w'`, with one case per action. The amount of work grows
+with the length of the spec, not with the product of actor states, message interleavings and
+data values. Liveness is proved with a ranking function: a measure that every fair step decreases.
+That is `allUntil`'s least fixpoint from layer 1, reached by induction instead of by iteration.
+
+This is already being tested at scale. [`examples/tla`](examples/tla) translates the TLA+ project's
+examples into Lean. `make tla-examples` reruns each TLC model with LeanFM's `explore` and requires
+it to reach exactly the distinct states TLC reports, or to break the same property TLC breaks.
+`TlaExamples/Proofs/` then proves properties for *every* value of a constant that TLC checks only
+at the values a config fixes ([HOWTO.md](examples/tla/HOWTO.md) indexes them by construct). What
+would settle the argument is a side-by-side port of PaxosKV, comparing lines written and evidence
+reached against the TLA+ spec and the largest constants TLC can handle.
+
+**In depth:** Part V of the book. *Below the Protocol: TLA+ vs Lean* writes one move of N-player Go
+in both. *Actors, State and Proof* shows the three levels of evidence on the Bank of PlaceOrder,
+written in [`book/examples/ActorShop.lean`](book/examples/ActorShop.lean): a bounded search finds a
+naive Bank charging twice when the link duplicates a Charge, and a proof shows the idempotent Bank
+never does, for any number of orders. The proposed clause is `selfhost.actors.generated`. See also
+the [PaxosKV book](projects/PaxosKV/book/main-dark.pdf).
+
+### Why Lean
+
+Every layer above needs something Lean already has: structures for message values, a total
+function that decides CTL and can be proved correct against its semantics, indexed types for
+typestates, inductive step relations, `omega` and `simp` for routine proof obligations,
+well-founded recursion for ranking functions, and `sorry` for "not shown yet". With Lean, "proved
+by the checker" and "proved by hand" end up as the same kind of kernel-checked theorem.
+
 ![Two real GoServer games at once: four people on 11×11, three on 9×9](book/assets/readme/goserver-games.png)
 
 *Two games of N-player Go running on one server: four people on an 11×11 board, three on a
 9×9, each a real browser. LeanFM reads the traffic they make, untangles it into sessions using
 nothing but the protocol, and proves what the protocol promises
 ([video](video/goserver/leanfm-goserver-live.mp4)).*
-
----
-
-## The book in brief
-
-<img src="book/figures/cover-cage.svg" alt="The book's cover: two guinea pigs in a cage watched by an Arduino and a webcam, beside charts of what they measure" width="640">
-
-The [book](book/main.pdf) ([dark copy](book/main-dark.pdf)), *Requirements Logic*, is
-the reference for what LeanFM is and does. Requirements Logic is a Temporal Lean: protocols (session
-types: who sends what to whom) together with claims about what may and must happen next (CTL). Its
-central result: a protocol is exactly a set of CTL formulas, one per state the conversation can be in, and a system satisfies those
-formulas if and only if it behaves like the protocol. Every listing, graph, table, verdict and MCP
-answer in it is generated by LeanFM itself (`book/lean/CtlBookExample.lean`, `book/lean/RequirementListsExample.lean`
-and the other `*Example.lean` files) through the functions its tools call, so the book cannot drift
-from the code.
-
-**Part I, the protocol language.**
-- *Global Types*: roles, messages, causes, choices, loops, bounded loops, `parallel`, `accept` and
-  `include`, on a request with two answers (`GET /images`: 200 or 404) and a three-party purchase.
-- *Projection and Well-Formedness*: each role's local type, and the two ways a protocol cannot be
-  played (a race, and a role that cannot tell which branch was taken).
-- *Where Clauses, Identity and Logs*: conditions on data; sessions derived from causes and marks
-  (`Fresh`, `Link`); GoServer's games and seats as sessions that fork and join; `prev` and `cause`
-  on the wire.
-
-**Part II, from session types to CTL.**
-- *CTL over a Conversation*: CTL as two steps and four recursive rules (`allUntil`, `someUntil`,
-  `allUnless`, `someUnless`), everything else defined from them in one line; the states a session
-  type implies, with the atoms `on M` and `stop`; and bisimulation.
-- *Faithful CTL*: typestates as bisimulation classes, a characteristic formula for each, and the
-  theorem that the faithful rules hold exactly when the system is bisimilar to the protocol, which
-  no CTL can improve on.
-- *Construct by Construct*: what each construct costs in typestates and lookahead, hidden counters,
-  `parallel` as a product, and the linear walk with its proof. Formulas appear both as indented
-  s-expressions and read out as indented English.
-- *Deciding It*: faithfulness as one bisimulation check; CTL evaluated over a hash-consed DAG in
-  O(distinct subformulas × model); the functions that name the shapes specifications repeat
-  (`outcomes`, `follows`, `leadsTo`, `precedes`, `stronglyImplies`), written infix as `a EU b`.
-
-**Part III, requirements and implementations.** One small shop (`examples/orders`) from a list of
-requirements, each converting to CTL or marked `sorry` and counted, to an implementation that
-gives evidence per requirement. *Where it runs* places the roles in a `deployment` (islands,
-machines, interfaces) and derives which links cross a hostile network or a partition. Status is
-computed, never typed in, and LeanFM's own lists are checked the same way.
-
-**Part IV, the LeanFM MCP server.**
-- *Asking LeanFM*: connecting a client, the tools, and real request/answer pairs for
-  `session_check`, `session_ctl` (formulas, suggestions, faithful rules), `session_next`,
-  `check_ctl`, `session_conform` and `session_openapi`, and how to raise a limit for one call.
-- *Case Studies*: GoServer, IslandUploads (where hidden state lives, and how `prev` removes it), and
-  LeanFM's own protocol.
-
-The appendix is a reference for the protocol text, the formula syntax and the tool arguments.
 
 ---
 

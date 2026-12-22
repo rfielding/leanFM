@@ -1,0 +1,176 @@
+\chapter{Transports and Deployment}\label{ch:transports}
+
+A protocol says who sends which value, and in what order. It does not say how the value travels:
+over HTTP or HTTPS, through a queue, or as a call inside one process. Those choices decide who can
+read a message on the way and who can pretend to be its receiver. So they decide security, and
+they belong in the model. This chapter adds them without enlarging the model. A deployment labels
+the protocol's edges, and a security rule is one more CTL formula over the same few states.
+
+Two rules carry most of the weight. \emph{Never send a secret to a receiver that has not been
+verified.} \emph{Never send a secret readable across the network.} Between roles on one machine a
+secret may move freely, because it never reaches a network. LeanFM implements the first rule today,
+and the second is proposed. Running both on one example turns up four places where today's tools and
+the rules disagree. Each is recorded below as a proposed requirement, with the parts no client
+observes kept in the implementation mapping.
+
+\section{PlaceOrder, deployed}\label{sec:transport-example}
+
+The example is PlaceOrder from Chapter~\ref{ch:global} with two changes: the Shop records each sale
+in a Ledger, and the transports are declared. In the role list, \texttt{Shop tls} says that every
+connection to the Shop is TLS. In the deployment, the Client and the Bank are outside, the Bank is
+reached over plain HTTP, the Shop sits behind HTTPS on machine \texttt{m1}, and the Ledger is fed by
+a queue on machine \texttt{m2}. The card number is a field named \texttt{card\_secr}, and that name
+is the only mark a secret needs.
+
+\input{generated/transport-protocol.tex}
+
+\texttt{session\_deployment} checks the placement against the protocol, and works out each link,
+the interface it arrives on and the conditions that interface adds. A reply travels back over the
+link of the request it answers, so Quote and Receipt share the Client's HTTPS link to the Shop.
+
+\ToolOutput{generated/transport-placed.tex}
+
+\begin{center}
+\footnotesize
+\input{generated/transport-links.tex}
+\end{center}
+
+\begin{figure}[ht]
+\centering
+\AccessibleFigure{Deployment of PlaceOrderDeployed. Outside: Client; and Bank with ingress api of kind ingressHttp. Island us: machine m1 holds Shop with ingress web of kind ingressHttps; machine m2 holds Ledger with internal q of kind queue. Link 1 from Client to Shop and link 2 back carry CreateOrder and Pay and Quote and Receipt through the web interface of Shop. Links 3 and 4 between Shop and Bank carry Charge and Charged through the api interface of Bank and are marked readable. Link 5 from Shop to Ledger carries Record through the queue and adds nothing.}{\ThemedDiagram{width=.95\textwidth}{transport-deployment}}
+\caption{PlaceOrderDeployed's deployment, as \texttt{session\_deployment} draws it.}
+\label{fig:transport-deployment}
+\end{figure}
+
+The deployment adds no message and no state. PlaceOrderDeployed has the same typestates with or
+without it, so every question below is decided over that one small graph.
+
+\section{What each transport says}\label{sec:transport-kinds}
+
+For a message from S to R, a transport answers three questions. Does the message leave the machine?
+Can anyone on the way read it? Has S verified that R is who it claims to be, and has R verified S?
+The table gives the answers each kind should give. The conditions column is what
+\texttt{session\_deployment} reports today. The other columns are the facts the two rules need.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{.22\textwidth}p{.1\textwidth}p{.15\textwidth}p{.2\textwidth}p{.22\textwidth}@{}}
+\toprule
+Kind & On the network & Readable on the way & Verified & Conditions today \\
+\midrule
+\texttt{call}, one machine & no & no & both, by the host & none \\
+\texttt{queue}, one machine & no & no & both, by the host & duplicate, per-key order \\
+\texttt{http}, \texttt{ingressHttp} & yes & yes & neither & readable, hostile at ingress \\
+\texttt{ingressHttps} & yes & no & the server, by its certificate & hostile \\
+mutual TLS & yes & no & both & none \\
+\texttt{queue} across machines & yes, two hops & unless both hops use TLS & the broker only & duplicate, reorder \\
+\texttt{datagram} & yes & yes & neither & lost, duplicate, reorder \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Direction matters. Server TLS tells the client who the server is and tells the server nothing about
+the client. A reply travels on the connection its request opened, so a secret in a reply goes to a
+role verified only if that role demanded TLS of its callers, or proved who it is earlier in the
+session.
+
+\section{Rule 2: never to an unverified receiver}\label{sec:transport-identity}
+
+LeanFM already reads who has verified whom from the protocol (clause \texttt{selfhost.session.tls}).
+A role written \texttt{Shop tls} demands TLS of every connection to it, so whoever connects has
+verified the Shop. A role written \texttt{Shop mtls} verifies whoever connects as well. The atom
+\texttt{(identified receiver)} holds just after a message whose sender has verified its receiver.
+The rule is a security guarantee, so it is written as a \textsf{never}, which a protocol that sends
+no secret passes:
+
+\begin{lstlisting}[language=Lisp]
+(never (and (secret) (not (identified receiver))))
+\end{lstlisting}
+
+\ToolOutput{generated/transport-identity.tex}
+
+The Client connects to a Shop that demands TLS, yet the rule fails at Pay. The reason is the reply
+rule. Pay names \texttt{cause q}, and Quote went from the Shop to the Client, so Pay counts as a
+reply to Quote and is taken to travel on a connection the Shop opened, where nobody verified
+anybody. But Pay names its own route, \texttt{POST /pay}. Over HTTP it is a new request from the
+Client to the Shop, on a connection the Client opens. Removing the cause, and nothing else, moves the
+failure on:
+
+\ToolOutput{generated/transport-own-connection.tex}
+
+Now the rule fails where it should: Charge carries the card number to the Bank, and the Bank demands
+nothing. Declaring the Bank \texttt{tls} in the protocol makes the rule pass:
+
+\ToolOutput{generated/transport-both-tls.tex}
+
+The deployment still reaches the Bank over plain \texttt{ingressHttp}, and it is still accepted:
+
+\ToolOutput{generated/transport-both-tls-placed.tex}
+
+Two texts now say how the Bank is reached, and they disagree. The protocol says TLS, so the identity
+rule believes it. The deployment says plain HTTP, so the link is readable. Each check believes the
+text it reads and never sees the other.
+
+\section{Rule 1: never readable across the network}\label{sec:transport-plaintext}
+
+The second rule needs two facts per step that only the deployment knows. \texttt{(onNet)} holds just
+after a message whose sender and receiver run on different machines. \texttt{(sealed)} holds just
+after one whose every hop is encrypted. The guarantee, with weak implication again:
+
+\begin{lstlisting}[language=Lisp]
+(never (and (secret) (onNet) (not (sealed))))
+\end{lstlisting}
+
+A secret sent between roles on one machine passes, whatever interface it uses, because
+\texttt{(onNet)} is false. That is how internal calls may pass secrets around without a special
+case. Neither atom exists yet. The pieces they would be made from do exist: the card number does
+reach the Bank,
+
+\ToolOutput{generated/transport-to-bank.tex}
+
+\noindent and the deployment marks that link \texttt{readable}. Nothing joins the two facts, so a
+review of the protocol and its deployment finds nothing:
+
+\ToolOutput{generated/transport-review.tex}
+
+\section{Machines, islands and queues}\label{sec:transport-queues}
+
+An \texttt{internal} interface is reachable from the whole island, and an island has many machines.
+So the Shop to Ledger queue, from \texttt{m1} to \texttt{m2}, crosses a network. The table of links
+above reports no conditions for it. Same island is not same machine, and a link between machines
+through an interface without TLS should be readable.
+
+A queue between machines is also three parties, not two: the sender, a broker that holds the message
+at rest, and the receiver. For the secret questions, the hop into the broker is a send to the
+broker. Then the \texttt{secret} atom and \texttt{check\_protocol}'s attacker model both see the
+broker. A secret may cross such a queue in three ways: keep the queue on one machine; use TLS on
+both hops and declare the broker trusted, so that the trust is written down and can be reviewed; or
+seal the field end to end and have \texttt{check\_protocol} find the key kept. The broker is never a
+message of the protocol, so the projections and the other verdicts do not change.
+
+\section{What moved into the requirements}\label{sec:transport-requirements}
+
+The argument above produced five rules. Each is observable, since a log shows which link a message
+took and what it carried, so each is now a proposed clause in LeanFM's own requirements,
+\texttt{SelfHosting.lean}:
+
+\begin{itemize}
+\item \texttt{selfhost.transport.plaintext}: the atoms \texttt{(onNet)} and \texttt{(sealed)}, and
+  the guarantee above, run by \texttt{session\_review} whenever a text has a deployment and a
+  \texttt{\_secr} field.
+\item \texttt{selfhost.transport.declarations-agree}: a role declared \texttt{tls} but reached over a
+  plain kind, or behind \texttt{ingressHttps} but not declared \texttt{tls}, is a finding.
+\item \texttt{selfhost.transport.reply}: a message with its own route opens its own connection,
+  whatever its cause.
+\item \texttt{selfhost.transport.machine-boundary}: a link between two machines without TLS is
+  readable, internal ones included.
+\item \texttt{selfhost.transport.queue-broker}: a queue between machines is two hops through a
+  broker, for the secret questions only.
+\end{itemize}
+
+How these rules are computed is invisible to any client: a labelling of each step from its link, a
+comparison of two maps, a change to the function from a step to its connection. That plan sits in
+the implementation mapping as the decision \texttt{transport-security} in
+\texttt{SessionImplementation.lean}, marked planned. When the clauses are built, the outputs in this
+chapter are regenerated by \texttt{book/lean/TransportChapterExample.lean}. The review above then
+reports findings instead of \texttt{clean}, and the chapter changes with it.

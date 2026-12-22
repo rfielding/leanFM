@@ -1,0 +1,11 @@
+\begin{tabular}{@{}p{.16\textwidth}p{.19\textwidth}p{.29\textwidth}p{.28\textwidth}@{}}
+\toprule
+Link & Messages & Interface & Conditions it adds \\
+\midrule
+Client $\to$ Shop & CreateOrder, Pay & \texttt{us.Shop.ingress.web} & duplicate, reject, close, timeout, hostile \\
+Shop $\to$ Client & Quote, Receipt & \texttt{us.Shop.ingress.web} & duplicate, reject, close, timeout, hostile \\
+Shop $\to$ Bank & Charge & \texttt{outside.Bank.ingress.api} & duplicate, reject, close, timeout, hostile, readable \\
+Bank $\to$ Shop & Charged & \texttt{outside.Bank.ingress.api} & duplicate, reject, close, timeout, hostile, readable \\
+Shop $\to$ Ledger & Record & \texttt{us.Ledger.internal.q} & none \\
+\bottomrule
+\end{tabular}
