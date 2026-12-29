@@ -101,7 +101,10 @@ def _root_.LeanFM.Session.StateGraph.draft (graph : StateGraph) (name : String) 
       (if n.breach then [("breach", Json.bool true)] else []) ++
       -- who has verified whom (selfhost.session.tls): the atom identified holds after it
       (let who := (if n.verifiedReceiver then ["receiver"] else []) ++ (if n.verifiedSender then ["sender"] else [])
-       if who.isEmpty || n.isAct then [] else [("identified", Json.arr (who.map Json.str).toArray)]))
+       if who.isEmpty || n.isAct then [] else [("identified", Json.arr (who.map Json.str).toArray)]) ++
+      -- what the deployment says of its link (selfhost.transport.plaintext): the atoms onNet and sealed
+      (let ls := (if n.onNet then ["onNet"] else []) ++ (if n.sealed then ["sealed"] else [])
+       if ls.isEmpty || n.isAct then [] else [("link", Json.arr (ls.map Json.str).toArray)]))
   Json.mkObj [("id", Json.str name), ("states", Json.arr (graph.states.map Json.str).toArray),
     ("initial", "s0"), ("terminals", Json.arr (graph.terminals.map Json.str).toArray),
     ("transitions", Json.arr (graph.edges.map transition).toArray)]

@@ -8,7 +8,7 @@ Db -> Api (Reserved, Recorded, OutOfStock)
 Api -> Client (Quote, Receipt, PaymentDeclined, SoldOut)
     us.Api.ingress.https (replies); adds duplicate, reject, close, timeout, hostile
 Api -> Bank (Charge)
-    eu.Bank.peering.api; adds duplicate, reject, close, timeout, partition
+    eu.Bank.peering.api; adds duplicate, reject, close, timeout, partition, readable
 Bank -> Api (Charged, Declined)
-    eu.Bank.peering.api (replies); adds duplicate, reject, close, timeout, partition
+    eu.Bank.peering.api (replies); adds duplicate, reject, close, timeout, partition, readable
 \end{lstlisting}

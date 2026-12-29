@@ -874,7 +874,7 @@ BINARY = {"implies", "stronglyImplies", "ifEver", "leadsTo", "precedes", "weakly
           "EU", "AU", "EW", "AW"}
 REFUSED = {"at", "where", "claimed", "crashed", "lost", "down", "secret", "knowsThat", "fairly",
            "stronglyFairly", "can", "permitted", "forbidden", "obliged", "derives", "field",
-           "predicate", "derived", "knows", "identified"}
+           "predicate", "derived", "knows", "identified", "onNet", "sealed"}
 
 
 def refuse_op(op):
@@ -1526,7 +1526,7 @@ def refusals():
     text = "protocol P (A, B) { q: Ask from A to B; Answer from B to A cause q; }"
     out = []
     for f, word in [("(knowsThat A (on Ask))", "knowsThat"), ('{"secret": {}}', "secret"),
-                    ("(identified receiver)", "identified"),
+                    ("(identified receiver)", "identified"), ("(onNet)", "onNet"),
                     ("(at s0)", "at"), ("(after Ask)", "after")]:
         try:
             check_text(text, f)

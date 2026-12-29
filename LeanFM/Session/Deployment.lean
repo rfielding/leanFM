@@ -36,6 +36,16 @@ structure Link where
   conditions : List String := []
   /-- why the link is refused, or a note on a reply or an unrestricted link -/
   why : String := ""
+  /-- the kind of the interface, when the receiver declares one -/
+  kind : Option String := none
+  /-- the sender and receiver run on different machines (selfhost.transport.plaintext) -/
+  onNet : Bool := false
+  /-- every hop is encrypted: the interface's kind is TLS -/
+  sealed : Bool := false
+  /-- a queue between machines rests at a broker named after the interface (selfhost.transport.queue-broker) -/
+  broker : Option String := none
+  /-- it carries replies, over the link its receiver opened -/
+  reply : Bool := false
 
 /-- A placed role: its path of groups and its interfaces. -/
 structure Placement where
@@ -49,6 +59,9 @@ structure Report where
   links : List Link
   /-- (the role an issue is about, the issue) -/
   issues : List (String × String)
+  /-- where the protocol's tls and mtls and the deployment's interface kinds disagree, (role, what)
+  (selfhost.transport.declarations-agree) -/
+  disagreements : List (String × String) := []
 
 /-- One message of a protocol: sender, receiver, label, its id and the id it names as cause. -/
 structure Msg where
@@ -57,10 +70,12 @@ structure Msg where
   label : String
   id : Option String
   cause : Option String
+  /-- a route of its own: a new request, never a reply (selfhost.transport.reply) -/
+  route : Option String := none
 
 /-- Every message of a protocol, includes inlined. -/
 partial def messages : Global String → List Msg
-  | .msg i k => ⟨i.src, i.dst, i.label, i.id, i.cause⟩ :: messages k
+  | .msg i k => ⟨i.src, i.dst, i.label, i.id, i.cause, i.route⟩ :: messages k
   | .act _ _ k => messages k
   | .choice bs k | .par bs k | .join _ bs k => bs.flatMap messages ++ messages k
   | .loop _ b => messages b
@@ -68,8 +83,10 @@ partial def messages : Global String → List Msg
   | .var _ | .done => []
 
 /-- Whether a message answers its receiver: its cause chain (at most 64 links) reaches a message
-from its receiver to its sender, the rule the sequence diagram dashes replies by. -/
+from its receiver to its sender, the rule the sequence diagram dashes replies by. A message with a
+route of its own is a new request, whatever its cause (selfhost.transport.reply). -/
 def isReply (ms : List Msg) (m : Msg) : Bool := Id.run do
+  if m.route.isSome then return false
   let mut c := m.cause
   for _ in [0:64] do
     match c.bind fun x => ms.find? (·.id == some x) with
@@ -100,6 +117,21 @@ def placeWord : Place → String
   | .world => "world" | .outside => "outside" | .island => "island" | .datacenter => "datacenter"
   | .machine => "machine" | .replicated => "replicated" | .sharded => "sharded"
 
+/-- The machine a role runs on, as the names down to its innermost machine group. A role outside,
+or in no machine, is a machine of its own: nothing else shares it (selfhost.transport.plaintext). -/
+def machineOf (p : Placement) : List String :=
+  if p.path.any (·.2 == .outside) then ["outside", p.role] else
+  match (p.path.zipIdx.filter (·.1.2 == .machine)).getLast? with
+  | some (_, k) => (p.path.take (k + 1)).map (·.1)
+  | none => ["no machine", p.role]
+
+/-- A kind is TLS when it is ingressHttps or refines it. -/
+def _root_.LeanFM.Session.IfaceKind.tls (k : IfaceKind) : Bool := k.name == "ingressHttps" || k.lineage.contains "ingressHttps"
+
+/-- A kind is a queue when it is queue or topic or refines one: it holds messages at a broker. -/
+def _root_.LeanFM.Session.IfaceKind.brokered (k : IfaceKind) : Bool :=
+  ["queue", "topic"].contains k.name || k.lineage.any (["queue", "topic"].contains ·)
+
 /-- Why an interface's scope refuses a sender. -/
 def refusal (dst : Placed String) (name : String) : String :=
   match (dst.iface.map (·.scope) : Option Scope) with
@@ -111,7 +143,8 @@ def refusal (dst : Placed String) (name : String) : String :=
   | _ => s!"{name} is not reachable"
 
 /-- Check a deployment against the roles and global type of the protocol it places. -/
-def check (d : DeploymentDef) (roles : List String) (g : Global String) : Report := Id.run do
+def check (d : DeploymentDef) (roles : List String) (g : Global String)
+    (transport : List (String × String) := []) : Report := Id.run do
   let t : Topology String := { world := d.world }
   let ps := d.world.flatMap (actorsOf [])
   let mut issues : Array (String × String) := #[]
@@ -128,17 +161,23 @@ def check (d : DeploymentDef) (roles : List String) (g : Global String) : Report
   -- calls first: a link that is not all replies goes to an interface of its receiver
   for (s, dst, labels, _) in ps'.filter (fun (_, _, _, r) => !r) do
     match ps.find? (·.role == s), ps.find? (·.role == dst) with
-    | some _, some q =>
+    | some sp, some q =>
+      -- a link between machines without TLS is readable, internal ones included (selfhost.transport.machine-boundary)
+      let onNet := machineOf sp != machineOf q
+      let withNet (cs : List String) (sealed : Bool) : List String :=
+        if onNet && !sealed && !cs.contains "readable" then cs ++ ["readable"] else cs
       if q.ifaces.isEmpty then
         let c := t.channel s ⟨dst, q.path, none⟩
-        links := links.push { src := s, dst, labels, conditions := (c.conditions.map (·.name)).eraseDups,
-                              why := s!"{dst} declares no interface, so it is unrestricted" }
+        links := links.push { src := s, dst, labels, conditions := withNet (c.conditions.map (·.name)).eraseDups false,
+                              why := s!"{dst} declares no interface, so it is unrestricted", onNet }
       else
         let cands : List (Placed String) := q.ifaces.map fun i => ⟨dst, q.path, some i⟩
         match cands.find? (t.reachable s ·) with
         | some p =>
-          links := links.push { src := s, dst, labels, via := some p.implicitName,
-                                conditions := ((t.channel s p).conditions.map (·.name)).eraseDups }
+          let k := (p.iface.map (·.kind)).getD IfaceKind.call
+          links := links.push { src := s, dst, labels, via := some p.implicitName, kind := some k.name, onNet, sealed := k.tls,
+                                conditions := withNet ((t.channel s p).conditions.map (·.name)).eraseDups k.tls,
+                                broker := if onNet && k.brokered then some (p.implicitName ++ ".broker") else none }
         | none =>
           let why := "; ".intercalate (cands.map fun p => refusal p p.implicitName)
           links := links.push { src := s, dst, labels, reachable := false, why }
@@ -150,12 +189,34 @@ def check (d : DeploymentDef) (roles : List String) (g : Global String) : Report
     match calls.find? (fun l => l.src == dst && l.dst == s) with
     | some c =>
       let note := s!"replies to {dst} over the link {dst} opened" ++ (if c.reachable then "" else s!", which is refused: {c.why}")
-      links := links.push { c with src := s, dst := dst, labels := labels, why := note }
+      links := links.push { c with src := s, dst := dst, labels := labels, why := note, reply := true }
     | none => pure ()
   -- in the order the protocol first uses each pair
   let order := ps'.map fun (s, d, _, _) => (s, d)
   let ordered := order.filterMap fun (s, d) => links.find? fun l => l.src == s && l.dst == d
-  return { placements := ps, links := ordered, issues := issues.toList }
+  -- the protocol's tls against the deployment's kinds (selfhost.transport.declarations-agree)
+  let mut disagree : Array (String × String) := #[]
+  for l in calls.filter (·.reachable) do
+    let via := (l.via.map fun v => s!"{v} of kind {l.kind.getD "?"}").getD "no declared interface"
+    match transport.lookup l.dst with
+    | some w =>
+      if !l.sealed then
+        disagree := disagree.push (l.dst, s!"the protocol declares {l.dst} {w}, but {l.src} reaches it through {via}, which has no TLS: give {l.dst} an ingressHttps interface, or drop {w}")
+    | none =>
+      if l.sealed && !(disagree.any (·.1 == l.dst)) then
+        disagree := disagree.push (l.dst, s!"{l.dst} is reached through {via}, which is TLS, but the protocol does not declare {l.dst} tls, so (identified receiver) never holds for messages to it: write {l.dst} tls in the role list")
+  return { placements := ps, links := ordered, issues := issues.toList, disagreements := disagree.toList }
+
+/-- The TLS the roles demand, kept only where the deployment agrees: a role is dropped when some link
+into it has no TLS, so identified is never taken from the protocol when the deployment contradicts it
+(selfhost.transport.declarations-agree). -/
+def effectiveTransport (transport : List (String × String)) (r : Report) : List (String × String) :=
+  transport.filter fun (role, _) => r.links.all fun l => l.reply || l.dst != role || l.sealed
+
+/-- (onNet, sealed) of the link from `src` to `dst`; none when the deployment has no such link. -/
+def facts (r : Report) (src dst : String) : Option (Bool × Bool) :=
+  (r.links.find? (fun l => l.src == src && l.dst == dst)).map fun l => (l.onNet, l.sealed)
+
 
 /-! ## The view -/
 
@@ -291,6 +352,29 @@ def ofText (text : String) (name : Option String := none) :
   let ctx : Text.Ctx := { defs := defs.take i, rename := [], roles := p.roles, path := p.name, inside := [p.name] }
   let (g, _) ← (Text.build ctx p.body).run 0
   return (d, p.roles, g)
+
+/-- The TLS the roles of protocol `name` demand, as its role list writes them (selfhost.session.tls). -/
+def ofTextTransport (text name : String) : List (String × String) :=
+  match Text.readText text with
+  | .ok (defs, _) => ((defs.find? (·.name == name)).map (·.transport)).getD []
+  | .error _ => []
+
+/-- The text's last deployment of the protocol `name`, when it declares one and it reads. -/
+def ofTextFor (text name : String) : Option (DeploymentDef × List String × Global String) :=
+  match Text.readText text with
+  | .ok (_, st) => match (st.deployments.toList.filter (·.protocolName == name)).getLast? with
+    | some d => (ofText text (some d.name)).toOption
+    | none => none
+  | .error _ => none
+
+/-- A protocol's global type under the deployment of it its text declares, when there is one: the
+TLS kept where the deployment agrees, and every message marked with its link's facts. -/
+def apply (text name : String) (transport : List (String × String)) (g : Global String) : Global String :=
+  match ofTextFor text name with
+  | some (d, roles, g0) =>
+    let r := check d roles g0 transport
+    (g.withTransport (effectiveTransport transport r)).withLinks (facts r)
+  | none => g
 
 end Deployment
 end LeanFM.Session

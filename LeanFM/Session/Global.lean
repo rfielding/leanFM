@@ -80,6 +80,11 @@ structure Interaction (R : Type) where
   verifiedReceiver : Bool := false
   /-- the receiver has verified the sender's identity on that connection (selfhost.session.tls) -/
   verifiedSender : Bool := false
+  /-- its sender and receiver run on different machines, by the text's deployment
+  (selfhost.transport.plaintext): set by Global.withLinks -/
+  onNet : Bool := false
+  /-- every hop of its link is encrypted, by the deployment's interface kinds -/
+  sealed : Bool := false
   deriving Repr
 
 inductive Global (R : Type) where
@@ -637,14 +642,15 @@ partial def idEnds : Global String → List (String × String × String)
 
 /-- Each message marked with who has verified whom, from the TLS each role demands (`tls` or
 `mtls`; none when it is not listed). A message travels on a connection its sender opens to its
-receiver, except a reply: one whose cause names a message from its receiver to its sender travels
-back on that message's connection. On a connection the opener has verified the acceptor when the
+receiver, except a reply: one whose cause names a message from its receiver to its sender, and
+that names no route of its own, travels back on that message's connection. A message with a route is
+a new request on a connection its sender opens, whatever its cause (selfhost.transport.reply). On a connection the opener has verified the acceptor when the
 acceptor demands tls or mtls, and the acceptor has verified the opener when it demands mtls. -/
 partial def withTransport (transport : List (String × String)) (g : Global String) : Global String :=
   let ends := idEnds g
   let demands (r : String) : String := (transport.lookup r).getD ""
   let mark (i : Interaction String) : Interaction String :=
-    let reply : Bool := match i.cause with
+    let reply : Bool := i.route.isNone && match i.cause with
       | some c => match ends.find? (·.1 == c) with
         | some (_, a, b) => a == i.dst && b == i.src
         | none => false
@@ -666,7 +672,27 @@ partial def withTransport (transport : List (String × String)) (g : Global Stri
     | .sessions b k => .sessions (go b) (go k)
     | .box n b k => .box n (go b) (go k)
     | other => other
-  if transport.isEmpty then g else go g
+  go g
+
+/-- Each message marked with what a deployment says of its link: `facts src dst` is (onNet, sealed)
+for the link from `src` to `dst`, none when the deployment has no such link (selfhost.transport.plaintext).
+A link on one machine is verified both ways, by the host that runs both roles. Changes no message,
+order or state. -/
+partial def withLinks (facts : String → String → Option (Bool × Bool)) : Global String → Global String
+  | .msg i k =>
+    let i' := match facts i.src i.dst with
+      | some (n, s) => if n then { i with onNet := true, sealed := s }
+          else { i with onNet := false, sealed := s, verifiedReceiver := true, verifiedSender := true }
+      | none => i
+    .msg i' (withLinks facts k)
+  | .act r l k => .act r l (withLinks facts k)
+  | .choice bs k => .choice (bs.map (withLinks facts)) (withLinks facts k)
+  | .par bs k => .par (bs.map (withLinks facts)) (withLinks facts k)
+  | .join n bs k => .join n (bs.map (withLinks facts)) (withLinks facts k)
+  | .loop n b => .loop n (withLinks facts b)
+  | .sessions b k => .sessions (withLinks facts b) (withLinks facts k)
+  | .box n b k => .box n (withLinks facts b) (withLinks facts k)
+  | other => other
 
 end Global
 end LeanFM.Session

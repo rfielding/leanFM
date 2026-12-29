@@ -413,6 +413,10 @@ structure NextStep where
   the atom identified, never compared -/
   verifiedReceiver : Bool := false
   verifiedSender : Bool := false
+  /-- what the deployment says of its link (selfhost.transport.plaintext): shown to the logic as the
+  atoms onNet and sealed, never compared -/
+  onNet : Bool := false
+  sealed : Bool := false
   deriving Repr, Inhabited
 
 /-- Steps are equal by what a run must do (label, roles, act, cause); the group backpointer is left out,
@@ -422,7 +426,7 @@ instance : BEq NextStep where
 
 /-- The steps a protocol state allows next, with causes resolved through the run's bindings. -/
 partial def nextOf (bind : List (String × String)) (fuel : Nat := 32) : Global String → List NextStep
-  | .msg i _ => [{ label := i.label, src := i.src, dst := i.dst, cause := i.cause.bind (fun y => bind.lookup y), group := i.group, breach := i.breach, verifiedReceiver := i.verifiedReceiver, verifiedSender := i.verifiedSender }]
+  | .msg i _ => [{ label := i.label, src := i.src, dst := i.dst, cause := i.cause.bind (fun y => bind.lookup y), group := i.group, breach := i.breach, verifiedReceiver := i.verifiedReceiver, verifiedSender := i.verifiedSender, onNet := i.onNet, sealed := i.sealed }]
   | .act r l _ => [{ label := l, src := r, dst := r, isAct := true }]
   | .choice bs k => bs.flatMap (nextOf bind fuel) ++ (if bs.any nullable then nextOf bind fuel k else [])
   | .par bs k => bs.flatMap (nextOf bind fuel) ++ (if bs.all nullable then nextOf bind fuel k else [])

@@ -1,4 +1,8 @@
 \begin{lstlisting}[language={},basicstyle=\ttfamily\small,breaklines=true]
-clean
-PlaceOrderDeployed: no findings (structure, HTTP from 2 routed requests, liveness, roles)
+findings
+PlaceOrderDeployed: 2 findings (structure, HTTP from 2 routed requests, liveness, roles, deployment Production and its secrets)
+1. [secret] a secret goes to a receiver its sender has not verified, counterexample: CreateOrder -> Quote -> Pay -> Charge
+   try: declare the receiver tls (or mtls) and reach it through an ingressHttps interface, or send the secret on no such step
+2. [secret] a secret crosses the network readable, counterexample: CreateOrder -> Quote -> Pay -> Charge: Charge (card_secr) from Shop to Bank through outside.Bank.ingress.api (ingressHttp)
+   try: reach the receiver through a TLS kind (ingressHttps), or run both roles on one machine
 \end{lstlisting}

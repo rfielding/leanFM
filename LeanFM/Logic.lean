@@ -172,6 +172,10 @@ inductive Formula where
   /-- the step just taken was a message whose sender has verified its receiver (`receiver`), or whose
   receiver has verified its sender (`sender`), by the TLS the roles demand (selfhost.session.tls) -/
   | identified (which : String)
+  /-- the step just taken crossed the network (`onNet`: its sender and receiver run on different
+  machines, outside counting as its own), or travelled encrypted on every hop (`sealed`), by the
+  deployment the protocol's text gives (selfhost.transport.plaintext) -/
+  | link (which : String)
   | not (f : Formula)
   | and (fs : List Formula)
   | or (fs : List Formula)
@@ -271,6 +275,7 @@ partial def toJson : Formula → Json
   | secret a b f => Json.mkObj [("secret", Json.mkObj ((a.toList.map (("from", Json.str ·))) ++ (b.toList.map (("to", Json.str ·))) ++ (f.toList.map (("field", Json.str ·)))))]
   | whereAtom c => Json.mkObj [("where", Json.str c)]
   | identified w => Json.mkObj [("identified", Json.str w)]
+  | link w => Json.str w
   | not f => Json.mkObj [("not", toJson f)]
   | and fs => Json.mkObj [("and", Json.arr (fs.map toJson).toArray)]
   | or fs => Json.mkObj [("or", Json.arr (fs.map toJson).toArray)]
@@ -301,7 +306,7 @@ partial def toJson : Formula → Json
   | fairly st ms f => Json.mkObj [(if st then "stronglyFairly" else "fairly", Json.mkObj [("messages", Json.arr (ms.map Json.str).toArray), ("formula", toJson f)])]
 
 def isAtomic : Formula → Bool
-  | tt | ff | atState _ | after _ | terminal | field .. | predicate _ | derived _ | unsupported _ | knows .. | claimed _ | cut .. | secret .. | whereAtom _ | identified _ => true
+  | tt | ff | atState _ | after _ | terminal | field .. | predicate _ | derived _ | unsupported _ | knows .. | claimed _ | cut .. | secret .. | whereAtom _ | identified _ | link _ => true
   | _ => false
 
 mutual
@@ -329,6 +334,8 @@ partial def reading : Formula → String
   | whereAtom c => "the message just delivered keeps " ++ c
   | identified w => if w == "sender" then "the message just delivered came from a sender its receiver has verified"
       else "the message just delivered went to a receiver its sender has verified"
+  | link w => if w == "onNet" then "the message just delivered crossed the network between two machines"
+      else "the message just delivered was encrypted on every hop"
   | not f => "it is not the case that " ++ paren f
   | and fs => " and ".intercalate (fs.map paren)
   | or fs => " or ".intercalate (fs.map paren)
@@ -389,6 +396,7 @@ partial def symbols : Formula → String
       (if a.isNone && b.isNone then "" else " " ++ a.getD "" ++ "→" ++ b.getD "")
   | whereAtom c => "where(" ++ c ++ ")"
   | identified w => "identified(" ++ w ++ ")"
+  | link w => w
   | not f => "¬" ++ symbolsArg f
   | and fs => " ∧ ".intercalate (fs.map symbolsArg)
   | or fs => " ∨ ".intercalate (fs.map symbolsArg)
@@ -733,7 +741,7 @@ def treeSize (d : Dag) (cap : Nat) : Nat := Id.run do
 /-- A name as the s-expression reader reads it: bare when it is a plain run, quoted otherwise. -/
 def nameText (s : String) : String :=
   let plain := !s.isEmpty && s.toList.all (fun c => c.isAlphanum || "_.:/@$-".toList.contains c)
-    && !["stop", "start", "true", "false", "violated"].contains s
+    && !["stop", "start", "true", "false", "violated", "onNet", "sealed"].contains s
   if plain then s else "\"" ++ (s.replace "\\" "\\\\" |>.replace "\"" "\\\"") ++ "\""
 
 /-- The atoms' retired names, refused naming their replacements (selfhost.mcp.logic.on). -/
@@ -755,6 +763,7 @@ def atomText : Formula → String
       (f.map (" field " ++ nameText ·)).getD "" ++ ")"
   | .whereAtom c => s!"(where {nameText c})"
   | .identified w => s!"(identified {w})"
+  | .link w => s!"({w})"
   | .unsupported op => s!"({op} stop)"
   | f => nameText (reprStr f)
 
@@ -1173,6 +1182,8 @@ partial def sexprFormula (ts : Array SexprTok) (b : Bounds) (depth : Nat) : Stat
     | none => throw s!"#{n}# refers to a label not yet defined (a label is defined when its expression is complete)"
   | some (.name "stop") => let _ ← next (); count (); return .terminal
   | some (.name "violated") => let _ ← next (); count (); return .violated
+  | some (.name "onNet") => let _ ← next (); count (); return .link "onNet"
+  | some (.name "sealed") => let _ ← next (); count (); return .link "sealed"
   | some (.name "start") => let _ ← next (); count (); return .start false
   | some (.name "terminal") => throw Dag.retiredTerminal
   | some (.name "true") => let _ ← next (); count (); return .tt
@@ -1308,6 +1319,10 @@ partial def sexprFormula (ts : Array SexprTok) (b : Bounds) (depth : Nat) : Stat
       if w == "receiver" || w == "sender" then return .identified w
       throw s!"identified takes receiver or sender, not {(w.take 40).toString}: (identified receiver)"
     | "claimed" => return .claimed (← nameArg ())
+    | "onNet" | "sealed" =>
+      match ← next () with
+      | some .rp => return .link op
+      | _ => throw s!"{op} takes nothing: ({op})"
     | "crashed" => return .cut "crashed" (← nameArg ())
     | "lost" => return .cut "lost" (← nameArg ())
     | "down" => return .cut "down" (← nameArg ())
@@ -1381,6 +1396,8 @@ partial def parseFormula (j : Json) (depth : Nat := 0) (bnd : Bounds := bounds) 
   | .bool false => return .ff
   | .str "stop" => return .terminal
   | .str "violated" => return .violated
+  | .str "onNet" => return .link "onNet"
+  | .str "sealed" => return .link "sealed"
   | .str "start" => return .start false
   | .str "terminal" => throw Dag.retiredTerminal
   | .str "true" => return .tt
@@ -1591,6 +1608,9 @@ structure Transition where
   /-- who has verified whom on its connection, `receiver` and `sender`, for the `identified` atom
   (selfhost.session.tls) -/
   identified : List String := []
+  /-- what the deployment says of its link, `onNet` and `sealed`, for the `link` atoms
+  (selfhost.transport.plaintext) -/
+  link : List String := []
 deriving Repr, Inhabited
 
 structure TaskModel where
@@ -1665,6 +1685,12 @@ def parseDraft (j : Json) (b : Bounds := bounds) : Except String TaskModel := do
                                      let ws ← strings j "transition.identified" 2
                                      if ws.all (fun w => w == "receiver" || w == "sender") then pure ws
                                      else throw "transition.identified lists receiver and sender only"
+                                   | none => pure []
+                               , link := ← match (t.getObjVal? "link").toOption with
+                                   | some j => do
+                                     let ws ← strings j "transition.link" 2
+                                     if ws.all (fun w => w == "onNet" || w == "sealed") then pure ws
+                                     else throw "transition.link lists onNet and sealed only"
                                    | none => pure [] }
         return tr
     | some _ => throw "transitions is an array"
@@ -1794,6 +1820,8 @@ structure Node where
   breach : Bool := false
   /-- who had verified whom on the step that reached this node (selfhost.session.tls) -/
   identified : List String := []
+  /-- what the deployment said of the link of the step that reached this node -/
+  link : List String := []
 deriving Repr, BEq, Inhabited
 
 def canonTerms (K : List LeanFM.Session.Knowledge.Msg) : List LeanFM.Session.Knowledge.Msg :=
@@ -1827,7 +1855,7 @@ def nodeKey (n : Node) : String :=
   -- most models track no knowledge and no claims: then a node is its state and last message
   -- the where conjuncts a step kept join the cheap key, so protocols with where clauses stay fast
   if n.knowledge.all (·.isEmpty) && n.claims.isEmpty && n.secrets.isEmpty then
-    s!"{n.knowledge.length}\u0001{n.state}\u0001{n.message.getD "\u0002"}\u0001{"\u0003".intercalate n.wheres}{if n.breach then "\u0004" else ""}\u0005{",".intercalate n.identified}"
+    s!"{n.knowledge.length}\u0001{n.state}\u0001{n.message.getD "\u0002"}\u0001{"\u0003".intercalate n.wheres}{if n.breach then "\u0004" else ""}\u0005{",".intercalate n.identified}\u0006{",".intercalate n.link}"
   else reprStr n
 
 /-- Breadth-first construction; `none` when the node bound is exceeded. Transitions are indexed by
@@ -1869,7 +1897,7 @@ def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.ru
         let m : Node := { state := tr.dst, message := some tr.message, knowledge := t.learnOn tr n.knowledge, claims
                         , sender := if tr.secrets.isEmpty then none else tr.sender
                         , receiver := if tr.secrets.isEmpty then none else tr.receiver, secrets := tr.secrets
-                        , wheres := tr.wheres, breach := tr.breach, identified := tr.identified }
+                        , wheres := tr.wheres, breach := tr.breach, identified := tr.identified, link := tr.link }
         let k := nodeKey m
         match index.get? k with
         | some j =>
@@ -2017,6 +2045,7 @@ partial def satTree (m : Model) : Formula → Array Bool
       (f.all fun x => n.secrets.any (secretPathNames x))
   | .whereAtom c => let k := normConjunct c; m.nodes.map (·.wheres.contains k)
   | .identified w => m.nodes.map (·.identified.contains w)
+  | .link w => m.nodes.map (·.link.contains w)
   | .knows a v =>
     match m.task.knowers.findIdx? (·.1 == a) with
     | some k => m.nodes.map fun n => LeanFM.Session.Knowledge.knows (n.knowledge[k]?.getD []) v
@@ -3552,6 +3581,7 @@ def classifyAtomBody (cat : Catalog) (task : Option TaskModel) : Formula → Jso
     Json.mkObj [("atom", "claimed " ++ c), ("class", if ok then "observable" else "unknown name"),
       ("reason", if ok then "a claim made by a transition on the path" else "no transition of the task makes this claim")]
   | .secret .. => Json.mkObj [("atom", "secret"), ("class", "observable"), ("reason", "a secret field (named _secr) on the message just delivered")]
+  | .link w => Json.mkObj [("atom", w), ("class", "observable"), ("reason", "the deployment's machines and interface kinds, seen on the link the message just delivered travelled on")]
   | .identified w => Json.mkObj [("atom", "identified " ++ w), ("class", "observable"), ("reason", "the TLS the roles demand, seen at the handshake of the connection the message just delivered travelled on")]
   | .whereAtom c => Json.mkObj [("atom", "where " ++ c), ("class", "observable"), ("reason", "a where conjunct the message just delivered keeps, in the protocol it was sent under")]
   | .knows a v =>
@@ -4259,6 +4289,7 @@ def reference : String := String.intercalate "\n"
   , "| `{\"AU\": [a, b]}` `{\"EU\": [a, b]}` | a until b, and b happens |"
   , "| `{\"AW\": [a, b]}` `{\"EW\": [a, b]}` | a unless b, b need not happen |"
   , "| `{\"identified\": \"receiver\"}` `{\"identified\": \"sender\"}` (`(identified receiver)`) | the message just delivered went to a receiver its sender has verified, or came from a sender its receiver has verified, by the TLS the protocol's roles demand (`Api tls`, `Api mtls`); a secret to an unverified role: `(possibly (and (secret) (not (identified receiver))))` |"
+  , "| `\"onNet\"` `\"sealed\"` (`(onNet)`, `(sealed)`) | the message just delivered crossed the network between two machines (outside counting as its own), or was encrypted on every hop, by the deployment the protocol's text gives; false without one; a secret readable on the network: `(possibly (and (secret) (onNet) (not (sealed))))` |"
   , "| `\"violated\"` (bare `violated` in an s-expression) | the step just taken was marked breach in the protocol (a message written with breach before its semicolon) |"
   , "| `{\"permitted\": f}` `{\"forbidden\": f}` `{\"obliged\": f}` | over breach messages, read as the CTL they mean: permitted f is not violated EU (f and not violated), some run reaches f with no breach on the way (a possibility); forbidden f is its negation (a guarantee); obliged f is not stop AW (f or violated), f or a breach before the conversation stops (weak: a conversation that never stops is no failure) |"
   , "| `{\"knowsThat\": {\"role\": R, \"that\": f}}` | f holds at every state R cannot tell apart from this one: states joined by runs of steps R neither sends nor receives; knowledge without memory, so proved is knowledge R has, disproved may only mean R cannot be sure from what it saw since its last message; decided with one union-find pass per role; refused on a recorded run |"

@@ -276,6 +276,8 @@ structure Protocol where
   labelHistory : List String := []
   /-- the main protocol for drawing, bounded loops folded (selfhost.session.rec.bounded) -/
   display : Option (Global String) := none
+  /-- the TLS each role of the main protocol demands, as the role list writes it (selfhost.session.tls) -/
+  transport : List (String × String) := []
 
 /-! ## The JSON form written as protocol text -/
 
@@ -454,9 +456,11 @@ def parseProtocol (args0 : Json) : Except String Protocol := do
     -- a version without a clean upgrade path from the one before is refused, as the Lean
     -- elaborator refuses it (selfhost.session.versions)
     let upgrades <- Versions.check r
-    return { name := r.name, roles := r.roles, global := r.global, steps := r.steps, lean := text, generative := <- generativeLayer r.body r.roles args, types := r.types, keys := r.keys, linkTargets := r.linkTargets, parentLinks := r.parentLinks, identityNotes := r.identityNotes,
+    -- a deployment of this protocol in the text labels its messages' links (selfhost.transport.plaintext)
+    let deployed := Deployment.apply text r.name r.transport r.global
+    return { name := r.name, roles := r.roles, global := deployed, steps := r.steps, lean := text, generative := <- generativeLayer r.body r.roles args, types := r.types, keys := r.keys, linkTargets := r.linkTargets, parentLinks := r.parentLinks, identityNotes := r.identityNotes,
              version := r.version, versions := (r.versioned.lookup r.name).getD [], upgrades,
-             labelHistory := Versions.labelHistory r, display := r.display }
+             labelHistory := Versions.labelHistory r, display := r.display, transport := r.transport }
   let p ← match args.getObjVal? "protocol" with
     | .ok p => pure p
     | .error _ => throw "lean is required: LeanFM protocol text such as protocol PingPong (A, B) { p: Ping from A to B; Pong from B to A cause p; }; read leanfm://language/session-reference"
@@ -495,7 +499,7 @@ def parseProtocol (args0 : Json) : Except String Protocol := do
   -- the echoed text is a whole Lean file (selfhost.session.lean-syntax)
   let text := Text.header ++ typesText ++ ToText.write name roles js transport
   let parsed ← Text.parse text (← protoTypes args) (maxBytes := LeanFM.CallLimits.get args "textBytes") (lim := Text.limitsOf args)
-  return { name, roles, global, steps := count, lean := text, generative := ← generativeLayer parsed.body roles args, types := parsed.types, keys := parsed.keys, linkTargets := parsed.linkTargets, parentLinks := parsed.parentLinks, identityNotes := parsed.identityNotes }
+  return { name, roles, global, steps := count, lean := text, generative := ← generativeLayer parsed.body roles args, types := parsed.types, keys := parsed.keys, linkTargets := parsed.linkTargets, parentLinks := parsed.parentLinks, identityNotes := parsed.identityNotes, transport }
 
 /-! ## Results -/
 
@@ -2232,12 +2236,15 @@ def deployment (args : Json) : Except String Json := do
   let p <- parseProtocol args
   let named := (args.getObjValAs? String "deployment").toOption
   let (d, roles, g) <- Deployment.ofText p.lean named
-  let r := Deployment.check d roles g
+  let r := Deployment.check d roles g (Deployment.ofTextTransport p.lean d.protocolName)
   let refused := r.links.filter (!·.reachable)
   let verdict := if r.issues.isEmpty then "placed" else "refused"
   let reading := if r.issues.isEmpty then
       s!"{d.name}: {d.protocolName}'s {roles.length} roles placed; {r.links.length} link{if r.links.length == 1 then "" else "s"}, each through an interface its sender can reach"
     else s!"{d.name}: {r.issues.length} issue{if r.issues.length == 1 then "" else "s"}; first: {r.issues.head!.2}"
+  let reading := match r.disagreements with
+    | [] => reading
+    | (_, t) :: _ => s!"{reading}; {r.disagreements.length} disagreement{if r.disagreements.length == 1 then "" else "s"} with the protocol's tls, first: {t}"
   let path (pl : Deployment.Placement) : String :=
     ".".intercalate (pl.path.map fun (n, pc) => if pc == .outside then "outside" else n)
   return Json.mkObj
@@ -2252,7 +2259,11 @@ def deployment (args : Json) : Except String Json := do
     , ("links", Json.arr (r.links.map fun l => Json.mkObj
         [ ("from", Json.str l.src), ("to", Json.str l.dst), ("labels", Json.arr (l.labels.map Json.str).toArray)
         , ("via", match l.via with | some v => Json.str v | none => Json.null), ("reachable", Json.bool l.reachable)
-        , ("conditions", Json.arr (l.conditions.map Json.str).toArray), ("note", Json.str l.why) ]).toArray)
+        , ("conditions", Json.arr (l.conditions.map Json.str).toArray), ("note", Json.str l.why)
+        , ("kind", match l.kind with | some k => Json.str k | none => Json.null)
+        , ("onNet", Json.bool l.onNet), ("sealed", Json.bool l.sealed)
+        , ("broker", match l.broker with | some b => Json.str b | none => Json.null) ]).toArray)
+    , ("disagreements", Json.arr (r.disagreements.map fun (who, t) => Json.mkObj [("role", Json.str who), ("issue", Json.str t)]).toArray)
     , ("refused", toJson refused.length)
     , ("issues", Json.arr (r.issues.map fun (who, t) => Json.mkObj [("role", Json.str who), ("issue", Json.str t)]).toArray)
     , ("svg", Json.str (Deployment.svg d r (themeOf args)))
@@ -2758,13 +2769,60 @@ def sessionFiles (args : Json) : Except String (List (String × String)) := do
         s!"# Generated by LeanFM from protocol {p.name}: the requests {r} serves. Regenerate it rather than editing.\n" ++ yaml doc ++ "\n")]
   return files
 
+/-- What a deployment of the protocol in its text adds to the review (selfhost.transport.plaintext,
+.declarations-agree, .queue-broker): the deployment's own issues, where it and the role list
+disagree, and the two guarantees on secrets, each decided by session_ctl over the protocol's own
+model with its path. Nothing when the text has no deployment of this protocol. -/
+def deploymentReview (args : Json) (p : Protocol) : List Session.Finding × Option String := Id.run do
+  let some (d, roles, g0) := Deployment.ofTextFor p.lean p.name | return ([], none)
+  let r := Deployment.check d roles g0 p.transport
+  let mut out : Array Session.Finding := #[]
+  for (_, why) in r.issues do
+    out := out.push { kind := "deployment", message := s!"deployment {d.name}: {why}", suggestion := "place every role once, with an interface its senders can reach (session_deployment draws it)" }
+  for (_, why) in r.disagreements do
+    let (what, fix) := match why.splitOn ": " with
+      | a :: b :: rest => (a, ": ".intercalate (b :: rest))
+      | _ => (why, "make the role list and the deployment say the same")
+    out := out.push { kind := "transport", message := what, suggestion := fix }
+  let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
+  let secretLabels := (p.global.messages.map (·.label)).eraseDups.filter (fun m => !(secretsOf m).isEmpty)
+  if secretLabels.isEmpty then return (out.toList, some d.name)
+  let pathOf (formula : String) : Option String :=
+    match ctl ((args.setObjVal! "formula" (Json.str formula)).setObjVal! "protocolName" (Json.str p.name)) with
+    | .ok a => if (a.getObjValAs? String "verdict").toOption == some "disproved"
+        then some ((a.getObjValAs? String "report").toOption.getD "") else none
+    | .error _ => none
+  let carried (l : Deployment.Link) : List String :=
+    l.labels.filter secretLabels.contains |>.map fun m => s!"{m} ({", ".intercalate (secretsOf m)})"
+  -- rule 2: never to a receiver its sender has not verified (selfhost.session.tls)
+  if let some path := pathOf "(never (and (secret) (not (identified receiver))))" then
+    out := out.push { kind := "secret", message := s!"a secret goes to a receiver its sender has not verified, {path}",
+                      suggestion := "declare the receiver tls (or mtls) and reach it through an ingressHttps interface, or send the secret on no such step" }
+  -- rule 1: never readable across the network (selfhost.transport.plaintext)
+  if let some path := pathOf "(never (and (secret) (onNet) (not (sealed))))" then
+    let bad := r.links.filter (fun l => l.onNet && !l.sealed && !(carried l).isEmpty)
+    let where_ := "; ".intercalate (bad.map fun l =>
+      s!"{", ".intercalate (carried l)} from {l.src} to {l.dst} through {(l.via.map fun v => s!"{v} ({l.kind.getD "?"})").getD "no declared interface"}")
+    out := out.push { kind := "secret", message := s!"a secret crosses the network readable, {path}{if where_.isEmpty then "" else s!": {where_}"}",
+                      suggestion := "reach the receiver through a TLS kind (ingressHttps), or run both roles on one machine" }
+  -- a queue between machines holds the secret at rest at its broker (selfhost.transport.queue-broker)
+  for l in r.links do
+    if let some b := l.broker then
+      if !(carried l).isEmpty then
+        out := out.push { kind := "secret", message := s!"{", ".intercalate (carried l)} rests at the broker {b} between {l.src} and {l.dst}, on different machines",
+                          suggestion := "keep the queue on one machine, or send no secret through it" }
+  return (out.toList, some d.name)
+
 /-- Every check that applies, as findings with an edit to try for each. -/
 def review (args : Json) : Except String Json := do
   let p ← parseProtocol args
-  let (findings, notChecked) := p.global.reviewAll p.roles (CallLimits.get args "states")
+  let (findings0, notChecked) := p.global.reviewAll p.roles (CallLimits.get args "states")
+  let (deployed, deployment) := deploymentReview args p
+  let findings := findings0 ++ deployed
   let routed := (p.global.messages.filter (·.route.isSome)).length
   let scope := s!"structure, {if routed == 0 then "no HTTP (no routes)" else s!"HTTP from {routed} routed request{if routed == 1 then "" else "s"}"}, " ++
-    (if notChecked.isEmpty then "liveness, " else "") ++ "roles"
+    (if notChecked.isEmpty then "liveness, " else "") ++ "roles" ++
+    ((deployment.map fun n => s!", deployment {n} and its secrets").getD "")
   let skipped := if notChecked.isEmpty then "" else "; not checked: " ++ "; ".intercalate notChecked
   let reading := if findings.isEmpty then s!"{p.name}: no findings ({scope}){skipped}"
     else s!"{p.name}: {findings.length} finding{if findings.length == 1 then "" else "s"} ({scope}){skipped}"
@@ -3736,6 +3794,18 @@ outside, partition across islands, reject into a replicated group, per-key order
 one. A role unplaced or placed twice, a name that is not a role, an unknown kind, and a message no
 interface of its receiver lets through are errors, in Lean when the file compiles and from
 `session_deployment`, which also draws the tree with its links.
+
+A deployment also says which messages cross the network. Two roles on different machines, or a role
+outside or in no machine, put a link on the network; a link there without TLS (a kind other than
+ingressHttps or one refining it) is readable, internal ones included, and a queue or topic there
+rests at a broker named after the interface. In `session_ctl` the atoms `(onNet)` and `(sealed)`
+hold just after a message whose link crosses the network, or is TLS; a link on one machine counts as
+verified both ways, so `(identified receiver)` holds there. The role list's `tls` and `mtls` must
+agree with the kinds: a role declared tls but reached without TLS, or reached over TLS but not
+declared, is a disagreement, and the role's tls is then not believed. A message with a route is a
+new request, never a reply. `session_review` then checks `(never (and (secret) (not (identified
+receiver))))` and `(never (and (secret) (onNet) (not (sealed))))` with their paths, the
+disagreements, and every secret resting at a broker.
 
 ## Instances
 

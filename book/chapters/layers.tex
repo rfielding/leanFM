@@ -164,10 +164,10 @@ is a field whose name ends in \texttt{\_secr}. Security then comes down to two g
 same small model: never send a secret to an unverified receiver, and never send a secret readable
 across the network. A call between roles on one machine passes both automatically.
 
-LeanFM implements the first guarantee today, and the second is proposed. Chapter~\ref{ch:transports}
-runs both on PlaceOrder deployed with a Bank reached over plain HTTP and a ledger fed by a queue. It
-finds four places where the current tools disagree with the rules, and each becomes a proposed
-requirement.
+LeanFM checks both on any text that declares a deployment. Chapter~\ref{ch:transports} runs them on
+PlaceOrder deployed with a Bank reached over plain HTTP and a ledger fed by a queue between two
+machines. \texttt{session\_review} reports both rules broken at the step that charges the card, and
+reviews the deployment that fixes it clean.
 
 \section{Layer 5: actors below the protocol}\label{sec:layer-actors}
 
