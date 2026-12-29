@@ -10,12 +10,12 @@ not generated for this book come from the experiments in
 
 GoServer's protocol is the composition Chapter~\ref{ch:where} described: sign-in mints a
 person's session; listing the room's games is polled beside the lobby; a game runs as a
-session of its own; a seat belongs to both a person and a game and runs four kinds of
-request side by side.
-Played as one machine it has 2{,}134 typestates; as threads, 81 in 14 machines
-(Table~\ref{tab:corpus}). A log of two people signing in, one creating a game and both playing has
+session of its own; a seat belongs to both a person and a game and runs any number of
+requests at once, of five kinds.
+Played as one machine it has \input{generated/ctl-goserver-product.tex}; as threads,
+\input{generated/ctl-goserver-threads.tex} (Table~\ref{tab:corpus}). A log of two people signing in, one creating a game and both playing has
 no session ids, yet its seven sessions are derived and it conforms (Chapter~\ref{ch:where}), and
-refinement catches a copy whose refused sign-in falls through to the room (Chapter~\ref{ch:deciding}).
+refinement catches a copy that keeps a person in the lobby after refusing them another room (Chapter~\ref{ch:deciding}).
 
 \section{IslandUploads: where the hidden state is}
 
@@ -66,12 +66,13 @@ exactly.}
 LeanFM is developed with LeanFM, and its MCP protocol (\texttt{LeanFM.leanfm}: an agent, its host, the view, the
 server and the disk; initialising, listing tools, calling a session tool and drawing its
 answer, paging through project files, and closing) is the first thing
-its own tools are tested on. It has 109 checker nodes, 35 typestates and lookahead $1$,
-and the faithfulness check agrees with itself:
+its own tools are tested on. It has \input{generated/ctl-leanfm-threads.tex}, or, played as one machine,
+\input{generated/ctl-leanfm-product.tex}. The faithfulness check, which compares whole
+machines, agrees with itself:
 
 \ToolOutput{generated/ctl-leanfm-self.tex}
 
-Its tests check the whole chain of this book on it. Every one of its 36 faithful rules
+Its tests check the whole chain of this book on it. Every one of its faithful rules
 is proved by \texttt{session\_ctl} over the protocol. Over more than a hundred broken
 copies of its graph (each step dropped, and steps sent to other states, relabelled and
 added) the walk says ``faithful'' exactly when the CTL checker proves every rule, and the

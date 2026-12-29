@@ -449,6 +449,11 @@ def main : IO Unit := do
     let look := per.foldl (fun n x => max n x.lookahead) 0
     let ruleN := per.foldl (fun n x => n + (rules x).length) 0
     let det := per.all (·.deterministic)
+    -- the counts the prose quotes, so they change with the protocol
+    if name == "GoServer" || path == "LeanFM/LLMGenerated/LeanFM.leanfm" then
+      let short := if name == "GoServer" then "goserver" else "leanfm"
+      write s!"ctl-{short}-threads.tex" s!"{count} typestates in {threads.length} machines\\unskip"
+      write s!"ctl-{short}-product.tex" s!"{t.count} typestates and lookahead ${t.lookahead}$\\unskip"
     rows := rows.push s!"{tex name} & {threads.length} & {nodes} & {count} & {look} & {ruleN} & {if det then "yes" else "no"} & {t.count} \\\\"
   -- eight columns fit the text width only small and with narrower gaps (scripts/book_overfull_check.py)
   write "ctl-corpus.tex" ("{\\small\\setlength{\\tabcolsep}{3.5pt}\\begin{tabular}{@{}lrrrrrlr@{}}\n\\toprule\nProtocol & Threads & Nodes & Typestates & Lookahead & Rules & Deterministic & Interleaved \\\\\n\\midrule\n" ++ "\n".intercalate rows.toList ++ "\n\\bottomrule\n\\end{tabular}}\n")
@@ -458,8 +463,13 @@ def main : IO Unit := do
   write "ctl-images-no404.tex" (listing (str fc "reading"))
   let selfc ← tool "session_ctl" (ctl (withLean leanfm [("faithful", Json.mkObj [("lean", Json.str leanfm)])]))
   write "ctl-leanfm-self.tex" (listing (str selfc "reading"))
-  let gsm := goserver.replace "SignInRefused from Server to Person cause i status 401;\n      continue SignIn;" "SignInRefused from Server to Person cause i status 401;"
+  -- the broken copy keeps a person refused another room in the lobby; the protocol ends their part
+  let refusal := "RequestRejected from Server to Person cause r status 200;"
+  let gsm := goserver.replace refusal (refusal ++ "\n                continue Lobby;")
   let gsc ← tool "session_ctl" (ctl (withLean goserver [("faithful", Json.mkObj [("lean", Json.str gsm)]), ("limits", Json.mkObj [("states", toJson (100000 : Nat))])]))
+  -- the book shows this copy as unfaithful, so a change to GoServer that leaves it faithful stops here
+  unless str gsc "verdict" == "unfaithful" do
+    throw <| IO.userError s!"ctl-goserver-mutant: the broken GoServer is {str gsc "verdict"}, not unfaithful; change the copy"
   write "ctl-goserver-mutant.tex" (listing (str gsc "reading"))
   let draftOf := fun (s : String) => (Json.parse s).toOption.getD Json.null
   let two := draftOf "{\"id\": \"x\", \"states\": [\"s0\", \"s1\", \"s2\", \"s3\"], \"initial\": \"s0\", \"terminals\": [\"s3\"], \"transitions\": [{\"src\": \"s0\", \"dst\": \"s1\", \"message\": \"a\"}, {\"src\": \"s0\", \"dst\": \"s2\", \"message\": \"a\"}, {\"src\": \"s1\", \"dst\": \"s3\", \"message\": \"b\"}, {\"src\": \"s2\", \"dst\": \"s3\", \"message\": \"c\"}]}"
@@ -516,15 +526,24 @@ def main : IO Unit := do
   let api ← tool "session_openapi" (openapi (withLean images [("role", "Server")]))
   write "ctl-mcp-openapi.tex" (transcript "session_openapi" (Json.mkObj [("lean", Json.str "protocol Images ..."), ("role", Json.str "Server")])
     (api.setObjVal! "code" (Json.str ("\n".intercalate ((((str api "code").splitOn "\n").take 6) ++ ["..."])))) ["verdict", "reading", "language", "unrouted", "code"] 400)
-  -- every tool the server lists
-  let rowsT := LeanFM.MCP.tools.toList.map fun t =>
+  -- every tool leanfm-mcp lists, the project tools included (served only where ServerLogs.enabled is on)
+  let wasEnabled ← LeanFM.ServerLogs.enabled.get
+  LeanFM.ServerLogs.enabled.set true
+  let listed ← LeanFM.MCP.listedTools
+  LeanFM.ServerLogs.enabled.set wasEnabled
+  let rowsT := listed.toList.map fun t =>
     let req := match (t.getObjValD "inputSchema").getObjValD "required" with
       | .arr a => a.toList.filterMap fun (x : Json) => x.getStr?.toOption | _ => []
     let args := match (t.getObjValD "inputSchema").getObjValD "properties" with
       | .obj kvs => kvs.toList.map fun (k, _) => if req.contains k then k ++ "*" else k | _ => []
     s!"\\texttt\{{(tex (str t "name")).replace "\\_" "\\_\\allowbreak{}"}} & {tex (str t "title")} & \\texttt\{{tex (", ".intercalate args)}} \\\\"
-  write "ctl-mcp-tools.tex" ("\n".intercalate (["{\\footnotesize\\begin{tabular}{@{}p{.25\\textwidth}p{.33\\textwidth}p{.36\\textwidth}@{}}",
-    "\\toprule", "Tool & What it does & Arguments (* required) \\\\", "\\midrule"] ++ rowsT ++ ["\\bottomrule", "\\end{tabular}}"]) ++ "\n")
+  -- the list is longer than a page, and a longtable that breaks across pages stops pdflatex in this
+  -- book, so it is several tabulars of 12 tools, each with the header, and pages break between them
+  let toolTable := fun (rs : List String) => "\n".intercalate
+    (["\\noindent\\begin{tabular}{@{}p{.25\\textwidth}p{.33\\textwidth}p{.36\\textwidth}@{}}",
+      "\\toprule", "Tool & What it does & Arguments (* required) \\\\", "\\midrule"] ++ rs ++ ["\\bottomrule", "\\end{tabular}"])
+  let chunks := (List.range ((rowsT.length + 11) / 12)).map fun k => toolTable ((rowsT.drop (12 * k)).take 12)
+  write "ctl-mcp-tools.tex" ("{\\footnotesize\n" ++ "\n\n\\medskip\n".intercalate chunks ++ "\\par}\n")
   write "ctl-provenance.txt" <| "\n".intercalate
     [ "prompt: completely rewrite the book: a much deeper focus on multiparty session types, reducing them to pure CTL, easily diagrammed, with proofs; less repetition; deep on the protocol language, how it reduces to CTL and fits with where clauses; detailed examples of the MCP server."
     , "question: what does a LeanFM protocol say, what CTL does it reduce to, and how does an agent use the MCP server to ask?"

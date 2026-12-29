@@ -1,4 +1,5 @@
-{\footnotesize\begin{tabular}{@{}p{.25\textwidth}p{.33\textwidth}p{.36\textwidth}@{}}
+{\footnotesize
+\noindent\begin{tabular}{@{}p{.25\textwidth}p{.33\textwidth}p{.36\textwidth}@{}}
 \toprule
 Tool & What it does & Arguments (* required) \\
 \midrule
@@ -14,6 +15,14 @@ Tool & What it does & Arguments (* required) \\
 \texttt{reduce\_\allowbreak{}run} & Compute numbers and charts from a run & \texttt{events, fromLine, lastLines, limits, lineCount, log, program*, serverLog, theme} \\
 \texttt{check\_\allowbreak{}reassembly} & Find stream-reassembly evasions & \texttt{box, formula, host, limits, mode, signature} \\
 \texttt{derives} & What an actor can derive (once named knows, still answered) & \texttt{actor*, at*, events*, initial, limits, query, seesAll} \\
+\bottomrule
+\end{tabular}
+
+\medskip
+\noindent\begin{tabular}{@{}p{.25\textwidth}p{.33\textwidth}p{.36\textwidth}@{}}
+\toprule
+Tool & What it does & Arguments (* required) \\
+\midrule
 \texttt{session\_\allowbreak{}check} & Check a session type & \texttt{example, file, lean, limits, mayCall, notHttp, overlay, project, proto, protocol, protocolName} \\
 \texttt{session\_\allowbreak{}diagram} & Draw a session type & \texttt{example, file, lean, limits, model, overlay, project, proto, protocol, protocolName, theme} \\
 \texttt{session\_\allowbreak{}mdp} & Render a session decision process and terminal probabilities & \texttt{events, example, file, horizon, lean, limits, optimize, overlay, project, proto, protocol, protocolName, theme, view, walk} \\
@@ -26,6 +35,14 @@ Tool & What it does & Arguments (* required) \\
 \texttt{session\_\allowbreak{}instances} & Find deadlocks and races between instances of a system & \texttt{example, file, instances, lean*, limits, perInstance, project, properties, proto, protocolName} \\
 \texttt{session\_\allowbreak{}realizable} & Check what a deployment can actually do & \texttt{example, file, lean*, limits, project, protocolName} \\
 \texttt{session\_\allowbreak{}deployment} & Check where a protocol's roles run & \texttt{deployment, example, file, lean*, limits, project, protocolName, theme} \\
+\bottomrule
+\end{tabular}
+
+\medskip
+\noindent\begin{tabular}{@{}p{.25\textwidth}p{.33\textwidth}p{.36\textwidth}@{}}
+\toprule
+Tool & What it does & Arguments (* required) \\
+\midrule
 \texttt{session\_\allowbreak{}review} & Review a session type design & \texttt{example, file, lean, limits, overlay, project, proto, protocol, protocolName} \\
 \texttt{session\_\allowbreak{}openapi} & A role's HTTP interface as OpenAPI & \texttt{example, file, lean, limits, overlay, project, proto, protocol, protocolName, role*} \\
 \texttt{session\_\allowbreak{}types} & The message types as protobuf, Lean and JSON schema & \texttt{example, file, lean, limits, project, proto, protocol, protocolName} \\
@@ -37,5 +54,23 @@ Tool & What it does & Arguments (* required) \\
 \texttt{proof\_\allowbreak{}view} & A Lean proof, tactic by tactic & \texttt{declaration, file*, limits, project} \\
 \texttt{diagram} & What a numbered diagram is & \texttt{lean, limits, n} \\
 \texttt{session\_\allowbreak{}skeleton} & Generate code to implement a session type & \texttt{example, file, language, lean, limits, project, proto, protocol, protocolName} \\
+\texttt{server\_\allowbreak{}logs} & Read LeanFM's and Claude Desktop's logs & \texttt{grep, lines, log} \\
 \bottomrule
-\end{tabular}}
+\end{tabular}
+
+\medskip
+\noindent\begin{tabular}{@{}p{.25\textwidth}p{.33\textwidth}p{.36\textwidth}@{}}
+\toprule
+Tool & What it does & Arguments (* required) \\
+\midrule
+\texttt{project\_\allowbreak{}view} & Show a project's chat, book, requirements or code & \texttt{file, impl, offset, page, project, section, stage, task, theme} \\
+\texttt{server\_\allowbreak{}info} & Which build of LeanFM is answering & \texttt{} \\
+\texttt{introduction} & Start here: what LeanFM is and what to call next & \texttt{project} \\
+\texttt{setup\_\allowbreak{}script} & The script that installs what LeanFM needs & \texttt{target} \\
+\texttt{openspec\_\allowbreak{}check} & Check a project's OpenSpec requirements and changes & \texttt{dir, file, maxStrategies, project, protocolName, system, terms} \\
+\texttt{kiro\_\allowbreak{}check} & Check a project's Kiro specs (EARS) over a protocol & \texttt{dir, file, maxStrategies, project, protocolName, system} \\
+\texttt{kiro\_\allowbreak{}diagram} & Draw a Kiro spec: criteria on the protocol, or the trace to tasks & \texttt{criterion, dir, feature, file*, maxStrategies, project, protocolName, system, theme, view} \\
+\texttt{openspec\_\allowbreak{}diagram} & Draw OpenSpec scenarios on the protocol, or the trace to tasks & \texttt{area, change, criterion, dir, file*, maxStrategies, project, protocolName, system, theme, view} \\
+\texttt{project\_\allowbreak{}init} & The script that makes a directory a LeanFM project, like git init & \texttt{agents, name*} \\
+\bottomrule
+\end{tabular}\par}

@@ -15,8 +15,10 @@ Claude is Chapter~\ref{ch:start}'s first step. It publishes the language referen
 \texttt{leanfm://language/session-reference}\\
 \texttt{leanfm://language/logic-reference}
 \end{center}
-The same tools are served over HTTP by \texttt{make serve}, at
-\texttt{http://127.0.0.1:8080/mcp}, for clients that connect by URL.
+The client starts \texttt{leanfm-mcp} as a child process and the two exchange JSON-RPC messages, one
+per line. There is no URL to connect to. \texttt{make serve} is a separate program that
+only opens LeanFM's views in a browser (Chapter~\ref{ch:protocol-view}); no agent needs it.
+
 A conversation with an agent then has a fixed shape. The person describes what the
 software must do; the agent writes a protocol and checks it; LeanFM answers with
 verdicts, paths and diagrams; the person pushes back; the protocol changes. Only after
@@ -63,12 +65,13 @@ each. For PlaceOrder:
 
 \ToolOutput{generated/ctl-mcp-suggest.tex}
 
-Two are disproved, and both are informative. A purchase always ends, so ``some session
+Three are disproved, and each is informative. A purchase always ends, so ``some session
 can run forever'' is false, which is what was wanted. ``No secret is ever sent'' is
 false because the client sends its card number to the shop and the shop to the bank: a
 project that must keep card numbers away from some role states that rule instead, for
 example $\always\neg\mathsf{secret}(\textit{to}: \textit{Log})$, and LeanFM decides it the
-same way. A suggestion is a question the protocol answers, not a rule it must keep.
+same way. The third says that a secret goes to a role its sender has not verified, which is a
+question about transport (Section~\ref{sec:transport-identity}). A suggestion is a question the protocol answers, not a rule it must keep.
 
 \section{The protocol as CTL}
 

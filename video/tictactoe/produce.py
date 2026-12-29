@@ -26,8 +26,8 @@ def run(cmd, **kw): subprocess.run(cmd, check=True, **kw)
 WALK = json.load(open(os.path.join(DATA, "walk.json")))
 PROTOCOL = open(os.path.join(ROOT, "examples/sessions/TicTacToe.leanfm")).read()
 PROTO_LINES = PROTOCOL[PROTOCOL.index("protocol TicTacToe"):PROTOCOL.index("\nrequirements {")].splitlines()
-CONFIG = ['{ "mcpServers": { "leanfm": {', '    "command": "~/code/leanFM/.lake/build/bin/leanfm-mcp",',
-          '    "args": ["--stdio", "--forward", "http://127.0.0.1:8080/mcp"] } } }']
+CONFIG = ['{ "mcpServers": { "leanfm": {', '    "command": "/home/you/leanFM/.lake/build/bin/leanfm-mcp",',
+          '    "args": ["--stdio", "--through", "--root", "/home/you/leanFM"] } } }']
 
 def wrap(d, x, y, text, font, width, fill, gap=8):
     line = ""
@@ -117,7 +117,7 @@ def _(p):
          "5. Ask for a video, like this one.", F(R, 34), W - 160, TEXT, 18)
     img.save(p)
 
-@scene("connect", "Connect once. Claude Desktop starts LeanFM's MCP relay, which talks to the server make serve runs. "
+@scene("connect", "Connect once. Claude Desktop starts LeanFM's MCP server and talks to it over standard input and output. "
        "Then ask LeanFM to introduce itself: what it is, the rule for writing requirements, and what to call next.", "connect")
 def _(p):
     chat(p, [("code", CONFIG), ("user", "Introduce LeanFM"),

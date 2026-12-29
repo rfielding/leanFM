@@ -132,8 +132,10 @@ defeats with that word. Every badge is also written out in the legend.
 
 \input{generated/req-game-trace.tex}
 
-LeanFM's own Kiro spec is judged the same way, with the server as the system. McpCall gives the
-server nothing to choose, so the game is won by dropping nothing:
+LeanFM's own Kiro specs are judged the same way, with the server as the system. Where the protocol
+gives the server nothing to choose, as in McpCall, the game is won by dropping nothing. The
+\texttt{leanfm-mcp} spec leaves the server more strategies than the search limit, so there LeanFM
+concludes nothing and says which limit to raise:
 
 \ToolOutput{generated/kiro-game-own.tex}
 
