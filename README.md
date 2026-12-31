@@ -311,7 +311,7 @@ git clone https://github.com/rfielding/leanFM.git
 cd leanFM
 ./setup.sh        # installs only what is missing (asks for sudo for system packages)
 make build
-make serve
+make serve        # optional: LeanFM's views in a browser; agents do not need it
 ```
 
 `./setup.sh book` adds what `make book` needs, `./setup.sh check` what `make check` needs, and
@@ -356,18 +356,19 @@ The videos also need the project-local conda environment `video/.conda` with Man
 
 ```sh
 make build        # the UI bundle, leanfm-server and leanfm-mcp
-make serve        # web server and MCP over HTTP on http://127.0.0.1:8080 (make stop ends it)
+make serve        # LeanFM's views in a browser, on http://127.0.0.1:8080 (make stop ends it)
 make http-check   # check the running server's routes
 make check        # build everything and run every check
 make book         # regenerate the book's figures and listings, then book/main.pdf and main-dark.pdf
-make claude       # Claude Code with this project's MCP endpoint and its state under .cache/claude/
+make claude       # Claude Code with this project's MCP server and its state under .cache/claude/
 make spec-video FILE=examples/sessions/Ride.leanfm   # a protocol file narrated: its parts, requirements, gaps and a run
 ```
 
 The first build downloads the Lean toolchain and compiles Lean's dependencies, which takes a while;
-later builds are incremental. To use LeanFM from Claude Desktop without a server, see the next
-section. Agents connected to the server can ask `server_info` which commit it was started from and
-whether it is stale (rebuilt since it started).
+later builds are incremental. An agent does not connect to `make serve`: its client starts
+`leanfm-mcp` as a child process and speaks JSON-RPC with it over standard input and output, as
+[below](#leanfm-in-claude-desktop) for Claude Desktop. An agent can ask `server_info` which commit
+its server was started from and whether it is stale (rebuilt since it started).
 
 ---
 
@@ -557,7 +558,7 @@ several). From an MCP client, start `leanfm-mcp` from the project's own `.mcp.js
 }
 ```
 
-Or run the shared server with it: `make serve PROJECTS="$HOME/code/maqam"`.
+To open its views in a browser: `make serve PROJECTS="$HOME/code/maqam"`.
 
 The project is then listed by `project_view`, its protocol files work with the session tools'
 `project` and `file` arguments, and its `logs/events.log` appears in `server_logs` as
@@ -585,8 +586,9 @@ the next. Review and acceptance happen in git. See [`AGENTS.md`](AGENTS.md) and
 [`SKILL.md`](SKILL.md).
 
 - **Claude Code**: `make claude` starts Claude with the project's history, memory and configuration
-  under `.cache/claude/`; [`.mcp.json`](.mcp.json) connects it to `make serve`'s endpoint.
-- **Cursor**: [`.cursor/mcp.json`](.cursor/mcp.json) points Cursor Agent at the same endpoint
+  under `.cache/claude/`; [`.mcp.json`](.mcp.json) starts this checkout's
+  `leanfm-mcp --stdio --through` for it.
+- **Cursor**: [`.cursor/mcp.json`](.cursor/mcp.json) starts the same server for Cursor Agent
   ([`docs/CURSOR.md`](docs/CURSOR.md)).
 - **The sandbox**: `make check` includes `make spec-check-test`, whose project specification check
   compiles in Linux `bwrap` (the `bubblewrap` package) with working user, PID and network

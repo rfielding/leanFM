@@ -100,7 +100,7 @@ reports `git status --short` so the user sees exactly what is staged.
 LeanFM is developed with the LeanFM method. A change to LeanFM starts in its own requirements
 (`LeanFM/LLMGenerated/SelfHosting.lean`), then the implementation mapping
 (`SessionImplementation.lean`, `McpLogicImplementation.lean`), then the source, each checked
-with LeanFM's own tools (the MCP server from `make serve`) before the next.
+with LeanFM's own tools (the `leanfm` MCP server) before the next.
 
 LeanFM's own specification is the default example for testing the MCP session-type viewer
 (session_explore and the other views): the distillation chain from the book through
@@ -125,8 +125,12 @@ make serve-dev
 make http-check
 ```
 
-The local service defaults to `http://127.0.0.1:8080`. Its authoritative routes
-include `/tools/leanfm-language/requirements-reference`,
-`/tools/leanfm-language/implementation-reference`,
-`/tools/requirements/interrogation`, `/tools/code-generation/prompt`,
-`/tools/generated-artifacts/validate`, `/renders/`, and `/metrics`.
+Agents reach LeanFM through its MCP server, `leanfm-mcp --stdio --through`, which the client
+starts as a child process from the project's MCP configuration (`.mcp.json`,
+`.cursor/mcp.json`, `.codex/config.toml`) and speaks JSON-RPC with over standard input and
+output. There is no URL to connect to. Its authoritative context is in the resources
+`leanfm://language/requirements-reference`, `leanfm://language/implementation-reference`,
+`leanfm://language/logic-reference` and `leanfm://language/session-reference`, and the tools
+`introduction`, `requirements_interrogation`, `code_generation_prompt` and
+`validate_generated_artifacts`. `make serve` opens the views in a browser at
+`http://127.0.0.1:8080/view`, and `make http-check` checks that server.

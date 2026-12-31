@@ -104,15 +104,20 @@ infer `prior_ids` or a sibling order from causal containment.
 
 ## Connect to LeanFM
 
-Use `${LEANFM_URL:-http://127.0.0.1:8080}`. Before authoring artifacts, obtain:
+Use the `leanfm` MCP server, which your client starts as a child process
+(`leanfm-mcp --stdio --through`) from the project's MCP configuration and speaks
+JSON-RPC with over standard input and output. Call `introduction` first. Before
+authoring artifacts, obtain:
 
-- `/tools/leanfm-language/requirements-reference`
-- `/tools/leanfm-language/implementation-reference`
-- `/tools/requirements/interrogation`
+- resource `leanfm://language/requirements-reference`
+- resource `leanfm://language/implementation-reference`
+- tool `requirements_interrogation`
 
-For the implementation pass also obtain `/tools/code-generation/prompt`.
-If the service is not running in this repository, build it and start it on the
-loopback interface. Do not guess the LeanFM object language when the reference
+Before writing a protocol or a formula, also read
+`leanfm://language/session-reference` and `leanfm://language/logic-reference`.
+For the implementation pass also call `code_generation_prompt`.
+If the server's tools are missing in this repository, build it with
+`make build` and have the client start it again. Do not guess the LeanFM object language when the reference
 cannot be obtained; state the limitation.
 
 ## Argue toward requirements
@@ -145,9 +150,10 @@ Plan the complete derived-output catalog before freezing the event schema.
 Default to one interaction diagram and one residual state machine per
 `(session, scenario)`, adding prior-pointer order graphs for concurrency,
 fork/join, and nested task-start/task-complete structure. Include only metrics
-and charts that answer an explicit prompt. Numeric event reductions should be
-available at `/metrics`; visual results should be available through `/renders/`
-or another generated artifact named by the requirement.
+and charts that answer an explicit prompt. Compute numeric
+event reductions and their charts with `reduce_run`, and draw the other views
+with the tool for each (`session_diagram`, `session_explore`, `protocol_view`),
+or as another generated artifact named by the requirement.
 
 Continue the argument until the requirements check and say what the user asked
 for. The user reviews and accepts changes by committing them with git; do not
