@@ -1,3 +1,5 @@
+import LeanFM.Session.Units
+
 /-!
 # Where conditions, run (clause selfhost.session.where)
 
@@ -16,8 +18,11 @@ Grammar, loosest first:
   sum := prod (("+" | "-") prod)*
   prod := unary (("*" | "/") unary)*
   unary := "-" unary | atom
-  atom := number | "string" | true | false | path | "(" or ")"
+  atom := number "unit"? | "conv" "(" or "," unit "," unit ")" | "string" | true | false | path | "(" or ")"
   path := ident ("." ident)*
+
+A number's unit, `300 "s"`, is for the check before anything runs (selfhost.session.units):
+`parseUnits` keeps it and `parse`, which everything that runs or generates code uses, erases it.
 -/
 
 namespace LeanFM.Session.Where
@@ -39,6 +44,10 @@ inductive Expr where
   | neg (e : Expr)
   | bin (op : String) (a b : Expr)
   | not (e : Expr)
+  /-- a number written with its unit, `300 "s"`; `parse` never returns one -/
+  | unit (e : Expr) (u : String)
+  /-- `conv(e, sec, msec)`: e, in the first unit, as a number of the second; `parse` never returns one -/
+  | conv (e : Expr) (src dst : String)
   deriving Repr, Inhabited
 
 /-! ## Tokens -/
@@ -70,7 +79,7 @@ def symbols : List String := ["/\\", "\\/", "==", "!=", "<=", ">=", "&&", "||", 
 /-- What a condition can say instead of calling a function (selfhost.session.where). -/
 def instead : String :=
   "a condition compares message fields (p.amount), numbers, strings, true and false with = != < <= > >=, " ++
-  "computes with + - * /, and joins conditions with and, or and not"
+  "computes with + - * /, and joins conditions with and, or and not; conv(10, sec, msec) changes a number's unit"
 
 /-- The refusal of a word written as a function: conditions have no functions. -/
 def noFunction (shape : String) : String :=
@@ -169,10 +178,35 @@ partial def pUnary : Parse Expr := do
 
 partial def pAtom : Parse Expr := do
   match ← peek with
-  | some (.num q) => advance; return .lit (.num q)
+  | some (.num q) =>
+    advance
+    match ← peek with
+    | some (.str u) => advance; return .unit (.lit (.num q)) u
+    | _ => return .lit (.num q)
   | some (.str s) => advance; return .lit (.str s)
   | some (.ident "true") => advance; return .lit (.bool true)
   | some (.ident "false") => advance; return .lit (.bool false)
+  | some (.ident "conv") =>
+    advance
+    if (isSym (← peek) ["("]).isNone then throw "conv is written conv(10, sec, msec): a number, the unit it is in, and the unit to give it in"
+    advance
+    let e ← pSum
+    let comma : Parse Unit := do
+      if (isSym (← peek) [","]).isNone then throw "conv takes a number and two units, as in conv(10, sec, msec)"
+      advance
+    let name : Parse String := do
+      match ← peek with
+      | some (.str u) | some (.ident u) => advance; return u
+      | _ => throw "conv's units are names or strings, as in conv(10, sec, msec) or conv(p.price, \"g/s\", \"mg/s\")"
+    comma
+    let a ← name
+    comma
+    let b ← name
+    if (isSym (← peek) [")"]).isNone then throw "conv takes a number and two units, and its ( is not closed after them"
+    advance
+    match Units.factorOf a b with
+    | .ok _ => return .conv e a b
+    | .error why => throw why
   | some (.ident x) =>
     advance
     let mut field : List String := []
@@ -210,8 +244,25 @@ partial def pAtom : Parse Expr := do
   | none => throw "the condition ends too early"
 end
 
-/-- Parse a condition's text. Text outside the language is an error naming why. -/
-def parse (text : String) : Except String Expr := do
+/-- A conversion as it runs: a multiplication by a whole number. -/
+def converted (e : Expr) (a b : String) : Expr :=
+  match Units.factorOf a b with
+  | .ok 1 | .error _ => e
+  | .ok k => .bin "*" e (.lit (.num k))
+
+/-- The condition without its units, as it runs. -/
+def Expr.erase : Expr → Expr
+  | .lit v => .lit v
+  | .path x f => .path x f
+  | .neg e => .neg e.erase
+  | .not e => .not e.erase
+  | .unit e _ => e.erase
+  | .conv e a b => converted e.erase a b
+  | .bin op a b => .bin op a.erase b.erase
+
+/-- Parse a condition's text, keeping the units of its numbers. Text outside the language is an error
+naming why. -/
+def parseUnits (text : String) : Except String Expr := do
   if text.length > maxText then throw s!"a condition is over {maxText} characters"
   let toks ← lex text.toList
   let (e, s) ← pOr.run { toks }
@@ -221,11 +272,14 @@ def parse (text : String) : Except String Expr := do
     | _ => throw s!"unexpected text after the condition"
   return e
 
+/-- Parse a condition's text as it runs: numbers without their units. -/
+def parse (text : String) : Except String Expr := (parseUnits text).map Expr.erase
+
 /-- Every (message id, field path) a condition reads. -/
 def Expr.paths : Expr → List (String × String)
   | .lit _ => []
   | .path x f => [(x, ".".intercalate f)]
-  | .neg e | .not e => e.paths
+  | .neg e | .not e | .unit e _ | .conv e _ _ => e.paths
   | .bin _ a b => a.paths ++ b.paths
 
 /-- The condition as text that parses back to it: operands that are themselves operations are
@@ -235,10 +289,12 @@ partial def Expr.render : Expr → String
   | .path x f => ".".intercalate (x :: f)
   | .neg e => "-" ++ sub e
   | .not e => "not " ++ sub e
+  | .unit e u => s!"{e.render} \"{u}\""
+  | .conv e a b => s!"conv({e.render}, \"{a}\", \"{b}\")"
   | .bin op a b => s!"{sub a} {op} {sub b}"
 where
   sub : Expr → String
-    | e@(.lit _) | e@(.path ..) => e.render
+    | e@(.lit _) | e@(.path ..) | e@(.unit ..) | e@(.conv ..) => e.render
     | e => "(" ++ e.render ++ ")"
 
 /-- The condition with its message ids renamed (copies of a bounded loop rename their ids). -/
@@ -247,6 +303,8 @@ def Expr.mapIds (r : String → String) : Expr → Expr
   | .path x f => .path (r x) f
   | .neg e => .neg (e.mapIds r)
   | .not e => .not (e.mapIds r)
+  | .unit e u => .unit (e.mapIds r) u
+  | .conv e a b => .conv (e.mapIds r) a b
   | .bin op a b => .bin op (a.mapIds r) (b.mapIds r)
 
 /-! ## Interpreter -/
@@ -277,6 +335,8 @@ partial def value (look : Lookup) : Expr → Except String Value
     match ← value look e with
     | .bool b => return .bool (!b)
     | _ => throw "not needs true or false"
+  | .unit e _ => value look e
+  | .conv e a b => value look (converted e a b)
   | .bin op a b => do
     let va ← value look a
     -- and/or decide on the left when they can, so a false guard is not hidden by a missing field

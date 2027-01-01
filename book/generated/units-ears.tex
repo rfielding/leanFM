@@ -1,0 +1,18 @@
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize,breaklines=true]
+WHEN `Order` is sent THE SYSTEM SHALL send `Done` with `mass <= 300 g`
+  (leadsTo (on Order) (and (on Done) (where "self.mass <= 300 \"g\"")))
+  proved
+
+WHEN `Order` is sent THE SYSTEM SHALL send `Done` with `mass <= 300 s`
+  (leadsTo (on Order) (and (on Done) (where "self.mass <= 300 \"s\"")))
+  refused: (where self.mass <= 300 "s"): self.mass is an amount in g and 300 "s" is an amount in s; <= compares two numbers in one unit
+
+WHEN `Order` is sent THE SYSTEM SHALL send `Done` weighing at most 300 g
+  sorry: it states an amount (300 g) that no formula would carry; write it as a condition on the response's fields, in backquotes, as in with `mass <= 300 g`
+
+WHEN `Order` is sent THE SYSTEM SHALL send `Done` by 5pm
+  sorry: it states a time (5pm) that no formula would carry, and a time means one thing only in a time zone; write it as a condition on a Point field whose unit names the zone, as in with `sent <= cutoff`, where cutoff : Point "ms@UTC" Nat
+
+WHEN `Order` is sent THE SYSTEM SHALL send `Done` within 2 business days
+  sorry: it counts business days (2 business days), which depend on a calendar of holidays and a time zone the sentence does not name
+\end{lstlisting}

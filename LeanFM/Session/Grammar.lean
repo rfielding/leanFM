@@ -379,7 +379,9 @@ def implementationBody : Parser := node `LeanFM.Session.Grammar.implementationBo
 /-- A field's type: a name; `List`, `Array` or `Option` of one plain name; `Fresh`, `Link` or `Ref` of one
 plain name (selfhost.session.identity.marks); or `Header`, `PathParam` or `QueryParam` of one plain
 name or of a parenthesized mark, `Header (Link String)`. The node holds up to three names, the
-parentheses dropped: `[Header, Link, String]`, `[Link, String, -]`, `[String, -, -]`. -/
+parentheses dropped: `[Header, Link, String]`, `[Link, String, -]`, `[String, -, -]`. `Measure` and
+`Point` take a unit, a string, before the type (selfhost.session.units): `[Measure, "s", Nat]`,
+`[Header, Measure, "s", Nat]`. -/
 def fieldTypeFn : ParserFn := fun c s =>
   let iniSz := s.stackSize
   let s := identFn c s
@@ -389,7 +391,15 @@ def fieldTypeFn : ParserFn := fun c s =>
     if n == "Fresh" || n == "Link" || n == "Ref" || n == "Echo" then
       s.mkUnexpectedError s!"'('; {n} holds one plain type, such as {n} String (a placement wraps a mark: Header ({n} String))"
     else s.mkUnexpectedError s!"'('; {n} holds one plain type, such as {n} Nat (protobuf has no {n} of a List or Option)"
+  -- the unit and the type after Measure or Point; the caller closes the node
+  let measured (s : ParserState) : ParserState :=
+    let s := strLitFn c s
+    if s.hasError then s else identFn c s
   match n with
+  | "Measure" | "Point" =>
+    let s := whitespace c s
+    (if String.Pos.Raw.get c.inputString s.pos == '"' then measured s
+      else s.mkUnexpectedError s!"a unit after {n}, as in {n} \"s\" Nat").mkNode `LeanFM.Session.Grammar.fieldType iniSz
   | "List" | "Array" | "Option" | "Fresh" | "Link" | "Ref" | "Echo" =>
     let s := whitespace c s
     if String.Pos.Raw.get c.inputString s.pos == '(' then noParen s
@@ -405,7 +415,8 @@ def fieldTypeFn : ParserFn := fun c s =>
       let s := s.popSyntax
       let s := identFn c s
       if s.hasError then s.mkNode `LeanFM.Session.Grammar.fieldType iniSz else
-      let s := identFn c s
+      let s := whitespace c s
+      let s := if String.Pos.Raw.get c.inputString s.pos == '"' then measured s else identFn c s
       if s.hasError then s.mkNode `LeanFM.Session.Grammar.fieldType iniSz else
       let s := symbolFn ")" c s
       if s.hasError then s.mkNode `LeanFM.Session.Grammar.fieldType iniSz else

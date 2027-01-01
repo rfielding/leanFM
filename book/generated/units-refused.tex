@@ -1,0 +1,9 @@
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize,breaklines=true]
+d.took <= d.mass: d.took is an amount in s and d.mass is an amount in g; <= compares two numbers in one unit
+
+d.took <= 300: d.took is an amount in s and 300 is a number with no unit; <= compares two numbers in one unit; declare the unit, as in Measure "s" Nat, or write it after a number, as in 300 "s"
+
+d.ended + o.sent > 0: d.ended is a point in ms and o.sent is a point in ms; two points are not added, but one less the other is an amount
+
+d.ended - o.sent <= d.took: d.ended - o.sent is an amount in ms and d.took is an amount in s; <= compares two numbers in one unit; to convert, write conv(d.took, "s", "ms")
+\end{lstlisting}

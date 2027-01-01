@@ -23,6 +23,26 @@ abbrev Header (α : Type) := α
 abbrev PathParam (α : Type) := α
 /-- A field that travels as a URL query parameter. -/
 abbrev QueryParam (α : Type) := α
+/-- An amount in a unit: an interval, a mass, a difference (selfhost.session.units). It is the value
+itself; the unit is read from the text. -/
+abbrev Measure (_unit : String) (α : Type) := α
+/-- A place on a scale, counted from its zero: a timestamp, a thermometer's reading. -/
+abbrev Point (_unit : String) (α : Type) := α
+/-- A number with its unit, `300 "s"`, is the number. It is below argument precedence, so `f 1 "a"`
+still passes two arguments. -/
+syntax:lead (name := numberWithUnit) num str : term
+macro_rules (kind := numberWithUnit) | `($n:num $_:str) => `($n)
+
+/-- `conv(10, sec, msec)`: a number in one unit as a number of a smaller one, a multiplication by a
+whole number known here. -/
+syntax:max (name := convertUnit) "conv(" term ", " (str <|> ident) ", " (str <|> ident) ")" : term
+open Lean in
+macro_rules (kind := convertUnit)
+  | `(conv($e, $a, $b)) => do
+    let text (s : Syntax) : String := (s.isStrLit?).getD (toString s.getId)
+    match LeanFM.Session.Units.factorOf (text a.raw) (text b.raw) with
+    | .ok k => `($e * $(Syntax.mkNumLit (toString k)))
+    | .error why => Macro.throwError why
 
 /-!
 # The `protocol` command: a session-type file is Lean (clause selfhost.session.lean-syntax)
@@ -83,6 +103,8 @@ partial def condTerm : Where.Expr → MacroM Term
   | .path x f => pure (mkIdent ((x :: f).foldl (fun n c => Name.mkStr n c) .anonymous))
   | .neg e => do `(Neg.neg $(← condTerm e))
   | .not e => do `(Not $(← condTerm e))
+  | .unit e _ => condTerm e
+  | .conv e a b => condTerm (Where.converted e a b)
   | .bin op a b => do
     let x ← condTerm a
     let y ← condTerm b

@@ -1,0 +1,28 @@
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true]
+structure Quote where
+  rate : Measure "{centavo}/{cent}" Nat
+  taken : Point "ms@UTC" Nat
+  sendBy : Point "ms@UTC" Nat
+
+structure Send where
+  paid : Measure "{cent}" Nat
+
+structure Accepted where
+  arrived : Point "ms@UTC" Nat
+  payout : Measure "{centavo}" Nat
+
+structure Expired where
+  arrived : Point "ms@UTC" Nat
+
+protocol Remit (Sender, Provider) {
+  q: Quote from Provider to Sender where q.taken <= q.sendBy;
+  s: Send from Sender to Provider cause q;
+  choice {
+    a: Accepted from Provider to Sender cause s
+      where a.arrived <= q.sendBy and a.payout = s.paid * q.rate;
+  } or {
+    e: Expired from Provider to Sender cause s
+      where e.arrived > q.sendBy;
+  }
+}
+\end{lstlisting}

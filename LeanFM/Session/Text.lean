@@ -346,7 +346,7 @@ where
   r (x : String) : String := if ids.contains x then x ++ sfx else x
   rt (t : Generative.TimeExpr) : Generative.TimeExpr := { t with refs := t.refs.map r }
   -- a condition reads the ids of its own copy
-  rg (text : String) : String := match Where.parse text with
+  rg (text : String) : String := match Where.parseUnits text with
     | .ok e => (e.mapIds r).render
     | .error _ => text
   go : Stmt → Stmt
@@ -936,7 +936,20 @@ def structureDecl (doc : Option Syntax) (stx : Syntax) : R Types.Message := do
     -- marks and placement (selfhost.session.identity.marks): Fresh T, Link T, Ref T, Header T,
     -- PathParam T, QueryParam T, and a placement over a mark, Header (Link T)
     let wrappers := ["List", "Array", "Option", "Fresh", "Link", "Ref", "Echo", "Header", "PathParam", "QueryParam"]
-    let (ty, mark, place) ← if ft[2].isIdent then do
+    -- a unit: Measure "s" Nat, Header (Measure "s" Nat) (selfhost.session.units)
+    let u := if (ft[1].isStrLit?).isSome then 1 else if (ft[2].isStrLit?).isSome then 2 else 0
+    let (unit, point) ← if u == 0 then pure ("", false) else do
+      let w ← name ft[u - 1] "Measure or Point"
+      if w != "Measure" && w != "Point" then failAt ft s!"{w} takes no unit; write Measure \"s\" Nat for an amount or Point \"s\" Nat for a place on a scale"
+      pure ((ft[u].isStrLit?).getD "", w == "Point")
+    let (ty, mark, place) ← if u != 0 then do
+        let inner ← name ft[u + 1] "the type the unit is on"
+        if wrappers.contains inner then failAt ft s!"a unit is on one plain number, Nat or Int, as in Measure \"s\" Nat"
+        let pl ← if u == 1 then pure Types.Place.body else match Types.placeOf tn with
+          | some pl => pure pl
+          | none => failAt ft s!"{tn} takes one plain type"
+        pure (Types.Ty.ofName inner, Types.Mark.plain, pl)
+      else if ft[2].isIdent then do
         let mk ← name ft[1] "Fresh or Link"
         let inner ← name ft[2] s!"the type {mk} holds"
         let some pl := Types.placeOf tn | failAt ft s!"{tn} takes one plain type"
@@ -953,7 +966,7 @@ def structureDecl (doc : Option Syntax) (stx : Syntax) : R Types.Message := do
         | _, _ => pure ((if tn == "Option" then Types.Ty.opt else Types.Ty.list) (Types.Ty.ofName inner), Types.Mark.plain, Types.Place.body)
       else pure (Types.Ty.ofName tn, Types.Mark.plain, Types.Place.body)
     for n in f[0].getArgs do
-      fields := fields.push { name := ← name n "a field name", ty, mark, place }
+      fields := fields.push { name := ← name n "a field name", ty, mark, place, unit, point }
   if fields.size > Types.maxFieldsPer then failAt stx s!"structure {mname} has more than {Types.maxFieldsPer} fields"
   let docText := match doc with
     | some d =>

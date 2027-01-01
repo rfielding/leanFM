@@ -169,6 +169,8 @@ partial def leanProp (own v : String) : Expr → String
   | .path x f => ".".intercalate ((if x == own then v else x) :: f)
   | .neg e => s!"(-{leanProp own v e})"
   | .not e => s!"Not ({leanProp own v e})"
+  | .unit e _ => leanProp own v e
+  | .conv e a b => leanProp own v (Where.converted e a b)
   | .bin op a b =>
     let o := match op with | "and" => "/\\" | "or" => "\\/" | o => o
     if op == "!=" then s!"Not ({leanProp own v a} = {leanProp own v b})" else s!"({leanProp own v a} {o} {leanProp own v b})"

@@ -94,18 +94,26 @@ def scalar (t : String) : Option Ty :=
 
 /-- A trailing comment on a field's line read as its identity mark and placement, as LeanFM writes
 them (`string session_id = 1; // fresh, header`; selfhost.session.identity.marks): only the words
-fresh, link, ref or echo and header, path or query, comma separated. Any other comment is only a comment
+fresh, link, ref or echo, header, path or query, and measure or point with a unit, comma separated. Any other comment is only a comment
 (none); two marks or two placements are refused. -/
-def markComment (d : String) : Except String (Option (Mark × Place)) := do
+def markComment (d : String) : Except String (Option (Mark × Place × String × Bool)) := do
   let words := (d.splitOn ",").map (·.trimAscii.toString)
   let markW (w : String) : Option Mark := match w with | "fresh" => some .fresh | "link" => some .link | "ref" => some .ref | "echo" => some .echo | _ => none
   let placeW (w : String) : Option Place := match w with | "header" => some .header | "path" => some .path | "query" => some .query | _ => none
-  if words.isEmpty || words.any (fun w => (markW w).isNone && (placeW w).isNone) then return none
+  -- `measure s`, `point ms` (selfhost.session.units); a word that is no unit makes it only a comment
+  let unitW (w : String) : Option (String × Bool) := match w.splitOn " " with
+    | ["measure", u] => if (Units.parse u).isOk then some (u, false) else none
+    | ["point", u] => if (Units.parse u).isOk then some (u, true) else none
+    | _ => none
+  if words.isEmpty || words.any (fun w => (markW w).isNone && (placeW w).isNone && (unitW w).isNone) then return none
+  let units := words.filterMap unitW
+  if units.length > 1 then throw s!"the mark comment // {d} names two units; a field has one"
   let marks := words.filterMap markW
   let places := words.filterMap placeW
   if marks.length > 1 then throw s!"the mark comment // {d} names two marks; a field is fresh, link or echo"
   if places.length > 1 then throw s!"the mark comment // {d} names two placements; a field travels in one place"
-  return some (marks.headD .plain, places.headD .body)
+  let (unit, point) := units.headD ("", false)
+  return some (marks.headD .plain, places.headD .body, unit, point)
 
 /-- The messages of a proto3 file, as message types. -/
 def ofProto (text : String) (maxBytes : Nat := maxBytes) : Except String Env := do
@@ -173,8 +181,8 @@ def ofProto (text : String) (maxBytes : Nat := maxBytes) : Except String Env := 
                   | .ok none => pure (none, r6)
                   | .error e => throw s!".proto line {ln}: {name}.{f}: {e}"
                 | _ => pure (none, r6)
-              let (mark, place) := mp.getD (.plain, .body)
-              fields := fields.push { name := j, ty, number := n, protoName := if j == f then "" else f, mark, place }
+              let (mark, place, unit, point) := mp.getD (.plain, .body, "", false)
+              fields := fields.push { name := j, ty, number := n, protoName := if j == f then "" else f, mark, place, unit, point }
               body := r7
             | _ => fail l2 s!"{name}.{f}: expected ';'"
           | _ => fail l2 s!"{name}: expected a field, such as uint64 price = 1;"

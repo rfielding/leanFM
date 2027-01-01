@@ -1,0 +1,21 @@
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true]
+structure Ask where
+  loaves : Measure "{loaf}" Nat
+  price : Measure "{cent}/{loaf}" Nat
+
+structure Pay where
+  amount : Measure "{cent}" Nat
+
+structure Statement where
+  balance : Measure "{cent}" Nat
+  rate : Measure "%/month" Nat
+
+protocol Tab (Client, Baker) {
+  a: Ask from Client to Baker;
+  p: Pay from Client to Baker
+    where p.amount = a.price * a.loaves;
+  s: Statement from Baker to Client;
+  t: Statement from Baker to Client
+    where t.balance * 100 "%" <= s.balance * (100 "%" + s.rate * 1 "month");
+}
+\end{lstlisting}

@@ -1,6 +1,7 @@
 import LeanFM.EventLine
 import LeanFM.LogScan
 import Lean.Data.Json
+import LeanFM.Session.Questions
 import LeanFM.Session.Global
 import LeanFM.Session.Dependent
 import LeanFM.Session.Http
@@ -803,6 +804,10 @@ def check (args : Json) : Except String Json := do
     -- accept bodies whose copies cannot be told apart; the verdict does not depend on them
     -- (selfhost.session.identity.scopes)
     , ("identity", Json.arr (p.identityNotes.map Json.str).toArray)
+    -- what the protocol leaves open, asked and never an issue (selfhost.session.questions)
+    , ("questions", Json.arr ((Session.Questions.ask p.types (g.messages.map fun i =>
+        { label := i.label, id := i.id.getD i.label, cause := i.cause, guard := i.guard.map (·.text) })).map fun q =>
+          Json.mkObj [("kind", Json.str q.kind), ("about", toJson q.about), ("text", Json.str q.text)]).toArray)
     , ("types", Json.arr (p.types.map fun m => Json.mkObj [("name", Json.str m.name),
         ("fields", Json.arr (m.fields.map fun f => Json.str s!"{f.name} : {f.render}").toArray)]).toArray)
     , ("httpCuts", match calls with | some _ => Json.arr (cuts.map Json.str).toArray | none => Json.null)
@@ -1399,7 +1404,7 @@ def restrictionsOf (p : Protocol) : List (String × String × String) :=
   let whereRows := msgs.filterMap fun i => i.guard.map fun g => (i.label, "where", g.text)
   let constraintRows := (msgs.map fun i => (i.label, i.id.getD i.label)).eraseDups.flatMap fun (label, me) =>
     ((ms.find? (·.name == label)).map (·.constraints)).getD [] |>.filterMap fun c =>
-      (Session.Where.parse c.text).toOption.map fun ex =>
+      (Session.Where.parseUnits c.text).toOption.map fun ex =>
         (label, s!"constraint {c.name} of {label}", ((Session.Types.selfify ex).mapIds fun x => if x == "self" then me else x).render)
   let keyRows := p.keys.map fun (m, f) => (m, "session key", s!"{m}.{f} = the session's key")
   let minter (target : String) : String :=
@@ -1409,6 +1414,33 @@ def restrictionsOf (p : Protocol) : List (String × String × String) :=
     | some c => i.echoes.map fun f => (i.label, "echo", s!"{i.id.getD i.label}.{f} = {c}.{f}")
     | none => []
   whereRows ++ constraintRows ++ keyRows ++ linkRows ++ echoRows
+
+/-- The units of a formula's where atoms against the fields they name (selfhost.session.units). An atom
+is read at every place of the protocol it could speak of, where self is the message, cause the one it
+answers and any other name a message id. It is refused when it has such a place and its units fit none
+of them: nonsense is an error in the question, never a disproof. An atom that reads no field of any
+place is left to the checker, as before. -/
+def whereUnits (p : Protocol) (formula : Json) (b : LeanFM.Logic.Bounds) : Except String Unit := do
+  let .ok f := LeanFM.Logic.parseShared formula b | return ()  -- the checker says what is wrong with it
+  let atoms := (f.subformulas.filterMap fun | .whereAtom c => some c | _ => none).eraseDups
+  if atoms.isEmpty then return ()
+  let msgs := p.global.messages
+  let ms := (Session.Types.complete p.types (msgs.map (·.label)).eraseDups).toOption.getD []
+  let named (x : String) : List String := ((msgs.filter fun i => i.id.getD i.label == x).map (·.label)).eraseDups
+  for c in atoms do
+    let .ok e := Session.Where.parseUnits c | continue
+    let mut why : Option String := none
+    let mut fits := false
+    for i in msgs do
+      let labelsOf (x : String) : List String :=
+        if x == "self" then [i.label] else if x == "cause" then (i.cause.map named).getD [] else named x
+      if !(e.paths.all fun (x, fs) => !(labelsOf x).isEmpty && (labelsOf x).any fun l => (Session.Types.fieldAt ms l (fs.splitOn ".")).isSome) then continue
+      let .ok .bool := Session.Types.typeOf ms labelsOf e | continue
+      match Session.Types.unitOf ms labelsOf e with
+      | .ok _ => fits := true
+      | .error m => if why.isNone then why := some m
+    if let some m := why then
+      unless fits do throw s!"(where {c}): {m}"
 
 @[noinline] def conjunctTable (p : Protocol) : Array (Interaction String × List String) := Id.run do
   -- built once per protocol: every interaction's conjuncts, read and written back once (a large
@@ -2482,6 +2514,7 @@ logic tools' checker as an inline task, so `{"on": "Charge"}` holds in the state
 just reached, and the answer carries a witness or counterexample path. -/
 def ctl (args : Json) : Except String Json := do
   let p ← parseProtocol args
+  if let .ok formula := args.getObjVal? "formula" then whereUnits p formula (SessionCtl.sessionBoundsOf args)
   if let some (crashed, lost) ← dropsOf p args then
     if (args.getObjVal? "formula").toOption.isNone then throw "allowing needs a formula to decide over the model with the drops"
     return ← ctlDropping args crashed lost ((args.getObjValAs? String "assuming").toOption.getD "")
@@ -2557,6 +2590,18 @@ def ctlMany (args : Json) (formulas : List String) (draft : Option (Thunk (Excep
   | .error e => formulas.map fun _ => .error e
   | .ok p =>
     let b := SessionCtl.sessionBoundsOf args
+    -- a formula whose where atoms mix units is refused, and the others decided as if it were not there
+    let refused := formulas.filterMap fun f => match whereUnits p (Json.str f) b with
+      | .error e => some (f, e)
+      | .ok _ => none
+    let asked := formulas
+    let formulas := formulas.filter fun f => (refused.lookup f).isNone
+    let answer (rs : List (Except String Json)) : List (Except String Json) := if refused.isEmpty then rs else
+      let by_ := formulas.zip rs
+      asked.map fun f => match refused.lookup f with
+        | some e => .error e
+        | none => (by_.lookup f).getD (.error "not decided")
+    answer <|
     let threads := SessionCtl.Threads.threads p.name p.global
     let interleaved (f : String) : Bool :=
       threads.length > 1 && (SessionCtl.Threads.ownerOf threads (Json.str f) b).isNone &&
@@ -2647,6 +2692,7 @@ def ctlWith (args : Json) (pre : Option (Json × Nat)) : Except String Json := d
   match pre, (args.getObjVal? "formula").toOption with
   | some (d, n), some formula =>
     let p ← parseProtocol args
+    whereUnits p formula (SessionCtl.sessionBoundsOf args)
     let answer ← SessionCtl.checkFormulaOn p.name d n formula (SessionCtl.sessionBoundsOf args)
     let answer := answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
     -- a draft is made for a protocol of several threads only when no thread owns the formula and the
@@ -3850,6 +3896,9 @@ instance plays its own role, and a fresh actor belongs to one session only.
   `mayCall: [[caller, callee], ...]`, every channel is HTTP and calls that break the request/response
   discipline are reported, including a request that never gets a response; `notHttp: [[a, b], ...]`
   marks the channels between those roles as something else (a text message, a queue).
+  `questions` are what the protocol leaves open and change no verdict: when an exchange rate was
+  taken, within what tolerance a measurement is equal, and which numbers have no unit. Put them to
+  the person, and write the answer as each one says.
 - `session_mdp {lean, overlay?, theme?}`: render the finite decision tree with policy edges,
   timed transitions and terminal outcomes. Returns SVG, shapes, exact terminal masses summing
   to 1 and violationProbability (any obligation violated, each terminal counted once).
@@ -3993,7 +4042,7 @@ no statements, such as `protocol Shop (Client, Server) { }`, and sketch from the
 
 ## Building software from a protocol
 
-1. Write the protocol and run session_check until it has no issues; with `mayCall` (and `notHttp`
+1. Write the protocol and run session_check until it has no issues, and put its questions to the person; with `mayCall` (and `notHttp`
    for channels that are not HTTP) for HTTP.
 2. Show it: the diagram, each role's typestate (its API: one state per point in the conversation),
    a walk through one session (session_next), and session_simulate's stream.
@@ -4007,6 +4056,19 @@ no statements, such as `protocol Shop (Client, Server) { }`, and sketch from the
    protocol) until every session conforms.
 6. State each rule the structure does not show as a CTL formula and check it with session_ctl.
 7. When a running protocol changes, session_compat says which roles can be deployed first.
+
+## Units
+
+Give every number that stands for something physical its unit: `took : Measure \"s\" Nat` is an amount
+(an interval, a mass), `sent : Point \"ms\" Nat` a place on a scale (a timestamp, a thermometer's
+reading); a placement may wrap either, `Header (Measure \"s\" Nat)`. In a condition a number carries its
+unit: `where d.took <= o.bake + 300 \"s\"`. session_check refuses a condition that adds or compares two
+units, or adds two points, and says what each side is in; write a conversion out, `conv(d.took, sec, msec)`,
+to the smaller unit, so nothing rounds. Count things in braces, money too: `Measure \"{loaf}\" Nat`,
+`Measure \"{cent}/{loaf}\" Nat`; an exchange rate is a field, `Measure \"{USD}/{EUR}\" Nat`, and interest is a
+rate multiplied by its period, `l.balance * (100 \"%\" + l.rate * 1 \"month\")`. Name a time's zone,
+`Point \"ms@UTC\" Nat` or `Point \"min@America/New_York\" Nat`: times compare only in one zone. An OpenSpec or EARS sentence states a condition on its
+response in backquotes, THE SYSTEM SHALL send `Done` with `mass <= 300 g`, which becomes a where atom.
 
 ## A protocol
 

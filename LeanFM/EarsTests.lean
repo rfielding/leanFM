@@ -91,8 +91,11 @@ def stated := ["GIVEN the account: balance 3", "WHEN a `Pay` arrives", "THEN the
   let back := translate msgs { id := "x", text := earsOf "x" tr }
   back.formula == tr.formula && back.deadline == "1.5 s"
 #guard (translateScenario msgs ["WHEN a `Pay` arrives", "THEN a `Receipt` is sent at least once"]).formula == none
--- a number that is not a bound does not count: an amount, a status code, a requirement number
-#guard (translate msgs { id := "x", text := "WHEN a `Pay` of 12 dollars arrives THE SYSTEM SHALL send a `Receipt` with status 200" }).formula == some "(leadsTo (on Pay) (on Receipt))"
+-- a number that is not a bound does not count: a status code, a requirement number
+#guard (translate msgs { id := "x", text := "WHEN a `Pay` arrives THE SYSTEM SHALL send a `Receipt` with status 200" }).formula == some "(leadsTo (on Pay) (on Receipt))"
+-- an amount is not a time bound, and no formula would carry it either (selfhost.requirements.ears.units)
+#guard let tr := translate msgs { id := "x", text := "WHEN a `Pay` of 12 dollars arrives THE SYSTEM SHALL send a `Receipt`" }
+  tr.formula == none && tr.why.startsWith "it states an amount (12 dollars)"
 
 -- a criterion wrapped over lines is read whole; a blank line ends it, so a later indented line is not part of it
 def wrapped := "### Requirement 1\n\n#### Acceptance Criteria\n\n1. WHEN a client sends a `Pay`\n   THE SYSTEM SHALL send a `Receipt`\n2. WHEN x THE SYSTEM SHALL y\n\n   not a continuation\n"

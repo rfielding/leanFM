@@ -1,0 +1,16 @@
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize,breaklines=true]
+structure Order where
+  bake : Measure "s" Nat
+  sent : Point "ms" Nat
+
+structure Done where
+  took : Measure "s" Nat
+  mass : Measure "g" Nat
+  ended : Point "ms" Nat
+
+protocol Oven (Client, Baker) {
+  o: Order from Client to Baker;
+  d: Done from Baker to Client cause o
+    where d.took <= o.bake + 60 "s" and d.mass <= 300 "g";
+}
+\end{lstlisting}

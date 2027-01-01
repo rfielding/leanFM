@@ -1,5 +1,6 @@
 import Lean.Data.Json
 import LeanFM.Session.Where
+import LeanFM.Session.Units
 
 /-!
 # Message types (clause selfhost.session.types)
@@ -86,6 +87,10 @@ structure Field where
   mark : Mark := .plain
   /-- where it travels; body unless the type says Header, PathParam or QueryParam -/
   place : Place := .body
+  /-- what the number is measured in, as written; empty for a plain number (selfhost.session.units) -/
+  unit : String := ""
+  /-- a place on the unit's scale (Point) rather than an amount (Measure) -/
+  point : Bool := false
   /-- the protobuf field number a .proto gave it; 0 when numbered by position -/
   number : Nat := 0
   /-- the field's name in the .proto when it differs from `name`, its JSON name -/
@@ -136,14 +141,17 @@ def Ty.render : Ty → String
 /-- A field's type as protocol text writes it, marks and placement included: `Link String`,
 `Header (Link String)`, `QueryParam Nat`. -/
 def Field.render (f : Field) : String :=
-  let inner := match f.mark.wrapper with | some w => s!"{w} {f.ty.render}" | none => f.ty.render
+  let inner := match f.mark.wrapper with
+    | some w => s!"{w} {f.ty.render}"
+    | none => if f.unit.isEmpty then f.ty.render else s!"{if f.point then "Point" else "Measure"} \"{f.unit}\" {f.ty.render}"
   match f.place.wrapper with
-  | some w => if f.mark == .plain then s!"{w} {inner}" else s!"{w} ({inner})"
+  | some w => if f.mark == .plain && f.unit.isEmpty then s!"{w} {inner}" else s!"{w} ({inner})"
   | none => inner
 
 /-- The marks and placement as a comment for generated code, which carries plain values. -/
 def Field.note (f : Field) : String :=
-  let parts := (if f.mark == .plain then [] else [f.mark.name]) ++ (if f.place == .body then [] else [f.place.name])
+  let parts := (if f.mark == .plain then [] else [f.mark.name]) ++ (if f.place == .body then [] else [f.place.name]) ++
+    (if f.unit.isEmpty then [] else [s!"{if f.point then "point" else "measure"} {f.unit}"])
   if parts.isEmpty then "" else " -- " ++ ", ".intercalate parts
 
 /-- Words that cannot be field names in some generated language. -/
@@ -210,38 +218,6 @@ partial def ordered (env : Env) : Except String (List Message) := do
   for m in env do done ← visit [] done m.name
   return done.filterMap (find env)
 
-/-- `given` are the fields some protocol of the text is given (selfhost.session.identity.scopes):
-the include binds the field that mints each, so its Link needs no Fresh field of its own name. -/
-def check (env : Env) (givens : List String := []) : Except String Unit := do
-  if env.length > maxMessages then throw s!"at most {maxMessages} structures"
-  for m in env do
-    if !isAsciiIdent m.name then throw s!"structure {m.name}: a structure's name is letters, digits and _ (it names a protobuf message)"
-    if (builtins.lookup m.name).isSome || ["List", "Option", "Array"].contains m.name then
-      throw s!"structure {m.name}: {m.name} is a built-in type"
-    if (env.filter (·.name == m.name)).length > 1 then throw s!"structure {m.name} is declared twice"
-    if m.fields.length > maxFieldsPer then throw s!"structure {m.name} has more than {maxFieldsPer} fields"
-    for f in m.fields do
-      if !isAsciiIdent f.name then throw s!"{m.name}.{f.name}: a field name is letters, digits and _"
-      if reserved.contains f.name then throw s!"{m.name}.{f.name}: {f.name} is a keyword in a generated language; choose another name"
-      if (m.fields.filter (·.name == f.name)).length > 1 then throw s!"{m.name} has two fields named {f.name}"
-      match f.ty with
-      | .list (.list _) | .list (.opt _) | .opt (.list _) | .opt (.opt _) =>
-        throw s!"{m.name}.{f.name}: {f.ty.render} has no protobuf form; a List or Option holds one plain type"
-      | _ => pure ()
-      for r in f.ty.refs do
-        if (find env r).isNone then throw s!"{m.name}.{f.name}: {r} is not a declared structure or a built-in type (Nat, Int, String, Bool)"
-      -- identity marks and placement go on one plain value (selfhost.session.identity.marks)
-      if f.mark != .plain || f.place != .body then
-        match f.ty with
-        | .nat | .int | .str | .bool => pure ()
-        | _ => throw s!"{m.name}.{f.name}: {f.render} marks a {f.ty.render}; a Fresh, Link, Ref, Echo, Header, PathParam or QueryParam field holds one plain value (Nat, Int, String or Bool)"
-  -- a Link names a session some message mints: a Fresh field of its name and type must exist
-  for m in env do
-    for f in m.fields do
-      if (f.mark == .link || f.mark == .ref) && !givens.contains f.name && !(env.any fun m2 => m2.fields.any fun g => g.mark == .fresh && g.name == f.name && g.ty == f.ty) then
-        throw s!"{m.name}.{f.name}: {if f.mark == .ref then "Ref" else "Link"} {f.ty.render} names a session no message mints; declare {f.name} : Fresh {f.ty.render} on the message that starts it"
-  discard <| ordered env
-
 /-! ## Conditions -/
 
 inductive Base where
@@ -298,6 +274,11 @@ partial def typeOf (env : Env) (labelsOf : String → List String) : Expr → Ex
     let t ← typeOf env labelsOf e
     if t != .bool then throw s!"not needs true or false, and {e.render} is {t.render}"
     return .bool
+  | .unit e _ => typeOf env labelsOf e
+  | .conv e a b => do
+    match ← typeOf env labelsOf e with
+    | .num => return .num
+    | _ => throw s!"conv({e.render}, {a}, {b}): {e.render} is not a number"
   | .bin op a b => do
     let ta ← typeOf env labelsOf a
     let tb ← typeOf env labelsOf b
@@ -308,11 +289,142 @@ partial def typeOf (env : Env) (labelsOf : String → List String) : Expr → Ex
     | "=" | "!=" => if ta == tb then return .bool else throw s!"{a.render} is {ta.render} and {b.render} is {tb.render}; {op} compares like with like"
     | _ => if both .num || both .str then return .bool else throw s!"{op} compares two numbers or two strings: {a.render} is {ta.render}, {b.render} is {tb.render}"
 
+/-! ## What a number is in (selfhost.session.units) -/
+
+/-- A number's unit, and whether it is a place on that unit's scale or an amount. -/
+structure Quantity where
+  unit : Units.Unit := {}
+  /-- as people write it, for messages; empty when it was computed -/
+  text : String := ""
+  point : Bool := false
+  /-- the number 0 with no unit, which is as good an amount in any unit -/
+  zero : Bool := false
+  /-- a number written with its unit: an amount, or beside a point a place on the same scale (99 "degC") -/
+  written : Bool := false
+  deriving Repr, Inhabited
+
+def Quantity.plain (q : Quantity) : Bool := !q.point && q.unit.same Units.one
+
+def Quantity.render (q : Quantity) : String :=
+  if q.plain then "a number with no unit"
+  else
+    let u := if !q.text.isEmpty then q.text else
+      let dims := ", ".intercalate (q.unit.dims.map fun (d, n) => if n == 1 then d else s!"{d}^{n}")
+      let ds := if dims.isEmpty then "a ratio" else dims
+      if q.unit.scale == 1 then ds else s!"{ds}, scale {(Where.Value.num q.unit.scale).render}"
+    if q.point then s!"a point in {u}" else s!"an amount in {u}"
+
+/-- The field at a path of a label's structure, when there is one. -/
+partial def fieldAt (env : Env) (label : String) : List String → Option Field
+  | [] => none
+  | f :: rest => do
+    let fld ← (fieldsOf env label).find? (·.name == f)
+    if rest.isEmpty then return fld
+    match fld.ty with
+    | .msg m | .opt (.msg m) => fieldAt env m rest
+    | _ => none
+
+/-- How to write `b` (`text`) in `a`'s unit, when they differ only in scale. -/
+def conversion (a b : Quantity) (text : String) : String :=
+  if a.text.isEmpty || b.text.isEmpty || a.unit.zero != b.unit.zero || (b.point && b.unit.localClock) then "" else
+  match Units.factorOf b.text a.text with
+  | .ok _ => s!"; to convert, write conv({text}, \"{b.text}\", \"{a.text}\")"
+  | .error _ => if a.unit.dims.any (·.1 == "month") != b.unit.dims.any (·.1 == "month") && (a.unit.dims ++ b.unit.dims).any (·.1 == "time")
+      then "; a month is not a fixed number of days" else ""
+
+/-- What a condition's number is in; `none` for a string or a truth value. The condition is already
+well typed (`typeOf`). An error names both sides and what each is in. -/
+partial def unitOf (env : Env) (labelsOf : String → List String) : Expr → Except String (Option Quantity)
+  | .lit (.num q) => return some { zero := q == 0 }
+  | .lit _ => return none
+  | .unit _ u => do
+    let unit ← Units.parse u
+    -- a time with a zone is a place on that zone's clock, never an amount
+    let zoned := unit.zero.startsWith "@"
+    return some { unit, text := u, point := zoned, written := !zoned }
+  | .conv e a b => do
+    let some q ← unitOf env labelsOf e | return none
+    let ua ← Units.parse a
+    let ub ← Units.parse b
+    -- a number alone is in the unit conv says; anything else has to be in it already
+    let q : Quantity := match e with
+      | .lit _ => { unit := ua, text := a, written := true }
+      | _ => q
+    let name := s!"conv({e.render}, {a}, {b})"
+    if !(q.unit.same ua) then throw s!"{name}: {e.render} is {q.render}, not in {a}"
+    if q.point && q.unit.zero != ub.zero then throw s!"{name}: {e.render} is {q.render}, and {b} counts from a different zero"
+    if q.point && q.unit.localClock && !(ua.same ub) then throw s!"{name}: a clock in {(q.unit.zero.drop 1).toString} jumps, so its times convert by no constant; use UTC"
+    return some { q with unit := ub, text := b }
+  | .path x f => do
+    let mut found : Option Quantity := none
+    for l in labelsOf x do
+      let some fld := fieldAt env l f | continue
+      let q : Quantity ← if fld.unit.isEmpty then pure {} else do
+        pure { unit := ← Units.parse fld.unit, text := fld.unit, point := fld.point }
+      if let some q0 := found then
+        if !(q0.unit == q.unit && q0.point == q.point) then
+          throw s!"{".".intercalate (x :: f)} is {q0.render} in one message and {q.render} in another"
+      found := some q
+    return some (found.getD {})
+  | .neg e => do
+    let q ← unitOf env labelsOf e
+    if let some q := q then
+      if q.point then throw s!"{e.render} is {q.render}, and a point has no negative; subtract another point to get an amount"
+    return q
+  | .not e => do discard <| unitOf env labelsOf e; return none
+  | .bin op a b => do
+    let (some qa, some qb) := (← unitOf env labelsOf a, ← unitOf env labelsOf b) | return none
+    let sides := s!"{a.render} is {qa.render} and {b.render} is {qb.render}"
+    let declare := if qa.plain != qb.plain then
+        s!"; declare the unit, as in Measure \"s\" Nat, or write it after a number, as in 300 \"s\""
+      else ""
+    let convert := if qa.unit.scale ≤ qb.unit.scale then conversion qa qb b.render else conversion qb qa a.render
+    -- the unit both are in, a bare 0 taking the other's
+    let sameUnit : Except String Quantity :=
+      if qa.zero && !qb.point then .ok qb
+      else if qb.zero && !qa.point then .ok qa
+      else if qa.unit.same qb.unit then .ok (if qa.text.isEmpty then qb else qa)
+      else .error (declare ++ convert)
+    let sameZero := qa.unit.zero == qb.unit.zero
+    -- a local clock finer than a day jumps, so nothing is measured along it
+    let jumps (q : Quantity) : Bool := q.point && q.unit.localClock && q.unit.dims == [("time", 1)] && q.unit.scale < 86400
+    match op with
+    | "*" | "/" =>
+      if qa.point || qb.point then throw s!"{sides}; {op} needs amounts, and a point less another point is one"
+      if qb.plain then return some { qa with zero := false, written := false }
+      if qa.plain && op == "*" then return some { qb with zero := false, written := false }
+      return some { unit := if op == "*" then qa.unit.mul qb.unit else qa.unit.div qb.unit }
+    | "+" | "-" =>
+      let u ← sameUnit.mapError fun why => s!"{sides}; {op} needs both in one unit{why}"
+      if let some q := [qa, qb].find? jumps then
+        throw s!"{sides}; a clock in {(q.unit.zero.drop 1).toString} may jump, so {op} on its times is not an amount of time; use UTC"
+      match qa.point, qb.point with
+      | false, false => return some { u with zero := qa.zero && qb.zero, written := false }
+      | true, false => return some qa
+      | false, true =>
+        if op == "+" then return some qb
+        throw s!"{sides}; an amount less a point is neither"
+      | true, true =>
+        if op == "+" then throw s!"{sides}; two points are not added, but one less the other is an amount"
+        if !sameZero then throw s!"{sides}; they count from different zeros"
+        return some { unit := { qa.unit with zero := "" }, text := Units.withoutZone qa.text }
+    | "and" | "or" => return none
+    | _ =>
+      discard <| sameUnit.mapError fun why => s!"{sides}; {op} compares two numbers in one unit{why}"
+      -- a number with its unit, beside a point, is a place on that point's scale
+      let mixed := qa.point != qb.point && !(qa.written || qb.written)
+      if mixed then throw s!"{sides}; a point is compared with a point, and an amount with an amount"
+      if (qa.point || qb.point) && !sameZero then throw s!"{sides}; they count from different zeros"
+      return none
+
 /-- A condition's text, parsed and typed: it must be true or false. -/
 def checkCondition (env : Env) (labelsOf : String → List String) (text : String) : Except String Expr := do
-  let e ← (Where.parse text).mapError fun m => s!"where {text}: {m}"
+  let e ← (Where.parseUnits text).mapError fun m => s!"where {text}: {m}"
   match typeOf env labelsOf e with
-  | .ok .bool => return e
+  | .ok .bool =>
+    -- well typed, so now what each number is in (selfhost.session.units)
+    discard <| (unitOf env labelsOf e).mapError fun m => s!"where {text}: {m}"
+    return e.erase
   | .ok t => throw s!"where {text}: the condition is {t.render}, not true or false"
   | .error m => throw s!"where {text}: {m}"
 
@@ -352,8 +464,58 @@ partial def selfify : Where.Expr -> Where.Expr
   | .path x f => .path "self" (x :: f)
   | .neg e => .neg (selfify e)
   | .not e => .not (selfify e)
+  | .unit e u => .unit (selfify e) u
+  | .conv e a b => .conv (selfify e) a b
   | .bin op a b => .bin op (selfify a) (selfify b)
   | e => e
+
+/-- `given` are the fields some protocol of the text is given (selfhost.session.identity.scopes):
+the include binds the field that mints each, so its Link needs no Fresh field of its own name. -/
+def check (env : Env) (givens : List String := []) : Except String Unit := do
+  if env.length > maxMessages then throw s!"at most {maxMessages} structures"
+  for m in env do
+    if !isAsciiIdent m.name then throw s!"structure {m.name}: a structure's name is letters, digits and _ (it names a protobuf message)"
+    if (builtins.lookup m.name).isSome || ["List", "Option", "Array", "Measure", "Point"].contains m.name then
+      throw s!"structure {m.name}: {m.name} is a built-in type"
+    if (env.filter (·.name == m.name)).length > 1 then throw s!"structure {m.name} is declared twice"
+    if m.fields.length > maxFieldsPer then throw s!"structure {m.name} has more than {maxFieldsPer} fields"
+    for f in m.fields do
+      if !isAsciiIdent f.name then throw s!"{m.name}.{f.name}: a field name is letters, digits and _"
+      if reserved.contains f.name then throw s!"{m.name}.{f.name}: {f.name} is a keyword in a generated language; choose another name"
+      if (m.fields.filter (·.name == f.name)).length > 1 then throw s!"{m.name} has two fields named {f.name}"
+      match f.ty with
+      | .list (.list _) | .list (.opt _) | .opt (.list _) | .opt (.opt _) =>
+        throw s!"{m.name}.{f.name}: {f.ty.render} has no protobuf form; a List or Option holds one plain type"
+      | _ => pure ()
+      for r in f.ty.refs do
+        if (find env r).isNone then throw s!"{m.name}.{f.name}: {r} is not a declared structure or a built-in type (Nat, Int, String, Bool)"
+      -- a unit is on one plain number (selfhost.session.units)
+      if !f.unit.isEmpty || f.point then
+        match Units.parse f.unit with
+        | .error e => throw s!"{m.name}.{f.name}: {e}"
+        | .ok u => if !f.point && u.zero.startsWith "@" then throw s!"{m.name}.{f.name}: an amount of time is the same in every zone; write Measure \"{Units.withoutZone f.unit}\", or Point \"{f.unit}\" for a time there"
+        if f.ty != .nat && f.ty != .int then throw s!"{m.name}.{f.name}: {f.render} puts a unit on a {f.ty.render}; a unit is on one plain number, Nat or Int"
+        if f.mark != .plain then throw s!"{m.name}.{f.name}: an id has no unit; it is {f.mark.name} or it is measured"
+      -- identity marks and placement go on one plain value (selfhost.session.identity.marks)
+      if f.mark != .plain || f.place != .body then
+        match f.ty with
+        | .nat | .int | .str | .bool => pure ()
+        | _ => throw s!"{m.name}.{f.name}: {f.render} marks a {f.ty.render}; a Fresh, Link, Ref, Echo, Header, PathParam or QueryParam field holds one plain value (Nat, Int, String or Bool)"
+  -- a Link names a session some message mints: a Fresh field of its name and type must exist
+  for m in env do
+    for f in m.fields do
+      if (f.mark == .link || f.mark == .ref) && !givens.contains f.name && !(env.any fun m2 => m2.fields.any fun g => g.mark == .fresh && g.name == f.name && g.ty == f.ty) then
+        throw s!"{m.name}.{f.name}: {if f.mark == .ref then "Ref" else "Link"} {f.ty.render} names a session no message mints; declare {f.name} : Fresh {f.ty.render} on the message that starts it"
+  discard <| ordered env
+  -- what the numbers of each constraint are in (selfhost.session.units)
+  for m in env do
+    for c in m.constraints do
+      -- a conversion that does not read is an error, never a constraint carried unread
+      if (c.text.splitOn "conv(").length > 1 then
+        if let .error why := Where.parseUnits c.text then throw s!"{m.name}.{c.name}: {c.text}: {why}"
+      if let .ok e := Where.parseUnits c.text then
+        if let .error why := unitOf env (fun _ => [m.name]) (selfify e) then
+          throw s!"{m.name}.{c.name}: {c.text}: {why.replace "self." ""}"
 
 /-- What a constraint calls the length of a raw body in bytes (selfhost.session.wire-constraints). -/
 def sizeName : String := "size"
@@ -559,6 +721,8 @@ partial def leanProp (v : String) : Where.Expr -> String
   | .path x f => ".".intercalate (v :: x :: f)
   | .neg e => s!"(-{leanProp v e})"
   | .not e => s!"Not ({leanProp v e})"
+  | .unit e _ => leanProp v e
+  | .conv e a b => leanProp v (Where.converted e a b)
   | .bin op a b =>
     let o := match op with | "and" => "/\\" | "or" => "\\/" | "!=" => "!=" | o => o
     if op == "!=" then s!"Not ({leanProp v a} = {leanProp v b})" else s!"({leanProp v a} {o} {leanProp v b})"
@@ -570,6 +734,8 @@ partial def pyCond : Where.Expr -> String
   | .path x f => ".".intercalate ("self" :: x :: f)
   | .neg e => s!"(-{pyCond e})"
   | .not e => s!"(not {pyCond e})"
+  | .unit e _ => pyCond e
+  | .conv e a b => pyCond (Where.converted e a b)
   | .bin op a b =>
     let o := match op with | "=" => "==" | o => o
     s!"({pyCond a} {o} {pyCond b})"
@@ -581,6 +747,8 @@ partial def tsCond : Where.Expr -> String
   | .path x f => ".".intercalate ("m" :: x :: f)
   | .neg e => s!"(-{tsCond e})"
   | .not e => s!"(!{tsCond e})"
+  | .unit e _ => tsCond e
+  | .conv e a b => tsCond (Where.converted e a b)
   | .bin op a b =>
     let o := match op with | "=" => "===" | "!=" => "!==" | "and" => "&&" | "or" => "||" | o => o
     s!"({tsCond a} {o} {tsCond b})"
@@ -723,7 +891,11 @@ def Message.bound (m : Message) (name : String) (base : Lean.Json) : Lean.Json :
       | none => j) ranged
 
 /-- A field's schema with the bounds its message's constraints give it. -/
-def Message.fieldSchema (m : Message) (f : Field) : Lean.Json := m.bound f.name f.ty.schema
+def Message.fieldSchema (m : Message) (f : Field) : Lean.Json :=
+  let j := m.bound f.name f.ty.schema
+  -- its unit, and whether it is a place on the scale (selfhost.session.units)
+  let j := if f.unit.isEmpty then j else j.setObjVal! "x-unit" (Lean.Json.str f.unit)
+  if f.point then j.setObjVal! "x-unit-point" (Lean.Json.bool true) else j
 
 /-- A message's JSON schema: its fields, the ones that are not Option required, nothing else. -/
 def Message.schema (m : Message) : Lean.Json :=

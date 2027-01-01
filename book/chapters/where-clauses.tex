@@ -32,6 +32,112 @@ of $e_i$ and of the earlier events its clause names, as the causes and bound ids
 identify them.
 \end{definition}
 
+\section{Units: what a number is in}\label{sec:units}
+
+A requirement about the physical world is about quantities, and a bare number is not
+one. \texttt{d.took <= o.bake} reads well and means nothing if \texttt{took} is in
+seconds and \texttt{bake} in degrees. Such a condition parses, type checks as a
+comparison of two numbers, and can even be proved. Units are a filter against it. Each
+number says once what it is in, and then every layer that uses it has to agree.
+
+The unit belongs to the field, beside the marks that say where the field travels,
+because both are part of how a value is represented. \texttt{Measure "s" Nat} is an
+\emph{amount}: an interval, a mass, a difference of temperatures. \texttt{Point "ms"
+Nat} is a \emph{place on a scale}: a timestamp, a thermometer's reading. A placement
+may wrap either, as in \texttt{Header (Measure "s" Nat)}. In a condition a number
+carries its unit after it:
+
+\input{generated/units-protocol.tex}
+\input{generated/pd-where-clauses-Oven.tex}
+
+The rules are those of any physics course:
+
+\begin{itemize}
+\item Adding, subtracting and comparing need both sides in one unit. Seconds and
+  milliseconds are not one unit, so a conversion is written out, never supplied
+  silently: \texttt{conv(b.took, sec, msec)}. It goes to the smaller unit, so nothing
+  is ever rounded.
+\item Multiplying and dividing combine units, so grams over seconds is a rate, and a
+  rate times a time is an amount again.
+\item A point less a point is an amount, and a point moved by an amount is a point.
+  Two timestamps are never added, and neither is scaled.
+\item A number without a unit may scale an amount and is never compared with one,
+  except 0.
+\end{itemize}
+
+Here are conditions that break them, each put on the protocol above in place of its
+own, with LeanFM's answer:
+
+\ToolOutput{generated/units-refused.tex}
+
+\paragraph{Money, interest and calendars.} Nothing here is special to physics. A thing
+counted in braces is a unit, so a price is cents per loaf, and buying is a
+multiplication that turns loaves into cents. Cents and loaves are never equal, and
+neither are dollars and euros: an exchange rate is a field with a unit of its own, since
+no constant converts them. A rate of interest is per cent \emph{per month}, and has to
+be multiplied by a time before it is added to anything:
+
+\input{generated/units-money.tex}
+\input{generated/pd-where-clauses-Tab.tex}
+
+Each statement compounds the one before it. These are the slips the units catch:
+
+\ToolOutput{generated/units-money-refused.tex}
+
+A month is not a number of days, so LeanFM converts years to months and hours to
+seconds, and never one to the other. A wall clock is not an instant either.
+\texttt{Point "ms@UTC" Nat} and \texttt{Point "min@America/New\_York" Nat} do not
+compare, and two readings of a New York clock are not subtracted, because the clock
+jumps twice a year. An abbreviation such as CST, which several countries use, is refused.
+
+\paragraph{A rate that cannot be gamed.} Units check that a rate is used as a rate, not
+that it is fresh. Someone sending money to the Philippines is quoted a rate, locked until
+a time. If that time is not enforced, the lock is a free bet: wait,
+use the old rate if the peso has risen since, and ask for a new quote if it has fallen. So the deadline is a condition, and who states the time matters:
+
+\input{generated/units-remit.tex}
+\input{generated/pd-where-clauses-Remit.tex}
+
+The sender never says when the money was sent, since a sender playing the rate would
+write an earlier time. The provider stamps its arrival. The provider may not play it
+either: \texttt{Expired} has a condition of its own, so a send that came in time cannot be
+refused because the rate moved. Three logs, each with a quote of 56 centavos to the cent
+good until 1000:
+
+\ToolOutput{generated/units-remit-log.tex}
+
+The conditions make a false answer visible in the log. They cannot show that the
+provider's clock is right, which takes a time both sides trust.
+
+\paragraph{Questions.} A requirement can use every unit properly and still leave something
+open, so LeanFM asks. The questions come with \texttt{session\_check}'s verdict and never
+change it. Without the
+field \texttt{taken} above, and with a bolt to be cut for the same customer, it asks when
+the rate was true, how close is close enough, and what a bare number counts:
+
+\ToolOutput{generated/units-questions.tex}
+
+Loaves and cents are counted, so they can be equal. A length or a mass is measured, so a
+computed or written value is never exactly met: the requirement has to give a range,
+\texttt{b.cut >= 99 "mm" and b.cut <= 101 "mm"}, and so to say who bears the doubt. A
+field that only repeats another's value is a copy, and is not asked about. A number that
+really has no unit says so, as \texttt{Measure "1" Nat}.
+
+The same unit is then held through the workflow. An OpenSpec scenario or EARS criterion
+states a condition on its response in backquotes, and LeanFM turns it into the CTL atom
+\texttt{where}, whose units are checked against the fields it names. An amount left in
+the prose, which no formula would carry, keeps the requirement \texttt{sorry} rather
+than being dropped:
+
+\ToolOutput{generated/units-ears.tex}
+
+Units are checked before anything runs and then erased, so they change no verdict: the
+same protocol in milliseconds, its numbers converted, gets the same answers. That is
+itself a test for a bare number hiding somewhere. What units cannot show is that a
+formula is the right one. \texttt{3000000 "s"} is a fine amount and a poor baking time,
+and a comparison the wrong way round has perfect units. Those are for the person
+reading the diagram, where the condition is drawn, units and all, under its message.
+
 \section{A bound from an earlier message}\label{sec:dependent}
 
 A where clause can bound one message by another. LeanFM's own view pages through a

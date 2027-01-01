@@ -1,0 +1,10 @@
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize,breaklines=true]
+Accepted, arrived 900, payout 5600
+  Remit: 3 events in 1 session follow the protocol
+
+Accepted, arrived 1001, payout 5600
+  Remit: its one session breaks the protocol; first: session 1, event 3: Accepted from Provider to Sender breaks its condition: where a.arrived <= q.sendBy and a.payout = s.paid * q.rate is false: a.arrived = 1001, q.sendBy = 1000, a.payout = 5600, s.paid = 100, q.rate = 56
+
+Expired, arrived 900
+  Remit: its one session breaks the protocol; first: session 1, event 3: Expired from Provider to Sender breaks its condition: where e.arrived > q.sendBy is false: e.arrived = 900, q.sendBy = 1000
+\end{lstlisting}

@@ -1,0 +1,9 @@
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize,breaklines=true]
+p.amount = a.loaves: p.amount is an amount in {cent} and a.loaves is an amount in {loaf}; = compares two numbers in one unit
+
+p.amount = a.price: p.amount is an amount in {cent} and a.price is an amount in {cent}/{loaf}; = compares two numbers in one unit
+
+t.balance * 100 "%" <= s.balance * (100 "%" + s.rate): 100 "%" is an amount in % and s.rate is an amount in %/month; + needs both in one unit
+
+t.balance * 100 "%" <= s.balance * (100 "%" + s.rate * 30 "day"): 100 "%" is an amount in % and s.rate * 30 "day" is an amount in month^-1, time, scale 864; + needs both in one unit
+\end{lstlisting}

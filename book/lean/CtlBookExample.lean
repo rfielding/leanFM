@@ -2,6 +2,7 @@ import LeanFMBook.BookListing
 import LeanFM.LLMGenerated.Catalog
 import LeanFM.SessionTools
 import LeanFM.MCP
+import LeanFM.KiroView
 import LeanFM.Logic
 import LeanFM.SessionCtl.Faithful
 import LeanFM.SessionCtl.Threads
@@ -303,6 +304,60 @@ def main : IO Unit := do
   let wf ← tool "session_conform" (conform (withLean order [("events", wrongAmount), ("allowIncomplete", Json.bool true)]))
   write "ctl-where-log.tex" (listing ("\n".intercalate ((match wrongAmount with | .arr a => a.toList | _ => []).map Json.compress)))
   write "ctl-where.tex" (listing (str wf "reading"))
+  -- units (selfhost.session.units): a protocol that keeps them, conditions that do not, and sentences
+  let oven (cond : String) := "structure Order where\n  bake : Measure \"s\" Nat\n  sent : Point \"ms\" Nat\n\nstructure Done where\n  took : Measure \"s\" Nat\n  mass : Measure \"g\" Nat\n  ended : Point \"ms\" Nat\n\nprotocol Oven (Client, Baker) {\n  o: Order from Client to Baker;\n  d: Done from Baker to Client cause o\n    where " ++ cond ++ ";\n}"
+  let good := "d.took <= o.bake + 60 \"s\" and d.mass <= 300 \"g\""
+  let _ ← tool "session_check" (check (withLean (oven good)))
+  write "units-protocol.tex" (listing (oven good))
+  let mut refusals : List String := []
+  for c in ["d.took <= d.mass", "d.took <= 300", "d.ended + o.sent > 0", "d.ended - o.sent <= d.took"] do
+    match check (withLean (oven c)) with
+    | .ok _ => throw <| IO.userError s!"units: {c} was accepted"
+    | .error e => refusals := refusals ++ [(e.splitOn "where ").getLastD e]
+  write "units-refused.tex" (listing ("\n\n".intercalate refusals))
+  -- money and interest (selfhost.session.units), and the slips units catch in them
+  let bakery (pay statement : String) := "structure Ask where\n  loaves : Measure \"{loaf}\" Nat\n  price : Measure \"{cent}/{loaf}\" Nat\n\nstructure Pay where\n  amount : Measure \"{cent}\" Nat\n\nstructure Statement where\n  balance : Measure \"{cent}\" Nat\n  rate : Measure \"%/month\" Nat\n\nprotocol Tab (Client, Baker) {\n  a: Ask from Client to Baker;\n  p: Pay from Client to Baker\n    where p.amount = " ++ pay ++ ";\n  s: Statement from Baker to Client;\n  t: Statement from Baker to Client\n    where t.balance * 100 \"%\" <= " ++ statement ++ ";\n}"
+  let buys := "a.price * a.loaves"
+  let grows := "s.balance * (100 \"%\" + s.rate * 1 \"month\")"
+  let _ ← tool "session_check" (check (withLean (bakery buys grows)))
+  write "units-money.tex" (listing (bakery buys grows))
+  let mut slips : List String := []
+  for (b, g) in [("a.loaves", grows), ("a.price", grows), (buys, "s.balance * (100 \"%\" + s.rate)"), (buys, "s.balance * (100 \"%\" + s.rate * 30 \"day\")")] do
+    match check (withLean (bakery b g)) with
+    | .ok _ => throw <| IO.userError s!"units: {b}, {g} was accepted"
+    | .error e => slips := slips ++ [(e.splitOn "where ").getLastD e]
+  write "units-money-refused.tex" (listing ("\n\n".intercalate slips))
+  -- a locked exchange rate: a late send, and a timely one refused, both caught in the log
+  let remit := "structure Quote where\n  rate : Measure \"{centavo}/{cent}\" Nat\n  taken : Point \"ms@UTC\" Nat\n  sendBy : Point \"ms@UTC\" Nat\n\nstructure Send where\n  paid : Measure \"{cent}\" Nat\n\nstructure Accepted where\n  arrived : Point \"ms@UTC\" Nat\n  payout : Measure \"{centavo}\" Nat\n\nstructure Expired where\n  arrived : Point \"ms@UTC\" Nat\n\nprotocol Remit (Sender, Provider) {\n  q: Quote from Provider to Sender where q.taken <= q.sendBy;\n  s: Send from Sender to Provider cause q;\n  choice {\n    a: Accepted from Provider to Sender cause s\n      where a.arrived <= q.sendBy and a.payout = s.paid * q.rate;\n  } or {\n    e: Expired from Provider to Sender cause s\n      where e.arrived > q.sendBy;\n  }\n}"
+  write "units-remit.tex" (listing remit)
+  let ev (id l s d : String) (c : List (String × Json)) (f : List (String × Json)) :=
+    Json.mkObj ([("id", Json.str id), ("session", "1"), ("label", Json.str l), ("from", Json.str s), ("to", Json.str d), ("fields", Json.mkObj f)] ++ c)
+  let mut remitRows : List String := []
+  for (what, l, at_, pay, want) in [("Accepted, arrived 900, payout 5600", "Accepted", 900, [("payout", (5600 : Json))], true),
+      ("Accepted, arrived 1001, payout 5600", "Accepted", 1001, [("payout", 5600)], false), ("Expired, arrived 900", "Expired", 900, [], false)] do
+    let r ← tool "session_conform" (conform (withLean remit [("events", Json.arr #[ev "1" "Quote" "Provider" "Sender" [] [("rate", 56), ("taken", 0), ("sendBy", 1000)],
+      ev "2" "Send" "Sender" "Provider" [("cause", "1")] [("paid", 100)],
+      ev "3" l "Provider" "Sender" [("cause", "2")] ([("arrived", toJson (at_ : Nat))] ++ pay)])]))
+    if (str r "verdict" == "conforms") != want then throw <| IO.userError s!"units: {what} gave {str r "verdict"}"
+    remitRows := remitRows ++ [s!"{what}\n  {str r "reading"}"]
+  -- the questions session_check asks, which never change its verdict (selfhost.session.questions)
+  let questionsOf (t : String) : IO (List String) := do
+    let j ← tool "session_check" (check (withLean t))
+    if str j "verdict" != "ok" then throw <| IO.userError s!"units: questions changed a verdict: {str j "reading"}"
+    return match j.getObjValD "questions" with | .arr a => a.toList.map (str · "text") | _ => []
+  if (← questionsOf remit) != [] then throw <| IO.userError "units: the remittance still has questions"
+  let vague := ((remit.replace "  taken : Point \"ms@UTC\" Nat\n" "").replace " where q.taken <= q.sendBy" "").replace "  payout : Measure" "  parcels : Nat\n  payout : Measure"
+  let bolt := "structure Bolt where\n  cut : Measure \"mm\" Nat\n\nprotocol Cut (Customer, Shop) {\n  Ask from Customer to Shop;\n  b: Bolt from Shop to Customer where b.cut = 100 \"mm\";\n}"
+  let asked := (← questionsOf vague) ++ (← questionsOf bolt)
+  if asked.length != 3 then throw <| IO.userError s!"units: {asked.length} questions"
+  write "units-questions.tex" (listing ("\n\n".intercalate asked))
+  write "units-remit-log.tex" (listing ("\n\n".intercalate remitRows))
+  let sentences := ["`Done` with `mass <= 300 g`", "`Done` with `mass <= 300 s`", "`Done` weighing at most 300 g", "`Done` by 5pm", "`Done` within 2 business days"].map ("WHEN `Order` is sent THE SYSTEM SHALL send " ++ ·)
+  let trs := sentences.map fun t => LeanFM.Ears.translate ["Order", "Done"] { id := "1.1", text := t }
+  let decided := LeanFM.KiroView.decideAll (withLean (oven good)) trs
+  if decided.map (·.1) != ["proved", "refused", "sorry", "sorry", "sorry"] then throw <| IO.userError s!"units: sentences decided {decided.map (·.1)}"
+  write "units-ears.tex" (listing ("\n\n".intercalate ((sentences.zip (trs.zip decided)).map fun (t, tr, (v, why, _)) =>
+    t ++ "\n  " ++ (match tr.formula with | some f => f ++ "\n  " | none => "") ++ v ++ (if v == "proved" then "" else ": " ++ why))))
   -- a bound from an earlier message (selfhost.session.dependent): LeanFM's own page offset
   let leanfm ← IO.FS.readFile "LeanFM/LLMGenerated/LeanFM.leanfm"
   let ls := leanfm.splitOn "\n"

@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import LeanFM.Session.Types
 
 /-! # Kiro specs in EARS, read and translated to CTL by pattern alone (clause selfhost.requirements.kiro)
 
@@ -207,14 +208,145 @@ def droppedException (text : String) : Option String :=
   let words := ["UNLESS", "EXCEPT", "ONLY IF", "IF POSSIBLE", "WHERE POSSIBLE", "WHEN POSSIBLE", "IF APPLICABLE",
     "WHERE APPLICABLE", "AS NEEDED", "WHEN NEEDED", "IF NEEDED"]
   -- timing without a number is a bound too: eventually is weaker than immediately
-  let timing := ["IMMEDIATELY", "AT ONCE", "RIGHT AWAY", "INSTANTLY", "PROMPTLY", "WITHOUT DELAY", "BEFORE"]
+  let timing := ["IMMEDIATELY", "AT ONCE", "RIGHT AWAY", "INSTANTLY", "PROMPTLY", "QUICKLY", "SOON", "SHORTLY", "WITHOUT DELAY", "BEFORE"]
   match (words.find? fun w => (u.splitOn s!" {w} ").length > 1) with
   | some w => some s!"it states an exception ({w.toLower}), which LeanFM does not translate yet"
   | none => (timing.find? fun w => (u.splitOn s!" {w} ").length > 1).map fun w =>
       s!"it states a time bound ({w.toLower}), which LeanFM does not translate yet"
 
-/-- What the translation would drop from a text: a time bound, a count or an exception. -/
-def dropped (text : String) : Option String := (droppedBound text).orElse fun _ => droppedException text
+/-! ### Amounts and conditions (clause selfhost.requirements.ears.units) -/
+
+/-- Units as prose spells them, beside the names of Units.table. Times are droppedBound's. -/
+def unitWords : List String :=
+  ["gram", "grams", "kilogram", "kilograms", "milligram", "milligrams", "tonne", "tonnes", "meter", "meters", "metre", "metres",
+   "kilometer", "kilometers", "kilometre", "kilometres", "centimeter", "centimeters", "centimetre", "centimetres",
+   "millimeter", "millimeters", "millimetre", "millimetres", "degree", "degrees", "celsius", "fahrenheit", "kelvin", "percent",
+   "byte", "bytes", "kilobyte", "kilobytes", "megabyte", "megabytes", "gigabyte", "gigabytes", "liter", "liters", "litre", "litres",
+   "month", "months", "quarter", "quarters", "year", "years",
+   "dollar", "dollars", "cent", "cents", "euro", "euros", "pound", "pounds", "yen", "usd", "eur", "gbp", "jpy", "cny", "inr", "cad", "aud", "chf",
+   "watt", "watts", "kilowatt", "kilowatts", "volt", "volts", "amp", "amps", "joule", "joules", "hertz", "pascal", "pascals", "newton", "newtons"]
+
+/-- Whether a word beside a number says what it is in: a unit's name (A excepted, which is more often
+an article), a compound of them, or its word. -/
+def unitWord (w : String) : Bool :=
+  unitWords.contains w.toLower || (w != "A" && w != "1" && (w.toList.head?.map (fun c => !c.isDigit)).getD false && (Session.Units.parse w).isOk)
+
+/-- A number and what follows it in the same word: 300g is (300, g), 1,000 is one number. -/
+def splitNumber (w : String) : Option (String × String) :=
+  let cs := w.toList
+  let n := cs.takeWhile fun c => c.isDigit || c == '.' || c == ','
+  if (n.head?.map Char.isDigit).getD false then some (String.ofList n, String.ofList (cs.drop n.length)) else none
+
+/-- The words of a text outside its backquotes, without the punctuation at their ends. -/
+def proseWords (text : String) : List String :=
+  let parts := text.splitOn "`"
+  let prose := " ".intercalate ((List.range parts.length).filterMap fun i => if i % 2 == 0 then parts[i]? else some "_")
+  let edge (c : Char) : Bool := ",.;:()!?".contains c
+  ((prose.splitOn " ").map fun w => ((w.dropWhile edge).dropEndWhile edge).toString).filter (!·.isEmpty)
+
+/-- Whether a word is a time of day, 09:00 or 5pm, given the word after it. -/
+def timeOfDay (w next : String) : Bool :=
+  let half (x : String) := ["am", "pm", "a.m", "p.m"].contains x.toLower
+  let digits (s : String) := !s.isEmpty && s.toList.all Char.isDigit
+  let clock := match w.splitOn ":" with
+    | h :: m :: rest => digits h && h.length ≤ 2 && (m.take 2).toString.length == 2 && digits (m.take 2).toString && rest.length ≤ 1
+    | _ => false
+  clock || match splitNumber w with
+    | some (_, rest) => half rest || (rest.isEmpty && half next)
+    | none => false
+
+/-- A date, a time of day, a weekday or a count of business days the prose states: each needs a zone or
+a calendar to mean one thing, and no formula would carry it. -/
+def droppedDate (text : String) : Option String := Id.run do
+  let words := proseWords text
+  let clock (w : String) := some s!"it states a time ({w}) that no formula would carry, and a time means one thing only in a time zone; write it as a condition on a Point field whose unit names the zone, as in with `sent <= cutoff`, where cutoff : Point \"ms@UTC\" Nat"
+  for (w, i) in words.zipIdx do
+    let next := words[i + 1]?.getD ""
+    if (splitNumber w).isSome && ["business", "working"].contains next.toLower then
+      return some s!"it counts {next} days ({w} {next} days), which depend on a calendar of holidays and a time zone the sentence does not name"
+    if timeOfDay w next then return clock (if w.toList.all Char.isDigit then s!"{w} {next}" else w)
+    match w.splitOn "-" with
+    | [y, m, d] => if y.length == 4 && [y, m, d].all (fun s => !s.isEmpty && s.toList.all Char.isDigit) then return clock w
+    | _ => pure ()
+    if ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].contains w || ["noon", "midnight", "tomorrow"].contains w.toLower then
+      return clock w
+  return none
+
+/-- An amount the prose states outside backquotes, which no formula would carry: weighing under 300 g,
+costing $5. -/
+def droppedAmount (text : String) : Option String := Id.run do
+  let words := proseWords text
+  let how := "that no formula would carry; write it as a condition on the response's fields, in backquotes, as in with `mass <= 300 g`"
+  for (w, i) in words.zipIdx do
+    if ["$", "€", "£", "¥"].any (w.startsWith ·) && (w.toList.any Char.isDigit || ((words[i + 1]?.getD "").toList.head?.map Char.isDigit).getD false) then
+      return some s!"it states an amount ({w}) {how}"
+    let some (n, rest) := splitNumber w | continue
+    let u := if rest.isEmpty then words[i + 1]?.getD "" else rest
+    if unitWord u then
+      return some s!"it states an amount ({n} {u}) {how}"
+  return none
+
+/-- What the translation would drop from a text: a time bound, a count, an exception or an amount. -/
+def dropped (text : String) : Option String :=
+  (((droppedBound text).orElse fun _ => droppedException text).orElse fun _ => droppedDate text).orElse fun _ => droppedAmount text
+
+/-- Whether a backquoted text is a condition rather than a name. -/
+def isCondition (q : String) : Bool := q.toList.any fun c => c == '<' || c == '>' || c == '='
+
+/-- A condition with each bare field read as the response's own; self.f and cause.f stay as written. -/
+partial def ownFields : Session.Where.Expr → Session.Where.Expr
+  | .path x f => if f.isEmpty then .path "self" [x] else .path x f
+  | .neg e => .neg (ownFields e)
+  | .not e => .not (ownFields e)
+  | .unit e u => .unit (ownFields e) u
+  | .conv e a b => .conv (ownFields e) a b
+  | .bin op a b => .bin op (ownFields a) (ownFields b)
+  | e => e
+
+/-- A backquoted condition as the condition language writes its conjuncts: 300 g is 300 "g", a bare
+field is the response's (self), and cause is the message it answers. -/
+def conditionOf (q : String) : Except String (List String) := do
+  let words := (q.splitOn " ").filter (!·.isEmpty)
+  let mut out : List String := []
+  let mut skip := false
+  for (w, i) in words.zipIdx do
+    if skip then skip := false; continue
+    match splitNumber w with
+    | some (n, rest) =>
+      let next := words[i + 1]?.getD ""
+      if !rest.isEmpty && unitWord rest then out := out ++ [s!"{n} \"{rest}\""]
+      else if rest.isEmpty && unitWord next then out := out ++ [s!"{n} \"{next}\""]; skip := true
+      else out := out ++ [w]
+    | none => out := out ++ [w]
+  let e ← Session.Where.parseUnits (" ".intercalate out)
+  let e := ownFields e
+  for (x, _) in e.paths do
+    unless x == "self" || x == "cause" do
+      throw s!"{x} is not self or cause; write a field of the response alone, and a field of the message it answers as cause.field"
+  let rec split : Session.Where.Expr → List Session.Where.Expr
+    | .bin "and" a b => split a ++ split b
+    | e => [e]
+  return (split e).map (·.render)
+
+/-- A text without its backquoted conditions (and the with, where, whose or having before each), and
+the conditions. -/
+def takeConditions (t : String) : String × List String := Id.run do
+  let parts := t.splitOn "`"
+  if parts.length % 2 == 0 then return (t, [])
+  let mut out := parts.headD ""
+  let mut conds : List String := []
+  let mut i := 1
+  while i + 1 < parts.length do
+    let q := parts[i]!
+    if isCondition q then
+      conds := conds ++ [trimmed q]
+      let before := (out.trimAsciiEnd).toString
+      let last := ((before.splitOn " ").getLastD "").toLower
+      out := if ["with", "where", "whose", "having"].contains last then (before.dropEnd last.length).trimAsciiEnd.toString else before
+      out := out ++ parts[i + 1]!
+    else out := out ++ "`" ++ q ++ "`" ++ parts[i + 1]!
+    i := i + 2
+  return (out, conds)
 
 /-- Why a criterion whose trigger is the absence of a message stays sorry. -/
 def absentTrigger : String := "its trigger is a message that does not happen, which on(T) cannot say; LeanFM does not translate it yet"
@@ -239,6 +371,8 @@ structure Translation where
   role : String := ""
   /-- a response of several parts (shapes all, allIf, allMay): each part's messages and shape -/
   parts : List (List String × String) := []
+  /-- the conditions the response's values must keep, as written: mass <= 300 g (selfhost.requirements.ears.units) -/
+  conditions : List String := []
   deriving Repr, Inhabited
 
 /-! ### Response shapes (clause selfhost.requirements.ears.shapes) -/
@@ -450,18 +584,42 @@ def withDeadline (dl : Option String) (tr : Translation) : Translation :=
     else if ["eventually", "beforeEnd", "inevitably", "fromStart"].contains tr.shape then { tr with deadline := d }
     else { tr with formula := none, why := s!"it states a time bound (within {d}), which fits only a response that must come; this one is a {tr.shape}" }
 
+/-- A translation with its response's conditions: each is a where atom beside the response's on. A
+where atom says what the protocol guarantees, so it is added only where the response must come; under a
+prohibition or a possibility it would prove or refute something else, and the translation stays sorry. -/
+def withConditions (conds : List String) (tr : Translation) : Translation :=
+  if conds.isEmpty || tr.formula.isNone then tr else
+  let stay (why : String) : Translation := { tr with formula := none, why }
+  match conds.mapM fun c => (conditionOf c).mapError fun e => s!"its condition `{c}` does not read: {e}" with
+  | .error e => stay (e.replace "`" "'")
+  | .ok cs => match tr.responses with
+    | [r] =>
+      if !(["eventually", "inevitably", "beforeEnd", "fromStart", "next", "before"].contains tr.shape) then
+        stay s!"it states a condition on values, which fits only a response that must come; this one is a {tr.shape}"
+      else if r == tr.trigger then stay "its condition is on a message that is both trigger and response"
+      else
+        let atoms := " ".intercalate (cs.flatten.map fun c => s!"(where {(Json.str c).compress})")
+        { tr with conditions := conds, formula := tr.formula.map fun f => f.replace s!"(on {r})" s!"(and (on {r}) {atoms})" }
+    | _ => stay "it states a condition on values and several responses, so which one keeps it is unclear"
+
+/-- Why a condition outside the response stays sorry. -/
+def triggerCondition : String :=
+  "it states a condition on its trigger's values, which LeanFM does not translate yet: a where atom says what every such message keeps, not which ones are meant"
+
 def translate (messages : List String) (c : Criterion) : Translation :=
   match deadlineOf c.text with
   | some (d, rest) => withDeadline (some d) (translateBody messages { c with text := rest })
   | none => translateBody messages c
 where translateBody (messages : List String) (c : Criterion) : Translation :=
   let (pat, cond, resp) := classify c.text
-  let unknown := (quoted c.text).filter (!messages.contains ·)
+  let unknown := (quoted c.text).filter fun q => !messages.contains q && !isCondition q
   match pat with
   | .event | .unwanted =>
     if odd c.text then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown } else
-    if let some why := dropped c.text then { pattern := pat, formula := none, why, unknown } else
-    shaped messages pat unknown cond resp (fun ms => ms.any (forbidsMessage resp ·)) (pat == .unwanted) "trigger" "response"
+    if let some why := dropped (takeConditions c.text).1 then { pattern := pat, formula := none, why, unknown } else
+    if !(takeConditions cond).2.isEmpty then { pattern := pat, formula := none, why := triggerCondition, unknown } else
+    let (resp, conds) := takeConditions resp
+    withConditions conds <| shaped messages pat unknown cond resp (fun ms => ms.any (forbidsMessage resp ·)) (pat == .unwanted) "trigger" "response"
   | .none_ => { pattern := pat, formula := none, why := "it follows no EARS pattern", unknown }
   | p => { pattern := p, formula := none, why := s!"LeanFM does not translate the {p.name} pattern yet", unknown }
 
@@ -504,7 +662,7 @@ def translateScenario (messages : List String) (steps : List String) : Translati
 where scenarioBody (messages : List String) (steps : List String) : Translation :=
   let ss := stepsOf steps
   let all := String.intercalate " " (ss.map (·.2))
-  let unknown := (quoted all).filter (!messages.contains ·)
+  let unknown := (quoted all).filter fun q => !messages.contains q && !isCondition q
   let part (k : String) := String.intercalate " " ((ss.filter (·.1 == k)).map (·.2))
   let thenText := part "THEN"
   -- a THEN step that forbids one of the response's messages makes the scenario a guarantee
@@ -515,7 +673,7 @@ where scenarioBody (messages : List String) (steps : List String) : Translation 
   if !(ss.any (·.1 == "WHEN")) then { pattern := .none_, formula := none, why := "it has no WHEN step", unknown }
   else if !(ss.any (·.1 == "THEN")) then { pattern := .none_, formula := none, why := "it has no THEN step", unknown }
   else if odd all then { pattern := pat, formula := none, why := "it has an unmatched backquote, so a message name is cut short", unknown }
-  else if let some why := dropped all then { pattern := pat, formula := none, why, unknown }
+  else if let some why := dropped (takeConditions all).1 then { pattern := pat, formula := none, why, unknown }
   else if saysWord thenText "SHOULD" then
     { pattern := pat, formula := none, why := "its THEN says SHOULD, a recommendation rather than an obligation or a possibility, which LeanFM does not translate yet", unknown }
   else if !((quoted (part "GIVEN")).filter messages.contains).isEmpty then
@@ -524,7 +682,9 @@ where scenarioBody (messages : List String) (steps : List String) : Translation 
     -- THEN steps that each name messages are the parts of one response (selfhost.requirements.ears.shapes)
     let named := (ss.filter (·.1 == "THEN")).filter fun (_, st) => !((quoted st).filter messages.contains).isEmpty
     let resp := if named.length ≥ 2 then ", and ".intercalate (named.map (·.2)) else thenText
-    shaped messages pat unknown (part "WHEN") (stateThen (part "GIVEN") resp) forbids false "WHEN" "THEN"
+    if !(takeConditions (part "WHEN" ++ " " ++ part "GIVEN")).2.isEmpty then { pattern := pat, formula := none, why := triggerCondition, unknown } else
+    let (resp, conds) := takeConditions resp
+    withConditions conds <| shaped messages pat unknown (part "WHEN") (stateThen (part "GIVEN") resp) forbids false "WHEN" "THEN"
 
 /-! ## Terms (clause selfhost.requirements.openspec.terms)
 
@@ -567,6 +727,8 @@ the criterion back (translate) gives the scenario's formula. -/
 translate, a sentence naming it and why (no EARS pattern, so it reads back as sorry). -/
 def earsOf (name : String) (tr : Translation) : String :=
   let rs := " or ".intercalate ((if tr.responses.isEmpty then [tr.response] else tr.responses).map fun m => s!"`{m}`")
+  -- the response's conditions, as with `mass <= 300 g`
+  let rs := tr.conditions.foldl (fun rs c => s!"{rs} with `{c}`") rs
   -- a deadline written after the response, as within N unit
   let rs := if tr.deadline.isEmpty then rs else s!"{rs} within {tr.deadline}"
   match tr.formula with

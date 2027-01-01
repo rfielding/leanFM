@@ -31,6 +31,8 @@ import LeanFM.Session.LinkedTests
 import LeanFM.Session.DerivedTests
 import LeanFM.Session.LogSessionsTests
 import LeanFM.Session.IdentityTests
+import LeanFM.Session.UnitsTests
+import LeanFM.Session.QuestionsTests
 import LeanFM.SessionCtl.CtlScaleTests
 import LeanFM.CallLimitsTests
 import LeanFM.Session.LayoutTests
