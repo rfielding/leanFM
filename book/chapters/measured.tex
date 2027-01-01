@@ -1,0 +1,105 @@
+\chapter{Measured Requirements}\label{ch:measured}
+
+Some requirements are about amounts and not about the order of messages: a temperature stays in a band,
+a bowl is refilled in time, a service keeps up with its load. They are claims too, decided over
+recorded measurements.
+
+\section{A cage to watch}\label{sec:signals}
+
+Our guinea pigs stay home while we travel. An Arduino reads the water bottle, the food bowl and the
+temperature every ten minutes, the food dispenser says when it runs, and a webcam reports how much the
+guinea pigs move. All three report to one hub, in three parallel loops
+(\texttt{examples/guinea-pigs/GuineaPigCage.leanfm}). Each event carries its measurements. Here is the
+start of a log, simulated for this book: three days, \ToolOutput{generated/sig-counts.tex}.
+
+\input{generated/sig-log.tex}
+
+What we require of the cage, as claims:
+
+\input{generated/sig-claims.tex}
+
+Two kinds of words are new. \texttt{(above f c)} and \texttt{(below f c)} compare the latest reading of
+a field with a number. \texttt{(within d p)} and \texttt{(throughout d p)} say that $p$ holds at some,
+or at every, reading in the next $d$ seconds. These claims do not check units yet, so 26 is 26 of
+whatever the sensor sends.
+
+\section{How far from failing}
+
+Each claim gets a \defn{margin} at every reading: how far it is from failing, in the units of the
+readings. Positive is room to spare, and negative is how far it failed. Margins are computed word by
+word:
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+margin(above f c)     = reading(f) - c
+margin(below f c)     = c - reading(f)
+margin(not p)         = - margin(p)
+margin(and p q)       = min(margin(p), margin(q))    # always, throughout: the least ahead
+margin(or p q)        = max(margin(p), margin(q))    # within, possibly: the greatest ahead
+margin(on M)          = +infinity at an M, -infinity elsewhere
+\end{lstlisting}
+A claim holds when its margin at the first reading is zero or more. \texttt{check\_signal} answers the
+four claims over the three days:
+
+\begin{center}
+\small
+\ToolOutput{generated/sig-results.tex}
+\end{center}
+
+\begin{figure}[ht]
+\centering
+\AccessibleFigure{Four charts over three days. Temperature crosses the dashed 26 degree line once on the afternoon of day 2 and is marked red there. The food bowl falls and refills in a sawtooth with a tick at each dispenser run and one red mark on day 3 where the dispenser was late. The water level falls slowly and stays above its dashed 100 ml line. The webcam motion level dips to the dashed 0.3 line each night with a red mark only at the last reading.}{%
+\ThemedDiagram{width=.49\textwidth}{sig-temp}\hfill\ThemedDiagram{width=.49\textwidth}{sig-food}\\[4pt]
+\ThemedDiagram{width=.49\textwidth}{sig-water}\hfill\ThemedDiagram{width=.49\textwidth}{sig-motion}}
+\caption{The cage over three days, as \texttt{check\_signal} draws it: each claim's bounds dashed, the
+readings where it fails in red, and the dispenser's runs as ticks.}
+\label{fig:signals}
+\end{figure}
+
+The afternoon sun on day 2 took the cage 1.1 degrees over. On day 3 the dispenser stuck once and ran 25
+minutes late. The water held. The webcam claim fails only at the very end, because the log stops during
+the guinea pigs' quietest hour, and the two-hour window runs past it. \texttt{check\_signal} counts such
+moments (\ToolOutput{generated/sig-cut.tex} here) and does not guess what came next. Each word of a claim
+is one pass over the readings, so this check is linear too. Textbooks call such claims Signal Temporal
+Logic.
+
+\section{Service levels}\label{sec:service-levels}
+
+A service level, such as a floor on throughput, is a claim of this kind. A requirement states it with
+\texttt{signal}:
+
+\begin{lstlisting}[language=LeanFM]
+-- from projects/IslandUploads/spec/IslandUploads.leanfm
+  "At any load the service moves at least 15 MB/s" => signal (always (above total 15000));
+  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => signal (throughout 8 (above total 25000)) from "6.5";
+\end{lstlisting}
+
+An implementation answers with its measurements, in a file:
+
+\begin{lstlisting}[language=LeanFM]
+-- from projects/IslandUploads/spec/Measured.leanfm
+implementation Measured of spec.IslandUploads {
+  "At any load the service moves at least 15 MB/s" => samples "reports/mcp/throughput-samples.json";
+  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => samples "reports/mcp/throughput-samples.json";
+  "At most 10 uploads are worked on at once" => samples "reports/mcp/load-samples.json";
+  "Every file is processed within 30 s of its upload starting, queue included" => samples "reports/mcp/latency-samples.json";
+}
+\end{lstlisting}
+
+The requirement is tested when the claim holds over the samples, and failing when it does not. It is
+never proved, since samples show only what was measured. They need not be over time: here the claims run
+over the number of uploads at once, so they say how the service behaves as uploads pile up.
+
+\subsection{A curve instead of points}
+
+A file of samples is written by some program, and nothing checks the program. So an implementation may
+name the program and the log it reads instead, and LeanFM runs it again with every check. This is how
+LeanFM states its own throughput:
+
+\begin{lstlisting}[language=LeanFM]
+-- from LeanFM/LLMGenerated/LeanFM.leanfm
+  FittedThroughput "From 8 calls at once the server answers at least 200 session_check calls per second on its fitted curve" => signal (always (above fitted 200)) from "8";
+-- from LeanFM/LLMGenerated/LeanFMImplementation.leanfm
+  "From 8 calls at once the server answers at least 200 session_check calls per second on its fitted curve" => reduced "book/examples/usl-fitted.reduce" over "book/examples/leanfm-load-run.jsonl";
+\end{lstlisting}
+
+The program fits a curve of throughput by load to the log (Section~\ref{sec:usl} draws it), and the
+claim is decided over the curve. One noisy measurement can then neither pass nor fail it.

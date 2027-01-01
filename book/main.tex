@@ -335,6 +335,11 @@
 \theoremstyle{remark}
 \newtheorem*{remark}{Remark}
 
+% A term where the book defines it: italic there and listed in the index, plain text everywhere else
+% (scripts/book_structure_check.py reports a term used before its \defn). The optional argument is the
+% index entry, when it is not the text itself.
+\NewDocumentCommand{\defn}{O{#2}m}{\emph{#2}\index{#1}}
+
 % CTL in running text
 \newcommand{\AG}{\mathsf{AG}\,}
 \newcommand{\AF}{\mathsf{AF}\,}
@@ -363,7 +368,8 @@
   \fill[covernavy]
     (current page.south west) rectangle (current page.north east);
   % The cover is an illustration (figures/cover-cage.svg, drawn by hand, not generated): the guinea
-  % pig cage of Section~5.6, its Arduino, sensors and webcam, beside charts of what it measures.
+  % pig cage of Chapter~\ref{ch:measured}, its Arduino, sensors and webcam, beside charts of what it
+  % measures.
   \node[inner sep=0pt]
     at ([yshift=-.4cm]current page.center)
     {\includegraphics[width=.86\paperwidth,height=.5\paperheight,keepaspectratio]{figures/cover-cage.pdf}};
@@ -387,7 +393,7 @@
   \node[anchor=south west,text width=.78\paperwidth,align=left]
     at ([xshift=1.4cm,yshift=1.05cm]current page.south west)
     {\color{leangold}\Large Rob Fielding and Claude Opus 5.5\\[.35em]
-     \normalsize Second edition, rewritten---\today\\[.35em]
+     \normalsize Second edition, rewritten---January 2027\\[.35em]
      \normalsize\href{https://github.com/rfielding/leanFM}{\texttt{github.com/rfielding/leanFM}}};
 \end{tikzpicture}
 \end{titlepage}
@@ -396,29 +402,30 @@
 \chapter*{Preface}
 \addcontentsline{toc}{chapter}{Preface}
 
-This book is about \emph{Requirements Logic}: a way to say what a system must do, usually a
-piece of software, precisely enough that a machine can check it. Think of it as a
-\emph{Temporal Lean}. Lean checks that a proof proves what it claims. Requirements Logic
-checks claims about behaviour over time: what may happen next, what must happen eventually,
-and what must never happen.
+This book is about \emph{Requirements Logic}: a way to say what a system must do, precisely enough
+that a machine can check it. Think of it as a \emph{Temporal Lean}. Lean is a programming language
+whose compiler also checks proofs, and accepts one only if it shows what it claims. Requirements
+Logic checks claims about behaviour over time: what may happen next, what must happen eventually,
+and what must never happen. LeanFM, itself written in Lean, is the tool that checks them.
 
 \section*{Two halves}
 
-It has two halves, and each has a plain job.
+Requirements Logic has two halves.
 \begin{itemize}
-\item A \textbf{protocol} says who sends what to whom, in what order, and where the
-  conversation branches. ``The browser asks for an image; the server answers with the image
-  or with not-found.'' The textbooks call this a \emph{session type}; it is easy to write and
-  easy to draw.
-\item A \textbf{claim} says what may or must happen next, from any moment of the
-  conversation. ``Every request is eventually answered.'' ``No refund before a charge.''
-  The textbooks call this \emph{CTL}, a logic of the future; it is easy to check, combine
-  and extend.
+\item A \defn{protocol} says who sends what to whom, in what order, and where the conversation
+  branches. ``The browser asks for an image; the server answers with the image or with not-found.''
+  It is easy to write and easy to draw. The textbooks call it a \defn{session type}.
+\item A \defn{claim} says what may or must happen next, from any moment of the conversation.
+  ``Every request is eventually answered.'' ``No refund before a charge.'' It is easy to check and
+  to combine. The textbooks call the logic of such claims \defn{CTL}, computation tree logic.
 \end{itemize}
-The claims come down to a handful of everyday words, all made from one function. The
-function says ``this holds until that comes'', and it is asked about \emph{every} future or
-about \emph{some} future; that one choice, every or some, is all the logic adds to ordinary
-and, or and not:
+The halves are one language. A protocol \emph{is} a short list of claims, one for each moment the
+conversation can be in, and a system keeps those claims exactly when it behaves as the protocol
+says. So people write and look at the protocol, the machine checks the claims, and a rule that no
+diagram can show is one more claim.
+
+Claims are made of a handful of everyday words. Each speaks of \emph{every} future or of
+\emph{some} future, and that choice is all the logic adds to ordinary and, or and not:
 \begin{center}
 \begin{tabular}{@{}ll@{}}
 \toprule
@@ -433,9 +440,6 @@ word & meaning \\
 \bottomrule
 \end{tabular}
 \end{center}
-Anything these words can say, Requirements Logic can say and check, and nothing more is
-needed: Chapter~\ref{ch:checker} writes the function and builds every word from it on one
-page.
 
 \section*{Two implications}
 
@@ -444,144 +448,52 @@ page.
 \color{foregroundink}\textbf{Features need strong implication. Security guarantees need weak implication.}
 
 \smallskip
-A feature is required with \emph{strong} implication:
+A \defn{feature} is required with \emph{strong} implication:
 \begin{center}
 \texttt{(stronglyImplies a b)} \;=\; \texttt{(and (possibly a) (always (implies a b)))}
 \end{center}
-``A request can be made, and every request is answered.'' The trigger \texttt{a} must be able
-to happen. A system that never lets anyone make the request fails the requirement, instead of
-passing it for free. The usual shape is \texttt{(leadsTo a b)}, the same as
+``A request can be made, and every request is answered.'' A system that never lets anyone make the
+request fails, instead of passing for free. The usual shape is \texttt{(leadsTo a b)}, the same as
 \texttt{(stronglyImplies a (eventually b))}.
 
 \smallskip
-A security guarantee is required with \emph{weak} implication:
+A \defn{guarantee}, such as a security rule, is required with \emph{weak} implication:
 \begin{center}
 \texttt{(weaklyImplies a b)} \;=\; \texttt{(always (ifEver a b))}
 \end{center}
-Here \texttt{(ifEver a b)} is \texttt{(implies a b)}, marked so that \texttt{a} never
-happening is fine. ``Whenever someone logs in, they gave the right password.'' A system in which no one can ever
-log in passes, as it should: a door that never opens lets no one in.
+``Whenever someone logs in, they gave the right password.'' Here \texttt{(ifEver a b)} is
+\texttt{(implies a b)}, marked to say that \texttt{a} need not ever happen. A system in which nobody
+can log in passes, as it should: a door that never opens lets no one in.
 
 \smallskip
-The difference is \textsf{possibly}: some future reaches \texttt{a}. That is a claim about
-branching futures, and LTL, which speaks only of every path, cannot make it. This is why
-requirements need CTL. Plain \texttt{(always (implies a b))} is neither: when \texttt{a} cannot
-happen, LeanFM reports it as vacuous, not proved.}}
+The difference is \textsf{possibly}: some future reaches \texttt{a}. LTL, the better known logic of
+time, speaks of every path and cannot say that, which is why requirements here are written in CTL. A
+plain \texttt{(always (implies a b))} whose trigger \texttt{a} cannot happen is neither. LeanFM
+calls it \defn{vacuous}: it passes only because there was nothing to test.}}
 \medskip
 
-\noindent\textbf{Reading the boxes.} A single blue rule surrounds a \emph{source}: something a
-person or an agent wrote, such as a protocol, a requirement or a program.
-\begin{lstlisting}[language=Lisp]
-(always (<= refundRate 1/20))
-\end{lstlisting}
-A double gray rule surrounds what a \emph{tool} answered from a source: a verdict, a value, a
-counterexample or a diagram. Nothing inside a double rule was typed by hand.
-\begin{lstlisting}[language={},style=tooloutput]
-refundRate  =>  1/3
-\end{lstlisting}
+\section*{Reading this book}
 
-\section*{One language for both}
+A person argues about what a system should do. A large language model (an \defn{LLM}) such as Claude
+writes the protocols, the claims and the code. LeanFM checks every step, so nothing the LLM writes
+has to be trusted. The book is made the same way: its diagrams, tables and answers come from LeanFM,
+through the functions its tools call, and LeanFM checks every protocol in it as printed.
 
-The book's central result joins the halves: a protocol \emph{is} a short list of claims,
-one per moment the conversation can be in, and a system obeys the claims exactly when it
-behaves as the protocol says. So one language does both jobs. The protocol is what people
-write and look at; the claims are what the machine checks; and any rule a diagram cannot
-show is added as one more claim in the same language.
+Two kinds of box say who is speaking. A single blue rule surrounds a \emph{source}, something a
+person or an LLM wrote: a protocol, a requirement or a program. When its first line is
+\texttt{-{}- from} \emph{file}, it is an excerpt of that file. A double gray rule surrounds a tool's
+\emph{answer}: a verdict, a table or a diagram. No answer was typed by hand.
 
-This is a different approach from the usual one. Most tools for checking behaviour model
-the inside of each process: its variables, its counters, its locks. Requirements Logic
-models only what can be observed: the messages, as a log records them. A claim reads the
-message just delivered and whether the conversation may stop, and nothing else; no variable
-of any implementation appears in it. The state does not disappear: it moves into the
-observable protocol. Where the conversation is (what has been said, what may come next) is
-the state, and the messages show it, so a log is enough to know it.
+Chapter~\ref{ch:layers} gives the whole idea on one example and names the part that treats each
+piece in depth. Chapter~\ref{ch:start} is for trying LeanFM at once. A word is in italics where it is
+defined, and the index says where that is. The source is public \citep{leanfmrepo}.
 
-Observed behaviour is messier than one process's
-state, because conversations fork into child conversations that run at once and later join
-again, and the logic is built for exactly that (Chapter~\ref{ch:where}).
-It follows that systems with identical observable behaviour are indistinguishable: a claim
-true of one is true of the other, however differently they are built (Chapter~\ref{ch:checker}).
-Identical here means the same messages \emph{and} the same choices still open at every
-moment, so a system that decides early is told apart from one that decides late, even when
-their logs could be the same (Chapter~\ref{ch:deciding}). That makes a port safe: port from
-Rust to the specification, checked against Rust's logs, then to Zig, checked against the same
-claims, and nothing observable can tell the two apart.
-
-\section*{Two costs}
-
-\medskip
-\noindent\fcolorbox{leanblue}{diagramblue}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
-\color{foregroundink}\textbf{Share memory by communicating. It is not a style; it is the cost of checking.}
-
-\smallskip
-A program has two costs: running it, and checking that it is correct. They are different, and
-fast code can be impossible to check. When each process owns its memory and the processes only
-send messages, the only moments where they interleave are the messages, and the protocol names
-them. Each conversation is then checked on its own, and the costs add: the check grows linearly
-with the protocol and the claim.
-
-\smallskip
-When threads write shared memory, every step of every thread can interleave with every other,
-against every value the shared variables can hold. The costs multiply: $n$ threads of $k$ states
-each make $k^n$ combinations, and a lock adds to them. The code may run in nanoseconds while
-its check runs past the age of the universe.
-
-\smallskip
-So shared memory belongs only where its $n$ is known, small and stated. Put it behind one owner
-that the rest of the system reaches by messages, so everything outside stays linear. Check the
-owner by itself: every case within its small bound, or a proof in Lean, which covers every
-interleaving without listing them. Where neither can be done, the claim is a
-\emph{conjecture}: it stands \texttt{conjectured}, never proved, and names what it rests on
-(Chapter~\ref{ch:lists}). Common use of a pattern is evidence, but weak evidence:
-no one was trying to break it.}}
-\medskip
-
-\section*{Evidence, LLMs and this book}
-
-The parallel with Lean goes further. A requirement is a statement; an implementation is
-evidence that it holds, such as a log that follows the protocol, or a test; and a
-requirement nobody can state precisely yet is \texttt{sorry}: admitted, counted and shown,
-never silently assumed. Every requirement and every implementation choice is an entry in a
-list, and every entry becomes claims or says that it does not yet (Chapter~\ref{ch:lists}).
-
-Requirements Logic is meant to be driven by LLMs. A person argues about what the system
-should do; an LLM writes the protocols, the claims, the implementation and its code; and
-LeanFM, the tool this book describes, checks every step, so nothing the LLM writes has to be
-trusted. The LLM reaches LeanFM through the Model Context Protocol (Part~\ref{part:mcp}) and
-asks it the questions this book asks.
-
-The book argues one idea in five layers over one kernel, and Chapter~\ref{ch:layers} gives it
-whole before the parts take it apart. CTL is the kernel. Part~\ref{part:language} is the protocol
-language of LeanFM: global types, their projection onto each role, and the where clauses that tie
-messages to the values they carry. Part~\ref{part:ctl} turns a protocol into claims, shows that
-nothing is lost, takes it construct by construct, and shows how to check it in time close to
-linear. Part~\ref{part:lists} puts that to work: a project's requirements and each implementation
-are lists whose entries become claims or say plainly that they do not yet, and OpenSpec and EARS
-compile to the same claims.
-
-Part~\ref{part:transport} adds how messages travel, over HTTP, TLS, queues or local calls, as labels
-on the protocol's edges, so security questions stay as small as the protocol.
-Part~\ref{part:below} goes below the protocol, to what each role holds: the layer TLA+ is usually
-used for, checked here against the same claims by bounded search and by proof in Lean.
-Part~\ref{part:mcp} is the LeanFM server: an agent such as Claude connects to it over the Model
-Context Protocol and asks every question in this book, with the answers shown as they arrive.
-
-Every listing, diagram, table and answer in this book comes from LeanFM, through
-the same functions its tools call; the generator, \texttt{book/lean/CtlBookExample.lean},
-names its inputs in a provenance file beside what it writes. Every listing of LeanFM
-text passes LeanFM's checker as printed, so every name in it is defined in it; a listing
-whose first line is \texttt{-- from} \emph{file} is an excerpt, and the whole file is
-checked instead. The proofs are on paper, and LeanFM's tests check the implementation against them: the fast
-checker against the plain definitions on every word of the logic, and the faithfulness check
-against the claim checker on broken copies of real protocols. The source is public
-\citep{leanfmrepo}.
-
+\setcounter{tocdepth}{1}
 \tableofcontents
 
 \mainmatter
 \include{chapters/layers}
 \include{chapters/start}
-\include{chapters/walkthrough}
 
 \part{The Protocol Language}\label{part:language}
 \include{chapters/global-types}
@@ -597,6 +509,7 @@ against the claim checker on broken copies of real protocols. The source is publ
 \part{Requirements in CTL}\label{part:lists}
 \include{chapters/requirement-lists}
 \include{chapters/specs}
+\include{chapters/measured}
 
 \part{Transports and Deployment}\label{part:transport}
 \include{chapters/transports}
@@ -609,7 +522,6 @@ against the claim checker on broken copies of real protocols. The source is publ
 \part{The LeanFM MCP Server}\label{part:mcp}
 \include{chapters/mcp-tools}
 \include{chapters/protocol-view}
-\include{chapters/case-studies}
 \include{chapters/gallery}
 
 \appendix
@@ -619,5 +531,5 @@ against the claim checker on broken copies of real protocols. The source is publ
 \bibliographystyle{plainnat}
 \bibliography{references}
 \addcontentsline{toc}{chapter}{Bibliography}
-\AccessibleIndex{Alphabetical index of LeanFM concepts names protocols and notation. Use PDF search or the printed page references to locate an entry.}{\printindex}
+\AccessibleIndex{Alphabetical index of LeanFM concepts names protocols and notation. Use PDF search or the printed page references to locate an entry.}{\small\printindex}
 \end{document}

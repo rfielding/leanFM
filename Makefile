@@ -230,6 +230,12 @@ structure-book:
 	python3 -I scripts/structure_diagram.py --shape --reduce --no-title --min-lines 300 --out book/generated/structure-shape
 	python3 -I scripts/structure_diagram.py --shape --reduce --no-title --min-lines 400 --focus LeanFM.Session. --out book/generated/structure-shape-session
 
+# The book's picture of the protocol view (book/generated/view-protocol.png), taken again when the view
+# changes. Chrome draws text a little differently on each machine, so make book does not take it.
+.PHONY: book-view-shot
+book-view-shot: build
+	python3 scripts/book_view_shot.py
+
 # A diagram of LeanFM's Lean code by layer (book/generated/structure-*); a portion with
 # make structure ARGS="--focus LeanFM.Session" or ARGS="--layer served" or ARGS="--all"
 .PHONY: structure
@@ -597,7 +603,8 @@ python-session-check:
 ctl-oracle-check:
 	python3 -I scripts/ctl_tiny.py --against-lean
 
-# CTL in a page of Lean, printed in the book's Chapter 4: it compiles, and its guards hold.
+# CTL in a page of Lean, printed in the book's chapter CTL, a Logic of the Future: it compiles, and
+# its guards hold.
 .PHONY: ctl-tiny-check
 ctl-tiny-check:
 	lake env lean book/examples/CtlTiny.lean

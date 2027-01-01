@@ -1,226 +1,137 @@
 \chapter{Global Types}\label{ch:global}
 
-A LeanFM protocol is a \emph{global type}: one description of a conversation among
-named roles, written from no participant's point of view. This chapter introduces the
-language through two protocols that recur throughout the book. Every later chapter
-reduces what is written here to CTL, so each construct is introduced with the question
-it raises for the reduction.
+A protocol in LeanFM is a \defn{global type}: one description of a conversation among named roles,
+written from no participant's point of view. This chapter introduces the language, one small
+protocol at a time.
 
 \section{A request with two answers}
 
-The smallest interesting protocol is a request with more than one possible answer.
-A browser asks for an image; the server returns it or says it is not there.
+The smallest interesting protocol is a request with more than one possible answer. A browser asks
+for an image; the server returns it, or says it is not there.
 
 \input{generated/ctl-images.tex}
 
 \begin{figure}[ht]
 \centering
 \AccessibleFigure{Interaction diagram of Images. Message from Browser to Server: GetImage. Then one of two alternatives. Message from Server to Browser: Image status 200. Or message from Server to Browser: NotFound status 404.}{\ThemedDiagram{width=.58\textwidth}{ctl-images}}
-\caption{The Images protocol as LeanFM draws it (\texttt{session\_diagram}).}
+\caption{Images, as LeanFM draws it.}
 \label{fig:images}
 \end{figure}
 
 Read it line by line.
 
 \begin{itemize}
-\item \texttt{protocol Images (Browser, Server)} declares the roles. A role is a
-  part in the conversation, not a machine; one process may play several roles, and
-  many processes may play the same role in different sessions.
-\item \texttt{g: GetImage from Browser to Server} is a \emph{message}: a label, a
-  sender and a receiver. The label names a structure declared above it, so the message
-  carries an \texttt{id}. The prefix \texttt{g:} names this occurrence so later
-  messages can refer to it.
-\item \texttt{route "GET /images/\{id\}"} and \texttt{status 200} say how the message
-  travels when the conversation is HTTP. They do not change the order of the
-  conversation; they change the interface LeanFM generates.
-\item \texttt{media "image/png"} says the answer's body is the image itself, not JSON.
-  Image's fields are all declared \texttt{Header}, so they travel as headers beside the
-  bytes; LeanFM refuses a field that would have to be in the body. A header is named
-  from its field: \texttt{cacheControl} is \texttt{Cache-Control}, \texttt{contentLength}
-  is \texttt{Content-Length}.
-\item The three lines without a type are \emph{constraints}: propositions every Image
-  satisfies. \texttt{cached} fixes the values \texttt{Cache-Control} may take,
-  \texttt{small} bounds the image's \texttt{size} in bytes, and \texttt{measured} says the
-  \texttt{Content-Length} header tells the truth about it.
-\item \texttt{cause g} says the answer answers \emph{that} request. A cause is an
-  edge between two events of one run, not between two labels; it is what lets a log
-  with many interleaved requests be read back as separate conversations.
-\item \texttt{choice \{ \ldots\ \} or \{ \ldots\ \}} offers alternatives. The role that
-  sends the first message of a branch makes the choice, here the server.
-\item \texttt{where i.id = g.id} is a condition on the data: the image returned is the
-  one asked for. Chapter~\ref{ch:where} gives where clauses their own chapter.
+\item \texttt{g: GetImage from Browser to Server} is a \defn{message}: a \defn{label}, a sender and a
+  receiver. The label names the structure it carries, here one with an \texttt{id}. The prefix
+  \texttt{g:} names this occurrence, so that later messages can refer to it.
+\item \texttt{choice \{ \ldots\ \} or \{ \ldots\ \}} offers alternatives. Whoever sends the first
+  message of a branch makes the choice, here the server.
+\item \texttt{cause g} says the answer answers \emph{that} request. A \defn{cause} links two messages
+  of one conversation, not two labels, so a log in which many requests overlap can still be read one
+  conversation at a time.
+\item \texttt{where i.imageId = g.id} is a condition on the data: the image returned is the one asked
+  for. Chapter~\ref{ch:where} is about such conditions.
+\item \texttt{route "GET /images/\{id\}"}, \texttt{status 200} and \texttt{media "image/png"} say how
+  the messages travel over HTTP, here with the image itself as the body. Image's fields are marked
+  \texttt{Header}, so they travel beside it as headers: \texttt{cacheControl} is
+  \texttt{Cache-Control}.
+\item The last three lines of the structure Image are conditions every Image keeps. \texttt{cached}
+  limits the values of \texttt{Cache-Control}, \texttt{small} limits the image's \texttt{size} in
+  bytes, and \texttt{measured} says that \texttt{Content-Length} tells the truth about it.
 \end{itemize}
 
-The question this protocol raises for the reduction is the one in the cover formula:
-after the request, \emph{both} answers must be possible, \emph{one} of them must come
-next, and \emph{nothing else} may. Chapter~\ref{ch:faithful} turns exactly that sentence
-into CTL.
+After the request, both answers must be possible, one of them must come next, and nothing else may.
+Chapter~\ref{ch:faithful} turns exactly that sentence into CTL.
 
 \section{It is already an HTTP API}\label{sec:openapi}
 
-The \texttt{route} and \texttt{status} lines make Images an HTTP interface, and LeanFM
-writes it in the standard everyone already reads: an OpenAPI~3.1 (Swagger) document
-for the Server, the role that receives requests.
+The \texttt{route} and \texttt{status} lines make Images an HTTP interface, and LeanFM writes it in
+the form web tools read, an \defn{OpenAPI} document. This is what it says about the 200 answer:
 
 \ToolOutput{generated/ctl-images-openapi.tex}
 
-Each request is an operation under its route; its answers are responses under their
-statuses. The Image is \texttt{image/png} bytes of at most 5{,}000{,}000 bytes, with
-its headers and their allowed values, because the structure says so; a message without
-a media type is JSON whose schema admits exactly its fields, as NotFound is. What a
-schema cannot say, such as \texttt{measured}, LeanFM still checks on every log. Here a
-server sent a \texttt{Content-Length} that does not match the bytes:
+Any OpenAPI generator turns the document into a client and the stubs of a server. It cannot say
+everything the protocol does: not that every GetImage gets exactly one of the two answers, and not
+that \texttt{Content-Length} is true. LeanFM checks those on a log. Here a server's header does not
+match its bytes:
 
 \input{generated/ctl-images-size-log.tex}
-
 \ToolOutput{generated/ctl-images-size.tex}
-The \texttt{\{id\}} in the route is a path parameter. Load the document into Swagger UI
-or any OpenAPI generator and you have the server's stubs and a client, in whatever
-language those tools support. What it cannot say is the order: that every GetImage is answered
-by exactly one of these two responses. The protocol is the interface plus the order.
 
-\section{Three roles, nested choices, a secret}
-
-A purchase involves a client, a shop and a bank, and it can go wrong in two places.
-
-\input{generated/ctl-placeorder.tex}
-
-\begin{figure}[ht]
-\centering
-\AccessibleFigure{Interaction diagram of PlaceOrder. Message from Client to Shop: CreateOrder. Then either: message from Shop to Client: Quote; message from Client to Shop: Pay; message from Shop to Bank: Charge; then either message from Bank to Shop: Charged and message from Shop to Client: Receipt or message from Bank to Shop: Declined and message from Shop to Client: PaymentDeclined. Or: message from Shop to Client: SoldOut.}{\ThemedDiagram{width=.8\textwidth}{ctl-placeorder}}
-\caption{PlaceOrder: a choice nested inside a choice, and a payment whose amount must match the quote.}
-\label{fig:placeorder}
-\end{figure}
-
-Three things are new. A choice can sit inside a branch of another choice. A field
-whose name ends in \texttt{\_secr} is a \emph{secret}: LeanFM can ask where secrets
-travel (the \texttt{secret} atom of Chapter~\ref{ch:checker}), and a project decides
-whether to forbid, for example, that a card number ever reaches a log. And the where
-clause \texttt{p.amount = q.price} relates two messages of the same run: what the
-client pays is what the shop quoted.
-
-\paragraph{Not every message is HTTP.} The shop's charge to the bank has no route:
-it may be a queue, a socket or a call inside one process. For such messages LeanFM
-writes the message types as protobuf (\texttt{session\_types}): one message per
-structure, and an \texttt{Event} envelope that carries any of them with the fields
-every log needs (who sent it, to whom, and the event it answers). So the same
-protocol drives an HTTP service, a gRPC or raw-socket one, and the log both are
-checked against.
-
-\ToolOutput{generated/ctl-placeorder-proto.tex}
+Not every message is HTTP. In PlaceOrder (Figure~\ref{fig:placeorder}) the shop's charge to the bank
+has no route: it may go through a queue, over a socket, or by a call inside one process. For such
+messages \texttt{session\_types} writes the structures as protocol buffers, with an envelope that
+holds what every log needs: who sent the message, to whom, and what it answers. So one protocol
+serves both kinds of service, and the log that checks them.
 
 \section{The constructs}
 
-The rest of the language adds repetition, concurrency and composition. Each construct
-appears here with the smallest protocol that shows it; Chapter~\ref{ch:constructs}
-gives each one's reduction and what it costs.
+The rest of the language adds repetition, concurrency and composition. Each construct appears here
+with the smallest protocol that shows it; Chapter~\ref{ch:constructs} says what each one costs to
+check.
 
-\paragraph{Loops.} \texttt{loop L \{ \ldots\ continue L; \}} repeats a body.
-A loop that may end offers a branch without \texttt{continue}.
+\paragraph{Loops.} \texttt{loop L \{ \ldots\ continue L; \}} repeats its body. A loop that can end has
+a branch without \texttt{continue}.
 
 \input{generated/ctl-construct-loop.tex}
 \input{generated/pd-global-types-Poll.tex}
 
-\paragraph{Bounded loops.} \texttt{loop Try at most 3 \{ \ldots\ \} otherwise \{ \ldots\ \}}
-repeats at most three times and then takes the \texttt{otherwise} block. LeanFM unrolls
-it as soon as the text is read, so nothing later sees a counter; the counter becomes
-three copies of the body. That makes bounded loops cheap to write and, as
-Chapter~\ref{ch:constructs} shows, expensive to name in CTL.
+\paragraph{Bounded loops.} \texttt{loop Try at most 3 \{ \ldots\ \} otherwise \{ \ldots\ \}} repeats at
+most three times and then plays the \texttt{otherwise} block. LeanFM reads it as three copies of the
+body, one after another.
 
 \input{generated/ctl-construct-bounded-loop.tex}
 \input{generated/pd-global-types-Retry.tex}
 
-\paragraph{Parallel composition.} \texttt{parallel \{ \ldots\ \} and \{ \ldots\ \}} runs
-branches whose messages interleave in any order. Each branch is a conversation of its
-own; the protocol says nothing about how they interleave, so every interleaving is
-allowed.
+\paragraph{Parallel branches.} \texttt{parallel \{ \ldots\ \} and \{ \ldots\ \}} runs its branches at the
+same time. Each is a conversation of its own, and their messages may interleave in any order.
 
 \input{generated/ctl-construct-parallel.tex}
 \input{generated/pd-global-types-Both.tex}
 
-\paragraph{Sessions.} \texttt{accept \{ \ldots\ \}} marks a block that may run any
-number of times beside the rest, each run a session of its own: a lobby where any
-number of games are going on at once.
+\paragraph{Sessions.} A \defn{session} is one conversation that follows a protocol.
+\texttt{accept \{ \ldots\ \}} marks a block that may run any number of times beside the rest, each run a
+session of its own: a lobby where any number of games go on at once.
 
 \section{Including one protocol in another}\label{sec:include}
 
-\texttt{include} is how a protocol is assembled from smaller ones. It means exactly
-\emph{paste the other protocol's body here}, after two substitutions: its roles are
-renamed to roles of the includer, and the fields it was promised are renamed to fields
-the includer already has. Here a site lets a customer log in, place an order, and log
-out; placing an order is a protocol of its own. Two field types are new:
-\texttt{Fresh} marks a value minted by that message (\texttt{LoggedIn} mints the session
-id \texttt{sid}), and \texttt{Link} a value that names one minted earlier
-(Chapter~\ref{ch:where} gives identity its own sections).
+\texttt{include} builds a protocol from smaller ones. It means \emph{paste the other protocol's body
+here}, with its roles, and the fields it was promised, renamed to the includer's. Here a customer logs
+in to a site, places an order and logs out, and placing the order is a protocol of its own:
 
 \input{generated/ctl-include.tex}
-
-Read the two new pieces of syntax as a function definition and a call.
-\begin{itemize}
-\item \texttt{protocol Order (Client, Shop) given token} is the definition.
-  \texttt{Client} and \texttt{Shop} are its parameters for roles. \texttt{given token}
-  is a parameter for data: Order does not create the session id it runs under; whoever
-  includes it must hand one in, and Order calls it \texttt{token}.
-\item \texttt{include Order Customer Store with token = i.sid} is the call. The roles are
-  passed by position, so Order's \texttt{Client} is played by \texttt{Customer} and its
-  \texttt{Shop} by \texttt{Store}. \texttt{with token = i.sid} passes the data: the field
-  Order calls \texttt{token} is the \texttt{sid} of the message labelled \texttt{i}, the
-  \texttt{LoggedIn} that minted it. A message's field is always named through its label, so
-  the text says which message the value comes from. A bare name, \texttt{with token}, passes
-  only a field the including protocol is itself given.
-\end{itemize}
-
-So Site is the same protocol as this one, written out by hand, in which the order's
-messages carry the field under the site's name \texttt{sid} instead of \texttt{token}
-(the order's structures change accordingly):
-
-\input{generated/ctl-include-pasted.tex}
-
-That is not an informal claim. LeanFM decides it by comparing the two (the faithfulness
-check of Chapter~\ref{ch:faithful}):
-
-\ToolOutput{generated/ctl-include-faithful.tex}
 
 \begin{figure}[ht]
 \centering
 \AccessibleFigure{Interaction diagram of Site. Login from Customer to Store and LoggedIn back. Then a box labelled Order with token bound to i.sid containing Create from Customer to Store and Made back. Then Logout from Customer to Store and Bye back.}{\ThemedDiagram{width=.5\textwidth}{ctl-include}}
-\caption{Site as LeanFM draws it: the included protocol is a box, labelled with how the id is passed in.}
+\caption{Site: the included protocol is a box, labelled with the id passed in.}
 \label{fig:include}
 \end{figure}
 
-Three things follow. Nothing in the reduction to CTL needs to know about
-\texttt{include}: by the time a state graph is built, the included body is in place.
-LeanFM checks the call like a type checker checks a function call: an included
-protocol that is \texttt{given} a field must be passed it, the field passed must be in
-scope, named through its message's label, and have the same type, and a field may be passed only once. And inside
-\texttt{accept \{ \ldots\ \}}, \texttt{include} is how one id becomes many sessions:
-\texttt{accept \{ include Order Customer Store with token = i.sid; \}} lets one login
-place any number of orders, each its own session, each told apart by the
-\texttt{orderId} its \texttt{Made} mints. GoServer's lobby includes its game this way,
-and the game includes a seat (Chapter~\ref{ch:where}).
+\texttt{protocol Order (Client, Shop) given token} reads like a function definition. Its parameters are
+two roles and, after \texttt{given}, a value Order does not create: the id of the login it runs under.
+\texttt{include Order Customer Store with token = i.sid} is the call. Customer plays Client, Store
+plays Shop, and \texttt{token} is the \texttt{sid} of the message named \texttt{i}. Two field types are
+new: \texttt{Fresh} marks a value its message creates, and \texttt{Link} one that an earlier message
+created (Section~\ref{sec:identity}).
+
+LeanFM checks the call as a compiler checks a function call: every promised field is passed, once,
+from a message already sent, with the same type. Compared with the same site written out by hand, it
+finds the two equal, by the check of Chapter~\ref{ch:faithful}. Inside \texttt{accept}, one login can
+place any number of orders, each its own session. GoServer, this repository's server for the game of
+Go, is built this way: its lobby includes games, and a game includes seats.
 
 \section{The rest of the language}
 
-\paragraph{Events.} \texttt{Finished at Server} is an event: something one role does
-that no other role receives. Events order the conversation like messages do and
-appear in CTL as \texttt{(on Finished)}.
+\texttt{Finished at Server} is an \defn{event}: something one role does that no other role receives.
+Events take their place in the order as messages do. A choice may also name what drives it and give
+each branch a probability, a message may say how long it takes (\texttt{after 50 ms}), and a
+\texttt{require} block may promise deadlines. These are for questions of performance
+(Chapter~\ref{ch:protocol-view}) and change nothing about the order.
 
-\paragraph{What else a protocol may say.} A choice may name what drives it
-(\texttt{choice at Server using declared("IsBusy")}) and give branch probabilities;
-a message may say how long it takes (\texttt{after 50 ms}); a \texttt{require} block
-may promise deadlines and fractions over observation periods; a \texttt{system} block
-may run several sessions over shared, serial servers. These are LeanFM's extensions
-for performance and deployment. They change the questions one can ask, not the
-conversation's order, and this book, which is about order, sets them aside.
-
-\section{A protocol is a set of runs}
-
-Formally, a global type denotes the set of its \emph{runs}: the finite and infinite
-sequences of messages and events it allows, each with the causes and field values
-that make it a run of this protocol. The semantics LeanFM implements is operational.
-A state is the part of the protocol still to be played, its \emph{residual}, together
-with the ids already bound; a step plays one message the residual allows next; the
-session may stop where the residual can be empty. Chapter~\ref{ch:checker} builds the
-graph of these states and makes it the model CTL is evaluated over. Before that,
-Chapter~\ref{ch:projection} asks whether the roles, each seeing only its own messages,
-can play a protocol at all.
+What a protocol means is the set of \defn[run]{runs} it allows: every sequence of messages and events,
+ending or endless, with its causes and values. LeanFM finds them a step at a time. It keeps what is
+left to play, plays one message that may come next, and lets the conversation stop where nothing more
+is required. Chapter~\ref{ch:checker} makes a graph of those steps. But first,
+Chapter~\ref{ch:projection} asks whether roles that see only their own messages can play a protocol at
+all.

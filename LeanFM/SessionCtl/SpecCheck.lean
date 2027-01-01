@@ -67,10 +67,11 @@ def checkDraftWith (name : String) (checked : Except String Json) : Except Strin
     | .ok (.arr a) => a.toList.filterMap fun st => (st.getObjValAs? String "message").toOption
     | _ => []
   let kind := (evidence.getObjValAs? String "kind").toOption.getD "path"
-  -- loopsBackTo indexes the path, whose first entry is the start state (no message)
+  -- loopsBackTo indexes the path, whose first entry is the start state (no message), so the message
+  -- that reached path[i] is steps[i - 1]: the one that comes again after the last
   let loop := match (evidence.getObjValAs? Nat "loopsBackTo").toOption with
     | some 0 => " (then repeats from the start)"
-    | some i => if i >= steps.length then " (and stays there)" else s!" (then repeats from {steps.getD i ""})"
+    | some i => if i >= steps.length then " (and stays there)" else s!" (then repeats from {steps.getD (i - 1) ""})"
     | none => ""
   -- a path of no messages is the start itself: say so, rather than an empty report beside a verdict
   let atStart := match evidence.getObjVal? "path" with | .ok (.arr a) => a.size == 1 | _ => false

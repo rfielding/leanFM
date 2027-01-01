@@ -1,115 +1,49 @@
 \chapter{CTL, a Logic of the Future}\label{ch:checker}
 
-CTL is a logic of the future. Stand at one moment of a conversation: from here it can go
-on in several ways, and each of those can go on in several more. A CTL formula is a claim
-about that tree of futures, checked the way a regular expression is matched against text:
-every future either fits the pattern or does not.
+Stand at one moment of a conversation. From here it can go on in several ways, and each of those can
+go on in several more. A CTL formula is a claim about that tree of futures. This chapter shows where
+the tree comes from, defines the whole logic by one recursive function, and checks a formula with a
+loop short enough to write in any language.
 
-Almost all of it is two choices made together. \emph{Which} futures: some of them
-(possibly) or all of them (necessarily). And \emph{what} happens in them: $p$ eventually
-holds, or $p$ always holds. Each pair is one word:
+\section{From a protocol to states}\label{sec:ctl}
 
-\begin{center}
-\begin{tabular}{@{}lll@{}}
-\toprule
- & $p$ eventually holds & $p$ always holds \\
-\midrule
-in some future & $\possibly p$ & $\someAlways p$ \\
-in every future & $\inevitably p$ & $\always p$ \\
-\bottomrule
-\end{tabular}
-\end{center}
+LeanFM turns a protocol into a state machine in three steps.
 
-$\possibly p$: the rules allow a future in which $p$ holds. $\inevitably p$: every future
-leads to $p$. $\someAlways p$: some future keeps $p$ forever. $\always p$: from now on $p$
-holds on every path; you can never find it false.
-This chapter shows where the futures come from (a protocol), defines the whole language by
-one recursive function, and checks a formula by filling in a truth table, with a loop short
-enough to write in any language.
-
-\section{Start from the protocol}\label{sec:ctl}
-
-Everything begins as a protocol. Here is Images from Chapter~\ref{ch:global}, and the
-interaction diagram LeanFM draws from it:
-
-\input{generated/ctl-images.tex}
-
-\begin{figure}[ht]
-\centering
-\AccessibleFigure{Interaction diagram of Images: GetImage from Browser to Server and then either Image or NotFound back.}{\ThemedDiagram{width=.58\textwidth}{ctl-images}}
-\caption{Images as LeanFM draws it.}
-\end{figure}
-
-LeanFM compiles it in three steps.
 \begin{enumerate}
-\item \textbf{States.} A protocol is a grammar, and like a parser LeanFM tracks what is
-  left to play. Each state is ``what remains'', and each message the protocol allows next
-  is a step to the state of what remains after it. Calls nest and protocols include
-  protocols, so this is a context-free grammar, not a state machine anyone wrote by hand:
-  the state machine falls out of the grammar.
-\item \textbf{Labels.} Each state remembers two things: the message that led to it (none,
-  at the start) and whether the conversation may stop there. Those are the only two facts
-  a formula can read directly, written $\on{M}$ (``on delivery of $M$'') and
-  $\mathsf{stop}$. A state where the conversation may stop, or where nothing else can
-  happen, repeats itself forever: so every path goes on, and ``forever'' always means
-  something.
-\item \textbf{Merge.} States that nobody could tell apart, by their labels now or by
-  anything that can happen later, are the same state, a \emph{typestate}. What is left is
-  the smallest state machine that still says everything the protocol says.
+\item \textbf{States.} LeanFM keeps track of what is left to play, as a parser does. Each state is
+  what remains of the conversation, and each message that may come next is a step to what remains
+  after it.
+\item \textbf{Labels.} Each state shows two things: the message that led to it, and whether the
+  conversation may stop there. A formula reads nothing else directly, and writes them $\on{M}$ and
+  $\mathsf{stop}$. A state where the conversation may stop also steps to itself. So every path goes
+  on forever, and ``always'' means something at the end too.
+\item \textbf{Merge.} States that nobody could tell apart, by their labels now or by anything that
+  can happen later, become one. What is left are the typestates.
 \end{enumerate}
 
-For Images that is four typestates:
+Images has four:
 
 \begin{figure}[ht]
 \centering
-\AccessibleFigure{Typestate graph of Images: start then GetImage then Image or NotFound which each have a double border and a loop back to itself.}{\Typestates{ctl-images}}
-\caption{The typestates of Images: a double border where the conversation may stop.}
+\AccessibleFigure{Typestate graph of Images: start then GetImage then Image or NotFound which each have a double border and a loop back to itself.}{\Typestates[.62\textwidth]{ctl-images}}
+\caption{The typestates of Images. A double border marks a state where the conversation may stop.}
+\label{fig:images-ts}
 \end{figure}
 
-and LeanFM writes them out as a transition table, one rule per typestate, each a formula:
+LeanFM writes the same machine as a table, one rule for each typestate:
 
 \ToolOutput{generated/ctl-images-rules.tex}
 
-\subsection{Reading the table}
-
-Read it like code. \texttt{start}: the conversation begins before any message.
-\texttt{(transition start GetImage)}: from there, GetImage comes next and nothing else.
-\texttt{(transition GetImage (Image stop) (NotFound stop))}: after GetImage, an Image or a
-NotFound comes next, and after either the conversation may stop. \texttt{(final Image)}:
-after an Image, nothing else can happen. The protocol text, the diagram, the typestate graph
-and the table are four views of one thing, and LeanFM derives the last three from the
-first.
-
-Read this way, the table is a pattern matcher over the event stream, like a regular
-expression run over text. Feed it a log one message at a time; each row says which messages
-may come next, so a message the row does not list is caught the moment it arrives:
-\begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize]
-def follows(log, table):                     # table: the rows above
-    at = "start"
-    for m in log:                            # the events, oldest first
-        if m not in table[at].next:
-            return f"{m} is not allowed after {at}"
-        at = m                               # where the conversation is now
-    return "follows" if table[at].may_stop else f"stopped early, after {at}"
-\end{lstlisting}
-(When the last message does not say where the conversation is, the matcher tracks the
-typestate instead; Chapter~\ref{ch:faithful}.) That is what \texttt{session\_conform} does
-with a real log (Chapter~\ref{ch:where}).
-
-The table says one thing more than a matcher can check. \texttt{(transition GetImage (Image
-stop) (NotFound stop))} says that nothing else comes after GetImage, which a matcher
-checks, and also that an Image \emph{can} come and a NotFound \emph{can} come, which no
-single log shows: a log records what happened, not what was possible. So the table is more
-than a pattern; it is a \emph{behaviour}: everything a system may do, with the choices open
-at every moment. A matcher checks logs against it; the claims of this chapter check designs
-against it.
+From the start, GetImage comes next and nothing else. After GetImage, an Image can come and a NotFound
+can come, nothing else can, and after either the conversation may stop. After an Image or a NotFound,
+nothing more happens. A log shows what came, so it can show a message the table does not list. It
+cannot show that a message which never came was possible. That is why claims are checked on the design,
+where every future is there to be asked about.
 
 \section{The whole language in one function}
 
-CTL is one recursive function, under one of two quantifiers, and a tower of short names on top
-of it.
-Each name abbreviates an expression one level down, so the whole language fits on a page
-and every word unfolds, level by level, to the function at the bottom:
+CTL is one recursive function and a tower of short names on top of it. Each name abbreviates an
+expression one level down, so every word unfolds to the function at the bottom:
 
 \begin{definition}[CTL]\label{def:ctl}
 \[
@@ -119,9 +53,7 @@ Q(a \mathbin{\mathsf{until}} b) \;=\; b \ \text{else}\ \big(a \wedge Q\,\mathsf{
 ``$a$ holds until $b$, and $b$ does come'', on every path ($\forall$) or on some path
 ($\exists$). $\forall\,\mathsf{next}\ p$ holds when every state that can come next has $p$,
 $\exists\,\mathsf{next}\ p$ when some state that can come next has $p$, ``else'' means ``or'',
-and the recursion must reach $b$. One quantifier, chosen once, decides both which paths and
-which next states, so the two can never disagree. A protocol satisfies a formula when its
-start state does.
+and the recursion must reach $b$. A protocol satisfies a formula when its start state does.
 \end{definition}
 
 \begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
@@ -166,39 +98,26 @@ Q(a until b)            b, else a and Q next (Q(a until b)); b must come
 (final A)             = (follows (state A stop) (state A stop))
 \end{lstlisting}
 
-Over a finite list, $\forall$ is the \texttt{and} of the mapped list and $\exists$ is the
-\texttt{or}, and a state's next states are a finite list. So the quantifier is a reducer, and the
-whole definition fits in a page of Lean, with \texttt{List.all} for $\forall$ and
-\texttt{List.any} for $\exists$. This is \texttt{book/examples/CtlTiny.lean}, which
-\texttt{make check} compiles together with tests of every word on a small example:
+A state has finitely many next states, so $\forall$ is \texttt{and} over a list and $\exists$ is
+\texttt{or} over a list. The core of the logic is then a few lines of Lean. They come from
+\texttt{book/examples/CtlTiny.lean}, which defines the other words too and tests each one:
 
 \input{generated/ctl-lean-core.tex}
 
-\texttt{untilR} is the whole recursive core: the map is \texttt{(next s).map}, the reduce is
-\texttt{R}, and coming back to a state already on the path means $b$ was never reached on that
-future. \texttt{partial} tells Lean the recursion stops without a proof; it does, because the
-path only grows and there are finitely many states. \texttt{allOf} and \texttt{anyOf} are the
-same map and reduce over any list of claims, as in \texttt{(and (map final A B C))}.
-
-$\always p$ is ``no future ever finds $p$ false'', and $\someAlways p$ is ``not every future
-reaches $\neg p$''. The unlesses are untils of the other kind under a negation: ``on every
-path, $a$ until $b$ or forever'' is ``on no path does $a$ fail before $b$ has come''.
-\texttt{explain\_formula} unfolds any formula this way, all the way down; LeanFM writes the
-primitives back in these words and keeps every function as it was written.
+A future that comes back to a state already on its path, without reaching \texttt{b}, could go round
+forever, so \texttt{untilR} answers false there. LeanFM reads formulas written in any of these words,
+and \texttt{explain\_formula} unfolds one all the way down.
 
 \section{Checking is filling in a truth table}
 
-To check formulas, write the protocol's states down the side and the formulas across the
-top, and fill in each cell: does this formula hold at this state? Here is Images with six
-formulas, as LeanFM's evaluator fills it in:
+Write the protocol's states down the side and the formulas across the top, and ask of each cell: does
+this formula hold at this state? Here is Images with six formulas, as LeanFM fills them in:
 
 \ToolOutput{generated/ctl-images-truth.tex}
 
-Each column follows from columns already filled in. (1) and (2) are read off the labels.
-(3) looks one row ahead: it is true just after GetImage because a NotFound can come next,
-and true just after NotFound because a final state's next state is itself. (4), (5) and (6)
-come from the recursive equations, and the only question for a recursive column is how
-to start the loop:
+Columns (1) and (2) are read off the labels. Column (3) looks one row ahead: it is true just after
+GetImage, because a NotFound can come next, and just after NotFound, whose next state is itself. The
+rest come from the recursive function, run as a loop:
 
 \begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize]
 def sat(f):                                  # the set of states where f holds
@@ -222,218 +141,31 @@ def until(a, b, quantifier):
         z = z2
 \end{lstlisting}
 
-The loop starts with no states and grows: a state joins only when $b$ holds there, or $a$
-holds and its steps lead into states that joined earlier, so every state it accepts reaches
-$b$ in finitely many steps. That is why an until promises $b$ comes. $\always$ and
-$\someAlways$, which speak of forever, need no loop of their own: they are untils under a
-negation. (The textbooks call the until a least fixpoint and the forevers greatest
-fixpoints; a complement of a least fixpoint is a greatest one, and that is all those words
-mean here.)
-LeanFM's tree evaluator (\texttt{Logic.satTree}) runs this loop for the untils, and gets the
-forevers the same way from the other end (start with every state and shrink), which gives
-the same sets as the negations; its fast evaluator (Chapter~\ref{ch:deciding}) computes them
-with worklists, and the tests compare the
-two on every operator. A formula holds of the protocol when its cell in the start row is
+A state joins the set only when $b$ holds there, or when $a$ holds and its steps lead to states that
+joined earlier. So every state in the set reaches $b$ in finitely many steps, which is why an until
+promises that $b$ comes. \texttt{always} and \texttt{someAlways} need no loop of their own, since each
+is an until under a \texttt{not}. A formula holds of the protocol when its cell in the start row is
 true.
 
-\section{Every check is a search for a path}
+\section{Every answer is a path}
 
-Under the truth table, every question is a search for one path. An $\exists$ claim holds
-when a \emph{witness} exists: find one and show it. A $\forall$ claim holds when no
-\emph{counterexample} exists: negate the claim, search for the counterexample, and show it if
-it is there. The negations turn every $\forall$ into an $\exists$:
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
-always p          = not exists(true until (not p))
-                    -- counterexample: a path to a state where p fails
-inevitably p      = not exists((not p) forever)
-                    -- counterexample: a path that avoids p forever
-forall(a until b) = not exists((not b) until (not a and not b))
-                    and not exists((not b) forever)
-\end{lstlisting}
-and the searches come in exactly two shapes:
+A claim about \emph{some} future is shown by one path, a \defn{witness}. A claim about \emph{every}
+future is refuted by one path, a counterexample. LeanFM looks for that path and prints it, and there
+are only two shapes to look for:
+
 \begin{center}
 \begin{tabular}{@{}p{.27\textwidth}p{.33\textwidth}p{.32\textwidth}@{}}
 \toprule
-search & finds & answers \\
+Shape & What it shows & Which claims \\
 \midrule
-reach: $\exists(a \mathbin{\mathsf{until}} b)$ & a finite path along $a$ to a $b$ state &
-$\mathsf{possibly}$, $\mathsf{someUntil}$; counterexamples to $\mathsf{always}$ and $\mathsf{never}$ \\
-lasso: $\exists(p\ \mathsf{forever})$ & a path along $p$ into a loop that stays in $p$ &
-$\mathsf{someAlways}$; counterexamples to $\mathsf{inevitably}$, $\mathsf{leadsTo}$, $\mathsf{allUntil}$ \\
+a path to a state & $b$ is reached while $a$ holds & proves \texttt{possibly} and \texttt{someUntil};
+refutes \texttt{always} and \texttt{never} \\
+a path into a loop & $p$ holds forever & proves \texttt{someAlways}; refutes \texttt{inevitably},
+\texttt{leadsTo} and \texttt{allUntil} \\
 \bottomrule
 \end{tabular}
 \end{center}
-So a checker is two searches, run backwards over the state graph, and negation. The reach
-search is a breadth-first search backwards from the $b$ states, through states where $a$ holds:
-each state joins once. The lasso search starts from every state where $p$ holds and keeps
-removing those with no step left inside the set; what remains can stay in $p$ forever. LeanFM's
-answers have the same shape: \texttt{proved} or \texttt{disproved}, with the witness or the
-counterexample as a path of messages, and for a lasso \texttt{loopsBackTo}, the step where
-the loop closes.
 
-\section{What a check means}
-
-A conversation that really happened is a trace: the messages in order. A log
-\emph{conforms} when every trace in it is one the protocol allows,
-\[
-\mathrm{Traces}(\text{log}) \subseteq \mathrm{Traces}(\text{protocol}).
-\]
-The same inclusion applies to a design before anything is built. A protocol says the order
-its messages should happen in, but a deployment can only enforce some of it. In a deployment
-each role runs on its own, from its own projection, and every actor has an \emph{inbox}: a
-first-in first-out buffer that loses nothing, whose size is written where the actor is named,
-\texttt{Shop (Client, Api[8], Bank[2])}. An actor with no size has an inbox of size 0: a send
-waits until the receiver takes it, a rendezvous, which is what every protocol in this book
-assumed so far. A sender sleeps when the inbox it writes to is full, a receiver when the
-message at the front of its inbox is not one it can take yet, and each wakes as soon as its
-step becomes possible. \texttt{session\_realizable} explores every state a deployment can
-reach and checks that every order of deliveries it produces is one the protocol allows,
-$\mathrm{Traces}(\text{deployment}) \subseteq \mathrm{Traces}(\text{protocol})$, and that no
-state is stuck. Two pairs of roles that never talk cannot be held to the protocol's order
-between them:
-
-\input{generated/ctl-realizable-pairs.tex}
-\ToolOutput{generated/ctl-realizable-pairs-answer.tex}
-\input{generated/pd-checker-model-Pairs.tex}
-
-and a buffer makes deadlocks possible that a rendezvous rules out. Here B must take X and then
-Y, but C can fill B's one-slot inbox with Y first; then A cannot put X in, and B cannot take Y:
-
-\input{generated/ctl-realizable-jam.tex}
-\ToolOutput{generated/ctl-realizable-jam-answer.tex}
-\input{generated/pd-checker-model-Jam.tex}
-
-With B's inbox at size 0 the same protocol is realizable, since C cannot hand Y over until B
-takes it. The protocol text stays the specification: inbox sizes change this one answer and
-no other.
-
-\subsection{Faithful implementations}
-
-An implementation is \emph{faithful} when it allows exactly what the protocol allows at
-every state, no move more and no move less, so that the transition table holds of it.
-The textbook name for ``the same moves at every state'' is bisimilar:
-
-\begin{definition}[Bisimulation]\label{def:bisim}
-Two states are bisimilar when they have the same label, every step from one is matched by
-a step from the other to bisimilar states, and the other way round
-\citep{hennessy1985algebraic}; two systems are bisimilar when their start states are.
-\end{definition}
-
-\begin{theorem}[\citet{browne1988characterizing}]\label{thm:bcg}
-Bisimilar states satisfy the same CTL formulas, and on finite systems two states that
-satisfy the same formulas are bisimilar.
-\end{theorem}
-
-So no formula can tell two bisimilar systems apart, and the best a translation into CTL can
-do is pin a protocol down up to bisimilarity. The transition table does exactly that
-(Chapter~\ref{ch:faithful}). For the proofs there, the states of protocol $P$ with their
-steps are its \emph{checker model} $M_P$: a state is written $n$, the start $n_0$, a step
-$n \to n'$, and a state's label $L(n) = (m, e)$, its last message and whether it may stop.
-
-\section{Claims over measurements}\label{sec:signals}
-
-Some requirements are about amounts, not messages. Our guinea pigs stay home while we travel.
-An Arduino reads the water bottle, the food bowl and the temperature every ten minutes, the
-food dispenser says when it runs, and a webcam over the cage reports how much the guinea pigs
-move. The three devices and the hub they report to are a protocol like any other, each device
-reporting until it is switched off:
-\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize]
--- from examples/guinea-pigs/GuineaPigCage.leanfm
-protocol GuineaPigCage (Arduino, Dispenser, Webcam, Hub) {
-  parallel {
-    loop Readings {
-      choice {
-        Reading from Arduino to Hub;
-        continue Readings;
-      } or {
-        ArduinoOff from Arduino to Hub;
-      }
-    }
-  } and {
-    loop Feeding {
-      choice {
-        Dispense from Dispenser to Hub;
-        continue Feeding;
-      } or {
-        DispenserOff from Dispenser to Hub;
-      }
-    }
-  } and {
-    loop Watching {
-      choice {
-        Frame from Webcam to Hub;
-        continue Watching;
-      } or {
-        WebcamOff from Webcam to Hub;
-      }
-    }
-  }
-}
-\end{lstlisting}
-\input{generated/pd-checker-model-GuineaPigCage.tex}
-Each event carries its measurements in its payload. Here is the start of the log, which is
-simulated for the book (three days, \ToolOutput{generated/sig-counts.tex}; the whole log is
-\texttt{examples/guinea-pigs/cage.log}):
-
-\input{generated/sig-log.tex}
-
-The order of the events is checked as for any protocol, and the devices are still running:
-
-\ToolOutput{generated/sig-conform.tex}
-
-\subsection{Claims with amounts}
-
-What we require of the cage, written as claims:
-
-\input{generated/sig-claims.tex}
-
-The measurements need claims of their own. Two new kinds of word appear.
-\texttt{(above f c)} and \texttt{(below f c)} compare the latest reading of a field with a
-number (each device sends its own fields, and a claim starts once every field it reads has been
-read), and \texttt{(within d p)} and \texttt{(throughout d p)} say
-that $p$ holds at some or at every reading in the next $d$ seconds. Everything else is as
-before. A recorded log is one run, with one future, so \texttt{possibly} and
-\texttt{inevitably} mean the same thing here: it happens now or later in this log.
-
-Each claim gets a \emph{margin} at every reading: how far it is from failing, in the readings'
-own units. Positive is room to spare; negative is how far it failed. The margins are computed
-word by word:
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
-margin(above f c)     = reading(f) - c
-margin(below f c)     = c - reading(f)
-margin(not p)         = - margin(p)
-margin(and p q)       = min(margin(p), margin(q))    # always, throughout: the least ahead
-margin(or p q)        = max(margin(p), margin(q))    # within, possibly: the greatest ahead
-margin(on M)          = +infinity at an M, -infinity elsewhere
-\end{lstlisting}
-and a claim holds when its margin at the first reading is zero or more. \texttt{check\_signal}
-answers these four over the three days:
-
-\begin{center}
-\small
-\ToolOutput{generated/sig-results.tex}
-\end{center}
-
-\begin{figure}[ht]
-\centering
-\AccessibleFigure{Four charts over three days. Temperature crosses the dashed 26 degree line once on the afternoon of day 2 and is marked red there. The food bowl falls and refills in a sawtooth with a tick at each dispenser run and one red mark on day 3 where the dispenser was late. The water level falls slowly and stays above its dashed 100 ml line. The webcam motion level dips to the dashed 0.3 line each night with a red mark only at the last reading.}{%
-\ThemedDiagram{width=.49\textwidth}{sig-temp}\hfill\ThemedDiagram{width=.49\textwidth}{sig-food}\\[4pt]
-\ThemedDiagram{width=.49\textwidth}{sig-water}\hfill\ThemedDiagram{width=.49\textwidth}{sig-motion}}
-\caption{The cage over three days, as \texttt{check\_signal} draws it: each claim's bounds
-dashed, the readings where it fails in red, and the dispenser's runs as ticks.}
-\label{fig:signals}
-\end{figure}
-
-Each answer says what happened. The afternoon sun on day 2 took the cage to 27.1\,\textdegree C,
-1.1 degrees over. The dispenser stuck once on day 3 and ran 25 minutes late. The bottle held,
-with 71\,ml to spare. The webcam claim fails only at the very last reading, and that is the
-log's fault, not the guinea pigs': the log ends during their quietest hour, so the two-hour
-window after its last readings runs past the end. \texttt{check\_signal} counts such moments
-(\ToolOutput{generated/sig-cut.tex} here) rather than guessing what came next, so a reader knows
-to trust the verdict only up to two hours before the end.
-
-Checking stays linear. Each word is one pass over the readings: a window is a sliding maximum or
-minimum, kept in a queue that each reading enters and leaves once, so a claim costs
-$O(\text{words} \times \text{readings})$. These are the requirements Signal Temporal Logic
-writes, said in the same plain words as the rest of this chapter.
-
+The endless game of TicTacToe in Chapter~\ref{ch:start} was of the second kind: a path into a loop of
+moves that never meets a Result. For such a path the answer also says which step the loop goes back
+to.

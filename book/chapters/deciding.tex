@@ -1,272 +1,163 @@
 \chapter{Deciding It}\label{ch:deciding}
 
-Chapter~\ref{ch:faithful} says what to check. This chapter says how to check it fast
-enough to use interactively on real protocols, and what that costs. There are two
-questions. The first is whether a candidate system is faithful to a protocol; it never
-needs the formulas at all. The second is whether a model satisfies a CTL formula,
-including the large formulas faithful rules and project rules can be; it needs an
-evaluator whose cost does not grow with the formula's size as a tree.
+Two questions have to be answered fast enough to ask while designing. Is a candidate system faithful to
+a protocol? And does a protocol satisfy a formula, even one far larger than a person would write? This
+chapter says how LeanFM answers both in time close to linear, and what that comes to on real protocols.
 
-\section{Faithfulness without formulas}
+\section{Is it faithful?}
 
-Checking the rules one at a time costs one model check per typestate, and each model
-check is linear in the model: quadratic in all. The rules, taken together, only say
-that the candidate has the protocol's moves at every state (Section~\ref{thm:faithful}), and
-that can be decided directly.
+The rules of Chapter~\ref{ch:faithful} hold of a candidate exactly when it makes the protocol's moves,
+so LeanFM compares the moves and never builds the formulas.
 
-\paragraph{Refinement.} LeanFM runs the refinement rounds (Section~\ref{def:rounds}) over
-the protocol's model and the candidate's side by side, as one graph, and the candidate is
-faithful exactly when the two start nodes end in one group. A round gives each node a new group number,
-through a hash table keyed by its old group and the sorted groups it steps into: one pass
-over the steps. The rounds stop when no group splits.
+\paragraph{The walk.} When the typestates are deterministic, one pass over the candidate's steps is
+enough (Section~\ref{thm:walk}).
 
-\paragraph{What refinement costs.}\label{prop:refine} One round is one pass over the
-steps: each node sorts the groups it steps into and looks the result up in a hash table.
-There are $K+1$ rounds, $K$ the lookahead. So for $n$ nodes, $m$ steps and at most $d$
-steps out of any node, refinement costs $O((K+1)(n + m\log d))$. A logarithm grows so slowly that $m\log d$
-is almost just $m$, and $d$ is small anyway (a protocol rarely offers more than a handful
-of next messages, so $\log_2 d$ is 1 to 3): refinement is a few linear passes over the
-graph when the lookahead is small. Every round but the last splits at least one group, so
-$K < n$, and the worst case is $O(n \cdot m\log d)$.
-In every protocol LeanFM carries the lookahead is at most $6$, so refinement is effectively
-a few passes. Paige
-and Tarjan's algorithm achieves $O(m \log n)$ unconditionally
-\citep{paige1987three}; LeanFM does not use it, and the worst case above is real for
-protocols with long hidden counters (Chapter~\ref{ch:constructs}).
+\paragraph{Splitting.}\label{prop:refine} Otherwise LeanFM puts the two state machines side by side and
+splits both into groups at once, as in Section~\ref{def:rounds}. The candidate is faithful exactly when
+the two starts end in one group. LeanFM's answers call this \texttt{refinement}. A round is one pass
+over the steps, and there is one more round than the lookahead, which is at most 6 in the protocols
+LeanFM carries. So this is a few passes too. The worst case, a protocol with a long hidden counter, is
+quadratic (a faster algorithm exists~\citep{paige1987three}).
 
-\paragraph{The walk.} When the protocol's typestates are deterministic, LeanFM uses the
-walk (Section~\ref{thm:walk}) instead: one pass over the candidate's steps, $O(m)$.
-This is the case prev makes possible.
-
-\paragraph{When they differ.} For an unfaithful candidate, LeanFM searches breadth first
-through pairs of nodes with equal labels that the refinement keeps apart, from the two
-starts, for the first pair whose labels or next labels differ, and reports the path to
-it. A candidate that never answers 404:
+\paragraph{When they differ.} LeanFM reports the shortest way to a point where the two allow different
+messages. Here is a copy of Images that never answers 404:
 
 \ToolOutput{generated/ctl-images-no404.tex}
 
-A GoServer that keeps a person in the lobby after refusing them another room, where the protocol ends
-their part:
-
-\ToolOutput{generated/ctl-goserver-mutant.tex}
-
-And the classic pair that no comparison of traces can separate: a choice between ``a then
-b'' and ``a then c'', against ``a, then a choice of b or c''. Both produce exactly the traces
-a b and a c, yet after a the first has already chosen and the second has not. CTL tells
-them apart: \texttt{(someNext (allNext (on b)))}, ``some first step leaves b as the only
-next message'', holds of the first and not the second.
+Comparing logs is not enough to find every difference. One system chooses between \emph{a then b} and
+\emph{a then c}. Another does \emph{a}, and then chooses between \emph{b} and \emph{c}. Both produce
+the logs a\,b and a\,c, but after \emph{a} the first has already chosen and the second has not. CTL
+tells them apart with \texttt{(someNext (allNext (on b)))}, some first step leaves b as the only next
+message, and so does LeanFM:
 
 \ToolOutput{generated/ctl-branching.tex}
 
-\section{Evaluating a CTL formula}
+\section{Does a formula hold?}\label{thm:eval}
 
-A formula is evaluated by computing, for each subformula, the set of nodes where it
-holds. LeanFM does this over a DAG, not a tree.
+A faithful rule can be enormous as a tree, because its parts repeat. So LeanFM keeps each distinct part
+of a formula once \citep{filliatre2006hashconsing}. A formula drawn that way is a \defn{DAG}, a graph
+in which several parents may share one child.
 
-\paragraph{Hash-consing.} Each distinct subformula becomes one node of a DAG, found
-through a hash table keyed by its operator, its children's node numbers and, for an
-atom, the atom itself \citep{filliatre2006hashconsing}. The key is compared in full on
-every hash match, so a collision costs a comparison and never merges two different
-subformulas. A formula whose parts are already shared in memory, as the s-expression
-reader builds them from labels, is walked once per shared part, so building the DAG is
-linear in the DAG, not in the tree. Every word and function is rewritten with its one-line
-definition (Chapter~\ref{ch:checker}) into three temporal steps, $\mathsf{someNext}$,
-$\mathsf{someUntil}$ and $\mathsf{allUntil}$, with \texttt{not} and \texttt{and}; every other word is
-a definition over these (Definition~\ref{def:ctl}), and keeps LeanFM's meaning for a run that ends
-at a deadlock.
+Each part is evaluated once, children first, to the set of states where it holds, kept as one bit per
+state. \texttt{not} and \texttt{and} are single operations on those bits, and \texttt{someNext} is one
+pass over the steps. An until starts from the states where $b$ holds and works backwards, so each state
+joins once and each step is looked at once. A formula with $D$ distinct parts, over $n$ states and $m$
+steps, therefore takes $O(D \cdot (n + m))$, the classical bound of CTL checking
+\citep{clarke1986automatic} with distinct parts in place of the formula's length. The bits held at once
+are bounded, and a check that would go past the bound stops and says that it proved nothing.
 
-\paragraph{Evaluation.} The DAG's nodes are numbered children first, and evaluated in
-that order. Each truth set is a packed bitset over the model's nodes, and the model's
-steps are held as offset and target arrays in both directions.
-\begin{itemize}
-\item \texttt{not} and \texttt{and} are word operations on bitsets.
-\item \texttt{(someNext a)} is one pass over the steps.
-\item \texttt{(someUntil a b)} starts from the nodes where b holds and works
-  backwards: a node before one in the set, where a holds and not yet in the set, joins it
-  and is pushed on a worklist.
-\item \texttt{(allUntil a b)} keeps, per node, the number of its steps not yet known to
-  lead into the set; when that reaches zero at a node where a holds, the node joins.
-\end{itemize}
-Each truth set is freed as soon as every node that reads it has been evaluated, and the
-bytes held at once are bounded; a check that would exceed the bound stops and says so,
-and proves nothing. The checker the proofs speak of, \texttt{LeanFM.CTL}, has the same six
-constructors, and Lean proves every one of the fourteen words exact through them. A second checker of
-the six, written apart from LeanFM in a few dozen lines of Python, labels the same random models the
-same way.
+Lean proves that a plain checker for every word of Chapter~\ref{ch:checker} is exact. Tests compare the
+fast one with the plain loop at every state, for formulas two words deep over every operator, and with the
+proved checker on the small models in LeanFM's own specification. A third checker, a few dozen lines of Python written apart from
+LeanFM, agrees with the proved one on random models.
 
-\paragraph{What evaluation costs.}\label{thm:eval} Each distinct subformula is
-evaluated once, and each evaluation is one pass over the model: in the worklists a node
-joins or leaves at most once, and each step is looked at once when it does. So a formula
-with $D$ distinct subformulas, over a model of $n$ nodes and $m$ steps, takes
-$O(D \cdot (n + m))$: the classical bound of CTL model checking
-\citep{clarke1986automatic}, with distinct subformulas in place of the formula's length as
-a tree. The difference matters exactly where faithful
-rules live: Retry's names are hundreds of nodes as trees and dozens as DAGs
-(Chapter~\ref{ch:constructs}), and the replication model of
-Chapter~\ref{ch:cases} has rules totalling about $6\times 10^9$ nodes as trees and
-$14{,}757$ distinct subformulas. LeanFM's tests check the evaluator against the plain fixpoint
-semantics at every node, for every formula of depth two over every operator, on a
-draft with a loop, a choice, an ending and a deadlock and on every canonical task.
-
-\section{What a role can force}\label{sec:atl}
-
-CTL asks about some path or every path. A protocol is also a game: each step is the move of the
-role that sends it. Some questions are about strategies, not paths. Can the Shop make sure no card
-is charged, whatever the client and the bank do? Can the Shop make sure of a receipt? These are
-questions in ATL, the logic of what a group of roles can force.
-
-\texttt{(can (Shop) (never (on Charge)))} reads ``the Shop can make sure, whatever the others do,
-that Charge never happens''. Over PlaceOrder it is proved: the Shop answers SoldOut. \texttt{(can
-(Shop) (eventually (on Receipt)))} is disproved, because the Bank may decline. With the Bank on the
-same side, \texttt{(can (Shop Bank) (eventually (on Receipt)))} is proved. The goal is one of
-\texttt{next}, \texttt{eventually}, \texttt{until}, \texttt{always} and \texttt{never}.
-
-A step another role sends must stay inside the goal. Where only the group can move, one of its own
-steps must. Where another role can also move, the group may wait, since no role is made to send. A
-step no one sends, such as waiting at the end, counts as another role's. A proved answer gives the
-strategy, the group's move at each state it reaches. A disproved one gives the run the others can
-force.
-
-Each operator is one backward pass over the steps, counting the other roles' steps left at each
-state, like AU. The cost stays linear in the model times the formula, which is the rule for any
-logic LeanFM adds. A recorded run shows one path, so a run is never judged against \texttt{can}.
-
-\section{What a role can know}\label{sec:knows-that}
-
-A role acts on what it has seen. A shop that sends a receipt should know the charge went through. A
-client should not learn that the bank declined before the shop tells it. \texttt{(knowsThat R f)}
-says that f holds at every state R cannot tell apart from this one.
-
-Two states look the same to R when steps R neither sends nor receives join them. R has seen
-nothing in between. Over PlaceOrder, after paying, the Client cannot tell Charge, Charged and
-Declined apart. So \texttt{(always (implies (on Declined) (not (knowsThat Client (on
-Declined)))))} is proved, and so is \texttt{(always (implies (on Charged) (knowsThat Shop (on
-Charged))))}.
-
-The classes are found once per role by joining the ends of each silent step, and the operator is
-then one pass, so the check stays linear. This is knowledge without memory. A role may know more
-from its earlier messages than this credits it with. So a proof is knowledge the role really has. A
-disproof means only that it cannot be sure from what it saw since its last message, and the answer
-names the state it cannot tell apart.
-
-\section{What a role may and must do}\label{sec:deontic}
-
-A protocol may model misbehaviour openly: a role that leaks, an attacker, a step that breaks a
-rule. Writing \texttt{breach} after a message marks it. The runs stay the same; only the logic reads
-the mark. The atom \texttt{violated} holds just after a breach message.
-
-Three words then say what honest runs may and must do. \texttt{(permitted f)} says some run reaches f
-with no breach on the way. \texttt{(forbidden f)} says none does. \texttt{(obliged f)} says f or a
-breach comes before the conversation stops; a conversation that never stops is no failure. Each is
-read as the CTL it means, so the cost is CTL's.
-
-In a shop that may log the card to a \texttt{Log} before charging, with that message marked
-\texttt{breach}, two claims are proved: \texttt{(forbidden (on LogCard))} and
-\texttt{(permitted (on Receipt))}. The claim \texttt{(obliged (on Receipt))} is disproved, because a
-declined payment stops without a receipt and without a breach.
-
-\section{Formulas that share}
-
-A formula travels to LeanFM as JSON or as an s-expression. JSON is a tree and cannot
-say ``this part again''; an s-expression can, with a label at the first occurrence and a
-reference after it:
+A formula can be sent to LeanFM with its parts shared. A label marks a part where it first appears, and
+a reference repeats it:
 \begin{center}
 \texttt{(and \#1=(possibly (on c)) (always (implies (on a) \#1\#)))}
 \end{center}
-The reader is data only: there is no read-time evaluation, and no \texttt{\#} form other
-than \texttt{\#n=} and \texttt{\#n\#}. A label is defined only once its expression is
-complete, so a reference inside its own expression is to an undefined label and is
-refused; no cycle can be written. An answer whose formula would be too large to write
-as a tree gives it back as an s-expression with its shared parts labelled.
+
+\section{Beyond CTL}
+
+Three families of words say things CTL cannot. Each costs one more pass over the steps, so checking
+stays linear.
+
+\subsection{What a role can force}\label{sec:atl}
+
+A protocol is also a game, in which each step is a move by the role that sends it.
+\texttt{(can (Shop) (never (on Charge)))} says that the Shop can make sure no card is charged, whatever
+the others do. Over PlaceOrder it is proved: the Shop answers SoldOut.
+\texttt{(can (Shop) (eventually (on Receipt)))} is disproved, because the Bank may decline, and with the
+Bank on its side, \texttt{(can (Shop Bank) (eventually (on Receipt)))} is proved. A proof comes with the
+strategy, and a disproof with the run the others can force. Textbooks call this logic ATL.
+
+\subsection{What a role can know}\label{sec:knows-that}
+
+\texttt{(knowsThat R f)} says that \texttt{f} holds in every state that R cannot tell apart from this
+one. Two states look the same to R when only messages that R neither sends nor receives lie between
+them. In PlaceOrder the client does not learn that the bank declined before the shop says so, and the
+shop knows that a charge went through as soon as it has: LeanFM proves both. R is credited only with
+what it has seen since its last message, so a proof is knowledge it really has, and a disproof means
+only that this much is not enough.
+
+\subsection{What a role may and must do}\label{sec:deontic}
+
+A protocol may show misbehaviour openly. Writing \texttt{breach} after a message marks it as breaking a
+rule. \texttt{(permitted f)} says that some run reaches \texttt{f} with no breach on the way,
+\texttt{(forbidden f)} that none does, and \texttt{(obliged f)} that \texttt{f} or a breach comes before
+the conversation stops. In a shop that may write the card to a log, with that message marked as a
+breach, \texttt{(forbidden (on LogCard))} and \texttt{(permitted (on Receipt))} are proved.
+\texttt{(obliged (on Receipt))} is not, because a declined payment ends without one.
 
 \section{Linear, measured}\label{sec:ratio-test}
 
-The cost above is an argument; this section is a measurement. \texttt{make ctl-ratio} checks
-random formulas over one fixed random model, from a fixed seed, natively. The sizes span over two
-orders of magnitude, with several formulas at each size; the run below states its own model, sizes
-and counts. Each size is read from the formula's DAG, so $|f|$ counts what the
-checker evaluates, not what the generator asked for.
-
-\begin{figure}[H]
-\centering
-\AccessibleFigure{Scatterplot of average check time in milliseconds against the number of distinct subformulas: the points lie on a straight line through the origin.}{\ThemedDiagram{width=.8\textwidth}{ctl-ratio-scatter}}
-\caption{Average finish time against $|f|$, from \texttt{make ctl-ratio}.}
-\end{figure}
-
-The points lie on a line, but a line is easy to imagine. The ratio test decides it. Guess an order
-$g$, and divide each time by $g(|f|)$. If $g$ grows too fast the ratio falls toward 0; if it grows
-too slowly the ratio climbs; at the right order it stays flat.
-
-\subsection{Which way a guess is wrong}
-
-``Flat'' is a number here: the drift, the slope of $\log(\text{time}/g)$ against $\log |f|$. A guess
-that grows too slowly drifts up and one that grows too fast drifts down, so the sign says which side
-of the truth a guess is on, and the order found is the guess whose drift is nearest 0.
+The bound above is an argument, and this is a measurement. \texttt{make ctl-ratio} times the checker on
+random formulas of very different sizes over one fixed model. To find how the time grows, guess an
+order $g$ and divide each time by it. If $g$ grows too fast the ratio falls, if it grows too slowly the
+ratio climbs, and at the right order it stays flat. The \defn{drift} is the slope of that ratio against
+the size, both on log scales, so its sign says which way a guess is wrong.
 
 \input{generated/ctl-ratio.tex}
 
 \begin{figure}[H]
 \centering
 \AccessibleFigure{The ratio test: for each candidate order the time divided by that order relative to the smallest formula on log scales. The line for n stays flat. The lines for 1 and lg n climb. The line for n squared falls.}{\ThemedDiagram{width=\textwidth}{ctl-ratio-test}}
-\caption{The ratio test. Each line is one guess at the order, labelled with its drift; the one whose drift is nearest 0 is the order found.}
+\caption{The ratio test. Each line is one guess at the order, with its drift. The flattest is the order
+found.}
 \end{figure}
 
-The order found is $n$: its ratio is flat, $n^2$'s falls, and $1$'s climbs. The drift changes sign
-next to $n$, and $n \lg n$ already drifts down, so the checker grows no faster than $n$.
-The times are this machine's, so the book keeps the committed run. \texttt{make check} holds that
-run to the result: if $n^2$ stopped falling, $1$ stopped climbing, or the sign changed away from the order found, the check would fail.
+The order found is $n$. Three more runs time the same checker with the words of the last section, the
+building of the model before any check, and a protocol of many choices in a row, read and explored:
 
-The same test runs again with the operators beyond CTL. Each step of the model gets a sender and
-a receiver among three roles, and the formulas may also use \texttt{can} (section~\ref{sec:atl})
-and \texttt{knowsThat} (section~\ref{sec:knows-that}). The order found is again $n$, and
-\texttt{make check} holds this run to the same conditions.
+\ToolOutput{generated/ctl-ratio-others.tex}
 
-\input{generated/ctl-ratio-modes.tex}
+Building the model grows a little faster than $n \lg n$, and far more slowly than $n^2$. The times are
+one machine's, so the book keeps the recorded run, and \texttt{make check} fails if it stops showing
+this.
 
-\begin{figure}[H]
-\centering
-\AccessibleFigure{The ratio test with can and knowsThat in the formulas. The line for n stays flat. The lines for 1 and lg n climb. The line for n squared falls.}{\ThemedDiagram{width=\textwidth}{ctl-ratio-modes-test}}
-\caption{The ratio test with \texttt{can} and \texttt{knowsThat}, from \texttt{make ctl-ratio}.}
-\end{figure}
-
-A third run times the step every check waits on: building the model from its states and steps. Here
-the size is $|M|$, the model's nodes plus its steps as built, over random tasks of 900 to a
-hundred thousand states. The order found must be $n$ or $n \lg n$; even $n \lg n$ still drifts up a
-little, so the build grows somewhat faster than $n \lg n$, though far slower than $n^2$.
-
-\input{generated/ctl-ratio-build.tex}
-
-\begin{figure}[H]
-\centering
-\AccessibleFigure{The ratio test for building the model. The lines for n and n lg n stay nearly flat. The lines for 1 and lg n climb. The line for n squared falls.}{\ThemedDiagram{width=\textwidth}{ctl-ratio-build-test}}
-\caption{The ratio test for building the model, from \texttt{make ctl-ratio}.}
-\end{figure}
-
-A fourth run reads, checks and explores a protocol of $k$ choices in sequence, and is held to the
-same conditions.
-
-\input{generated/ctl-ratio-choices.tex}
-
-\begin{figure}[H]
-\centering
-\AccessibleFigure{The ratio test for reading and checking and exploring k sequential choices. The line for n stays flat. The lines for 1 and lg n climb. The line for n squared falls.}{\ThemedDiagram{width=\textwidth}{ctl-ratio-choices-test}}
-\caption{The ratio test for reading a long protocol, from \texttt{make ctl-ratio}.}
-\end{figure}
-
-\section{The protocols LeanFM carries}
+\section{On real protocols}
 
 \begin{table}[ht]
 \centering
 \ToolOutput{generated/ctl-corpus.tex}
-\caption{Faithful CTL of the protocols in this repository: checker nodes, typestates,
-lookahead, rules (one per typestate and one for the start) and whether the typestates
-are deterministic.}
+\caption{Protocols in this repository: threads, states before merging (nodes), typestates, lookahead,
+rules, and the typestates they would have as one interleaved machine.}
 \label{tab:corpus}
 \end{table}
 
-Most protocols have lookahead $0$: the last message names the typestate and every rule
-is the one-step shape. BoundedRide counts dispatch attempts and has lookahead $6$.
-Each thread is counted as its own machine (Section~\ref{fig:parallel-ts}); the last column is what
-the interleaved product of every thread would have; GoServer is the example of
-Section~\ref{fig:parallel-ts}. A few protocols grow a little, since each \texttt{sessions} block's instance starts
-from a state of its own; their blocks were already played once, never multiplied.
+Most have lookahead $0$: the last message says where the conversation is. Ride, BoundedRide and
+UserLookup are examples; BoundedRide counts its attempts to find a driver, and pays for it in
+lookahead. The OAuth sign-in is Chapter~\ref{ch:oauth-example}. Maqam plays music, and its protocol
+runs six threads in every audio period. GoServer serves the game of Go. Three of these taught us
+something.
+
+\paragraph{LeanFM.} LeanFM is built with LeanFM, and its own protocol, between an assistant, the server
+and the viewer, is the first thing its tools are tested on. The tests make over a hundred broken copies,
+with steps dropped, added, renamed or sent elsewhere. On every copy the walk, the splitting and the
+rules checked one at a time agree.
+
+\paragraph{IslandUploads: put the hidden state in the message.} IslandUploads stores files on islands
+that keep accepting writes while cut off from each other, and copy them across when the link is back.
+Each of its protocols is small. Its model of the whole system is not: with \texttt{PullAtoB}, which
+writes now sit on island B depends on everything before, and a formula can recover that only by looking
+ahead. We measured what each remedy buys:
+
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+What each message carries & Lookahead & Rules as trees \\
+\midrule
+its name only & 5 & $7.1\times 10^{8}$ nodes \\
+a timeout also names its direction & 5 & $1.4\times 10^{9}$ nodes \\
+a pull also names the records it delivered & 2 & $1.7\times 10^{6}$ nodes \\
+a \texttt{prev}, which places it in the conversation & 0 & $59{,}502$ nodes \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Naming what was delivered shortens the lookahead but does not remove it. A \texttt{prev} does, and every
+rule becomes one line. \emph{A protocol whose messages carry their place in it is cheap to check
+exactly.}
+
+\paragraph{GoServer.} Its lobby, its games and their seats run side by side, so the cost of playing it as
+one machine is the cost of remembering all of them at once. As threads it is a third of the size.

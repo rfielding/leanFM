@@ -224,8 +224,8 @@ with session_skeleton, then `python3 lending.py > log.json` and `--bug > bug-log
 
 /-! ## The guinea pig cage: examples/guinea-pigs (decision logic-signal)
 
-The log written for the book's Section 5.6 follows the cage's protocol, and the book's four claims
-over its measurements come out as the book says. -/
+The log written for the book's chapter Measured Requirements follows the cage's protocol, and the
+book's four claims over its measurements come out as the book says. -/
 
 #guard (match cageOrder with | .ok j => j.getObjValD "verdict" == Json.str "conforms" | _ => false)
 -- without allowIncomplete the devices, still running, are reported

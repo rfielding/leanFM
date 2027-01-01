@@ -1,44 +1,14 @@
-\begin{center}\footnotesize
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.52\textwidth}p{.08\textwidth}p{.05\textwidth}p{.05\textwidth}p{.05\textwidth}p{.09\textwidth}@{}}
+\begin{center}\small
+\begin{tabular}{@{}rlccclp{.45\textwidth}@{}}
 \toprule
-requirement & kind & CTL & run & Lean & standing \\
+Entries & Kind & CTL & Run & Lean & Standing & For example \\
 \midrule
-\textbf{selfhost.session.event\_log}: Every MCP request a server takes is answered & formula & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{selfhost.env.launch}: A server listens only after reaching main & formula & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{LaunchListens}: A launched server comes to listen & formula & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{selfhost.session.real\_events}: The MCP conversation follows LeanFMMcp & protocol & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{InitializedFirst}: No project view or tool before the server is initialized & formula & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{selfhost.mcp.session.navigator}: Every page the view asks for is shown or refused & formula & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{selfhost.session.dependent}: A page past the end the view was shown can be asked for, and is refused & formula & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{LoadsAnswered}: Every protocol the view loads is drawn or refused & formula & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{TooLargeFails}: A project view too large to answer is reported to the agent as failed & formula & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{HostFollowsMcp}: The host calls the MCP server as MCP's grammar allows & follows & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{QuitSaysBye}: When the agent quits, the server says goodbye & formula & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{selfhost.mcp.session.project\_files}: A file the project does not list is refused & formula & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{selfhost.mcp.session.standalone}: The session ends only with Bye & formula & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{CanAlwaysEnd}: The session can always end & formula & $\checkmark$ & $\checkmark$ &  & proved \\
-\textbf{selfhost.mcp.logic.implication}: When a trigger can never happen, a feature written with strong implication fails and a guarantee written with weak implication holds, in every model & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{selfhost.mcp.limits}: A call that raises a limit gets at most the limit's default times the operator's factor, whatever it asks for & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{PathsInside}: A protocol file a requirement or a tool names stays inside the project: never absolute, never with a .. or empty part or a backslash, and a project's name never holds / or . & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{selfhost.requirements.standing}: A run is judged with four values: not twice is the identity, and and or commute, De Morgan holds, one run never refutes a possibly nor proves an always & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{SettingsChecked}: A switch read at startup is the default only when absent or empty, true only for 1 or true, false only for 0 or false, every other value refused; a limit ceiling or tick budget read is at least 1 & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{SecretsUnwritten}: A secret variable's setting in a server's MainEntered event is the same whatever its value & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{McpNeverWrites}: Answering an MCP request never writes, creates, renames or removes a file, changes a permission, or runs a process that writes & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{SubmittedLogicInert}: Reading and judging a submitted formula, task, trace or reduce\_run program reaches no file, network, process, environment or clock & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{ReduceNamesClosed}: A reduce\_run program runs only if every name in it is a number, true, false, a primitive, a define or a name it binds; while it runs, a name means nothing else & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{CheckerProved}: LeanFM's CTL checker is exact for all 14 operators on every finite model; holds checks the states it explored before it answers, and the implication rule holds of it & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{ConjecturesNeverProved}: A requirement answered by a Lean theorem stands proved only when the theorem rests on Lean's standard axioms alone; one proved from a conjecture never does & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{ProhibitionsAreGuarantees}: A response that forbids its message is always read as a guarantee that it never follows, never as a feature that requires it & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{MayIsPossibility}: A response that says MAY, and neither SHALL nor MUST, is read as a possibility, never as an obligation & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{FailingWins}: A requirement disproved over its protocol is failing whatever evidence answers it & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{DeadlineOnlyOnLiveness}: A deadline is kept only on a response that must come; on any other requirement it is no deadline & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{DeadlineNeverProvedByCtl}: A requirement with a deadline is never proved by CTL alone: a proof of its response leaves it sorry & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{AndIsNotOr}: A response naming several messages joined by and is never read as one of them or as their or & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{ConjecturedStaysConjectured}: A claim whose evidence is conjectured stands conjectured, never proved or tested, unless it fails & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{MappingsRefine}: A handler whose state maps to an abstract machine, start to start and step to step or stutter, has every behavior the abstract machine allows read through the mapping & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{ThreadsCompose}: Threads that share no state can always end together exactly when each can always end on its own machine, for any number of threads & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{BoundsHonest}: check\_ctl, check\_protocol and check\_reassembly decide only over a complete model checked within its bounds, never over an unobservable atom; no hidden atom is classed observable & sorry & $\checkmark$ &  & $\checkmark$ & proved \\
-\textbf{FittedThroughput}: From 8 calls at once the server answers at least 200 session\_check calls per second on its fitted curve & signal &  & $\checkmark$ &  & tested \\
+21 & sorry &  &  & $\checkmark$ & proved & A requirement disproved over its protocol is failing whatever evidence answers it \\
+11 & formula & $\checkmark$ & $\checkmark$ &  & proved & The session can always end \\
+1 & protocol & $\checkmark$ & $\checkmark$ &  & proved & The MCP conversation follows LeanFMMcp \\
+1 & formula & $\checkmark$ &  & $\checkmark$ & proved & A page past the end the view was shown can be asked for, and is refused \\
+1 & follows & $\checkmark$ & $\checkmark$ &  & proved & The host calls the MCP server as MCP's grammar allows \\
+1 & signal &  & $\checkmark$ &  & tested & From 8 calls at once the server answers at least 200 session\_check calls per second on its fitted curve \\
 \bottomrule
 \end{tabular}
 \end{center}

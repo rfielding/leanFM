@@ -1,187 +1,94 @@
 \chapter{Asking LeanFM}\label{ch:mcp}
 
-Everything in Parts~\ref{part:language} and~\ref{part:ctl} is available to an agent
-through LeanFM's server, which speaks the Model Context Protocol (MCP). This chapter
-connects Claude to it and then works through the questions of the book as an agent asks
-them: each section shows the request the agent sends and an excerpt of the answer
-LeanFM returns, exactly as generated. The answers are shortened only where a string or
-list is long; nothing is rewritten.
+Everything in this book is a question that an agent can put to LeanFM. Chapter~\ref{ch:start} connects it.
+The agent's program starts \texttt{leanfm-mcp} itself, and the two exchange messages over standard input and
+output. There is no address and no key. \texttt{make serve} is a separate program that shows LeanFM's views
+in a browser, and no agent needs it.
 
-\section{Connecting}
+\section{Which tool answers what}
 
-The server runs locally over standard input and output, with no port and no key; connecting
-Claude is Chapter~\ref{ch:start}'s first step. It publishes the language references as resources:
 \begin{center}
-\texttt{leanfm://language/session-reference}\\
-\texttt{leanfm://language/logic-reference}
+\small
+\begin{tabular}{@{}p{.45\textwidth}p{.3\textwidth}p{.19\textwidth}@{}}
+\toprule
+The question & The tool & Explained in \\
+\midrule
+Can every role play its part? & \texttt{session\_check} & Chapter~\ref{ch:projection} \\
+Does this claim hold? & \texttt{session\_ctl}, with \texttt{formula} & Chapter~\ref{ch:checker} \\
+Is this other model the same protocol? & \texttt{session\_ctl}, with \texttt{faithful} & Chapter~\ref{ch:faithful} \\
+What should I ask? & \texttt{session\_ctl}, alone & Section~\ref{sec:suggest} \\
+What may happen next? & \texttt{session\_next} & Section~\ref{sec:next} \\
+Does this log follow the protocol? & \texttt{session\_conform} & Section~\ref{sec:conform} \\
+Do these measurements keep their limits? & \texttt{check\_signal} & Chapter~\ref{ch:measured} \\
+Do these sentences hold? & \texttt{kiro\_check}, \texttt{openspec\_check} & Chapter~\ref{ch:specs} \\
+Can a secret leak on the way? & \texttt{session\_review} & Chapter~\ref{ch:transports} \\
+What is a role's HTTP interface? & \texttt{session\_openapi} & Section~\ref{sec:openapi} \\
+What does it look like? & \texttt{session\_diagram}, \texttt{protocol\_view} & Chapter~\ref{ch:protocol-view} \\
+Can this requirement be observed at all? & \texttt{classify\_requirement} & Section~\ref{sec:observable} \\
+What do the numbers in this log say? & \texttt{reduce\_run} & Section~\ref{sec:reduce} \\
+\bottomrule
+\end{tabular}
 \end{center}
-The client starts \texttt{leanfm-mcp} as a child process and the two exchange JSON-RPC messages, one
-per line. There is no URL to connect to. \texttt{make serve} is a separate program that
-only opens LeanFM's views in a browser (Chapter~\ref{ch:protocol-view}); no agent needs it.
 
-A conversation with an agent then has a fixed shape. The person describes what the
-software must do; the agent writes a protocol and checks it; LeanFM answers with
-verdicts, paths and diagrams; the person pushes back; the protocol changes. Only after
-the protocol says what was meant is code written, and the code is then checked against
-the protocol's logs.
+A session tool takes the protocol's text as \texttt{lean}, or names it: \texttt{file} for one in the project,
+\texttt{example} for one that LeanFM carries. Appendix~\ref{ch:reference} lists every tool. The languages
+themselves are described in two resources an agent can read,
+\texttt{leanfm://language/session-reference} and \texttt{leanfm://language/logic-reference}.
 
-\section{The tools}
-
-\ToolOutput{generated/ctl-mcp-tools.tex}
-
-The session tools take a protocol as \texttt{lean} (LeanFM protocol text), as
-\texttt{example} (a protocol the server carries, such as \texttt{goserver}) or as
-\texttt{file} (a protocol file of the project). The logic tools take a \texttt{task}:
-a canonical id or an inline draft of states and transitions.
-
-\section{Is the protocol playable?}
-
-The first call on any new protocol is \texttt{session\_check}: projection and
-well-formedness (Chapter~\ref{ch:projection}).
-
-\ToolOutput{generated/ctl-mcp-check.tex}
-
-\section{Does a property hold?}
-
-\texttt{session\_ctl} with a \texttt{formula} decides it over the protocol's checker
-model (Chapter~\ref{ch:checker}). The formula may be JSON or an s-expression. Every
-image request is answered:
-
-\ToolOutput{generated/ctl-mcp-ctl.tex}
-
-A property that does not hold comes back with the path that breaks it. The server is
-not obliged to answer with an image:
+An exchange is a call and its answer. This claim about Images (Chapter~\ref{ch:global}), that an image comes
+right after every request, is false, and the answer is the run that shows it:
 
 \ToolOutput{generated/ctl-mcp-ctl-disproved.tex}
 
-Order is a property too. No NotFound comes before the request it answers:
+\section{What should I ask?}\label{sec:suggest}
 
-\ToolOutput{generated/ctl-mcp-ctl-order.tex}
-
-\section{What should I ask?}
-
-Without a formula, \texttt{session\_ctl} builds properties from the protocol and decides
-each. For PlaceOrder:
+Without a formula, \texttt{session\_ctl} makes up claims from the protocol and decides each. For PlaceOrder:
 
 \ToolOutput{generated/ctl-mcp-suggest.tex}
 
-Three are disproved, and each is informative. A purchase always ends, so ``some session
-can run forever'' is false, which is what was wanted. ``No secret is ever sent'' is
-false because the client sends its card number to the shop and the shop to the bank: a
-project that must keep card numbers away from some role states that rule instead, for
-example $\always\neg\mathsf{secret}(\textit{to}: \textit{Log})$, and LeanFM decides it the
-same way. The third says that a secret goes to a role its sender has not verified, which is a
-question about transport (Section~\ref{sec:transport-identity}). A suggestion is a question the protocol answers, not a rule it must keep.
+Three are disproved, and each tells us something. A purchase always ends, so no session can run forever, as we
+wanted. Secrets are sent, because the client gives its card number to the shop. And one goes to a role that
+its sender has not verified, which is a question about transport (Section~\ref{sec:transport-identity}). A
+suggestion is a question that the protocol answers, and not a rule it must keep.
 
-\section{The protocol as CTL}
+\section{What may happen next?}\label{sec:next}
 
-\texttt{faithful: "rules"} answers the typestates, the lookahead and the faithful rules
-of Chapter~\ref{ch:faithful}, each as an s-expression with its shared parts labelled and,
-when it is small, in CTL notation:
-
-\ToolOutput{generated/ctl-mcp-rules.tex}
-
-\section{Is this implementation faithful?}
-
-\texttt{faithful} with a \texttt{task} (a draft of states and transitions, for example
-one reconstructed from an implementation) or \texttt{lean} (another protocol text)
-decides faithfulness as one bisimulation check and, when it fails, names where:
-
-\ToolOutput{generated/ctl-mcp-faithful.tex}
-
-\section{What may happen next?}
-
-\texttt{session\_next} takes the events of one session so far and lists every step the
-protocol allows next, with the event each must name as its cause. It is what a server
-uses to decide whether to accept an incoming message.
+Given the events of one session so far, \texttt{session\_next} lists every step the protocol allows, and the
+event that each must name as its cause. A server can use it to decide whether to accept a message:
 
 \ToolOutput{generated/ctl-mcp-next.tex}
 
-\section{A formula with shared parts}
+\section{Can it be observed?}\label{sec:observable}
 
-\texttt{check\_ctl} decides a formula over an inline draft. Written as an s-expression,
-a part used twice is written once:
-
-\ToolOutput{generated/ctl-mcp-checkctl.tex}
-
-\section{Does this log follow the protocol?}
-
-\texttt{session\_conform} replays a log, derives its sessions when the log does not name
-them, and checks the where clauses on the values (Chapter~\ref{ch:where}):
-
-\ToolOutput{generated/ctl-mcp-conform.tex}
-
-\section{What interface does it imply?}
-
-\texttt{session\_openapi} writes the OpenAPI document of one role
-(Section~\ref{sec:openapi} shows the whole document for Images); requests without a
-route are listed as unrouted rather than guessed:
-
-\ToolOutput{generated/ctl-mcp-openapi.tex}
-
-\section{When an answer stops at a limit}
-
-Every bound that can stop LeanFM's work is a named limit: \texttt{states} explored,
-\texttt{logEvents} in a log, \texttt{formulaNodes} in a formula, and the others the
-server's instructions list with their defaults. A limit is a warning, not a wall. An
-answer that stops at one names it and says how to raise it; here the limit is set
-absurdly low to show the refusal:
-
-\ToolOutput{generated/ctl-mcp-limits-low.tex}
-
-Every tool takes the optional \texttt{limits} argument, for that call only. With the
-limit raised, the answer says what was used:
-
-\ToolOutput{generated/ctl-mcp-limits-high.tex} A call can raise a limit only up to a ceiling the operator sets.
-
-\section{The logic tools}
-
-The logic tools work on drafts and traces rather than protocol text: they explain a
-formula, classify a requirement as observable or not, check a trace of events with
-causes, and say what an actor can derive from the messages it has seen.
+A requirement has to be about something that can be seen. \texttt{classify\_requirement} says when it is not:
 
 \ToolOutput{generated/mcp-logic-examples.tex}
 
-\section{How much money did we make?}
+\section{When an answer stops at a limit}
 
-A chart is only as good as the numbers under it, so \texttt{reduce\_run} computes them with a
-program that runs, not a sentence that describes them. The program is a small Lisp. A
-\texttt{define} names a value or a function, and every other form is an output. Numbers are exact
-fractions, so a refund rate of one in three is \texttt{1/3}, and a zero is always found exactly.
-Over the shop's run:
+Every bound on LeanFM's work has a name, such as \texttt{states} for the states it explores and
+\texttt{logEvents} for the length of a log. An answer that stops at one says so, and how to raise it. Here
+the limit is set absurdly low:
+
+\ToolOutput{generated/ctl-mcp-limits-low.tex}
+
+Every tool takes \texttt{limits}, for that call only, up to a ceiling the operator sets.
+
+\section{How much money did we make?}\label{sec:reduce}
+
+A chart is only as good as the numbers under it. So \texttt{reduce\_run} computes them with a small program
+that it runs over a log, in a Lisp made for this. Here the log is a shop's: three orders, two of them paid
+and one of those refunded.
 
 \lstinputlisting[language=Lisp]{examples/shop.reduce}
-
-The run is \texttt{book/examples/shop-run.json}: three orders, two paid, one of those refunded.
-\texttt{reduce\_run} answers each output form:
 
 \ToolOutput{generated/run-shop-outputs.tex}
 
 \begin{figure}[ht]
 \centering
-\AccessibleFigure{Pie chart of where the money went: 10 dollars kept which is about 29 percent and 25 dollars refunded which is about 71 percent.}{\ThemedDiagram{width=.7\textwidth}{run-shop-pie}}
-\caption{The shop's money, as \texttt{reduce\_run} draws it from the program above.}
+\AccessibleFigure{Pie chart of where the money went: 10 dollars kept which is about 29 percent and 25 dollars refunded which is about 71 percent.}{\ThemedDiagram{width=.5\textwidth}{run-shop-pie}}
+\caption{The shop's money, as the program's last line draws it.}
 \end{figure}
 
-The same reducers can then be required of the data, as in ``refunds stay under 5\% of orders''.
-This shop's refund rate of \texttt{1/3} would fail that.
-
-The language is sandboxed. It has a fixed list of names and no files, clock, network or
-\texttt{eval}. Each danger is named as a \emph{hazard} in
-\texttt{LeanFM/LLMGenerated/Hazards.lean}, with the control that bounds it and the test that shows
-the control works:
-\begin{itemize}
-\item a loop without end runs into a tick budget, which the operator sets and a caller cannot raise;
-\item deep recursion runs into a depth bound before it can exhaust the server's stack;
-\item repeated squaring runs into a bound of 4096 bits on numbers;
-\item a division by zero is refused.
-\end{itemize}
-Hazards with no control yet, such as a disk filled by logs, are listed as open rather than left
-unsaid. The registry, as the specification check reads it:
-
-\begingroup\footnotesize
-\input{generated/run-hazards.tex}
-\endgroup
-
-A hazard is named the way a requirement is: once it has a name, an implementation can be found
-that eliminates or bounds it, and a test can show that it does.
+Numbers are exact fractions, so a third is \texttt{1/3}. An agent's program could do harm, so the language has
+no files, clock or network, and a program that runs too long is stopped.

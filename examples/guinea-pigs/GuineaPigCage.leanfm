@@ -4,7 +4,8 @@ import LeanFM.Session.Syntax
     until it is switched off: the Arduino reads the water bottle, the food bowl and the temperature
     (Reading), the food dispenser says when it runs (Dispense), and the webcam reports how much the
     guinea pigs move (Frame). The measurements ride in each event's payload; check_signal decides
-    the claims about them (book Section 5.6), and session_conform checks the order of the events. -/
+    the claims about them (the book's chapter Measured Requirements), and session_conform checks the
+    order of the events. -/
 protocol GuineaPigCage (Arduino, Dispenser, Webcam, Hub) {
   parallel {
     loop Readings {

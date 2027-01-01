@@ -950,7 +950,8 @@ def tableRow (r : Json) (evidence : Array Json) : Json :=
   let standing := if yes r "failing" then "failing" else match ev[0]? with | some e => g e "status" | none => "sorry"
   let keep := ["id", "short", "file", "kind", "name", "formula", "claim", "from", "viewer", "ctl", "reading"]
   let base := keep.foldl (fun acc k => match r.getObjVal? k with | .ok v => acc.setObjVal! k v | .error _ => acc) (Json.mkObj [])
-  base.setObjVal! "marks" (Json.mkObj [("ctl", Json.bool (yes r "met")), ("run", Json.bool (passing ["conform", "samples", "reduced"])),
+  -- a row written sorry has no formula: what Lean proves of it is marked under Lean, not under CTL
+  base.setObjVal! "marks" (Json.mkObj [("ctl", Json.bool (yes r "met" && g r "kind" != "sorry")), ("run", Json.bool (passing ["conform", "samples", "reduced"])),
       ("lean", Json.bool (passing ["proof", "pure", "readonly"]))])
     |>.setObjVal! "standing" (Json.str standing)
     |>.setObjVal! "evidence" (Json.arr (ev.map fun e => Json.mkObj [("impl", e.getObjValD "impl"), ("kind", e.getObjValD "kind"),

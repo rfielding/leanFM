@@ -1,118 +1,84 @@
 \chapter{Arguing in Diagrams}\label{ch:protocol-view}
 
-A specification is settled in an argument. The agent proposes a protocol, the person points at a
-part of it and says what is wrong, and the agent changes it. Pointing needs pictures, and the
-pictures need names that can be said back. This chapter is about the view LeanFM shows while that
-argument goes on, the numbers its drawings carry, and the runs it lays beside them: simulated, with
-queues, probabilities and service times, or recorded, from the running system's own log.
+A specification is settled in an argument. An agent proposes a protocol, a person points at a part of it and
+says what is wrong, and the agent changes it. Pointing needs pictures, and the pictures need names that can
+be said back. This chapter shows the view LeanFM opens for that argument, and the runs it can lay beside the
+protocol.
 
 \section{The protocol view}
 
-The protocol view puts the global session type's text on the left and, on the right, LeanFM's
-sequence diagram of the part selected. A choice is drawn as that choice alone: its branches, and
-nothing before or after it. A branch is drawn as its own steps, a message as that one message, a
-loop or a block as the block, and an included protocol as its steps. Only the roles the part uses
-get lifelines. The view draws nothing itself; every picture is the one LeanFM answered for that part.
+The protocol's text is on the left. On the right is a drawing of the part selected, and nothing else: one
+choice, one branch or one message, with only the roles it uses. A click on a line selects the smallest part
+that holds it, the arrow keys move between parts, and the path at the top says where you are.
 
-The arrow keys move through the protocol's structure, a click on a line selects the smallest part
-that holds it, and a breadcrumb names the path down to the selection, such as
-\texttt{Ride > loop Dispatch > Driver decides: choice of 2}. A frame's tab folds or opens it in
-place.
+\begin{figure}[ht]
+\centering
+\AccessibleFigure{The protocol view of PlaceOrder. On the left the protocol's text with the lines of the Bank's choice highlighted. On the right Diagram 188 drawing only that choice between Client and Shop and Bank: Charged then Receipt or Declined then PaymentDeclined. At the top the path PlaceOrder then Shop decides then branch 1 then Bank decides and the switch between possible and simulated and actual.}{\ToolShot{\textwidth}{view-protocol.png}}
+\caption{The protocol view with the Bank's choice selected.}
+\label{fig:protocol-view}
+\end{figure}
 
-A small circle in the margin marks a message no requirement names yet: the protocol allows it, but
-nothing says it is handled. With a run, the circle is filled when the run took that message, a
-possibility the system exercises with nothing said about what follows. Selecting one shows, under
-its drawing, the question to put to the person: what must follow it? Where the protocol proves what
-follows, the question offers it as EARS to accept or correct, and the key u goes through the gaps
-one by one.
-
-The tool \texttt{protocol\_view} opens
-it, with a protocol named by \texttt{example}, by \texttt{project} and \texttt{file}, or sent as
-\texttt{lean}. For a session where views do not draw inline, \texttt{make serve} opens the same view
-in a browser window:
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
-http://127.0.0.1:8080/view?view=protocol&project=LeanFM&file=LeanFM/LLMGenerated/LeanFM.leanfm
-\end{lstlisting}
+A small circle in the margin marks a message that no requirement names. Selecting it shows the question to
+settle: what must follow this message? Where the protocol already proves an answer, the view offers it as a
+sentence in EARS, to accept or to correct. The tool \texttt{protocol\_view} opens the view in the chat. \texttt{make serve} opens the same view in a
+browser, at \texttt{http://127.0.0.1:8080/view}.
 
 \section{Numbered diagrams}
 
-Every drawing the view shows is a numbered diagram. The number appears above the drawing and in the
-text the agent reads, so a person can say ``go back to diagram 22, there needs to be an error handling
-case''. The same part of the same protocol keeps its number in any theme, and a new part gets the
-next one. The numbers belong to the project and survive a restart.
+Every drawing has a number, and the agent is told it too. So a person can say ``go back to diagram 188, it
+needs a case for an error''. The same part keeps its number, even after a restart, and a new part gets the
+next one.
 
-A diagram is found again by the path of labels down to its part, not by its position in the tree, so
-an edit that adds or removes lines elsewhere does not lose it. The tool \texttt{diagram} answers what
-diagram N is now: its file, the path, its lines then and now, and its part drawn again from the text
-as it is. It says whether the text changed since the diagram was drawn, and when the part is gone it
-says so, naming the path. So ``go back to diagram 22'' becomes a precise edit: these lines of this
-file, then the part drawn again. Listing the diagrams marks those whose text has changed since they
-were drawn, the numbers the argument has moved past.
+The tool \texttt{diagram} answers what a number stands for now: the file, the lines, and the part drawn again
+from the text as it is today. It finds the part by its path and not by its line numbers, so an edit
+elsewhere does not lose it. It also says whether the text has changed since the drawing, or that the part
+is gone.
 
 \section{Possible, simulated, actual}
 
-A switch above the view chooses what it shows of the protocol. \textsf{Possible} is the drawing
-alone: what the protocol allows. \textsf{Simulated} is a generated run, and \textsf{actual} is the
-recorded log of the running system. A run is read as a run: its events take the text's place on the
-left, each with its place in the run, its session and its line, and picking one (a click, or n and
-p) draws the protocol that event is written in. The counting is LeanFM's, with the question, the
-event source, the reducer, the unit and the boundary of every number in its answer.
+A switch chooses what is shown. \textsf{Possible} is what the protocol allows. \textsf{Simulated} is a run
+that LeanFM generates. \textsf{Actual} is the log of the running system. In a run, the events take the
+text's place on the left, and picking one draws the part of the protocol it belongs to.
 
-A simulated run under load is a set of conversations. Each session is a copy of the main protocol,
-and a \texttt{sessions} block inside it runs once, inline, each time it is reached, so what it does
-follows the event that reached it. LeanFM's own protocol then runs as a hundred conversations of the
-agent, the host, the view, the server and the disk.
+\section{Load}
 
-\section{Queues, probabilities and service times}
+A simulated run can also show how the system behaves under load, before it is built. It needs three things:
+the size of each role's queue, how likely each choice is, and how long each role takes to handle each
+message. Each role handles one message at a time, and a message to a full queue makes its sender wait. From
+that, LeanFM works out how many sessions per second the system can take, which role limits it, and how long
+a session waits.
 
-A run's performance follows from three parameters, given for the run rather than written into the
-protocol's steps: each role's queue capacity, the probabilities of the choices, and the expected
-service time of each message, the time its receiver takes to handle it. Everything else is derived.
-Each role serves what it receives one at a time, first come first served; a message sent to a full
-queue blocks its sender until there is room. From that, LeanFM derives each role's demand per
-session, the capacity of the system and the role that limits it, each role's utilization, waits,
-longest queue and blocked time, and the sessions' latency and throughput.
+It draws the run as a timeline, with a row for each role and a bar for each message. Beside it is the load
+curve, which shows how long sessions take as more of them arrive, and so where waiting begins.
+Section~\ref{sec:timeline} shows both.
 
-Under these numbers the view shows the run's timeline, which LeanFM draws as a Gantt chart: a row
-per role, and a bar for each message from the start of its service to its finish, after a thin line
-while it waited. Where time goes, and which role the others queue for, can then be seen as well as
-counted. A run that is mostly waiting, as a ride with minutes between its messages is, has its long
-idle stretches drawn shortened, each with a break on the axis, and the title says how many. Beside
-the timeline is the load curve: the same sessions run again at 20 to 120 percent of the
-capacity, with the 95th percentile latency drawn against the offered rate, so the knee where
-waiting begins is seen before anything is built. When messages carry amounts, the run also says
-what each role makes per session: in the ride, the rider pays, the driver is paid, and the platform
-keeps the difference.
+The times can be measured instead of guessed. With \texttt{measured} and a log, LeanFM takes them from the
+log, and the likelihood of each choice as well. In its own log, a file read takes about 41 milliseconds, and
+reading the project's folder about 95. So the disk limits LeanFM, and not the server. A guess of two
+milliseconds would have hidden that.
 
-Service times can be measured instead of assumed. With \texttt{measured} and a server log, a label's
-service time is the median time its receiver takes to answer it, on one writer's clock, and the rate
-is the log's own sessions per second. Measured from LeanFM's own log, a file read takes about 41
-milliseconds and reading the project root about 95; with those numbers the disk, not the server,
-limits LeanFM's capacity. A guessed two milliseconds would have hidden that. The choices are
-measured too: a branch is taken with weight one more than the number of times the log has its first
-message, so a path the system takes more often is simulated more often.
+\section{Every ``eventually'' needs a deadline}
 
-\section{Every eventually has a deadline}
+A message that names a cause promises that the answer comes, and a promise without a deadline can never be
+broken. So LeanFM measures how long each answer takes in a run, and holds it to a deadline. The protocol may
+declare one:
 
-A message that names a cause says that once the cause is sent, the answer eventually follows. An
-eventually comes with a deadline expectation. LeanFM measures each cause pair's latency in the run,
-from the cause's send to the answer's send, and gives it a deadline: the one an obligation declares,
-when the protocol has one, and otherwise the 95th percentile of a simulated run with the same
-parameters. In a simulated run with no obligation, that percentile is the run's own, so it is
-offered as a proposed deadline and nothing is counted late against it: a run is never late by its
-own measure. A requirement written as \texttt{(leadsTo (on A) (on B))} is an eventually too, each
-\texttt{A} answered by the first \texttt{B} after it in its session. Occurrences past the deadline
-are listed, and a click marks both events on the text.
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize]
+-- from LeanFM/LLMGenerated/LeanFM.leanfm
+  clock launched = time(l);
+  obligation StartsQuickly on Server {
+    trigger launched;
+    require MainEntered within 1000 ms;
+    on breach record SlowStart;
+  }
+\end{lstlisting}
 
-A latency is never measured across two clocks: two events written by different processes are counted
-as unmeasured, and said so.
+Without one, LeanFM proposes the time that 95\% of the answers in a simulated run keep to. Answers that are
+late are listed, and a click marks both events. A time is never measured across two machines' clocks. Such
+a pair is counted as unmeasured.
 
-\section{A spec video}
+\section{A video of a specification}
 
-A specification can be shown before any code exists, as a prompt for the code rather than a
-description of it. \texttt{make spec-video FILE=F} opens the protocol view of F's main protocol and
-records it: the protocol whole, its blocks one by one, its requirements with LeanFM's verdicts, the
-messages no requirement names with their questions, and a simulated run. Every screen and number is
-the one the view showed, and the narration is made from them. The video is written under the
-project's own root, in \texttt{.cache/spec-video}, and is never published: it is for the person and
-the agent about to write the code.
+\texttt{make spec-video FILE=F} records this view of a protocol, part by part, with its requirements, its
+open questions and a simulated run. It is made for the people about to write the code, and it is never
+published.

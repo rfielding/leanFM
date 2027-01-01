@@ -46,6 +46,15 @@ def projectViewResults : IO Json := do
     ("maqam", Json.mkObj [("zig", ← pv [("project", "Maqam"), ("stage", "code")]),
       ("rust", ← pv [("project", "Maqam"), ("stage", "code"), ("impl", "rust")])])]
 
+-- a requirement written sorry has no formula: a Lean proof marks it under Lean, not under CTL
+-- (selfhost.requirements.table); one with a formula keeps its CTL mark
+#guard
+  let marks (kind : String) :=
+    let ev := Json.mkObj [("evidence", true), ("id", "x"), ("kind", "proof"), ("met", true), ("status", "proved")]
+    (LeanFM.ProjectView.tableRow (Json.mkObj [("id", "x"), ("kind", kind), ("met", true)]) #[ev]).getObjValD "marks"
+  (marks "sorry").getObjValD "ctl" == Json.bool false && (marks "sorry").getObjValD "lean" == Json.bool true &&
+    (marks "formula").getObjValD "ctl" == Json.bool true
+
 /-- project_view is unlisted and refused while the switch is off, as server_logs is. -/
 def projectViewOffTests (offList : String) : IO Unit := do
   let expect (label : String) (ok : Bool) : IO Unit :=

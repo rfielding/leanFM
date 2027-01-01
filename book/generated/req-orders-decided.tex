@@ -1,0 +1,26 @@
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize,breaklines=true]
+"Orders are placed as PlaceOrder says"
+    the conversation is exactly PlaceOrder's: 11 faithful CTL rules, one per typestate and one for the start
+    -> ok
+
+"Every order is answered"
+    leadsTo(CreateOrder, Receipt ∨ PaymentDeclined ∨ SoldOut)
+    -> proved
+
+"Every payment is charged to the bank"
+    leadsTo(Pay, Charge)
+    -> proved
+
+"No receipt without a charge"
+    precedes(Charged, Receipt)
+    -> proved
+
+"A sold-out order is never charged"
+    always (SoldOut → never Charge)
+    PlaceOrder: on every path, always (if SoldOut was just delivered then (on every path, never Charge was just delivered))
+    -> proved
+
+"Refunds within 30 days"
+    sorry: PlaceOrder has no Refund message yet
+    -> sorry
+\end{lstlisting}

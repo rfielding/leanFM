@@ -1,212 +1,124 @@
 \chapter{Construct by Construct}\label{ch:constructs}
 
-Every protocol has faithful rules (Chapter~\ref{ch:faithful}), but how they look, and what
-they cost, depends on the constructs the protocol is built from. One number tells: the
-\emph{lookahead}, how many messages ahead you must look to know where the conversation is.
-At lookahead $0$ the last message says it, and every rule is one transition row, like the
-rows of Images. Each step of lookahead nests a name one \texttt{someNext}/\texttt{allNext}
-level deeper.
-
-Here is each construct's smallest protocol, as LeanFM measures it:
+What a protocol costs to check depends on the constructs it is built from. Two numbers tell: how many
+typestates it has, and its lookahead, how many messages ahead one must look to know where the
+conversation is. Here is the smallest protocol for each construct, as LeanFM measures it:
 
 \begin{table}[ht]
 \centering
 \ToolOutput{generated/ctl-constructs.tex}
-\caption{Each construct's smallest protocol: checker nodes (states before merging),
-typestates, lookahead, and whether its typestates are deterministic
-(Section~\ref{def:det}).}
+\caption{The smallest protocol for each construct: states before merging (nodes), typestates,
+lookahead, and whether a message leads from a typestate to only one other (deterministic,
+Section~\ref{def:det}).}
 \label{tab:constructs}
 \end{table}
 
-and here is what each one does to the state machine, in one line:
-
-\begin{center}
-\begin{tabular}{@{}lp{.62\textwidth}@{}}
-\toprule
-construct & what it adds \\
-\midrule
-sequence & one typestate per message \\
-choice & one typestate per branch, and a rule naming every branch \\
-loop & nothing beyond its body: the next round reuses the same typestates \\
-bounded loop & a hidden counter, paid for in lookahead \\
-parallel & a machine per branch: sizes add, as long as the branches share no state \\
-group & nothing: brackets for people, invisible to the checks \\
-sessions & a log of many sessions splits back into one run per session \\
-where & nothing in the control; the data is checked on the run \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\section{Sequence and choice}\label{prop:answered}
-
-A sequence contributes one typestate per message. A choice contributes one typestate per
-first message of a branch, and its row lists every branch. As long as no message appears at
-two points that behave differently, the last message names the typestate, and the lookahead
-is $0$. A \texttt{cause} adds nothing to the order of messages: it records which request an
-answer answers, which matters for logs (Chapter~\ref{ch:where}).
-
-\section{Loops}
-
-A loop plays its body again from the start. The moment after the last message of one round
-and the moment after the same message in the next round have the same future, so they are
-the same typestate: a loop adds none beyond its body's. The polling protocol of
-Chapter~\ref{ch:global} has five checker nodes and four typestates; two nodes merge because
-they behave alike.
+A sequence adds one typestate for each message, and a choice one for each branch. A loop adds nothing
+to its body, since the next round comes back to the same typestates. A \texttt{cause} adds nothing to
+the order either: it says which request an answer answers, which matters in logs. That leaves the two
+constructs with a cost of their own, the bounded loop and the parallel branch.
 
 \section{Bounded loops: a hidden counter}
 
-A bounded loop is unrolled into one copy of its body per try, so it carries a counter the
-messages do not show. In Retry, three typestates are reached by Ask, one per try, and three
-by Busy. They differ only in how many tries remain, and that shows only in what comes
-next: after the third Busy comes GiveUp, not Ask.
+A bounded loop is unrolled into one copy of its body per try, so it carries a counter that its
+messages do not show. In Retry, Ask leads to three typestates, one per try, and so does Busy. They
+differ only in how many tries remain.
 
 \begin{figure}[ht]
 \centering
 \AccessibleFigure{Typestate graph of Retry: start then Ask then Ok or Busy; after Busy Ask again up to three times; after the third Busy GiveUp. Ok and GiveUp have double borders.}{\Typestates{ctl-retry}}
-\caption{Retry's nine typestates. Three are reached by Ask and three by Busy; only the future tells them apart.}
+\caption{Retry's nine typestates. Three are reached by Ask and three by Busy, and only the future tells
+them apart.}
 \label{fig:retry-ts}
 \end{figure}
 
-So Retry has lookahead $4$, and its names have to describe four steps of future. Written
-out as a tree, a name repeats every part it uses at every branch, so it roughly doubles with
-each step. Written with shared parts, each part appears once:
+So Retry's rules have names that describe four steps of future. Written out as a tree, a name repeats
+each part at every branch, and roughly doubles with each step. Written with each shared part once, it
+grows by a few lines a step:
 
 \ToolOutput{generated/ctl-retry-sizes.tex}
 
-\noindent Here is the start typestate's name with its shared parts labelled
-(\texttt{\#3=} defines a part, \texttt{\#3\#} uses it again):
+A counter up to $c$ costs a lookahead of about $c$. Putting the number of the try in the message brings
+it back to $0$.
 
-\ToolOutput{generated/ctl-retry-start.tex}
+\section{Parallel branches: costs that add}\label{sec:costs}
 
-\noindent and the same name read out by LeanFM, each shared part once:
-
-\ToolOutput{generated/ctl-retry-start-english.tex}
-
-The rule of thumb: a counter that counts to $c$ costs a lookahead of about $c$. Written as
-trees the names grow exponentially in $c$; with shared parts they grow by a few lines per
-step. Chapter~\ref{ch:deciding} builds the checker on that, and Chapter~\ref{ch:faithful}
-counts the same cost in bits: putting the counter in the message makes the lookahead $0$.
-
-\section{Parallel composition}
-
-\texttt{parallel} starts threads. Each branch runs its own instance of the protocol, with its own
-place in it, and the thread that writes the block waits at one step until every branch has ended.
-No branch can change what another may do next, however their messages interleave, so LeanFM gives
-each thread its own machine and never builds one machine of every thread's position.
+Each branch of a \texttt{parallel} keeps its own place in the protocol, and the conversation goes on
+when every branch has ended. However the messages interleave, no branch changes what another may do
+next. So LeanFM gives each branch a machine of its own, a \defn{thread}.
 
 \begin{figure}[ht]
 \centering
 \AccessibleFigure{Typestate graphs of Both as three separate machines: the protocol's own thread forks at one step; branch 1 goes from start to Ask to Answer; branch 2 goes from start to Ask2 to Answer2.}{\Typestates{ctl-parallel}}
-\caption{Two independent requests: three threads of 2, 3 and 3 typestates, each its own machine,
-lookahead 0.}
+\caption{Two independent requests are three threads: the one that starts the branches, and the branches
+themselves.}
 \label{fig:parallel-ts}
 \end{figure}
 
-Both is three threads of 2, 3 and 3 typestates, 8 in all, and none needs lookahead. Played as one
-machine, the same protocol has 13 typestates and lookahead $1$: a state of that machine records
-where \emph{every} branch is, and the last message says only which branch moved last. That machine
-is the product of the threads' positions, $t \times t \times \cdots \times t = t^b$ for $b$ branches
-of $t$ typestates, and no thread needs it.
+Both has threads of 2, 3 and 3 typestates, 8 in all. Played as one machine it would have 13, because a
+state of that machine records where \emph{every} branch is. With $b$ branches of $t$ typestates each,
+the threads cost $b \times t$ and the single machine about $t^b$. Each run of an \texttt{accept} block
+is a thread as well. GoServer, where games, seats and requests all go on at once, has
+\input{generated/ctl-goserver-threads.tex}. Played as one machine it has
+\input{generated/ctl-goserver-product.tex}.
 
-The same holds of a \texttt{sessions} block: each instance is a thread of its own. GoServer, played
-as one machine, has \input{generated/ctl-goserver-product.tex}. Polling the game list runs beside the
-lobby, and the lobby runs beside the games and seats it starts. As threads it has
-\input{generated/ctl-goserver-threads.tex}, every one with lookahead at most $1$ (Table~\ref{tab:corpus}).
+\subsection{Share memory by communicating}
 
-A question about one thread's messages is decided over that thread's machine. A question that names
-messages of two threads is decided over their interleavings, and the answer says so: an order
-between two threads is an order of interleavings that no participant observes. Ask it of their
-causes instead, which is what a log records.
+This is the reason to build systems from roles that only send messages. Running a program and checking
+that it is correct are different costs, and fast code can be impossible to check. When each process
+owns its memory, processes meet only at the messages, which the protocol names, and the costs of
+checking add. When threads write shared memory, every step of one can fall between any two steps of
+another, and the costs multiply: $n$ threads of $k$ states make up to $k^n$ combinations.
 
-\subsection*{From $b$ branches to $b+1$}
+Shared memory still has its place, where it is small and its size is stated. Put it behind one owner
+that the rest of the system reaches by messages, so that everything outside stays cheap. Then check the
+owner by itself, over every case within its bound or by a proof in Lean (Part~\ref{part:below}).
 
-Can a protocol of several threads always end? Asked of the product, the question costs $t^b$
-states. Asked of each thread, it costs $b \times t$, and the answer is the same: threads that share
-no state can always end together exactly when each can always end alone. LeanFM proves this in Lean
-for any number of threads (\texttt{LeanFM.CompositionProofs.composition}). The product of two
-machines reaches a pair of places exactly when each machine reaches its own, so a run to the end can
-be made one thread at a time. Adding a thread is the same theorem once more: $b+1$ threads are one
-thread beside the product of $b$, and induction does the rest.
+\subsection{From $b$ branches to $b+1$}
 
-So \texttt{session\_ctl} decides \texttt{(always (possibly stop))} from the threads' own machines
-and names the theorem in its answer, and \texttt{(possibly stop)} the same way: the product can end
-exactly when each thread can. GoServer's 14 threads take 75 milliseconds this way, where
-the product's 10{,}715 states took 14 seconds. Eight branches of four places each are 65{,}536
-interleaved states, past what a check explores by default. Composed, they are 34 states, and they
-are proved. When a thread cannot end on its own, the answer names it and decides the question over
-the product instead, so its counterexample is a run of the whole.
+Can a protocol of several threads always end? Asked of one machine for all of them, the question costs
+$t^b$ states. Asked of each thread, it costs $b \times t$, and the answer is the same: threads that
+share no state can always end together exactly when each can always end alone. LeanFM proves that in
+Lean for any number of threads (\texttt{LeanFM.CompositionProofs.composition}), by adding one thread at
+a time. So eight branches of four places each, 65{,}536 states as one machine, are decided from 34.
 
-The theorem says nothing about shared state. A lock, a counter or a pool of $b$ connections is a
-step of one thread that changes what another may do. With $b$ sessions the pool is fine; the
-$(b+1)$th waits forever. No check of $b$ threads can show that the result extends to $b+1$, which
-is why shared state belongs in the implementation layer, checked over its own model, and why the
-requirements are written as sessions that only communicate.
+The theorem says nothing about shared state. A pool of $b$ connections serves $b$ sessions well, and
+the next one waits forever. No check of $b$ sessions shows what happens to $b+1$.
 
-\section{Brackets: group}
+\subsection{Sessions split a log}\label{prop:sessions}
 
-A response is tied to its request by \texttt{cause}, and the view folds the pair into one
-arrow. Some runs of messages have no such tie: the frames that carry one HTTP message, the
-steps of a handshake. Where to bracket them is a choice, so the protocol writes it:
+A log is easier still. Each message shows its session by its ids and causes (Section~\ref{sec:identity}),
+so a log of many sessions splits into one run for each, and each run is checked against its own
+protocol. Independent sessions may interleave in any order, so the log follows the protocols together
+exactly when each session follows its own.
+
+\section{Groups}
+
+Some messages belong together though none answers another, such as the parts of one upload.
+\texttt{group} puts a bracket around them for the reader:
 \begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize]
-protocol Upload (Client, Server, Log) {
+protocol Upload (Client, Server) {
   group Request {
     q: Headers from Client to Server;
     Data from Client to Server;
     End from Client to Server;
   }
   Saved from Server to Client cause q;
-  parallel {
-    group Audit {
-      Note from Server to Log;
-      Ack from Log to Server;
-    }
-  } and {
-    Done from Server to Client;
-  }
 }
 \end{lstlisting}
 \input{generated/pd-constructs-Upload.tex}
-A group is for people only. Every check sees its steps in place, so the typestates, rules
-and verdicts are those of the same text without the brackets. A bracket can always be
-drawn, but folding it into one arrow claims its steps happen together, and that is true
-only where nothing else can run between them. \texttt{Request} folds to one arrow from
-Client to Server. \texttt{Audit} sits in a \texttt{parallel} branch, where \texttt{Done}
-can land between \texttt{Note} and \texttt{Ack}, so it is drawn open and never folds. The
-same holds inside \texttt{sessions}, and after a \texttt{join} of fewer than all of its
-branches.
-
-\section{Sessions decompose a product}\label{prop:sessions}
-
-A product is large because one model must remember every branch at once. A log does not
-have to. Each message carries its session's identity (Chapter~\ref{ch:where}), so a log of
-interleaved sessions splits into one run per session, and each run is checked against its
-own protocol:
-
-\begin{quote}
-A log of independent sessions (no message belongs to two of them) follows their
-composition exactly when each session, pulled out of the log by its identity, follows its
-own protocol.
-\end{quote}
-
-Why: independent sessions share no messages and may interleave in any order, so the
-composition allows exactly the logs that shuffle together one allowed run of each.
-Pulling a session out by its identity undoes the shuffle. So the cost is the sum of the
-sessions' sizes, not their product. Checked one session at a time, every GoServer
-machine has lookahead $0$ except the lobby's, which has $1$. A join,
-a session that belongs to two others, is not independent, and LeanFM accepts a join only
-where the text writes one.
+Every check sees the messages inside as if the bracket were not there. A diagram may fold the group into
+one arrow, but only where nothing else can come between its messages.
 
 \section{Determinism and prev}\label{def:det}\label{thm:walk}
 
-The typestates of a protocol are \emph{deterministic} when, from any typestate, a given
-message leads to only one typestate. Then where the conversation is after a message
-depends only on where it was before and which message came, and that is exactly what a
-message carrying a \texttt{prev} pointer provides on the wire. Following the chain forward,
-each message's typestate is worked out from the one before.
+Typestates are \defn{deterministic} when, from any typestate, a given message leads to only one. Then
+where a conversation is depends only on where it was and which message came, so a message that points to
+the one before it, its \texttt{prev}, is enough to follow the conversation forward. Every protocol in
+Table~\ref{tab:corpus} is deterministic, thread by thread.
 
-The same idea checks a whole candidate system in one pass. Walk the candidate from its
-start, pair each of its states with the protocol's typestate it should be, and check at
-each pair that the two have the same label and the same moves:
+The same idea compares a whole candidate system with the protocol in one pass. Walk the candidate from
+its start, pair each of its states with the typestate it should be, and compare labels and moves:
 
 \begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize]
 def walk(candidate, protocol):             # is the candidate faithful?
@@ -227,18 +139,6 @@ def walk(candidate, protocol):             # is the candidate faithful?
     return True
 \end{lstlisting}
 
-Each step of the candidate is looked at once. If the walk succeeds, every reachable state
-of the candidate is paired with a typestate that has its label and its moves, step after
-step: the candidate has the protocol's moves, which is what faithful means
-(Section~\ref{thm:faithful}). If the candidate does have the protocol's moves, no check can
-fail, because determinism leaves the walk one typestate to choose at each step, and it is
-the right one.
-When the typestates are not deterministic, as in GoServer, where two interleaved sessions
-can each produce the same message, LeanFM decides faithfulness by refining both models
-together instead (Chapter~\ref{ch:deciding}).
-
-\section{Where clauses in the reduction}
-
-A where clause is about values, so it adds nothing to the rules: one that correlates
-(\texttt{i.id = g.id}) decides which events form one session (Section~\ref{prop:sessions}), and one
-that guards a branch is checked on the run's values (Chapter~\ref{ch:where}).
+If the walk succeeds, each state of the candidate is paired with a typestate that has its label and its
+moves, so the candidate is faithful. If the candidate is faithful, no check fails, because determinism
+leaves the walk only one typestate to choose at each step, and that is the right one.

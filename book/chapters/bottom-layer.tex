@@ -1,45 +1,36 @@
 \chapter{Below the Protocol: TLA+ vs Lean}\label{ch:bottom}
 
-A protocol says which messages may arrive and in what order. It says nothing about what a role does
-with a message once it has it. Each role handles one message at a time, so nothing interleaves inside
-the handler, and what is left to specify is a function: what one message does to the role's state.
-This is the layer where TLA+ is usually used \citep{lamport2002specifying}. This chapter writes one
-such function in both. LeanFM supports only Lean, and an LLM working with it writes only Lean; the
-TLA+ is here so that a reader who knows it can see each idea carried over.
+A protocol says which messages may arrive, and in what order. It does not say what a role does with one. A
+role handles one message at a time, so nothing else can happen in the middle of it. What is left to
+specify is a function: what one message does to the role's state. This is the layer where TLA+ is usually
+used \citep{lamport2002specifying}. LeanFM uses Lean here, and only Lean. This chapter writes one handler
+in both, so that a reader who knows TLA+ sees each idea carried over.
 
-\section{One move of Go, in words}
+\section{One move of Go}
 
-The example is one move of Go for any number of players, from GoServer. The board is stored with a
-border: an $n$ by $n$ board is kept as $n+2$ by $n+2$, its outer ring coloured \emph{border}, so
-every playable point has exactly four neighbours. Suicide is legal. Ko, where a game has it,
-only makes some points illegal to play; it never changes what a move does to the board, so it would
-add a condition to which moves are legal and nothing to the move itself. A move goes in five steps.
+The example is a move in GoServer, with any number of players. In Go, players put stones on the points of
+a grid. Stones of one colour that touch form a group, and a group with no empty point beside it, no
+\defn{liberty}, is captured. The board is stored with a ring of \emph{border} points around it, so every
+point that can be played has exactly four neighbours. A move takes five steps:
+
 \begin{enumerate}
-\item A temporary stone, \emph{next}, is written at the play point. It may suffocate the other
-  players' stones beside it.
-\item For each neighbour west, east, north and south that holds another player's stone, search the
-  stones of that colour connected to it, marking each on a scratch board. Meeting an empty point
-  means the group has a \emph{liberty}; a group with none is marked dead.
-\item Only when all four neighbours have been checked, on the same board, are the dead groups
-  removed and counted as their players' losses.
-\item The temporary stone is overwritten with our colour.
-\item If nothing was captured, our neighbouring stones have joined the placed stone into one
-  group. If that group has no liberty, all of it is removed and counted as our losses: suicide.
+\item Put a temporary stone, \emph{next}, on the point.
+\item For each neighbour that is another player's stone, find its group. Mark the group dead if it has no
+  liberty.
+\item When all four neighbours are checked, and not before, remove the dead groups and count them as losses.
+\item Replace the temporary stone with our own.
+\item If nothing was captured and our own group has no liberty, remove it. This is suicide, which GoServer
+  allows.
 \end{enumerate}
 
-If something died, step 5 is not needed: a removed neighbour leaves the play point a liberty. The
-scratch board is what makes each search visit each stone once, so a move costs time linear in the
-stones of at most five groups. Marking before removing matters because removing stones creates
-liberties. With three or more players, two dying groups of different players can touch; removing the
-first before checking the second would leave empty points beside the second and let it live.
+Step 3 waits because removing stones creates liberties. With three players, two dying groups can touch.
+If the first were removed before the second was checked, the second would live.
 
 \section{The move in TLA+}
 
-TLA+ describes a step as a formula over the state before and the state after. A variable written
-with a prime, \texttt{board'}, is its value after the step, and a step that changes nothing else must
-say so with \texttt{UNCHANGED}. The board is a function from points \texttt{<<x, y>>} to colours,
-the search is a recursive operator, and a record carries what the search has found: the scratch
-board, the stones of the group, and whether it met an empty point.
+TLA+ describes a step as a formula over the state before it and the state after it, in which
+\texttt{board'} is the board after the step. The search for a group collects its stones, and whether it
+met an empty point:
 
 \begin{lstlisting}[language={}]
 \* from projects/GoServer/spec/Board.tla
@@ -55,9 +46,8 @@ Visit(b, col, p, st, fuel) ==
        IN  Visit(b, col, South(p), s3, fuel - 1)
 \end{lstlisting}
 
-\noindent The move marks the dead groups beside the play point on the board with the temporary
-stone, as sets, and removes their union. Sets make marking before removing natural in TLA+: the
-four checks all read the same board \texttt{b1}.
+\noindent The first three steps of the move use sets. All four checks read the same board \texttt{b1},
+so none of them can see stones already removed:
 
 \begin{lstlisting}[language={}]
 \* from projects/GoServer/spec/Board.tla
@@ -70,18 +60,13 @@ four checks all read the same board \texttt{b1}.
       b2   == [q \in Points |-> IF q \in dead THEN Empty ELSE b1[q]]
 \end{lstlisting}
 
-\noindent The file \path{projects/GoServer/spec/Board.tla} has the rest: the suicide test, the
-conjuncts on the primed variables, \texttt{Pass}, \texttt{Init}, \texttt{Next} and the invariant
-\texttt{Inv}. LeanFM does not read it. \texttt{make tlc} in the GoServer project runs TLC on it
-and compares TLC's counts with the Lean exploration's at the end of this chapter: 612 distinct states
-against 612 positions expanded, and 1525 states generated against 1524 moves played plus the one
-initial state. Agreeing counts are evidence that the two files compute the same moves, not a proof.
+\noindent The rest is in \path{projects/GoServer/spec/Board.tla}. LeanFM does not read TLA+. Only
+GoServer's own \texttt{make tlc} checks this file, with TLC, the model checker that TLA+ comes with.
 
 \section{The same move in Lean}
 
-Lean writes the state as an ordinary value, not as global variables, so a step is a function from
-one value to the next and nothing needs a prime. The cell type names every colour a point can hold,
-so a stone of a player who does not exist cannot be written:
+In Lean the state is an ordinary value, and a step is a function from one value to the next, so nothing
+needs a prime. A point of the board is one of these:
 
 \begin{lstlisting}[language=Lean]
 -- from projects/GoServer/spec/Board.lean
@@ -93,12 +78,8 @@ inductive Cell (k : Nat) where
   deriving DecidableEq, Repr, Inhabited
 \end{lstlisting}
 
-\noindent The board is rows of cells, read with \texttt{get b x y}, and the scratch board is rows
-of booleans. The search is the TLA+ search, visiting a point and then its west, east, north and
-south neighbours. A stone is marked before its neighbours are visited, so the recursion never goes
-round in circles and each stone is visited once. The fuel bounds the depth: a chain of nested visits
-passes through distinct marked stones, so it is at most $n \times n$ deep, plus one visit to look
-at a last neighbour.
+\noindent The search is the same search. \texttt{fuel} bounds its depth, because Lean has to see that a
+function ends:
 
 \begin{lstlisting}[language=Lean]
 -- from projects/GoServer/spec/BoardChecks.lean
@@ -116,9 +97,7 @@ def visit (b : Board k) (col : Cell k) : Nat → Nat → Nat → Search → Sear
       visit b col fuel x (y + 1) s           -- south
 \end{lstlisting}
 
-\noindent The move is the five steps in order, at column \texttt{x}, row \texttt{y}. All four
-neighbours are checked on the board \texttt{b} with the temporary stone on it; the dead are removed
-only afterwards:
+\noindent The move is the five steps in order:
 
 \begin{lstlisting}[language=Lean]
 -- from projects/GoServer/spec/BoardChecks.lean
@@ -141,24 +120,25 @@ only afterwards:
     else (clear b own.group, j.losses.modify me.val (· + own.group.length))
 \end{lstlisting}
 
-\section{What Lean adds: laws and refinement}
+\section{What is proved}
 
-\texttt{Plays s mv s'} says: in position \texttt{s}, move \texttt{mv} (a stone or a pass) is
-legal, and \texttt{s'} is the position after it. Four facts about it are proved for every board
-size and number of players:
+\texttt{Plays s mv s'} says that move \texttt{mv} is legal in position \texttt{s} and leads to
+\texttt{s'}. Lean proves these laws for every board size and any number of players:
+
 \begin{itemize}
-\item a stone cannot be played on an occupied point (\texttt{occupied\_has\_no\_result});
-\item a pass leaves the board as it was (\texttt{pass\_keeps\_board});
-\item a move gives one position after it, never two (\texttt{deterministic});
-\item every legal move gives a position after it (\texttt{not\_vacuous}).
+\item A stone cannot be played on an occupied point, and a pass leaves the board as it was.
+\item A legal move leads to a position, and never to two.
+\item After a move, every group on the board has a liberty, and the border is untouched.
+\item No stone appears except ours, on the point played.
+\item Each player's losses grow by exactly the stones of theirs that left the board.
 \end{itemize}
 
-The last one rules out a rule set in which no move can be played, which would pass every ``after
-any move'' check vacuously: it is the function-level form of \texttt{possibly a}.
-TLA+'s deepest idea is refinement: a detailed system implements an abstract one when a mapping reads
-each detailed state as an abstract one and every detailed step is an abstract step. In Lean it is an
-ordinary structure of three facts. The middle one matters: without it, an engine that accepts no
-move would refine anything, and the file proves that such an engine fails.
+The second law rules out rules by which no move can be played, which would keep all the others for free.
+The laws hold for a board whose border is intact: with a stone stored on the border, a move could capture
+it. Lean found that case, because the proof would not go through without it.
+
+TLA+'s deepest idea is \defn{refinement}: a detailed system implements an abstract one when each of its
+steps, read through a mapping, is a step of the abstract one. In Lean this is a structure of three facts:
 
 \begin{lstlisting}[language=Lean]
 -- from projects/GoServer/spec/BoardChecks.lean
@@ -169,45 +149,15 @@ structure Refines {E : Type} (abs : E → State n (k + 1)) (init : E) (step : E 
   steps : ∀ e mv, accepts e mv → Plays (abs e) mv (abs (step e mv))
 \end{lstlisting}
 
-\noindent The Go engine is not proved to refine it. It is held to it on its logs: each logged
-position, move and result is read as a \texttt{State} and checked against \texttt{Plays}, as the
-protocol is checked against logs one layer up.
+\noindent The middle fact matters. Without it, an engine that accepts no move at all would refine anything.
+GoServer's engine is written in Go, and it is not proved to refine these rules. Its logs are checked
+against \texttt{Plays} instead.
 
-\section{The laws on boards, and what checking them costs}
+\section{Exploring, as TLC does}
 
-Five facts about a move need the search itself. The result is valid: every stone's group touches an
-empty point. The border is never captured: it is never searched as a group, so no point of it changes.
-A point other than the play point changes only by losing a stone. No stone appears
-except ours, at the play point. Each player's losses grow by exactly the stones of theirs that
-left the board.
-
-\begin{lstlisting}[language=Lean]
--- from projects/GoServer/spec/EngineProofs.lean
-theorem move_laws_hold : MoveLawsHold := by
-\end{lstlisting}
-
-\noindent \texttt{MoveLawsHold} states the five facts for the engine's search, on
-every well-formed position: the board has its border intact and there is one
-loss count per player. The theorem proves them for every board size and number
-of players, with no search over boards. Two files carry the proof.
-\texttt{spec/BoardProofs.lean} proves the rules' own laws. A group is exactly the
-stones of its colour joined through neighbours. Another player's stones are
-captured, judged before anything is removed, and the mover's only when nothing
-was captured. \texttt{spec/EngineProofs.lean} proves the search gives the same
-position as \texttt{play}, by loop invariants for the scratch board.
-
-The well-formedness is needed. A board stored with a stone on its border lets a
-move capture that stone, and the border changes. Lean finds the case as soon as
-the proof needs the border to hold only border.
-
-\section{Exploring the handler, as TLC does}
-
-TLC starts from \texttt{Init}, applies \texttt{Next} in every way it can, and checks the invariant
-in each state it reaches. LeanFM's \texttt{exploreHandler} does the same for one handler. It offers
-every message in every reached state and visits each state once. GoServer's protocol binds
-\texttt{PlayMove} to \texttt{onPlayMove}, which plays a legal move and rejects any other, so the
-explorer runs it from the empty 2 by 2 board for two players. Losses grow without end, so a
-position with a loss over 2 is checked but not expanded, as TLC's \texttt{CONSTRAINT} does.
+TLC starts from the first state, takes every step it can, and checks each state it reaches. LeanFM's
+\texttt{exploreHandler} does the same for one handler. Here it offers every move, on a 2 by 2 board for
+two players:
 
 \begin{lstlisting}[language=Lean]
 -- from projects/GoServer/spec/BoardChecks.lean
@@ -216,19 +166,18 @@ position with a loss over 2 is checked but not expanded, as TLC's \texttt{CONSTR
 #guard (explore2 (· != .played)).fired == 2148
 \end{lstlisting}
 
-\noindent It reaches 680 positions and none is invalid. Both replies occur, so the handler can
-play a move: a rule set that accepts nothing would show 0 in the first count, not pass. Like the
-checks above, this is tested, not proved. It costs the handler's own reachable positions, and
-nothing is multiplied by the protocol: the protocol's states hold no board.
+\noindent It reaches 680 positions, and every one keeps the laws. Of 3672 moves offered, 1524 were played
+and 2148 refused, so the check is not vacuous. This is tested, not proved. The protocol does not multiply
+the cost, since its typestates hold no board.
 
-\section{Writing the handler in TLA+'s words}
+\texttt{make tlc} runs TLC on the same board and compares. Losses can grow without end, so a position with
+more than two is checked and not continued. Both continue from the same 612 positions, and both play 1524
+moves. Equal counts are evidence that the two files say the same, not a proof.
 
-A TLA+ author writes an action as an enabling condition and a next state, joins actions with
-\texttt{\textbackslash/}, and says what stays put with \texttt{UNCHANGED}. LeanFM's handler library
-gives the same words to a pure handler. An \texttt{Action} is enabled on some messages in some
-states, and then gives the next state and the reply. Lean's \texttt{guard} is the enabling
-condition, \texttt{Action.first} joins actions in order, and \texttt{handler} closes an action into
-the step the protocol binds: a message no action enables keeps the state and gets the refusal.
+\section{Writing a handler}
+
+An \defn{action} in TLA+ is a condition and a next state. LeanFM's handler library gives the same words to
+a Lean function:
 
 \begin{lstlisting}[language=Lean]
 -- from projects/GoServer/spec/Board.lean
@@ -238,136 +187,55 @@ def doPlay : LeanFM.Session.Action (State n k) PlayMoveIn Reply := fun s m => do
   pure (play s mv, .played)
 \end{lstlisting}
 
-\noindent When \texttt{doPlay} is not enabled, \texttt{refusal} names the reason, and the
-handler joins the two; a played move is also told to the game's watchers, \texttt{MoveNotice}:
-
-\begin{lstlisting}[language=Lean]
--- from projects/GoServer/spec/Board.lean
-def onPlayMove : State n k → PlayMoveIn → State n k × Reply × List Notice :=
-  LeanFM.Session.handler (doPlay.sending fun _ _ _ => [.moveNotice])
-    (LeanFM.Session.quietly refusal)
-\end{lstlisting}
-
-\noindent The library proves once, as \texttt{handler\_cases}, that a handler either took its
-action's step or kept the state and sent the refusal. GoServer's two laws, that every
-\texttt{MovePlayed} is a \texttt{Plays} step and every \texttt{RequestRejected} keeps the position,
-follow from it. A \texttt{Model} holds what TLC's configuration file holds: the start, the messages
-offered, the constraint and the invariant. The exploration above is \texttt{model2.explore}.
-
-A role often tells others what happened: the server answers the player who moved and tells the
-watchers. In the protocol these are messages caused by the incoming one. Those back to its sender
-are replies; those to any other role are outgoing. The handler's result is then the next state,
-the reply and the list of outgoing messages, and \texttt{handled by} checks every outgoing
-constructor against the messages the protocol allows the role to send. \texttt{Action.sending}
-adds the list to an action, and \texttt{quietly} makes a refusal send nothing, which the library
-proves. An OpenSpec scenario states both directions in plain words: \emph{the server SHALL send
-\texttt{Changed} to the watcher}, or \emph{SHALL NOT} after a refusal. GoServer's \texttt{onPlayMove} above is such a handler, and \texttt{refused\_sends\_nothing}
-is the library's law applied to it.
+\noindent Here \texttt{guard} is the condition. The library's \texttt{handler} turns actions into the
+function that a protocol names with \texttt{handled by}. It takes the first action whose condition holds,
+and otherwise keeps the state and sends a refusal. The library proves that nothing else can happen. Two
+of GoServer's laws follow from that: every \texttt{MovePlayed} is a legal move, and every
+\texttt{RequestRejected} leaves the position alone. A handler may also tell other roles what happened, as
+GoServer tells a game's watchers, and LeanFM checks each such message against the protocol.
 
 \section{Side by side}
 
 \begin{center}
 \small
-\begin{tabular}{@{}p{.27\linewidth}p{.33\linewidth}p{.33\linewidth}@{}}
+\begin{tabular}{@{}p{.25\linewidth}p{.33\linewidth}p{.36\linewidth}@{}}
 \toprule
-idea & TLA+ & Lean \\
+Idea & TLA+ & Lean \\
 \midrule
-the state & global variables & a value of type \texttt{State} \\
-one step & an action over primed variables & a function \texttt{play}; \texttt{Plays} for the relation \\
-what does not change & \texttt{UNCHANGED} lists & every field of the result is written; \texttt{handler} keeps the state on a refusal \\
-the search & a \texttt{RECURSIVE} operator & a recursive function; fuel bounds its depth \\
-the scratch board & a function from points to \texttt{BOOLEAN} & rows of booleans \\
-marking dead before removing & a union of sets read from one board & a list of dead points, cleared after \\
-the whole system & \texttt{Next}, a disjunction of steps & one handler per message, its actions joined by \texttt{Action.first}; the protocol orders the messages \\
-a step that cannot happen & a deadlock found by TLC & \texttt{not\_vacuous}, proved \\
-the invariant & \texttt{Inv}, checked by TLC on small boards & proved for every board size (\texttt{move\_laws\_hold}) \\
-implementation meets spec & a refinement mapping & \texttt{Refines}, three facts; held on logs \\
+the state & variables & a value of type \texttt{State} \\
+one step & a formula over primed variables & a function, \texttt{play} \\
+what does not change & listed with \texttt{UNCHANGED} & kept by \texttt{handler} on a refusal \\
+the whole system & \texttt{Next}, any step of any thread & one handler for each message, in the protocol's order \\
+a move must be possible & a deadlock, if TLC finds one & a law, proved \\
+the invariant & checked by TLC on small boards & proved for every board size \\
+code meets its specification & a refinement mapping & \texttt{Refines}, checked on logs \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-The two say the same things. LeanFM chooses Lean because its specification is also a program and a
-mathematical object, so the same file is run on small cases, proved about for every case, and read
-by LeanFM's other tools; one language from the protocol down is one language to check. What TLA+
-has that this does not is TLC, which explores a small model faster than Lean's interpreter, so it
-finds a bounded counterexample sooner.
-
-\section{Why the bottom stays small}
-
-TLA+'s \texttt{Next} for a concurrent system is a disjunction over every thread's steps, tried in
-every order against the shared variables, which is where its cost becomes exponential. Here each
-role owns its state and handles one message at a time, so the bottom layer is one function per
-message and the protocol above orders them; shared memory, where a design needs it, sits behind one
-owner with its small bound stated.
+One Lean file is run on small cases, proved for every case, and read by LeanFM's other tools. What TLA+ has
+that this does not is TLC, which explores a small model faster than Lean does.
 
 \section{The TLA+ examples, written in Lean}\label{sec:tla-corpus}
 
-The examples repository of TLA+ (\url{github.com/tlaplus/Examples}) is the community's collection of
-specifications, from Dijkstra's mutual exclusion to Paxos. LeanFM carries a transliteration of it in
-\texttt{examples/tla}: 70 files and 141 models, each a Lean search over states with the constants its TLC
-configuration fixes. Each model records what TLC reports, its number of distinct states and the invariant
-broken or the deadlock found, and LeanFM's own exploration matches every one with no TLC, Java or TLA+
-source in the check. \texttt{examples/tla/HOWTO.md} indexes how each TLA+ construct is written in Lean:
-sets, functions, records, sequences, \texttt{CHOOSE}, PlusCal, constraints and symmetry.
+The TLA+ project keeps a collection of specifications, from mutual exclusion to
+Paxos.\footnote{\url{github.com/tlaplus/Examples}} \texttt{examples/tla} carries them over to Lean: 70
+files, with 141 models. LeanFM's own search finds the same number of distinct states as TLC on every one.
 
-TLC checks one configuration at a time, and so does the search. Proofs go further: 58 files in
-\texttt{examples/tla/TlaExamples/Proofs} prove the invariants a configuration checks for every reachable
-state, most for every value of the constants (any number of processes, nodes or resource managers),
-including configurations far too large to search. Sixteen use the \texttt{houdini} tactic, which keeps
-the candidate invariants that are inductive together; the rest are written by hand. One proof found a property that TLC reports
-as passing to be vacuous: the outcome it constrains is never reached.
+Proofs go further. In 58 files, what TLC checks at a few fixed sizes is proved for every state that can be
+reached, and mostly for every size. Sixteen of them use the tactic \texttt{houdini}, which is given many
+candidate invariants and keeps the ones that hold together. One proof showed that a property TLC reports
+as passing is vacuous, because the outcome it is about never happens.
 
 \section{PRISM's models, written in Lean}\label{sec:prism-corpus}
 
-PRISM asks a different question of a model: not whether a bad state is reachable, but how likely it is,
-or how long it takes on average. Its benchmark suite (\url{github.com/prismmodelchecker/prism-benchmarks})
-is transliterated in \texttt{examples/prism}: 25 families of DTMCs, MDPs and CTMCs, 219 models. A model is
-a chain: initial states and, for each state, its choices, each a distribution over successors.
-LeanFM's own checker builds it, counts states and transitions as PRISM does, and answers its questions;
-each count must match PRISM's, and each value the Quantitative Verification Benchmark Set's reference.
+\defn{PRISM} asks a different question: how likely something is, or how long it takes on average. Its
+benchmark suite is carried over in \texttt{examples/prism}, 25 families with 219
+models.\footnote{\url{github.com/prismmodelchecker/prism-benchmarks}} LeanFM's own checker finds the same
+numbers of states and transitions as PRISM, and the published values.
 
-Herman's protocol is a ring of processes passing tokens by coin flips until one token is left. The chain
-is written once over its weight type, so the check runs it over floats and proofs run it over exact
-rationals; it is the same definition.
-
-\lstinputlisting[language={},basicstyle=\ttfamily\scriptsize,breaklines=true,firstline=24,lastline=33]{../examples/prism/PrismExamples/Herman.lean}
-
-The probability of reaching a state is defined without measure theory: the least upper bound of the
-probabilities of reaching it within $n$ steps, each a rational computed by recursion over $n$. A value
-is proved by a certificate, each state's value and a ranking towards the goal, whose soundness Lean proves
-once for every chain. For a small instance the kernel checks the certificate itself, so the most expected
-steps until Herman's ring of five stabilises is proved to be exactly $16/5$, the value QVBS records.
-
-\lstinputlisting[language={},basicstyle=\ttfamily\scriptsize,breaklines=true,firstline=378,lastline=380]{../examples/prism/PrismExamples/Proofs/Herman.lean}
-
-The larger result is one PRISM cannot state: a ranking proved by hand shows that every ring of odd size
-stabilises with probability 1, for every size at once.
-
-\lstinputlisting[language={},basicstyle=\ttfamily\scriptsize,breaklines=true,firstline=329,lastline=330]{../examples/prism/PrismExamples/Proofs/Herman.lean}
-
-A value for every parameter also reaches instances no model checker can build. In the EGL contract-signing
-protocol with $N$ pairs of secrets of $L$ bits, the probability that one party learns the other's secrets
-while its own are still unknown is exactly $1/2 + 2^{-(N+1)}$, proved for every $L$ and every $N$ the model
-defines, up to 20 pairs, where the chain has some $10^{14}$ states. The proof gives each counter of a
-reachable state as a function of the coins and the position, and each state's value as a formula of its
-fields.
-
-\lstinputlisting[language={},basicstyle=\ttfamily\scriptsize,breaklines=true,firstline=893,lastline=894]{../examples/prism/PrismExamples/Proofs/Egl.lean}
-
-The same method gives CSMA's two stations their probability of delivering before the backoff limit $K$ is
-hit, $1 - 2^{-K(K+1)/2}$ under every scheduler, for every $K$. For the wireless LAN a finite abstraction
-does the work: the kernel checks a ranking over its 7,919 states, a proof by hand matches every concrete
-choice to an abstract one, and both stations send with probability 1 for every maximum backoff.
-
-Proofs in \texttt{examples/prism/PrismExamples/Proofs} cover fifteen families. Consensus reaches agreement
-with probability 1 under every scheduler for any number of processes, and FireWire's root contention
-elects a leader for every delay up to 168. Exact values are proved for small instances of others,
-including brp, crowds, zeroconf and tandem; a CTMC's steady state is proved as the unique stationary
-distribution of its reachable states. The kernel's memory limits a concrete certificate to some hundreds
-of states, so the suite's larger instances have values for their parameters only where a proof for every
-parameter exists. \texttt{examples/prism/HOWTO.md} lists how each construct and property is written, and
-how each kind of proof is made.
-
-With both corpora in one library, a TLA+ specification and a PRISM model are Lean definitions checked by the
-same binary, and a fact about either is a Lean theorem. TLC and PRISM remain the references the counts and
-values were taken from; neither runs in a check.
+One family is Herman's protocol, a ring of processes that pass tokens by flipping coins until one token is
+left. For a ring of five, Lean proves that the most steps to expect is exactly $16/5$. It also proves what
+no model checker can state, that a ring of any odd size ends up with one token, with probability 1. Fifteen
+of the families have such proofs. In each folder, \texttt{HOWTO.md} lists how every construct of TLA+ and of
+PRISM is written in Lean.

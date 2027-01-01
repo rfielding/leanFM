@@ -1,23 +1,17 @@
 \chapter{Faithful CTL}\label{ch:faithful}
 
-This chapter turns a protocol into CTL formulas that say exactly what the protocol
-allows: in each state the conversation can be in, each next state is possible and
-nothing else is. It proves that a system satisfies the formulas if and only if it is
-bisimilar to the protocol, which by Browne's result (Section~\ref{thm:bcg}) is the most any CTL can say.
-Here $\on{m}$ reads ``on delivery of m'', $\term$ ``the conversation may stop here'', and
-$\someNext$, $\allNext$ and $\always$ are some next step, every next step and every moment that can be
-reached (EX, AX and AG; Definition~\ref{def:ctl}).
+This chapter turns a protocol into CTL formulas that say exactly what it allows: at each point, every
+message that may come next is possible, and nothing else is. A system satisfies the formulas exactly
+when it makes the protocol's moves at every point, and no CTL formula can say more than that.
 
 \section{The idea, on one request}
 
-Take Images (Chapter~\ref{ch:global}): a browser sends GetImage, and the server answers
-with an Image or a NotFound, and that is the whole conversation. Stand at the moment
-just after GetImage. Three things are true there, and each is one line of CTL.
+Stand just after GetImage in Images. Three things are true there:
 
 \begin{center}
 \begin{tabular}{@{}lp{.36\textwidth}@{}}
 \toprule
-CTL & in words \\
+CTL & In words \\
 \midrule
 $\someNext(\on{Image}\wedge\term)$ & an Image \emph{can} come next, and then the conversation may stop \\
 $\someNext(\on{NotFound}\wedge\term)$ & a NotFound \emph{can} come next, and then it may stop \\
@@ -26,43 +20,45 @@ $\allNext\big((\on{Image}\wedge\term)\vee(\on{NotFound}\wedge\term)\big)$ & \emp
 \end{tabular}
 \end{center}
 
-The first two lines rule out a server that never sends one of the answers (say, one
-that cannot say 404). The third rules out a server that sends anything else (say, a
-redirect, or nothing at all). Together they say: after the request, exactly these two
-answers are possible.
-That statement is about one moment. To make it a rule about the whole conversation,
-say \emph{when} it applies: ``at every moment at which the last message was GetImage
-and the conversation may not stop yet, those three lines hold.''
+The first two rule out a server that never sends one of the answers, such as one that cannot say 404.
+The third rules out a server that sends anything else. To make them a rule about the whole
+conversation, say when they apply:
 \begin{align*}
 &\always\Big(\on{GetImage}\wedge\neg\term\ \rightarrow\\
 &\qquad\someNext(\on{Image}\wedge\term)\wedge\someNext(\on{NotFound}\wedge\term)\\
 &\qquad{}\wedge\allNext\big((\on{Image}\wedge\term)\vee(\on{NotFound}\wedge\term)\big)\Big)
 \end{align*}
-Write one such rule for every moment the protocol can be in, add one saying where it
-starts, and the rules together say \emph{everything} the protocol says: what may happen
-next at every point, and what may not. The rest of this chapter proves that, and does
-the one part that is harder than it looks. Here the moment ``just after GetImage'' was
-easy to name: the last message says it. In a larger protocol the same last message can
-be heard at two different points (an Ack after the first request and an Ack after the
-second), and the rule must tell them apart by what can still happen. That is what
-typestates and their names are for.
+One such rule for every typestate, and one for where the conversation starts, say everything the
+protocol says. The rest of this chapter proves that. The hard part is to say \emph{when}. Here the last
+message names the moment, but in a larger protocol the same message can arrive at two points with
+different futures, and a rule has to tell them apart.
 
-\begin{figure}[ht]
-\centering
-\AccessibleFigure{Typestate graph of Images: start then GetImage then either Image or NotFound each with a double border because the session may stop there and a loop for the stutter.}{\Typestates[.62\textwidth]{ctl-images}}
-\caption{The four moments of Images, as LeanFM computes them. A double border marks a moment where the conversation may stop; its loop says nothing more happens.}
-\label{fig:images-ts}
-\end{figure}
+\section{The same moves}
 
-\section{Typestates}
+\begin{definition}[Same moves]\label{def:bisim}
+Two states make the \defn{same moves} when they have the same label, every step from one is matched by
+a step from the other to states that again make the same moves, and the other way round
+\citep{hennessy1985algebraic}. Two systems make the same moves when their start states do. Textbooks
+call this \defn[bisimilar]{bisimilarity}.
+\end{definition}
 
-A \emph{typestate} is a state of the protocol as far as anyone can tell: two states are the
-same typestate when they have the same label (the last message, and whether the conversation
-may stop) and the same typestates can come next. LeanFM finds them by splitting groups until
-nothing splits any more:
+\begin{theorem}[\citet{browne1988characterizing}]\label{thm:bcg}
+States that make the same moves satisfy the same CTL formulas. On finite systems, states that satisfy
+the same CTL formulas make the same moves.
+\end{theorem}
 
-\begin{definition}[Refinement rounds]\label{def:rounds}
-Start with one group per label, and split until nothing splits:
+So no formula tells apart two systems that make the same moves, and the best a translation into CTL
+can do is pin down a protocol's moves. A system that makes exactly the moves of a protocol is
+\defn{faithful} to it. Since claims read only messages, a claim proved of the protocol then holds of
+every faithful implementation, in whatever language it is written.
+
+\section{Typestates, by splitting}
+
+LeanFM finds the typestates by grouping states with the same label, and splitting groups until nothing
+splits:
+
+\begin{definition}[Splitting]\label{def:rounds}
+Each state starts in the group of its label.
 \begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
 group = {s: label(s) for s in States}                  # round 0: last message, may stop
 while True:
@@ -71,44 +67,37 @@ while True:
         break                                          # nothing split: done
     group = split
 \end{lstlisting}
-The groups left at the end are the \emph{typestates}; the number of rounds that split
-something is the \emph{lookahead}.
+The groups left at the end are the \emph{typestates}. The number of rounds that split something is the
+\defn{lookahead}.
 \end{definition}
 
-\begin{lemma}[Typestates are the same-moves classes]\label{lem:rounds}
-The typestates are exactly the classes of states with the same moves (bisimilarity,
-Section~\ref{def:bisim}).
+\begin{lemma}[Typestates are what can be told apart]\label{lem:rounds}
+Two states are in one typestate exactly when they make the same moves.
 \end{lemma}
 
 \begin{proof}
-When the loop stops, states in one group have the same label and step into the same groups,
-so each move of one is matched by a move of the other into the same group: same moves. And
-the loop never separates two states with the same moves, since they have the same label and
-step into the same groups in every round.
+When the loop stops, states in one group have the same label and step into the same groups, so each
+move of one is matched by a move of the other. And the loop never separates two states that make the
+same moves, since in every round they have the same label and step into the same groups.
 \end{proof}
 
-\subsection{Lookahead, or the bits a message would carry}
+\subsection{Lookahead, or the bits a message leaves out}
 
-The lookahead is how far ahead one must look to tell typestates apart. At $0$ the label
-alone decides: Images is like that (Figure~\ref{fig:images-ts}). The Retry loop of
-Chapter~\ref{ch:constructs} is not: a Busy after the first Ask and a Busy after the third
-look the same, and only what may come next (another Ask, or GiveUp) tells them apart.
+The lookahead is how far ahead one must look to tell where the conversation is. In Images it is $0$:
+the last message says it. In Retry, the bounded loop of Chapter~\ref{ch:global}, it is not. A Busy
+after the first Ask and a Busy after the third look the same, and only what comes next, another Ask or
+GiveUp, tells them apart.
 
-Another way to read a typestate: it is the message, plus the bits it would have to carry
-for the message to say what may come next. A name that labels one typestate carries nothing
-more; a name that labels $n$ of them needs $\lceil \log_2 n \rceil$ bits, in a field, by
-cause, or remembered by every participant. For Retry, from the same count \texttt{session\_ctl}
-answers as \texttt{bits}:
+The same thing can be counted in bits. A message whose name stands for $n$ typestates would need
+$\lceil \log_2 n \rceil$ more bits to say which one it leads to. In Retry, Ask and Busy each leave out
+two bits, the number of the try:
 \begin{center}
 \ToolOutput{generated/ctl-retry-bits.tex}
 \end{center}
-Ask and Busy each need two bits: the try counter. Lookahead $4$ is what it costs to leave
-those bits off the wire and recover them from what follows. Images needs none: its names are
-its states.
 
 \section{Naming a typestate}
 
-Each typestate gets a formula that is true exactly at its states, its \emph{name}, built up
+Each typestate gets a formula that is true at its states and nowhere else, its \emph{name}, built up
 round by round like the groups:
 
 \begin{definition}[Names]\label{def:chi}
@@ -123,113 +112,77 @@ name(C, k+1) = (and name(C, 0)
 A typestate's name is its name at the last round.
 \end{definition}
 
-At lookahead $0$ a name is just a state term, \texttt{(state GetImage)}. With lookahead, a
-name also says, as many steps deep as needed, what may come next. Two facts make the names
-work:
+At lookahead $0$ a name is just a label, such as \texttt{(state GetImage)}. With more, a name also says
+what may come next, as many steps deep as it takes.
 
-\begin{lemma}[Each state satisfies its name]\label{lem:own}
-\subsection{Names are exact}
-
-Every state of the protocol satisfies the name of its own typestate.
+\begin{lemma}[Names are exact]\label{lem:exclusive}
+Every state of the protocol satisfies the name of its own typestate, and in any system no state
+satisfies the names of two different typestates.
 \end{lemma}
 
 \begin{proof}
-Round by round: a state has its own label, and at each round its next states lie in the
-groups $D_i$ it steps into (the $\mathsf{allNext}$ part) and it reaches each of them (the
-$\mathsf{someNext}$ parts), since every state of a group steps into the same groups.
-\end{proof}
-
-\begin{lemma}[Names exclude each other]\label{lem:exclusive}
-In any system, no state satisfies the names of two different typestates.
-\end{lemma}
-
-\begin{proof}
-Round by round: two groups split at round $0$ have different labels, which conflict. Two
-groups split later step into different groups, so one has a $\mathsf{someNext}$ the other's
-$\mathsf{allNext}$ rules out.
+Both by rounds. A state has its own label, and its next states lie in the groups its typestate steps
+into and reach each of them, so it satisfies the name. Two groups split in round $0$ have labels that
+conflict. Two groups split later step into different groups, so one has a $\mathsf{someNext}$ that the
+other's $\mathsf{allNext}$ rules out.
 \end{proof}
 
 \section{The rules}
 
-The rules are the transition table: where the conversation starts, and for each typestate
-which typestates may come next.
-
 \begin{definition}[Faithful rules]\label{def:rules}
-The start, and one row per typestate:
+The start, and one rule for each typestate:
 \begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
 name(start typestate)                                  ; it begins there
 (follows name(C) name(D1) ... name(Dn))                ; for each typestate C,
                                                        ; D1 ... Dn the ones C steps into
 \end{lstlisting}
-With lookahead $0$ every name is a state term, so each \texttt{follows} is a
-\texttt{transition} row, or \texttt{final} where a typestate steps only into itself.
+At lookahead $0$ each \texttt{follows} is a \texttt{transition}, or \texttt{final} for a typestate that
+steps only to itself.
 \end{definition}
 
 \begin{theorem}[Faithfulness]\label{thm:faithful}
-\subsection{Faithful means the same moves}
-
-A system satisfies the faithful rules exactly when it has the protocol's moves at every
-state, no move more and no move less (it is bisimilar to the protocol).
+A system satisfies a protocol's faithful rules exactly when it makes the same moves as the protocol.
 \end{theorem}
 
 \begin{proof}
-If it has the same moves: the protocol satisfies its own rules (each state satisfies its
-name, and its next states are exactly the typestates its row lists), and a system with the
-same moves satisfies the same formulas (Browne's result, Section~\ref{thm:bcg}).
-If it satisfies the rules: pair each reachable state of the system with the protocol
-typestate whose name it satisfies, at most one by the exclusion of names (Section~\ref{lem:exclusive}); the start rule
-pairs the two starts. Paired states have the same label, which every name fixes. Each move
-the system makes lands in a typestate its row lists (the $\mathsf{allNext}$ part), so the
-protocol has that move; each move the protocol makes is one the system can make (the
-$\mathsf{someNext}$ parts). So paired states have the same moves, step after step: the
-system is bisimilar to the protocol.
+The protocol satisfies its own rules, because each state satisfies its name and its next states are
+exactly the typestates its rule lists. So a system that makes the same moves satisfies them too, by
+Browne's theorem.
+
+For the other direction, pair each state the system can reach with the typestate whose name it
+satisfies: at most one, since names exclude each other. The start rule pairs the two starts, and paired
+states have the same label. Each move of the system lands in a typestate the rule
+lists (the $\mathsf{allNext}$ part), so the protocol has that move. Each move of the protocol is one the
+system can make (the $\mathsf{someNext}$ parts). So paired states make the same moves, step after step.
 \end{proof}
 
 \begin{corollary}[Nothing in CTL does better]\label{cor:best}
-No set of CTL formulas tells more systems apart from the protocol than its faithful rules,
-and every CTL property of the protocol holds of every system that satisfies them.
+No set of CTL formulas tells more systems apart from the protocol than its faithful rules do, and every
+CTL formula true of the protocol is true of every system that satisfies them.
 \end{corollary}
 
 \begin{proof}
-A system that satisfies the rules has the protocol's moves (Section~\ref{thm:faithful}), so
-it satisfies exactly the protocol's formulas (Browne's result, Section~\ref{thm:bcg}). A system that does not
-satisfy the rules fails a formula the protocol satisfies.
+A system that satisfies the rules makes the protocol's moves, so it satisfies exactly the protocol's
+formulas. A system that does not satisfy them fails a formula the protocol satisfies.
 \end{proof}
-
-\section{The rules of Images}
-
-LeanFM writes the rules with \texttt{session\_ctl} and \texttt{faithful: "rules"}. For
-Images, with lookahead $0$, every name is a label and an ending:
-
-\ToolOutput{generated/ctl-images-rules.tex}
-
-The row \texttt{(transition GetImage (Image stop) (NotFound stop))} is the sentence this
-chapter began with. The two \texttt{final} rows are the ended typestates: once an answer has
-arrived, nothing else happens.
 
 \section{A larger protocol}
 
-PlaceOrder has \ToolOutput{generated/ctl-placeorder-counts.tex}\unskip. Its typestate graph is again
-computed rather than drawn.
+PlaceOrder has ten typestates and lookahead $0$, so its rules are again one line each:
+
+\ToolOutput{generated/ctl-placeorder-rules.tex}
 
 \begin{figure}[ht]
 \centering
-\AccessibleFigure{Typestate graph of PlaceOrder: start CreateOrder then Quote or SoldOut; after Quote Pay Charge then Charged and Receipt or Declined and PaymentDeclined. Receipt PaymentDeclined and SoldOut have double borders and stutter loops.}{\Typestates{ctl-placeorder}}
+\AccessibleFigure{Typestate graph of PlaceOrder: start CreateOrder then Quote or SoldOut; after Quote Pay Charge then Charged and Receipt or Declined and PaymentDeclined. Receipt PaymentDeclined and SoldOut have double borders and loops.}{\Typestates{ctl-placeorder}}
 \caption{The ten typestates of PlaceOrder.}
 \label{fig:placeorder-ts}
 \end{figure}
 
-\ToolOutput{generated/ctl-placeorder-rules.tex}
-
-\section{What the rules buy}
-
-Because nothing in CTL does better than the rules (Section~\ref{cor:best}), every property one could ask of the protocol is a
-consequence of eleven formulas. For example, every request is answered:
+Every CTL formula true of PlaceOrder follows from these lines. ``Every order is answered'' is one:
 \[
 \always\big(\on{CreateOrder} \rightarrow \inevitably(\on{Receipt}\vee\on{PaymentDeclined}\vee\on{SoldOut})\big)
 \]
-holds of PlaceOrder, so it holds of every system bisimilar to it, and need not be
-stated separately. Properties that are \emph{not} consequences of the protocol, such as
-a rule a project adds (``no refund before a charge''), are stated in the same logic and
-checked against the same model. Chapter~\ref{ch:mcp} shows both kinds of question asked
-of LeanFM.
+It holds of every faithful shop, and nobody has to state it separately. A rule that does not follow
+from the protocol, such as one a project adds, is written in the same logic and checked against the
+same typestates. Part~\ref{part:lists} is about those.

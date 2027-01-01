@@ -1,0 +1,9 @@
+\begin{lstlisting}[language={},basicstyle=\ttfamily\small,breaklines=true]
+(never (and (secret) (onNet) (not (sealed))))
+disproved
+counterexample: CreateOrder -> Quote -> Pay -> Charge
+
+(never (and (secret) (not (identified receiver))))
+disproved
+counterexample: CreateOrder -> Quote -> Pay -> Charge
+\end{lstlisting}

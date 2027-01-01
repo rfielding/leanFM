@@ -278,8 +278,8 @@ def windowConform (fromLine : Nat) (count : Option Nat) : Except String Json :=
     (match count with | some c => [("lineCount", toJson c)] | none => [])))
 /-! ## The guinea pig cage: examples/guinea-pigs (decision logic-signal)
 
-The log written for the book's Section 5.6 follows the cage's protocol, and the book's four claims
-over its measurements come out as the book says. -/
+The log written for the book's chapter Measured Requirements follows the cage's protocol, and the
+book's four claims over its measurements come out as the book says. -/
 
 def cageProtocol : String := include_str "../../examples/guinea-pigs/GuineaPigCage.leanfm"
 def cageLog : String := include_str "../../examples/guinea-pigs/cage.log"

@@ -4,8 +4,8 @@
 
 Two guinea pigs stay home while their owners travel. An Arduino reads the water bottle, the food
 bowl and the temperature every ten minutes, the food dispenser reports each time it runs, and a
-webcam over the cage reports how much the guinea pigs move. This is the example of the book's
-Section 5.6 ("Claims over measurements"), and the drawing is the book's cover.
+webcam over the cage reports how much the guinea pigs move. This is the example of the book's chapter
+*Measured Requirements*, and the drawing is the book's cover.
 
 ## The files
 

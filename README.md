@@ -133,8 +133,8 @@ gives that role's typestate API, the contract its code is written against.
 
 ![PlaceOrder's typestates](book/generated/ctl-placeorder-ts-dark.svg)
 
-**In depth:** the book's Part I (*Global Types*, *Projection and Well-Formedness*, *Where Clauses,
-Identity and Logs*) and Part II (*Faithful CTL*, *Construct by Construct*).
+**In depth:** the book's Part I (*Global Types*, *Projection*, *Where Clauses, Identity and
+Logs*) and Part II (*Faithful CTL*, *Construct by Construct*).
 [`examples/sessions/`](examples/sessions) has the protocols used there.
 
 ### 3. Specifying software structure in CTL
@@ -178,7 +178,7 @@ can never happen, the scenario is reported as vacuous rather than passing quietl
 those roles can satisfy come back as conflict cores.
 
 **In depth:** the book's Part III (*Requirements and Implementations*, *Kiro and OpenSpec,
-checked*), and the [OpenSpec](video/openspec) and [Kiro](video/kiro) videos.
+Checked*, *Measured Requirements*), and the [OpenSpec](video/openspec) and [Kiro](video/kiro) videos.
 
 ### 4. Transports: HTTP, TLS, queues and local calls
 
@@ -471,7 +471,7 @@ selected event as JSON.*
 | Requirements | `openspec_check` and `kiro_check` (OpenSpec's scenarios, Spectra's included, and EARS criteria, decided over the protocol each area or feature is named for; the EARS step written from the OpenSpec, terms binding phrases to messages, and the questions a step that names no message raises; with `system`, judged as a game: conflict cores and blame), `kiro_diagram` and `openspec_diagram` (drawn on the protocol and traced to tasks); `make ears` keeps each project's EARS in `.kiro/specs` and its open questions in `reports/open-questions.md` |
 | Projects | `project_init` (makes a directory a LeanFM project, like `git init`), `project_view`, `requirements_interrogation`, `code_generation_prompt`, `validate_generated_artifacts`, `classify_requirement`, `server_logs`, `server_info` |
 
-The full list, with every argument, is generated into the book's chapter *Asking LeanFM* from the
+The full list, with every argument, is generated into the book's appendix *Reference* from the
 server's own tool list.
 
 ### The language in Python

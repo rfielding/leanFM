@@ -12,8 +12,6 @@ subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#
 ≈500 lines", fillcolor="#172554"];
   "LeanFM.Session.Global" [label="Global
 ≈700 lines", fillcolor="#172554"];
-  "LeanFM.Session.Types" [label="Types
-≈800 lines", fillcolor="#172554"];
   "LeanFM.Signal" [label="Signal
 ≈500 lines", fillcolor="#172554"];
 }
@@ -26,8 +24,12 @@ subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#
 ≈800 lines", fillcolor="#172554"];
   "LeanFM.Session.Outline" [label="Outline
 ≈500 lines", fillcolor="#172554"];
+  "LeanFM.Session.Types" [label="Types
+≈900 lines", fillcolor="#172554"];
 }
 subgraph level_3 { rank=same; "level 3" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
+  "LeanFM.Ears" [label="Ears
+≈800 lines", fillcolor="#172554"];
   "LeanFM.Session.Skeleton" [label="Skeleton
 ≈500 lines", fillcolor="#172554"];
 }
@@ -59,7 +61,7 @@ subgraph level_8 { rank=same; "level 8" [shape=plaintext, style="", fontcolor="#
 }
 subgraph level_9 { rank=same; "level 9" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.SessionTools" [label="SessionTools
-≈5200 lines", fillcolor="#172554"];
+≈5300 lines", fillcolor="#172554"];
 }
 subgraph level_10 { rank=same; "level 10" [shape=plaintext, style="", fontcolor="#e5e7eb", fontsize=15];
   "LeanFM.RequirementCtl" [label="RequirementCtl
@@ -85,6 +87,7 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
 "level 9" -> "level 10" [style=invis];
 "level 10" -> "level 11" [style=invis];
 "level 11" -> "level 12" [style=invis];
+"LeanFM.Ears" -> "LeanFM.Session.Types";
 "LeanFM.LLMGenerated" -> "LeanFM.Logic";
 "LeanFM.LLMGenerated" -> "LeanFM.Session.Diagram" [style=dashed];
 "LeanFM.LLMGenerated" -> "LeanFM.Session.Generative" [style=dashed];
@@ -116,6 +119,7 @@ subgraph level_12 { rank=same; "level 12" [shape=plaintext, style="", fontcolor=
 "LeanFM.SessionCtl" -> "LeanFM.Logic";
 "LeanFM.SessionCtl" -> "LeanFM.Session.Conform";
 "LeanFM.SessionCtl" -> "LeanFM.Session.Text";
+"LeanFM.SessionTools" -> "LeanFM.Ears";
 "LeanFM.SessionTools" -> "LeanFM.Session.Outline";
 "LeanFM.SessionTools" -> "LeanFM.Session.SkeletonTs";
 "LeanFM.SessionTools" -> "LeanFM.Session.Sla";

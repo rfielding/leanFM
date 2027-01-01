@@ -158,6 +158,11 @@ open LeanFM.Session.SessionTests in
   "counterexample: Book -> HoldSeat -> NoSeat -> HoldRoom -> RoomHeld -> Charge"
 -- a path that ends where the session ended says it stays there
 #guard ((field (prop tripSequential r#"{"AF": {"on": "Charge"}}"#) "report").getStr?.toOption.getD "").endsWith "(and stays there)"
+-- a path that comes round again names the message that comes next, whether it loops to its start or not
+#guard ((field (prop "protocol L (A, B) { loop R { X from A to B; Y from B to A; Z from A to B; continue R; } }" r#"{"AF": "stop"}"#) "report").getStr?.toOption.getD "") ==
+  "counterexample: X -> Y -> Z (then repeats from X)"
+#guard ((field (prop "protocol L (A, B) { W from A to B; loop R { X from A to B; Y from B to A; Z from A to B; continue R; } }" r#"{"AF": "stop"}"#) "report").getStr?.toOption.getD "") ==
+  "counterexample: W -> X -> Y -> Z (then repeats from X)"
 -- holding in sequence fixes it, every hold is confirmed or released, and every session ends
 #guard verdict (prop tripSequential neverChargeAfterNoSeat) == "proved"
 #guard verdict (prop tripSequential r#"{"AG": {"implies": [{"on": "SeatHeld"}, {"AF": {"or": [{"on": "SeatConfirmed"}, {"on": "SeatReleased"}]}}]}}"#) == "proved"

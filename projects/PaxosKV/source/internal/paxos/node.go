@@ -70,6 +70,11 @@ func (n *Node) Serve(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
+	return n.serve(ctx, ln)
+}
+
+// serve is Serve on a listener already open at n.Addr.
+func (n *Node) serve(ctx context.Context, ln net.Listener) error {
 	n.listener = ln
 	go func() { <-ctx.Done(); ln.Close() }()
 	go n.recoverLog(ctx)

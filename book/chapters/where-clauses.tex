@@ -1,51 +1,34 @@
 \chapter{Where Clauses, Identity and Logs}\label{ch:where}
 
-A session type is abstract: it says \emph{GetImage, then Image or NotFound}. A
-running system sends bytes that carry ids, amounts and tokens. Where clauses are the
-bridge. They state, in the protocol, the relations between field values that make a
-sequence of messages one conversation and not a coincidence of labels. This chapter
-shows the three jobs they do (data conditions, identity and correlation) and then the
-division of labour the rest of the book relies on: CTL decides the order of messages,
-and where clauses decide the values that implement that order.
+So far a protocol says \emph{GetImage, then Image or NotFound}. A running system sends ids, amounts and
+times, and records its messages in a \defn{log}. This chapter is about those values: the conditions
+that tie them together, the units they are in, and the ids that tell one conversation from another.
 
-\section{Conditions on data}
+\section{Conditions on values}\label{sec:conform}
 
-A where clause on a message is a condition over that message's fields and the fields
-of earlier messages it names. PlaceOrder requires \texttt{p.amount = q.price}. Given a
-log, \texttt{session\_conform} replays it against the protocol and evaluates every
-where clause on the values the log carries. Here the client pays 12 against a quote
-of 10:
+A \texttt{where} clause is a condition on a message's fields and on fields of earlier messages that it
+names. PlaceOrder has \texttt{p.amount = q.price}: the client pays what was quoted.
+\texttt{session\_conform} reads a log against a protocol and evaluates every condition on the values
+it finds. Here the client pays 12 against a quote of 10:
 
 \input{generated/ctl-where-log.tex}
 \ToolOutput{generated/ctl-where.tex}
 
-The order of the three messages is one the protocol allows. The data is not. A
-where clause is therefore a second, independent check on a run: the first asks whether
-the labels form a path of the protocol, the second whether the values along that path
-satisfy its conditions.
-
-\begin{definition}[Conformance]\label{def:conform}
-A log $e_1 e_2 \ldots e_k$ \emph{conforms} to a protocol when (control) the sequence of
-its labels, with their causes, is a path from the start of the protocol's state graph,
-and (data) for each $e_i$ every where clause on its message holds of the field values
-of $e_i$ and of the earlier events its clause names, as the causes and bound ids
-identify them.
-\end{definition}
+The order of these messages is fine; the values are not. A log \defn[conformance]{conforms} when both
+are: its labels, with their causes, are a run of the protocol, and every condition holds of the values.
+Some conditions are written on a message's type instead, as Image's \texttt{size <= 5000000}, or come
+from a field's mark, such as \texttt{Link} (Section~\ref{sec:identity}). \texttt{session\_check} lists
+them all in one place, however they were written. A claim can ask about one of them with the atom
+\texttt{(where "c.amount = p.amount")}, true when the message just delivered keeps it.
 
 \section{Units: what a number is in}\label{sec:units}
 
-A requirement about the physical world is about quantities, and a bare number is not
-one. \texttt{d.took <= o.bake} reads well and means nothing if \texttt{took} is in
-seconds and \texttt{bake} in degrees. Such a condition parses, type checks as a
-comparison of two numbers, and can even be proved. Units are a filter against it. Each
-number says once what it is in, and then every layer that uses it has to agree.
-
-The unit belongs to the field, beside the marks that say where the field travels,
-because both are part of how a value is represented. \texttt{Measure "s" Nat} is an
-\emph{amount}: an interval, a mass, a difference of temperatures. \texttt{Point "ms"
-Nat} is a \emph{place on a scale}: a timestamp, a thermometer's reading. A placement
-may wrap either, as in \texttt{Header (Measure "s" Nat)}. In a condition a number
-carries its unit after it:
+A requirement about the physical world is about quantities, and a bare number is not one.
+\texttt{d.took <= o.bake} reads well and means nothing if \texttt{took} is in seconds and
+\texttt{bake} in degrees. So each number says once what it is in, and everything that uses it has to
+agree. The unit belongs to the field. \texttt{Measure "s" Nat} is an \emph{amount}: an interval, a
+mass, a difference of temperatures. \texttt{Point "ms" Nat} is a \emph{place on a scale}: a timestamp,
+a thermometer's reading. In a condition, a number carries its unit after it:
 
 \input{generated/units-protocol.tex}
 \input{generated/pd-where-clauses-Oven.tex}
@@ -53,245 +36,146 @@ carries its unit after it:
 The rules are those of any physics course:
 
 \begin{itemize}
-\item Adding, subtracting and comparing need both sides in one unit. Seconds and
-  milliseconds are not one unit, so a conversion is written out, never supplied
-  silently: \texttt{conv(b.took, sec, msec)}. It goes to the smaller unit, so nothing
-  is ever rounded.
-\item Multiplying and dividing combine units, so grams over seconds is a rate, and a
-  rate times a time is an amount again.
-\item A point less a point is an amount, and a point moved by an amount is a point.
-  Two timestamps are never added, and neither is scaled.
-\item A number without a unit may scale an amount and is never compared with one,
-  except 0.
+\item Adding, subtracting and comparing need both sides in one unit. A conversion is written out:
+  \texttt{conv(d.took, sec, msec)}. It goes to the smaller unit, so nothing is ever rounded.
+\item Multiplying and dividing combine units. Grams over seconds is a rate, and a rate times a time is
+  an amount again.
+\item A point less a point is an amount, and a point moved by an amount is a point. Two timestamps are
+  never added.
+\item A number without a unit may scale an amount, and is never compared with one, except 0.
 \end{itemize}
 
-Here are conditions that break them, each put on the protocol above in place of its
-own, with LeanFM's answer:
+These conditions break them, each put in the protocol above in place of its own:
 
 \ToolOutput{generated/units-refused.tex}
 
-\paragraph{Money, interest and calendars.} Nothing here is special to physics. A thing
-counted in braces is a unit, so a price is cents per loaf, and buying is a
-multiplication that turns loaves into cents. Cents and loaves are never equal, and
-neither are dollars and euros: an exchange rate is a field with a unit of its own, since
-no constant converts them. A rate of interest is per cent \emph{per month}, and has to
-be multiplied by a time before it is added to anything:
+\subsection{Money, interest and calendars}
+
+A thing counted is a unit too, written in braces. A price is cents per loaf, so buying is a
+multiplication that turns loaves into cents. Dollars and euros are different units, and no constant
+converts them: an exchange rate is a field with a unit of its own. A rate of interest is per cent
+\emph{per month}, and has to be multiplied by a time before it is added to anything:
 
 \input{generated/units-money.tex}
 \input{generated/pd-where-clauses-Tab.tex}
 
-Each statement compounds the one before it. These are the slips the units catch:
+These are slips the units catch in it:
 
 \ToolOutput{generated/units-money-refused.tex}
 
-A month is not a number of days, so LeanFM converts years to months and hours to
-seconds, and never one to the other. A wall clock is not an instant either.
-\texttt{Point "ms@UTC" Nat} and \texttt{Point "min@America/New\_York" Nat} do not
-compare, and two readings of a New York clock are not subtracted, because the clock
-jumps twice a year. An abbreviation such as CST, which several countries use, is refused.
+LeanFM converts years to months and hours to seconds, but never months to days, since a month is not a
+number of days. A wall clock is not an instant either. \texttt{Point "ms@UTC" Nat} and
+\texttt{Point "min@America/New\_York" Nat} do not compare, and an abbreviation such as CST, which
+several countries use, is refused.
 
-\paragraph{A rate that cannot be gamed.} Units check that a rate is used as a rate, not
-that it is fresh. Someone sending money to the Philippines is quoted a rate, locked until
-a time. If that time is not enforced, the lock is a free bet: wait,
-use the old rate if the peso has risen since, and ask for a new quote if it has fallen. So the deadline is a condition, and who states the time matters:
+\subsection{A rate that cannot be gamed}
+
+Units check that a rate is used as a rate, not that it is fresh. Someone sending money to the
+Philippines is quoted a rate, locked until a time. If nobody enforces that time, the lock is a free
+bet: wait, use the old rate if the peso has risen, and ask for a new quote if it has fallen. So the
+deadline is a condition, and it matters who states the time:
 
 \input{generated/units-remit.tex}
 \input{generated/pd-where-clauses-Remit.tex}
 
-The sender never says when the money was sent, since a sender playing the rate would
-write an earlier time. The provider stamps its arrival. The provider may not play it
-either: \texttt{Expired} has a condition of its own, so a send that came in time cannot be
-refused because the rate moved. Three logs, each with a quote of 56 centavos to the cent
-good until 1000:
+The provider stamps the arrival, since a sender playing the rate would write an earlier time. The
+provider may not play it either: \texttt{Expired} has a condition of its own, so money that came in
+time cannot be refused because the rate moved. Three logs, each with a quote of 56 centavos to the cent
+that is good until 1000:
 
 \ToolOutput{generated/units-remit-log.tex}
 
-The conditions make a false answer visible in the log. They cannot show that the
-provider's clock is right, which takes a time both sides trust.
+The conditions make a false answer visible in the log. They cannot show that the provider's clock is
+right, which takes a time both sides trust.
 
-\paragraph{Questions.} A requirement can use every unit properly and still leave something
-open, so LeanFM asks. The questions come with \texttt{session\_check}'s verdict and never
-change it. Without the
-field \texttt{taken} above, and with a bolt to be cut for the same customer, it asks when
-the rate was true, how close is close enough, and what a bare number counts:
+\subsection{What LeanFM asks}
+
+A requirement can use every unit properly and still leave something open, so \texttt{session\_check}
+asks. Its questions never change its verdict. Without the field \texttt{taken} above, and with a bolt
+to be cut for the same customer, it asks when the rate was true, what a bare number counts, and how
+close is close enough:
 
 \ToolOutput{generated/units-questions.tex}
 
-Loaves and cents are counted, so they can be equal. A length or a mass is measured, so a
-computed or written value is never exactly met: the requirement has to give a range,
-\texttt{b.cut >= 99 "mm" and b.cut <= 101 "mm"}, and so to say who bears the doubt. A
-field that only repeats another's value is a copy, and is not asked about. A number that
-really has no unit says so, as \texttt{Measure "1" Nat}.
+Loaves and cents are counted, so they can be equal. A length is measured, and a measurement never
+exactly equals a written number. So the requirement has to give a range, \texttt{b.cut >= 99 "mm" and
+b.cut <= 101 "mm"}, and with it say who bears the doubt. A number that really has no unit says so, as
+\texttt{Measure "1" Nat}.
 
-The same unit is then held through the workflow. An OpenSpec scenario or EARS criterion
-states a condition on its response in backquotes, and LeanFM turns it into the CTL atom
-\texttt{where}, whose units are checked against the fields it names. An amount left in
-the prose, which no formula would carry, keeps the requirement \texttt{sorry} rather
-than being dropped:
+Requirements written in English are held to the same units. Each sentence below is followed by the
+claim LeanFM makes of it. An amount that no claim would carry is not dropped: it leaves the
+requirement \texttt{sorry}.
 
 \ToolOutput{generated/units-ears.tex}
 
-Units are checked before anything runs and then erased, so they change no verdict: the
-same protocol in milliseconds, its numbers converted, gets the same answers. That is
-itself a test for a bare number hiding somewhere. What units cannot show is that a
-formula is the right one. \texttt{3000000 "s"} is a fine amount and a poor baking time,
-and a comparison the wrong way round has perfect units. Those are for the person
-reading the diagram, where the condition is drawn, units and all, under its message.
+Units are checked before anything runs, and change no verdict: the same protocol in milliseconds, its
+numbers converted, gets the same answers. Nor can they show that a condition is the right one.
+\texttt{3000000 "s"} is a fine amount and a poor baking time. That is for the person reading the
+diagram, where the condition is drawn, units and all, under its message.
 
 \section{A bound from an earlier message}\label{sec:dependent}
 
-A where clause can bound one message by another. LeanFM's own view pages through a
-section the server has just shown it. The page it asks for may not start past the end
-of what it was shown. The stage's answer carries the count, and the page request its
-offset:
-
-\input{generated/dependent-protocol.tex}
-
-The protocol binds the stage's answer as \texttt{s} and writes the bound on the
-request:
-
-\input{generated/dependent-request.tex}
-
-The condition reads the page's own \texttt{offset} and the earlier \texttt{s.count}. Such a
-condition is a \emph{dependent bound}: whether a page is acceptable depends on a value
-another message carried. \texttt{session\_types} turns it into a Lean type indexed by
-that earlier message. Its constructor is private, so the only way to obtain one is
-the checking constructor beside it:
-
-\ToolOutput{generated/dependent-types.tex}
-
-A value of \texttt{Page.Within s} carries the proof \texttt{bound}. It cannot exceed
-\texttt{s.count}, for every count, not only the counts a model explores. LeanFM compiles
-this module with its library, so Lean checks the type itself. A message's own constraint fields become
-the same kind of type with no index: LeanFM's \texttt{Load}, declared with
-\texttt{named : file != ""}, gets \texttt{Load.Within}, built only by
-\texttt{Load.within}. One generator writes both, and a form indexed by earlier
-messages carries the message's own constraints too, so one typed value proves every
-bound on it.
-
-The wire carries raw pages, not proofs, so the server must be able to refuse a page
-that breaks its bound. LeanFM's server answers an offset past the end with
-\texttt{OverBound}, never with an empty page. \texttt{session\_check} holds every
-protocol to the same rule. A request with a dependent bound that its receiver could
-check needs a choice, after it, of at least two answers it caused. Without one, the
-check names the gap:
+A condition can bound one message by another. B shows A a number of items, and A may ask for the page
+that starts at any of them, but not past the end:
 
 \input{generated/dependent-unhandled.tex}
 \input{generated/pd-where-clauses-P.tex}
+
+Nothing makes A keep the bound, so B must be able to refuse. Here it cannot, and
+\texttt{session\_check} says so:
+
 \ToolOutput{generated/dependent-issues.tex}
 
-The rule applies only to bounds the receiver can check, that is, when it took part in
-the earlier messages the bound reads. A bound on values the receiver never saw is the
-sender's promise, checked on the log. Over the OAuth sign-in it finds a forged callback let
-through (Chapter~\ref{ch:oauth-example}).
+The fix is a choice after Page, with a refusal as its second branch. LeanFM asks this of a
+request, a message with no \texttt{cause}, when its receiver took part in the messages the bound reads. An
+answer that breaks its bound shows up in the log. A bound on values the receiver never saw is the sender's promise, checked on the log.
 
-\section{Identity: telling sessions apart}
+In code, the bound becomes a type. \texttt{session\_types} writes a Lean type that holds a page
+together with a proof that it keeps the bound. The only way to make one is to check a raw page:
 
-A real log interleaves many sessions, and most logs do not say which session an event
-belongs to. LeanFM derives sessions from the protocol: a \texttt{cause} joins an answer
-to its request, and fields the protocol marks as identities join the events that carry
-the same value. Two image requests interleaved, with no session ids at all:
+\ToolOutput{generated/dependent-types.tex}
+
+Code that is handed a \texttt{Page.Within s} need not check again, for any count. LeanFM's own viewer
+pages through long lists this way, and its server refuses a page past the end.
+
+\section{Identity: telling sessions apart}\label{sec:identity}
+
+A real log holds many sessions at once, and most logs do not say which session a message belongs to.
+LeanFM works it out from the protocol. Here are two image requests, interleaved, with no session ids:
 
 \input{generated/ctl-interleaved-log.tex}
 \ToolOutput{generated/ctl-interleaved.tex}
 
-The causes are enough. In general the derivation is a union-find over the log: each
-cause joins two events, each declared key joins the events that carry its value, and
-each resulting group is checked as its own run. Two events are never joined because
-their payloads happen to be equal; only the protocol's marks join them.
+The causes are enough here. In general a cause joins an answer to its request, and a field marked as an
+identity joins the messages that carry its value. \texttt{Fresh String} creates an id and
+\texttt{Link String} repeats one created earlier. Two messages are never joined because their values
+happen to be equal; only the protocol's marks join them.
 
-\paragraph{Marks.} A field's type says what it does for identity. A field of type
-\texttt{Fresh String} mints a new session id; \texttt{Link String} names an existing
-one; \texttt{Header}, \texttt{PathParam} and \texttt{QueryParam} say where it travels
-on the wire. A protocol that is \texttt{given sessionId} runs inside a session minted
-elsewhere; including it \texttt{with sessionId = s.sessionId} binds that field to the one
-the caller's message \texttt{s} minted (or \texttt{with sessionId}, when the caller is itself
-given \texttt{sessionId}).
+Many real logs have no causes either, but repeat a request's id in its answer. \texttt{requestId : Echo
+Nat} on the answer says so: the field repeats the field of that name in the message it answers.
+\texttt{session\_conform} checks it like any condition, and uses it to find each answer's request when
+the log names no cause. When two requests carry the same id, it picks neither and names both.
 
-\section{Sessions that fork and join}
+\subsection{Sessions that fork and join}
 
-GoServer is a multiplayer Go server in this repository. A person signs in, which mints
-a session; a game runs as a session of its own; a seat at a game belongs to both the
-person and the game. Both protocols are excerpts of GoServer's specification, which
-defines the \texttt{Challenge} and \texttt{TakeSeatP} they include.
-
-\input{generated/ctl-goserver-gamep.tex}
-\input{generated/pd-where-clauses-GameP.tex}
-\input{generated/ctl-goserver-seatp.tex}
-\input{generated/pd-where-clauses-SeatP.tex}
-
-The game is \texttt{given sessionId}, the person's, so it is a child of that person's
-session. A seat is \texttt{given sessionId gameId}: it names two sessions that are not
-parent and child, so it is a \emph{join}. LeanFM reads that shape from the text alone
-and checks a real log of two people playing against it:
+In GoServer a person signs in, which creates a session. A game is \texttt{given sessionId}, the
+person's, so it is a \emph{child} of that session. A seat at a game is \texttt{given sessionId gameId}.
+It belongs to two sessions, the person's and the game's, neither the parent of the other, so it is a
+\emph{join}. LeanFM reads this shape from the protocol alone. Here it is on a real log of two people
+playing, which carries no session ids:
 
 \ToolOutput{generated/ctl-goserver-conform.tex}
 
-The log carries no session ids. LeanFM found the two people's sessions, the game as a
-child of the first person's session, and each seat and move as a join of a person and
-the game. Three sessions are still running when the log ends, which is why the call
-passes \texttt{allowIncomplete}.
+\texttt{i1} and \texttt{i2} are the two sign-ins and \texttt{c1} the game the first person created.
+Each seat and each request after it joins a person and the game.
 
-\section{Where clauses implement prev and cause}
+\section{Order and values}
 
-In a diagram, a message's place in the conversation is drawn: an arrow below another
-arrow. On the wire nothing is drawn. Each message has to carry enough to say where it
-belongs, and that is what where clauses state:
+The next part turns a protocol's order into CTL and leaves the values out: its model knows that an
+Image follows a GetImage, not which image. A condition is checked on values instead, those of a log or
+of a program. Where a condition picks a branch, as \texttt{where o.total >= 100} would, CTL keeps both
+branches possible and the diagram shows the condition on the branch.
 
-\begin{itemize}
-\item \texttt{cause g} with \texttt{where i.id = g.id} says the image answers
-  \emph{this} request. On the wire the answer repeats the request's identity
-  (a request id, a stream id, the tuple of a TCP connection).
-\item A message's \emph{prev} is the message before it in the same thread. A message
-  that carries a pointer to its predecessor carries its own place in the protocol: its
-  typestate is its predecessor's typestate after one step.
-\end{itemize}
-
-No where clause needs to mention prev explicitly. The message itself carries the
-pointer, and the log reader follows it. Chapter~\ref{ch:constructs} shows why this
-matters for checking: with prev, a typestate never has to be inferred from what may
-happen later; it is read off the chain. That one property turns the cost of checking
-from quadratic to linear.
-
-When every answer repeats its request's id the same way, the clause is said once, on
-the answer's type: \texttt{requestId : Echo Nat} means the field repeats the field of
-that name in the message the answer is caused by. Conformance checks it like a where
-clause, the generated Lean type carries it as a bound, and the diagram draws it under
-the arrow as \texttt{[echoes requestId]}. An echo is a condition, not an identity; it names no
-session.
-
-An echo does say which request an answer belongs to, so a log need not. Many real logs
-carry a request id but no cause pointer. Given such a log, \texttt{session\_conform}
-places each answer's cause at the one request whose field the answer repeats, and a
-where conjunct such as \texttt{d.ref = q.rid} does the same. Every request of that
-kind is a candidate, wherever it was logged, so neither timing nor log order decides.
-When two requests carry the same id, the answer is placed at neither, and both are
-named. The answer lists each placed cause with the equation and the values behind it.
-
-\section{The division of labour}
-
-Part~\ref{part:ctl} reduces the protocol's \emph{control}, the order and branching of
-labels, to CTL. Values are abstracted: the model knows that an Image follows a
-GetImage, not which image. Where clauses carry the values. The two meet in
-conformance (Section~\ref{def:conform}): a run conforms when its labels form a path of the model
-the CTL rules characterise, and its values satisfy the where clauses along that path.
-A where clause that selects a branch, such as \texttt{where o.total >= 100}, is drawn as that
-branch's guard: in CTL both branches stay possible, and the guard is checked on the values.
-
-\section{Every restriction in one form}
-
-A value can be restricted in four places: a message's where clause, a constraint field of its
-type, such as \texttt{amount <= 10000}, a session key or identity link, which says that two
-messages carry the same value, and an \texttt{Echo} field, which says that an answer repeats its
-request's (\texttt{a.requestId = q.requestId}). LeanFM reads all four as where conjuncts on the
-message they constrain, and \texttt{session\_check} lists them together, so every rule a value must keep is in
-one place. Session keys stay keys as well, since the session machinery groups messages by them.
-Because CTL decides the control alone, \texttt{session\_ctl} tests each witness or counterexample
-path against those rules, giving its messages field values, and says whether values were found;
-none found means LeanFM found none, not that none exist.
-A requirement can ask about these rules in CTL with the atom \texttt{(where "c.amount = p.amount")}: it
-holds where the message just delivered keeps that conjunct, in every place the message is written. The
-atom may say \texttt{self} for the message and \texttt{cause} for the message it answers, so one
-conjunct reads an answer wherever it is written, whatever its request is called there:
-\texttt{(where "self.requestId = cause.requestId")}. Asked of every GoServer answer that carries a
-request id, it is disproved: six answers carry the id without echoing it, a question for the person.
+There is one value worth adding to messages for the sake of the order. A message that points to the one
+before it in its own session, its \defn{prev}, says where it stands in the conversation, so that place
+never has to be worked out from what comes later. Chapter~\ref{ch:constructs} shows what that saves.

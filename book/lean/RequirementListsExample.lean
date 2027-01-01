@@ -77,7 +77,6 @@ def main : IO Unit := do
   let reqText ← IO.FS.readFile reqFile
   let implText ← IO.FS.readFile implFile
   -- every listing passes the checker as printed, or says which file it is an excerpt of (selfhost.book.listings)
-  write "req-orders-protocol.tex" (listing (between reqText "/-- What the client orders. -/" (some "requirements {")))
   write "req-orders-map.tex" (listing (s!"-- from {reqFile}\n" ++ between reqText "requirements {"))
   write "req-shopimpl.tex" (listing (between implText "protocol ShopImpl" (some "implementation ")))
   write "req-orders-impl.tex" (listing (s!"-- from {implFile}\n" ++ between implText "implementation " (some "-- Where ShopImpl runs")))
@@ -109,6 +108,12 @@ def main : IO Unit := do
   let irows ← (implementationRows files).mapM (checkRow p exFiles files)
   let reqProto := through reqText "requirements {"
   let shopProto := through implText "implementation "
+  -- the book prints each entry's formula and verdict, and reads the last formula in words; the two
+  -- longer listings, with every reading, are shown by video/book-summary and video/lean-tutorial
+  let short := fun (words : Bool) (t : String) =>
+    "\n".intercalate (((t.splitOn "\n").zipIdx).filterMap fun (l, i) => if i == 2 && !words && l.startsWith "    PlaceOrder: " then none else some l)
+  let lastFormula := (rrows.toList.filter (g · "kind" == "formula")).getLast?.map (g · "id")
+  write "req-orders-decided.tex" (listing ("\n\n".intercalate (rrows.toList.map fun r => short (some (g r "id") == lastFormula) (explain reqProto r))))
   write "req-orders-explained.tex" (listing ("\n\n".intercalate (rrows.toList.map (explain reqProto))))
   write "req-orders-impl-explained.tex" (listing ("\n\n".intercalate (irows.toList.map fun r =>
     explain (if g r "kind" == "formula" then shopProto else reqProto) r)))
@@ -128,34 +133,37 @@ def main : IO Unit := do
   let sn (k : String) := ((sst.getObjValD "status").getObjValAs? Nat k).toOption.getD 0
   let formal := srows.toList.filter (g · "kind" != "sorry")
   write "req-leanfm-summary.tex" (listing s!"LeanFM: {srows.size + sirows.size} entries; {(srows ++ sirows).toList.filter (yes · "failing") |>.length} failing; {(srows ++ sirows).toList.filter (yes · "sorry") |>.length} use sorry\nrequirements (LeanFM/LLMGenerated/LeanFM.leanfm): {formal.length} convert to CTL, {(formal.filter (yes · "met")).length} met; {sproved.length} proved in Lean; {(srows.toList.filter (yes · "sorry")).length} use sorry (the clauses of SelfHosting.lean)\nimplementation Lean (LeanFM/LLMGenerated/LeanFMImplementation.leanfm): {sn "proved"} proved, {sn "tested"} tested, {sn "sorry"} sorry, {sn "failing"} failing")
-  -- the requirements table (selfhost.requirements.table): one row per entry of LeanFM.leanfm, a mark
-  -- for each kind of evidence that passes, and the standing its implementation gives it
+  -- the requirements table (selfhost.requirements.table): one row for each way an entry of LeanFM.leanfm
+  -- is written and shown, with a mark for each kind of evidence that passes, the standing its
+  -- implementation gives it, the shortest such entry as the example, and how many there are
   let own := srows.toList.filter fun r => g r "file" == "LeanFM/LLMGenerated/LeanFM.leanfm"
   -- each row is ProjectView.tableRow, the row project_view's section table answers, so the book and
   -- the viewer show the same marks and standings
   let mark (b : Bool) := if b then "$\\checkmark$" else ""
   let tex := fun (t : String) => t.replace "\\" "\\textbackslash{}" |>.replace "&" "\\&" |>.replace "%" "\\%" |>.replace "_" "\\_" |>.replace "#" "\\#"
-  let rows := own.map fun r0 =>
+  let shown := own.map fun r0 =>
     let r := tableRow r0 sirows
     let m (k : String) := (r.getObjValD "marks").getObjValD k == Json.bool true
-    let name := if g r "short" == "" then tex (g r "id") else s!"\\textbf\{{tex (g r "short")}}: {tex (g r "id")}"
-    s!"{name} & {g r "kind"} & {mark (m "ctl")} & {mark (m "run")} & {mark (m "lean")} & {g r "standing"} \\\\"
+    (s!"{g r "kind"} & {mark (m "ctl")} & {mark (m "run")} & {mark (m "lean")} & {g r "standing"}", g r "id")
+  let kinds := (shown.map (·.1)).eraseDups.map fun k =>
+    let ids := (shown.filter (·.1 == k)).map (·.2)
+    (ids.length, k, ids.foldl (fun a b => if b.length < a.length then b else a) (ids.headD ""))
+  unless (kinds.map (·.1)).sum == own.length do throw <| IO.userError "the requirements table does not count every entry"
+  let rows := (kinds.mergeSort fun a b => a.1 ≥ b.1).map fun (n, k, id) => s!"{n} & {k} & {tex id} \\\\"
   -- a tabular, not a longtable: in this book a longtable that breaks across pages stops pdflatex
-  write "req-leanfm-table.tex" ("\\begin{center}\\footnotesize\n\\begin{tabular}{@{}>{\\raggedright\\arraybackslash}p{.52\\textwidth}p{.08\\textwidth}p{.05\\textwidth}p{.05\\textwidth}p{.05\\textwidth}p{.09\\textwidth}@{}}\n\\toprule\nrequirement & kind & CTL & run & Lean & standing \\\\\n\\midrule\n" ++
+  write "req-leanfm-table.tex" ("\\begin{center}\\small\n\\begin{tabular}{@{}rlccclp{.45\\textwidth}@{}}\n\\toprule\nEntries & Kind & CTL & Run & Lean & Standing & For example \\\\\n\\midrule\n" ++
     "\n".intercalate rows ++ "\n\\bottomrule\n\\end{tabular}\n\\end{center}\n")
   -- openspec_check over the example OpenSpec directory, as an MCP client calls it
   match ← LeanFM.OpenSpecView.answer (Json.mkObj [("dir", "examples/openspec-shop/openspec")]) with
   | .ok (text, _) => write "openspec-check.tex" (listing ("tools/call openspec_check\n{\"dir\": \"examples/openspec-shop/openspec\"}\n\nanswer\n" ++ text))
   | .error e => throw <| IO.userError s!"openspec_check: {e}"
-  -- kiro_check over LeanFM's own Kiro spec (dogfooding) and over the planted example
-  for (out, args) in [("kiro-check-own.tex", Json.mkObj [("file", "LeanFM/LLMGenerated/LeanFM.leanfm"), ("protocolName", "McpCall")]),
-      ("kiro-check-shop.tex", Json.mkObj [("dir", "examples/kiro-shop/.kiro/specs"), ("file", "examples/sessions/PlaceOrder.leanfm")])] do
-    match ← LeanFM.KiroView.answer args with
-    | .ok (text, _) => write out (listing ("tools/call kiro_check\n" ++ args.compress ++ "\n\nanswer\n" ++ text))
-    | .error e => throw <| IO.userError s!"kiro_check: {e}"
+  -- kiro_check over the planted example
+  let kArgs := Json.mkObj [("dir", "examples/kiro-shop/.kiro/specs"), ("file", "examples/sessions/PlaceOrder.leanfm")]
+  match ← LeanFM.KiroView.answer kArgs with
+  | .ok (text, _) => write "kiro-check-shop.tex" (listing ("tools/call kiro_check\n" ++ kArgs.compress ++ "\n\nanswer\n" ++ text))
+  | .error e => throw <| IO.userError s!"kiro_check: {e}"
   -- kiro_diagram over the checkout example: criteria on the protocol, one counterexample boxed, and the trace
   for (fig, extra, caption) in [
-      ("req-kiro-criteria", [("view", Json.str "criteria")], "The checkout spec's criteria on PlaceOrder, drawn by \\texttt{kiro\\_diagram}: each tag is a criterion's trigger (when) or response (then), coloured by its verdict, which the legend also writes in words."),
       ("req-kiro-cx", [("criterion", Json.str "2.1")], "The counterexample to criterion 2.1, boxed and numbered on the protocol: after a payment the bank may decline, so a receipt never follows."),
       ("req-kiro-trace", [("view", Json.str "trace")], "The checkout spec's trace: requirements, criteria with their verdicts, and tasks. Dashed edges are ticked tasks with nothing proved behind them; the dashed box is a criterion a task names that does not exist.")] do
     let mut alt := ""
@@ -186,20 +194,12 @@ def main : IO Unit := do
       | .error e => throw <| IO.userError s!"kiro_diagram {fig}: {e}"
     write s!"{fig}.tex" ("\\begin{figure}[H]\n\\centering\n\\AccessibleFigure{" ++ alt ++ "}{\\ThemedDiagram{width=\\textwidth}{" ++ fig ++
       "}}\n\\caption{" ++ caption ++ "}\n\\end{figure}\n")
-  -- dogfood: LeanFM's own Kiro spec judged with Server as the system
-  let ownGame := Json.mkObj [("file", "LeanFM/LLMGenerated/LeanFM.leanfm"), ("protocolName", "McpCall"), ("system", toJson ["Server"])]
-  match ← LeanFM.KiroView.answer ownGame with
-  | .ok (text, _) =>
-    let keep := (text.splitOn "\n").filter fun l => l.startsWith "LeanFM " || l.contains " game: "
-    write "kiro-game-own.tex" (listing ("tools/call kiro_check\n" ++ ownGame.compress ++ "\n\nanswer (its first line and its game)\n" ++ "\n".intercalate keep))
-  | .error e => throw <| IO.userError s!"kiro_check own game: {e}"
-  -- openspec_check with file over the planted orders, and openspec_diagram of one counterexample and a change's trace
+  -- openspec_check with file over the planted orders, and openspec_diagram of a change's trace
   let osArgs : List (String × Json) := [("dir", Json.str "examples/openspec-orders/openspec"), ("file", Json.str "examples/sessions/PlaceOrder.leanfm")]
   match ← LeanFM.OpenSpecDecide.answer (Json.mkObj osArgs) with
   | .ok (text, _) => write "openspec-scenarios.tex" (listing ("tools/call openspec_check\n" ++ (Json.mkObj osArgs).compress ++ "\n\nanswer\n" ++ text))
   | .error e => throw <| IO.userError s!"openspec_check with file: {e}"
   for (fig, extra, caption) in [
-      ("req-openspec-cx", [("criterion", Json.str "4.1")], "The orders spec's scenarios on PlaceOrder, drawn by \\texttt{openspec\\_diagram}, with the counterexample to scenario 4.1 boxed: after a payment the bank may decline, so no receipt follows."),
       ("req-openspec-change", [("change", Json.str "add-refunds"), ("view", Json.str "trace")], "The open change add-refunds traced: its modified Receipts scenario is proved, its refund scenario names a message the protocol does not have, and the ticked task over it is a dashed finding.")] do
     let mut alt := ""
     for theme in ["light", "dark"] do

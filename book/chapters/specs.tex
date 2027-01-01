@@ -1,206 +1,34 @@
-\chapter{Kiro and OpenSpec, checked}\label{ch:specs}
+\chapter{Kiro and OpenSpec, Checked}\label{ch:specs}
 
-Many teams already write requirements in a spec tool. Kiro writes acceptance criteria in EARS, a
-constrained English. OpenSpec writes requirements and the changes to them in Markdown. Both lean on a
-model to review the prose, so their checks are probable, not certain. LeanFM reads the same files and
-decides what they settle, with no model involved. A wrong requirement comes back with the path that
-breaks it.
+Many teams already write requirements with a tool. OpenSpec keeps them in Markdown, as scenarios with
+WHEN and THEN, together with the changes proposed to them. Kiro keeps acceptance criteria in EARS. Both
+mostly rely on a language model to review the prose, so their checks are probable, not certain. LeanFM
+reads the same files and decides what they settle over a protocol, with no model involved. A wrong
+requirement comes back with the run that breaks it.
 
-The workflow runs left to right, each step checked before the next:
+\section{From a sentence to CTL}\label{sec:sentences}
 
-\begin{center}
-chat $\to$ book $\to$ OpenSpec $\to$ EARS $\to$ LeanFM $\to$ CTL $\to$ implementation $\to$ code
-\end{center}
+A scenario and a criterion come down to the same kind of sentence: when one thing happens, another
+follows. LeanFM translates it by its form, and by the messages named in it in backquotes. Here
+\texttt{T} is the message that triggers it:
 
-\noindent The book says in plain words what the system must do. OpenSpec records it as requirements
-and the changes to them; any tool that keeps OpenSpec's files will do, such as Spectra's
-\texttt{spxa}. Each requirement is then restated in EARS, which says which kind it is: a WHEN
-criterion is a feature, an IF criterion a guarantee. LeanFM gives the criteria a protocol and turns
-each into CTL by its kind, then decides it over the protocol. Only then is the implementation
-specified and the code written. Kiro reads and writes the same EARS, so its specs enter at that step.
-This chapter shows the three tools that join the spec tools to LeanFM; later parts explain the
-protocol language and the logic behind each verdict.
-
-\section{Starting a project}
-
-Adding LeanFM to a project is like \texttt{git init}: one step, and safe to repeat. The tool
-\texttt{project\_init} answers a script and never runs it. The script writes the files of a fresh
-project only where nothing is yet. Running it again keeps every file. Each MCP configuration it
-writes starts this checkout's server for the new project, so no \texttt{make serve} is needed.
-
-The project begins consistent. Its starter protocol is a request answered by a reply. Its OpenSpec
-spec has one scenario over that protocol, its Kiro spec is that scenario's EARS exactly as
-\texttt{make ears} writes it, and its \texttt{make check} proves both and keeps the EARS current. LeanFM eats the same food:
-its own Kiro steering file is exactly the text the script writes, and a test holds them equal.
-
-\ToolOutput{generated/project-init.tex}
-
-Every LeanFM project answers the same make targets (\texttt{help}, \texttt{deps}, \texttt{check},
-\texttt{book}, \texttt{all}, \texttt{clean}), and a target checks the programs it needs before its
-first step, naming any that is missing and how to install it.
-
-\section{Kiro specs}
-
-Kiro writes acceptance criteria in EARS, a constrained English: WHEN a trigger THE SYSTEM SHALL a
-response, or IF an unwanted event THEN THE SYSTEM SHALL a response. That split is the Preface's
-rule: a WHEN criterion is a feature, read as strong implication, and an IF criterion a guarantee,
-read as weak implication. \texttt{kiro\_check} translates each criterion by its pattern and the message
-names it writes in backquotes, and decides it over a protocol. It also lists the messages the
-protocol allows that no criterion names: possibilities the specification is silent about. That list
-is a warning, never a finding, and \texttt{openspec\_check} gives the same for its scenarios.
-
-Nothing in the translation is a model's judgment. A criterion that says SHALL NOT is a prohibition,
-read as a guarantee that the response never follows, and never as if it required it. A criterion
-that names no message, or a pattern
-LeanFM does not translate yet, stays sorry, Lean's word for not shown yet, and says why. So does one
-that states a deadline or a count, such as within 2 seconds: decided without it, a proof would claim
-more than was checked. An exception such as unless keeps it sorry too, since without it a disproof
-would be a finding against a requirement that may hold, and so does a trigger that is a message not
-sent, which the translation cannot say.
-
-A name that is no message of the protocol is a finding. So is a criterion the protocol disproves, since the spec then asks for what the
-protocol does not do, and a ticked task whose criteria are not proved, or name nothing. LeanFM's own spec
-for this feature is written this way and checked over its MCP protocol:
-
-\ToolOutput{generated/kiro-check-own.tex}
-
-Its one finding is honest. The third criterion is about how the translation is built, which tests
-show and CTL cannot, so its ticked task has nothing in CTL behind it. Over the checkout example,
-with failures planted in it, the counterexamples say what each wrong requirement missed. The first
-criterion was not planted: every order is not answered with a quote, since the shop may answer that
-the item is sold out.
-
-\ToolOutput{generated/kiro-check-shop.tex}
-
-\section{Seeing a spec}
-
-A stakeholder reads a picture faster than a log, so \texttt{kiro\_diagram} draws what
-\texttt{kiro\_check} decided. The first drawing is the protocol's own sequence diagram, with each
-criterion tagged on the messages it names. A tag reads \emph{when} at the trigger and \emph{then}
-at the response, and its colour is the verdict. Colour is never the only sign: the legend writes each
-verdict and formula in words.
-
-\input{generated/req-kiro-criteria.tex}
-
-Named with a disproved criterion, the drawing boxes the rows of its counterexample and numbers them
-in order. The path is the one \texttt{session\_ctl} found, so the picture shows the run that breaks
-the requirement, not a sketch of it.
-
-\input{generated/req-kiro-cx.tex}
-
-The second drawing follows the work: requirements, their criteria, and the tasks that name them. A
-ticked task over a criterion that is not proved is a dashed edge, and a criterion that does not exist
-is a dashed box. Both drawings are computed from the files on every call, and the session view
-shows them the same way.
-
-\input{generated/req-kiro-trace.tex}
-
-\section{Requirements as a game}
-
-A failing requirement raises a question the verdict alone does not answer: could the system fix
-it, or does the world defeat it? Name the roles that are the system, and \texttt{kiro\_check} or
-\texttt{openspec\_check} judges the criteria as a game. At every state where the system sends, it
-may choose which of its own messages it keeps. The other roles are the environment and keep all of
-theirs. A set of criteria is realizable when one such choice makes them all hold.
-
-Each choice is checked by the same linear checker over the protocol with the dropped messages
-removed, so only the number of choices grows, and the search stops at a limit a call may raise. When
-the criteria are not realizable together, the answer names a core: a smallest set no choice
-satisfies, found by dropping criteria one at a time. For each disproved criterion it says how the
-system could make it hold alone, or that the environment defeats it.
-
-Here the Shop is the system, over a spec with one conflict planted in it: quote every order, and
-answer every order as sold out. The answer finds a different conflict, which is also true:
-
-\ToolOutput{generated/kiro-game.tex}
-
-If the Shop always answers sold out, the customer can never pay, so the payment criterion's trigger
-cannot happen and it fails. A receipt for every payment is
-a core of one, because the Bank may decline whatever the Shop does. The cores are disjoint, so the
-planted conflict, which shares criterion 1.2, is not listed again.
-
-\subsection*{The game, drawn}
-
-Given the system's roles, the drawings show the game. Named with a criterion, the sequence diagram
-strikes through the messages the system would drop to make that criterion hold alone, beside the
-counterexample that breaks it now. The failure and its fix are one picture.
-
-\input{generated/req-game-fix.tex}
-
-The trace badges each criterion of a conflict with its core, and each criterion the environment
-defeats with that word. Every badge is also written out in the legend.
-
-\input{generated/req-game-trace.tex}
-
-LeanFM's own Kiro specs are judged the same way, with the server as the system. Where the protocol
-gives the server nothing to choose, as in McpCall, the game is won by dropping nothing. The
-\texttt{leanfm-mcp} spec leaves the server more strategies than the search limit, so there LeanFM
-concludes nothing and says which limit to raise:
-
-\ToolOutput{generated/kiro-game-own.tex}
-
-\subsection*{Spectra, for comparison}
-
-Spectra asks the same question of boolean variables in GR(1) temporal logic, and builds the
-controller when one exists \citep{maoz2021spectra}; \texttt{make spectra-check} runs it on an
-arbiter. LeanFM's system is instead roles of a protocol choosing among their own messages: it names
-the core of a conflict and who defeats each criterion, and checks the running system's logs against
-the same requirements, but synthesizes no controller.
-
-\section{OpenSpec projects}
-
-Many teams already write requirements as OpenSpec Markdown: \texttt{\#\#\# Requirement:}
-headings with SHALL or MUST, scenarios in GIVEN, WHEN and THEN bullets, and changes whose delta specs
-add, modify and remove requirements. Their checks are mostly a model reviewing the prose, so a
-proposal that contradicts the specs can pass. \texttt{openspec\_check} reads the same files and
-decides what the files alone settle, with no model involved.
-
-It reports a requirement without SHALL, MUST, SHOULD or MAY, one without a scenario, and a name given
-twice. It reports a change that modifies or removes a requirement that does not exist, or adds one
-that does, and two open changes that touch the same requirement. It also reports a ticked task that
-names a requirement whose LeanFM standing is sorry (not shown yet) or failing, or that nothing in LeanFM backs: a
-task marked done with nothing to show for it. Over a small example with six problems planted in it:
-
-\ToolOutput{generated/openspec-check.tex}
-
-Creating and archiving changes stays with OpenSpec's own command line: the MCP server only reads.
-
-\subsection*{Scenarios, decided}
-
-Given a protocol file, \texttt{openspec\_check} also decides every scenario, as \texttt{kiro\_check}
-decides a criterion. A scenario's steps are read by their first word. WHEN \texttt{T} \dots{} THEN
-\texttt{R} is \texttt{(leadsTo (on T) (on R))}, a feature. A THEN that says NOT or never makes it
-\texttt{(weaklyImplies (on T) (never (on R)))}, a guarantee. Anything else stays sorry, saying why.
-
-The scenarios of open changes are decided too, so a proposal that would contradict the protocol is
-found before it is archived. Over an orders spec with failures planted in it, two accepted scenarios
-are disproved with their paths, the guarantee holds, and the change names a message the protocol
-lacks:
-
-\ToolOutput{generated/openspec-scenarios.tex}
-
-\input{generated/req-openspec-cx.tex}
-
-\input{generated/req-openspec-change.tex}
-
-\subsection*{More than one message}
-
-A response can be one of several messages, can have to come next, or can have to have come already.
-LeanFM reads these the same way in a scenario and in EARS, and writes them back the same way:
 \begin{center}
 \footnotesize
 \begin{tabular}{@{}ll@{}}
 \toprule
-the response says & the formula \\
+The sentence says & The formula \\
+\midrule
+WHEN \texttt{`T`}, SHALL send \texttt{`A`} & \texttt{(leadsTo (on T) (on A))}, a feature \\
+IF \texttt{`T`}, SHALL send \texttt{`A`} & \texttt{(weaklyImplies (on T) (inevitably (on A)))}, a guarantee \\
+SHALL NOT send \texttt{`A`} & \texttt{(weaklyImplies (on T) (never (on A)))}, a guarantee \\
 \midrule
 \texttt{`A` or `B`} & \texttt{(leadsTo (on T) (or (on A) (on B)))} \\
-\texttt{`A` next} & \texttt{(stronglyImplies (on T) (allNext (on A)))} \\
-\texttt{`A` before it ends} & \texttt{(stronglyImplies (on T) (allUnless (not stop) (on A)))} \\
-\texttt{`A` already}, or \texttt{before it} & \texttt{(precedes (on A) (on T))} \\
-\texttt{NOT `A`} & \texttt{(weaklyImplies (on T) (never (on A)))} \\
-\texttt{`A` MAY} & \texttt{(possibly (and (on T) (possibly (on A))))} \\
-\texttt{NOT `A` until `B`} & \texttt{(stronglyImplies (on T) (allUnless (not (on A)) (on B)))} \\
-\texttt{`A` within 200 ms} & the response's formula, its deadline left to runs \\
+\texttt{`A` and `B`} & \texttt{(and (leadsTo (on T) (on A)) (leadsTo (on T) (on B)))} \\
+\texttt{`A`} next & \texttt{(stronglyImplies (on T) (allNext (on A)))} \\
+\texttt{`A`} before it ends & \texttt{(stronglyImplies (on T) (allUnless (not stop) (on A)))} \\
+\texttt{`A`} already & \texttt{(precedes (on A) (on T))} \\
+NOT \texttt{`A`} until \texttt{`B`} & \texttt{(stronglyImplies (on T) (allUnless (not (on A)) (on B)))} \\
+MAY send \texttt{`A`}, be able to send \texttt{`A`} & \texttt{(possibly (and (on T) (possibly (on A))))} \\
 \midrule
 WHEN it starts, \texttt{`A`} & \texttt{(inevitably (on A))} \\
 WHEN it ends, last \texttt{`A`} & \texttt{(always (implies stop (on A)))} \\
@@ -209,66 +37,120 @@ at any point, able to end & \texttt{(always (possibly stop))} \\
 \bottomrule
 \end{tabular}
 \end{center}
-An order is a guarantee, since it holds when the trigger never comes, so its EARS is written with
-IF. Two messages joined by and stay sorry: and asks for both, which one formula of this kind does not
-say. A THEN that says MAY states a possibility: the protocol must allow it, as a feature's trigger must be
-possible, but nothing obliges it. Its EARS says SHALL be able to. An ability names a role: THE \texttt{Shop} SHALL be
-able to ensure a \texttt{Receipt}, or prevent it, is the role's strategy whatever the others do, \texttt{(can (Shop) ...)}
-(section~\ref{sec:atl}). A THEN that says SHOULD stays sorry,
-since a recommendation is neither an obligation nor a possibility.
 
-A deadline's response is decided over the protocol; how soon is measured over runs
-(Chapter~\ref{ch:protocol-view}).
-Before the conversation ends is the weak form of liveness: the answer comes before the run can stop,
-and a run that never stops owes nothing. Actors run until they are shut down, so this is the form
-LeanFM's own projects use. Written plainly as SHALL send, the same requirement would be the strong
-form, and an endless lobby loop disproves it.
+A sentence that LeanFM cannot translate stays sorry and says why. It may name no message of the
+protocol, or state something the formula would lose, such as an exception (\emph{unless}) or a number of
+times. These checks look for known words, so read the formula as well as the verdict. SHOULD stays sorry
+too, since a recommendation is neither an obligation nor a possibility. A
+deadline splits the sentence in two. That the answer comes is decided over the protocol, and how soon is
+measured on runs (Chapter~\ref{ch:protocol-view}), so the requirement stays sorry until a run has shown
+it. ``Before it ends'' is the form to use for a system that runs until it is switched off: a run that
+never ends owes nothing.
 
-Every project under \texttt{projects/} starts at OpenSpec, one area per protocol, each decided over
-the protocol it is named for. What does not translate becomes a question in the project's
-\texttt{reports/open-questions.md}, with the messages no scenario names: the next conversation's
-agenda. Each LeanFM requirement over an area's protocol must be an OpenSpec requirement of that area
-by its sentence, and \texttt{openspec\_check} names any that is not. \texttt{make ears} writes this
-table from the same calls:
+The two formats stay in step. \texttt{make ears} writes each OpenSpec scenario as an EARS criterion with
+the same number, and \texttt{make check} fails when one is stale.
 
-\input{generated/openspec-projects.tex}
+\section{Starting a project}
 
-\subsection*{spxa, and contradictions in words}
+The tool \texttt{project\_init} answers with a script that sets up a project: a protocol in which a
+request is answered, an OpenSpec requirement that says so, the same in EARS, a book, a Makefile, and the
+settings that let Claude and Kiro start LeanFM. It writes only the files that are missing, so it is safe
+to run again. The new project is consistent from the start: its \texttt{make check} proves its one
+requirement, and keeps the EARS current.
 
-\texttt{openspec\_check} also reads the OpenSpec files \texttt{spxa} keeps. Before any message is
-named, it finds one kind of conflict from the words alone. Two scenarios that share a trigger, where one forbids
-what the other requires, cannot both hold:
+\section{A Kiro spec}
+
+The checkout example is a Kiro spec for PlaceOrder with mistakes planted in it. \texttt{kiro\_check}
+decides each criterion:
+
+\ToolOutput{generated/kiro-check-shop.tex}
+
+Criterion 1.1 was not planted. It asks for a quote after every order, and the shop may answer that the
+item is sold out. Apart from a disproved criterion, a finding can be a name that is no message of the
+protocol, or a task ticked as done whose criteria are not proved. The messages that no criterion names
+are only listed, as a hint at what the spec does not say.
+
+\texttt{kiro\_diagram} draws the same answer on the protocol. Each criterion is a tag on the messages it
+names, \emph{when} at the trigger and \emph{then} at the response, and the run that breaks criterion 2.1
+is boxed and numbered:
+
+\input{generated/req-kiro-cx.tex}
+
+A second drawing follows the work, from requirements to criteria to tasks:
+
+\input{generated/req-kiro-trace.tex}
+
+\section{Requirements as a game}
+
+A disproved requirement raises a question the verdict does not answer: could the system keep it by
+behaving differently, or does the rest of the world defeat it? Name the roles that are the system, and
+LeanFM treats the criteria as a game. Wherever the system sends, it may choose which of its messages it
+keeps. The other roles, the \defn{environment}, keep all of theirs. The criteria can be met together
+when some choice makes them all hold. When none does, the answer names a \defn{core}: a smallest set of
+criteria that no choice satisfies.
+
+Here the Shop is the system, and the spec asks it both to quote every order and to answer every order
+with sold out:
+
+\ToolOutput{generated/kiro-game.tex}
+
+LeanFM found a conflict we had not meant. If the Shop always answers sold out, nobody can ever pay, so
+the criterion about payments fails as well. And a receipt for every payment is beyond the Shop, because
+the Bank may decline. Given the system's roles, the drawings show the game: the message the Shop would
+drop to keep criterion 1.1 is struck through, beside the run that breaks it now.
+
+\input{generated/req-game-fix.tex}
+
+\input{generated/req-game-trace.tex}
+
+The search stops at a limit on the number of choices, and then concludes nothing. Tools such as Spectra
+\citep{maoz2021spectra} answer the same question for specifications over true-or-false variables, and
+also build a program that wins the game. LeanFM builds none: it says who defeats what.
+
+\section{An OpenSpec project}
+
+\texttt{openspec\_check} first decides what the files settle by themselves. Here is a small example with
+six mistakes planted:
+
+\ToolOutput{generated/openspec-check.tex}
+
+Given a protocol, it also decides every scenario, those of proposed changes included, so a proposal that
+contradicts the protocol is found before it is accepted:
+
+\ToolOutput{generated/openspec-scenarios.tex}
+
+\input{generated/req-openspec-change.tex}
+
+LeanFM only reads these files. Creating and accepting changes stays with OpenSpec's own tools.
+
+\subsection{Contradictions in the words alone}
+
+Two scenarios with the same trigger, where one forbids what the other requires, cannot both hold,
+whatever the protocol:
 \begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
 Reconnection:     WHEN the connection drops unexpectedly
                   THEN the system SHALL attempt to reconnect with exponential backoff
 No Reconnection:  WHEN the connection drops unexpectedly
                   THEN the system SHALL NOT attempt to reconnect
 \end{lstlisting}
-The first is a feature, so its trigger must be possible. The second is a guarantee, and it forbids the
-first's response after that trigger. No system satisfies both, whatever its protocol.
+LeanFM finds these before any message is named. It asks that the triggers say the same thing, and that
+the required clause begin with the forbidden one, since reconnecting with backoff is still reconnecting.
 
-LeanFM decides this from the words alone: the triggers must say the same thing, and the required clause must begin
-with the forbidden one, since reconnecting with backoff is still reconnecting. A negation about
-something else, such as not showing the editor as present, is no contradiction. Bound to messages,
-the same pair is decided over a protocol like any other.
+\subsection{Binding words to messages}
 
-\subsection*{Terms}
-
-Binding words to messages is the conversation the book asks for, and its answers are kept. A term binds a phrase the
-specs use to a message, in \texttt{leanfm-terms.json} beside the specs:
+These two scenarios name no message. The words they use can be bound to messages once, in a file beside
+the specs:
 \begin{lstlisting}[language=JSON,basicstyle=\ttfamily\footnotesize]
 { "the connection drops unexpectedly": "Dropped", "attempt to reconnect": "Reconnect" }
 \end{lstlisting}
-Bound, Reconnection is proved over the editor's protocol, and the change that forbids reconnecting is
-disproved, with its path. A step whose words name no message is not guessed at. It becomes a
-question, quoting the step: which message of the protocol does ``the system SHALL NOT show the editor
-as present'' mean? The answer is one more term. A binding can be tried in the call before it is
-written down.
+Now the first is proved over the protocol, and the change that adds the second is disproved. A step whose
+words are bound to nothing is not guessed at. It becomes a question that quotes it: which message does
+``the system SHALL NOT show the editor as present'' mean?
 
-\subsection*{From OpenSpec to EARS}
+\subsection{The projects in this repository}
 
-\texttt{openspec\_check} writes the EARS itself, scenario $N.k$ as criterion $N.k$, so the EARS a person
-reads is exactly what LeanFM decides; a scenario that does not translate keeps its number as a
-sentence saying why. \texttt{make ears} keeps them under \texttt{.kiro/specs}, \texttt{make check}
-fails when one is stale, and \texttt{kiro\_check} over the kept EARS finds what
-\texttt{openspec\_check} found.
+Each project here starts from OpenSpec. What does not translate becomes a question in its
+\texttt{reports/open-questions.md}, the agenda for the next conversation. \texttt{make ears} writes this
+table from \texttt{openspec\_check}'s answers:
+
+\input{generated/openspec-projects.tex}

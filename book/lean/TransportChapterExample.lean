@@ -67,19 +67,22 @@ def main : IO Unit := do
   write "transport-deployment-light.svg" (str dep "svg")
   let depDark ← tool "session_deployment" (deployment (args [("theme", "dark")]))
   write "transport-deployment-dark.svg" (str depDark "svg")
-  write "transport-placed.tex" (listing (str dep "reading"))
-  -- rule 2: no secret to a receiver its sender has not verified
-  let identity := "(never (and (secret) (not (identified receiver))))"
-  let idAnswer ← tool "session_ctl" (ctl (args [("formula", Json.str identity)]))
-  write "transport-identity.tex" (listing (verdictText idAnswer))
-  -- rule 1: no secret readable on the network, from the deployment's link atoms
+  -- a queue only its own machine can reach, called from another machine: refused
+  let localText := text.replace "Ledger { internal q : queue; }" "Ledger { local q : queue; }"
+  let refused ← tool "session_deployment" (deployment (Json.mkObj [("lean", Json.str localText)]))
+  unless str refused "verdict" == "refused" do throw <| IO.userError s!"a local queue reached from another machine: {str refused "verdict"}"
+  write "transport-refused.tex" (listing ("refused\n" ++ str refused "reading"))
+  -- the two rules, each with its answer: no secret readable on the network, from the deployment's
+  -- link atoms, and no secret to a receiver its sender has not verified
   let plain := "(never (and (secret) (onNet) (not (sealed))))"
   let plainAnswer ← tool "session_ctl" (ctl (args [("formula", Json.str plain)]))
-  write "transport-plaintext.tex" (listing (verdictText plainAnswer))
+  let identity := "(never (and (secret) (not (identified receiver))))"
+  let idAnswer ← tool "session_ctl" (ctl (args [("formula", Json.str identity)]))
+  write "transport-rules.tex" (listing (plain ++ "\n" ++ verdictText plainAnswer ++ "\n\n" ++ identity ++ "\n" ++ verdictText idAnswer))
   -- the Bank declared tls in the protocol, although the deployment still reaches it over ingressHttp
   let bothText := text.replace "(Client, Shop tls, Bank, Ledger)" "(Client, Shop tls, Bank tls, Ledger)"
   let bothAnswer ← tool "session_ctl" (ctl (Json.mkObj [("lean", Json.str bothText), ("formula", Json.str identity)]))
-  write "transport-both-tls.tex" (listing (verdictText bothAnswer))
+  unless str bothAnswer "verdict" == "disproved" do throw <| IO.userError "the role list's tls was believed over the deployment"
   let bothDep ← tool "session_deployment" (deployment (Json.mkObj [("lean", Json.str bothText)]))
   write "transport-both-tls-placed.tex" (listing (str bothDep "verdict" ++ "\n" ++ str bothDep "reading"))
   -- session_review joins all of it
@@ -90,7 +93,7 @@ def main : IO Unit := do
   -- and the deployment that keeps both rules: the Bank declared tls and reached over ingressHttps
   let fixedText := bothText.replace "Bank { ingress api : ingressHttp; }" "Bank { ingress api : ingressHttps; }"
   let fixed ← tool "session_review" (review (Json.mkObj [("lean", Json.str fixedText)]))
-  write "transport-fixed.tex" (listing (reviewText fixed))
+  unless str fixed "verdict" == "clean" do throw <| IO.userError s!"the chapter says this deployment passes: {reviewText fixed}"
   write "transport-provenance.txt" <| "\n".intercalate
     [ "prompt: let's explicitly handle http, tls, and queues. when these are all declared, we should be able to easily do security analysis. mainly: never send a secret to an unidentified peer, and never send secrets as plaintext across the network. when we get down into internal API calls, secrets are fine to pass around when on one machine."
     , "question: Where does each message of PlaceOrderDeployed travel, with what conditions, and does the card number ever reach an unverified role or cross a readable link?"

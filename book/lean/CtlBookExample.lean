@@ -230,6 +230,8 @@ def pastedProtocol : String := "protocol Site (Customer, Store) {
 def main : IO Unit := do
   IO.FS.createDirAll out
   let order ← IO.FS.readFile "examples/sessions/PlaceOrder.leanfm"
+  -- as printed: without the import and the note on the specifications checked against the file
+  let orderShown := "/-- What the client orders. -/" ++ ((order.splitOn "/-- What the client orders. -/").drop 1).headD ""
   let goserver ← IO.FS.readFile "projects/GoServer/source/cmd/demo/static/session/goserver.leanfm"
 
   /- Start here: designing TicTacToe with LeanFM (book chapter start). The first draft lets the
@@ -251,7 +253,7 @@ def main : IO Unit := do
   let tttChecks : List (String × String) :=
     [ ("Every game ends with a result", "(inevitably (on Result))")
     , ("O moves only after the game starts", "(precedes (on Joined) (on MoveO))")
-    , ("O moves only when told it is its turn", "(precedes (on OTurn) (on MoveO))")
+    , ("O is told it is its turn before it first moves", "(precedes (on OTurn) (on MoveO))")
     , ("Every move by X is answered", "(stronglyImplies (on MoveX) (inevitably (or (on OTurn) (on Result))))")
     , ("A game can always still end", "(always (possibly stop))") ]
   let mut tttRows : Array String := #[]
@@ -265,16 +267,17 @@ def main : IO Unit := do
   -- include: the same protocol written with include and with Order's body pasted in place
   let withInclude := includeStructs "token" ++ "\n" ++ includeProtocols
   let pasted := includeStructs "sid" ++ "\n" ++ pastedProtocol
-  -- the listings show the checked text: every field the protocols name is declared in it
+  -- the listing shows the checked text: every field the protocols name is declared in it
   write "ctl-include.tex" (listing withInclude)
-  write "ctl-include-pasted.tex" (listing pasted)
   for theme in ["light", "dark"] do
     let d ← tool "session_diagram" (diagram (withLean withInclude [("theme", Json.str theme)]))
     write s!"ctl-include-{theme}.svg" (str d "svg")
   let incF ← tool "session_ctl" (ctl (withLean withInclude [("faithful", Json.mkObj [("lean", Json.str pasted)])]))
+  if str incF "verdict" != "faithful" then
+    throw <| IO.userError s!"include: the site written out by hand is {str incF "verdict"}, and the chapter says it is the same protocol"
   write "ctl-include-faithful.tex" (listing (str incF "reading"))
   write "ctl-images.tex" (listing images)
-  write "ctl-placeorder.tex" (listing order)
+  write "ctl-placeorder.tex" (listing orderShown)
   for theme in ["light", "dark"] do
     for (name, text) in [("images", images), ("placeorder", order)] do
       let d ← tool "session_diagram" (diagram (withLean text [("theme", Json.str theme)]))
@@ -283,13 +286,12 @@ def main : IO Unit := do
   let proj := c.getObjValD "projections"
   write "ctl-placeorder-locals.tex" (LeanFMBook.BookListing.projectionListings ",basicstyle=\\ttfamily\\footnotesize,breaklines=true"
     (["Client", "Shop", "Bank"].map fun r => (r, str (proj.getObjValD r) "local")))
-  write "ctl-placeorder-check.tex" (listing (str c "reading"))
-  -- the standards a protocol already is: the server's HTTP API as OpenAPI, the messages as protobuf
+  if strs c "issues" != [] then throw <| IO.userError "PlaceOrder has issues, and the book says it has none"
+  -- the standard the protocol already is: the server's HTTP API as OpenAPI, its 200 answer printed
   let imgApi ← tool "session_openapi" (openapi (withLean images [("role", Json.str "Server")]))
-  write "ctl-images-openapi.tex" (listing (str imgApi "code"))
-  write "ctl-images-openapi-reading.tex" (str imgApi "reading")
-  let orderTypes ← tool "session_types" (types (withLean order))
-  write "ctl-placeorder-proto.tex" (listing (str orderTypes "proto"))
+  let ok200 := (((str imgApi "code").splitOn "\n").dropWhile fun l => l.trimAscii.toString != "responses:").takeWhile fun l => l.trimAscii.toString != "\"404\":"
+  if ok200.length < 10 then throw <| IO.userError "the OpenAPI document has no 200 answer before its 404"
+  write "ctl-images-openapi.tex" (listing ("\n".intercalate (ok200.map fun l => (l.drop 6).toString)))
   let race := "protocol Race (Client, Shop) {\n  choice {\n    Cancel from Client to Shop;\n  } or {\n    Ship from Shop to Client;\n  }\n}"
   let blind := "protocol Blind (Client, Shop, Bank) {\n  h: Hold from Client to Bank;\n  choice {\n    Capture from Shop to Bank;\n    Ship from Shop to Client;\n  } or {\n    SoldOut from Shop to Client;\n  }\n}"
   for (name, text) in [("race", race), ("blind", blind)] do
@@ -322,7 +324,7 @@ def main : IO Unit := do
   let _ ← tool "session_check" (check (withLean (bakery buys grows)))
   write "units-money.tex" (listing (bakery buys grows))
   let mut slips : List String := []
-  for (b, g) in [("a.loaves", grows), ("a.price", grows), (buys, "s.balance * (100 \"%\" + s.rate)"), (buys, "s.balance * (100 \"%\" + s.rate * 30 \"day\")")] do
+  for (b, g) in [("a.loaves", grows), ("a.price", grows), (buys, "s.balance * (100 \"%\" + s.rate)")] do
     match check (withLean (bakery b g)) with
     | .ok _ => throw <| IO.userError s!"units: {b}, {g} was accepted"
     | .error e => slips := slips ++ [(e.splitOn "where ").getLastD e]
@@ -358,22 +360,16 @@ def main : IO Unit := do
   if decided.map (·.1) != ["proved", "refused", "sorry", "sorry", "sorry"] then throw <| IO.userError s!"units: sentences decided {decided.map (·.1)}"
   write "units-ears.tex" (listing ("\n\n".intercalate ((sentences.zip (trs.zip decided)).map fun (t, tr, (v, why, _)) =>
     t ++ "\n  " ++ (match tr.formula with | some f => f ++ "\n  " | none => "") ++ v ++ (if v == "proved" then "" else ": " ++ why))))
-  -- a bound from an earlier message (selfhost.session.dependent): LeanFM's own page offset
-  let leanfm ← IO.FS.readFile "LeanFM/LLMGenerated/LeanFM.leanfm"
-  let ls := leanfm.splitOn "\n"
-  -- excerpts, verbatim: the two structures, and the request that one bounds by the other
-  let structs := (ls.dropWhile fun l => !l.startsWith "/-- A page the view asks for").takeWhile (· != "structure Load where")
-  write "dependent-protocol.tex" (listing ("\n".intercalate (["-- from LeanFM/LLMGenerated/LeanFM.leanfm"] ++ (structs.reverse.dropWhile (·.trimAscii.isEmpty)).reverse)))
-  let pageLine := (ls.find? fun l => (l.splitOn "p: Page from View").length > 1).getD ""
-  write "dependent-request.tex" (listing ("-- from LeanFM/LLMGenerated/LeanFM.leanfm\n" ++ pageLine.trimAscii.toString))
-  let mcpTypes ← tool "session_types" (types (withLean leanfm [("protocolName", "LeanFMMcp")]))
-  let generated := (str mcpTypes "leanTypes").splitOn "\n"
-  let dep := (generated.dropWhile fun l => (l.splitOn "A Page whose bound").length == 1).takeWhile (· != "end LeanFMMcpTypes")
-  write "dependent-types.tex" (listing ("\n".intercalate dep))
+  -- a bound from an earlier message (selfhost.session.dependent), its refusal missing, and its type
   let unhandled := "structure Shown where\n  count : Nat\n\nstructure Page where\n  offset : Nat\n\nprotocol P (A, B) {\n  q: Ask from A to B;\n  s: Shown from B to A cause q;\n  p: Page from A to B where p.offset <= s.count;\n  Paged from B to A cause p;\n}"
   let ur ← tool "session_check" (check (withLean unhandled))
   write "dependent-unhandled.tex" (listing unhandled)
   write "dependent-issues.tex" (listing ("\n".intercalate (strs ur "issues")))
+  let pTypes ← tool "session_types" (types (withLean unhandled))
+  let generated := (str pTypes "leanTypes").splitOn "\n"
+  let dep := (generated.dropWhile fun l => (l.splitOn "A Page whose bound").length == 1).takeWhile (!·.startsWith "end ")
+  if dep.isEmpty then throw <| IO.userError "session_types wrote no type for the bound on Page"
+  write "dependent-types.tex" (listing ("\n".intercalate dep))
   -- two sessions in one log without session ids: told apart by their causes
   let interleaved := json% [
     {id: "a1", «from»: "Browser", to: "Server", label: "GetImage", fields: {id: "cat"}},
@@ -388,19 +384,11 @@ def main : IO Unit := do
      fields: {imageId: "cat", contentLength: "48213", cacheControl: "no-store", size: "48000"}}]
   let wl ← tool "session_conform" (conform (withLean images [("events", wrongLength)]))
   write "ctl-images-size-log.tex" (listing ("\n".intercalate ((match wrongLength with | .arr a => a.toList | _ => []).map Json.compress)))
-  write "ctl-images-size.tex" (listing (str wl "reading" ++ "\n" ++ "\n".intercalate (strs wl "issues")))
+  write "ctl-images-size.tex" (listing ("\n".intercalate (strs wl "issues")))
   write "ctl-interleaved-log.tex" (listing ("\n".intercalate ((match interleaved with | .arr a => a.toList | _ => []).map Json.compress)))
   write "ctl-interleaved.tex" (listing (str ic "reading" ++ "\n\nderived sessions:\n" ++ "\n".intercalate
     ((match (ic.getObjValD "derivedSessions").getObjValD "sessions" with | .arr a => a.toList | _ => []).map fun s => s!"  {str s "key"}: events {(s.getObjValD "events").compress}")))
-  -- GoServer: games as sessions of their own, and a seat that joins a person and a game
-  let lines := goserver.splitOn "\n"
-  let block := fun (name : String) =>
-    let from_ := lines.dropWhile (fun l => !l.startsWith s!"protocol {name} ")
-    "\n".intercalate ((from_.takeWhile (· != "}")) ++ ["}"])
-  -- excerpts of a file the book checks whole say where they are from (selfhost.book.listings)
-  let goserverPath := "projects/GoServer/source/cmd/demo/static/session/goserver.leanfm"
-  write "ctl-goserver-gamep.tex" (listing (s!"-- from {goserverPath}\n" ++ block "GameP"))
-  write "ctl-goserver-seatp.tex" (listing (s!"-- from {goserverPath}\n" ++ block "SeatP"))
+  -- GoServer: games as sessions of their own, and a seat that joins a person and a game, on a real log
   let persons ← IO.FS.readFile "projects/GoServer/events/two-persons.json"
   let personsJ ← IO.ofExcept (Json.parse persons)
   let gc ← tool "session_conform" (conform (withLean goserver [("events", personsJ), ("allowIncomplete", Json.bool true)]))
@@ -430,22 +418,23 @@ def main : IO Unit := do
   write "ctl-realizable-jam.tex" (listing jam)
   write "ctl-realizable-jam-answer.tex" (listing ("\n".intercalate ([str rj "reading"] ++ boxes rj ++ waits rj)))
   -- CTL in a page of Lean: the part of book/examples/CtlTiny.lean between its markers, which
-  -- make check compiles with its guards, so the book prints only code that runs (Chapter 4)
+  -- make check compiles with its guards, so the book prints only code that runs
   let tiny ← IO.FS.readFile "book/examples/CtlTiny.lean"
   let core := match tiny.splitOn "-- @book begin\n" with
     | [_, rest] => (rest.splitOn "-- @book end").headD ""
     | _ => ""
   if core.isEmpty then throw (IO.userError "book/examples/CtlTiny.lean has no @book markers")
   write "ctl-lean-core.tex" ("\\begin{lstlisting}[language=Lean,basicstyle=\\ttfamily\\footnotesize]\n" ++ core.trimAsciiEnd.toString ++ "\n\\end{lstlisting}\n")
-  -- the same formulas as columns of a truth table over the protocol's states (Chapter 4)
+  -- formulas as columns of a truth table over the protocol's states
   write "ctl-images-truth.tex" (← truthTable images
     [("on GetImage", "(on GetImage)"), ("stop", "stop"), ("someNext (state NotFound stop)", "(someNext (state NotFound stop))"),
      ("possibly (on NotFound)", "(possibly (on NotFound))"), ("inevitably stop", "(inevitably stop)"),
      ("always (possibly stop)", "(always (possibly stop))")])
-  let (orderG, orderT) ← typestatesOf order
+  let (_, orderT) ← typestatesOf order
   writeDot "ctl-placeorder" orderT
   write "ctl-placeorder-rules.tex" (listing (rulesText orderT))
-  write "ctl-placeorder-counts.tex" s!"{orderG.size} checker nodes, {orderT.count} typestates, lookahead {orderT.lookahead}"
+  if (orderT.count, orderT.lookahead) != (10, 0) then
+    throw <| IO.userError s!"PlaceOrder has {orderT.count} typestates and lookahead {orderT.lookahead}, and the book says ten and 0"
   -- one construct at a time: what each costs in typestates and lookahead
   let constructs : List (String × String × String) :=
     [ ("sequence", "a request and its answer", "protocol Seq (A, B) {\n  q: Ask from A to B;\n  Answer from B to A cause q;\n}")
@@ -469,7 +458,8 @@ def main : IO Unit := do
     if name == "parallel" then
       for theme in ["light", "dark", "cover"] do
         IO.FS.writeFile s!"book/generated/ctl-parallel-ts-{theme}.dot" (dotOfThreads per theme)
-      write "ctl-parallel-counts.tex" s!"{threads.length} threads of {", ".intercalate (per.map fun (_, x) => toString x.count)} typestates, {count} in all; the interleaved product has {t.count}, with lookahead {t.lookahead}"
+      if (per.map (·.2.count), t.count, t.lookahead) != ([2, 3, 3], 13, 1) then
+        throw <| IO.userError s!"parallel: threads of {per.map (·.2.count)}, {t.count} interleaved, lookahead {t.lookahead}; the chapter says 2, 3 and 3, 13, and 1"
     if name == "bounded loop" then
       writeDot "ctl-retry" t
       -- the name of the start typestate needs lookahead 4: as a tree it is large, as a DAG it is not
@@ -477,8 +467,7 @@ def main : IO Unit := do
       let lines := rs.map fun (n, f) => let d := LeanFM.Logic.Dag.ofFormula f; s!"{n}: {d.treeSize 1000000000} nodes as a tree, {d.size} distinct subformulas"
       write "ctl-retry-sizes.tex" (listing ("\n".intercalate lines))
       let start := LeanFM.Logic.Dag.ofFormula ((rs.headD ("", .tt)).2)
-      write "ctl-retry-start.tex" (listing start.toSexprPretty)
-      write "ctl-retry-start-english.tex" (listing start.toReadingIndented)
+      write "ctl-retry-start-english.tex" (listing start.toReadingIndented)  -- video/book-summary shows it
       -- hidden state per message name (selfhost.session.bits), from the same function session_ctl uses
       let brows := (bitsOf t).map fun (n, k, b) => s!"\\texttt\{{n}} & {k} & {b} \\\\"
       write "ctl-retry-bits.tex" ("\\begin{tabular}{@{}lrr@{}}\n\\toprule\nMessage & Typestates & Bits \\\\\n\\midrule\n" ++ "\n".intercalate brows ++ "\n\\bottomrule\n\\end{tabular}\n")
@@ -512,20 +501,26 @@ def main : IO Unit := do
     rows := rows.push s!"{tex name} & {threads.length} & {nodes} & {count} & {look} & {ruleN} & {if det then "yes" else "no"} & {t.count} \\\\"
   -- eight columns fit the text width only small and with narrower gaps (scripts/book_overfull_check.py)
   write "ctl-corpus.tex" ("{\\small\\setlength{\\tabcolsep}{3.5pt}\\begin{tabular}{@{}lrrrrrlr@{}}\n\\toprule\nProtocol & Threads & Nodes & Typestates & Lookahead & Rules & Deterministic & Interleaved \\\\\n\\midrule\n" ++ "\n".intercalate rows.toList ++ "\n\\bottomrule\n\\end{tabular}}\n")
+  -- the other timed runs (selfhost.session.ctl-ratio), one line each, from their committed results
+  let mut others : List String := []
+  for (name, what, size) in [("ctl-ratio-modes", "formulas that also force and know", "parts"), ("ctl-ratio-build", "building the model", "states and steps"), ("ctl-ratio-choices", "a protocol of choices in a row", "choices")] do
+    let j ← IO.ofExcept (Json.parse (← IO.FS.readFile s!"book/generated/{name}.json"))
+    let pts := ((j.getObjValD "points").getArr?.toOption.getD #[]).toList
+    let drift := fun (g : String) => (((j.getObjValD "orders").getArr?.toOption.getD #[]).toList.find? (str · "order" == g)).map fun o =>
+      let v := str o "slope"; if v.startsWith "-" then s!"$-{v.drop 1}$" else v
+    let sizeOf := fun (p : Option Json) => (p.bind fun p => (p.getObjValAs? Nat "size").toOption).getD 0
+    let (some dn, some dl, some dq) := (drift "n", drift "n lg n", drift "n^2") | throw <| IO.userError s!"{name}.json has no drift for n, n lg n or n^2"
+    let (lo, hi) := (sizeOf pts.head?, sizeOf pts.getLast?)
+    if lo == 0 || hi == 0 then throw <| IO.userError s!"{name}.json records no sizes"
+    others := others ++ [s!"{what} & {lo} to {hi} {size} & ${(str j "found").replace "lg" "\\lg"}$ & {dn} & {dl} & {dq} \\\\"]
+  write "ctl-ratio-others.tex" ("\\begin{center}\\small\\begin{tabular}{@{}llrrrr@{}}\n\\toprule\n & & Order & \\multicolumn{3}{c@{}}{Drift against} \\\\\nWhat is timed & Sizes & found & $n$ & $n \\lg n$ & $n^2$ \\\\\n\\midrule\n" ++ "\n".intercalate others ++ "\n\\bottomrule\n\\end{tabular}\\end{center}\n")
   -- faithfulness: a candidate that never answers 404, and the two branches that choose at different steps
   let no404 := images.replace "  choice {\n    i: Image from Server to Browser cause g status 200 media \"image/png\" where i.imageId = g.id;\n  } or {\n    NotFound from Server to Browser cause g status 404;\n  }" "  i: Image from Server to Browser cause g status 200 media \"image/png\" where i.imageId = g.id;"
   let fc ← tool "session_ctl" (ctl (withLean images [("faithful", Json.mkObj [("lean", Json.str no404)])]))
   write "ctl-images-no404.tex" (listing (str fc "reading"))
+  let leanfm ← IO.FS.readFile "LeanFM/LLMGenerated/LeanFM.leanfm"
   let selfc ← tool "session_ctl" (ctl (withLean leanfm [("faithful", Json.mkObj [("lean", Json.str leanfm)])]))
-  write "ctl-leanfm-self.tex" (listing (str selfc "reading"))
-  -- the broken copy keeps a person refused another room in the lobby; the protocol ends their part
-  let refusal := "RequestRejected from Server to Person cause r status 200;"
-  let gsm := goserver.replace refusal (refusal ++ "\n                continue Lobby;")
-  let gsc ← tool "session_ctl" (ctl (withLean goserver [("faithful", Json.mkObj [("lean", Json.str gsm)]), ("limits", Json.mkObj [("states", toJson (100000 : Nat))])]))
-  -- the book shows this copy as unfaithful, so a change to GoServer that leaves it faithful stops here
-  unless str gsc "verdict" == "unfaithful" do
-    throw <| IO.userError s!"ctl-goserver-mutant: the broken GoServer is {str gsc "verdict"}, not unfaithful; change the copy"
-  write "ctl-goserver-mutant.tex" (listing (str gsc "reading"))
+  write "ctl-leanfm-self.tex" (listing (str selfc "reading"))  -- video/book-summary shows it
   let draftOf := fun (s : String) => (Json.parse s).toOption.getD Json.null
   let two := draftOf "{\"id\": \"x\", \"states\": [\"s0\", \"s1\", \"s2\", \"s3\"], \"initial\": \"s0\", \"terminals\": [\"s3\"], \"transitions\": [{\"src\": \"s0\", \"dst\": \"s1\", \"message\": \"a\"}, {\"src\": \"s0\", \"dst\": \"s2\", \"message\": \"a\"}, {\"src\": \"s1\", \"dst\": \"s3\", \"message\": \"b\"}, {\"src\": \"s2\", \"dst\": \"s3\", \"message\": \"c\"}]}"
   let one := draftOf "{\"id\": \"y\", \"states\": [\"t0\", \"t1\", \"t3\"], \"initial\": \"t0\", \"terminals\": [\"t3\"], \"transitions\": [{\"src\": \"t0\", \"dst\": \"t1\", \"message\": \"a\"}, {\"src\": \"t1\", \"dst\": \"t3\", \"message\": \"b\"}, {\"src\": \"t1\", \"dst\": \"t3\", \"message\": \"c\"}]}"
@@ -533,29 +528,13 @@ def main : IO Unit := do
   write "ctl-branching.tex" (listing s!"faithful: {vt.faithful}\nmethod: {vt.method}\npath: {vt.path}\nprotocol next: {vt.protocolNext}\ncandidate next: {vt.candidateNext}\nnote: {vt.note}")
 
   /- Part III: the MCP server -/
-  let imgCheckArgs := withLean images
-  write "ctl-mcp-check.tex" (transcript "session_check" (Json.mkObj [("lean", Json.str "protocol Images (Browser, Server) { ... }")])
-    (← tool "session_check" (check imgCheckArgs)) ["verdict", "reading", "issues"])
-  let sexpr := "(always (implies (on GetImage) (inevitably (or (on Image) (on NotFound)))))"
-  write "ctl-mcp-ctl.tex" (transcript "session_ctl" (Json.mkObj [("lean", Json.str "protocol Images ..."), ("formula", Json.str sexpr)])
-    (← tool "session_ctl" (ctl (withLean images [("formula", Json.str sexpr)]))) ["verdict", "notation", "reading", "report", "states"])
-  let bad := "(not (someUntil (not (on GetImage)) (on NotFound)))"
-  write "ctl-mcp-ctl-order.tex" (transcript "session_ctl" (Json.mkObj [("lean", Json.str "protocol Images ..."), ("formula", Json.str bad)])
-    (← tool "session_ctl" (ctl (withLean images [("formula", Json.str bad)]))) ["verdict", "notation", "report"])
-  let ev := "(always (implies (on GetImage) (possibly (on NotFound))))"
   let disp ← tool "session_ctl" (ctl (withLean images [("formula", Json.str "(always (implies (on GetImage) (allNext (on Image))))")]))
   write "ctl-mcp-ctl-disproved.tex" (transcript "session_ctl" (Json.mkObj [("lean", Json.str "protocol Images ..."), ("formula", Json.str "(always (implies (on GetImage) (allNext (on Image))))")])
     disp ["verdict", "notation", "report"])
-  let _ := ev
   let sug ← tool "session_ctl" (ctl (withLean order))
   let sugRows := (match sug.getObjValD "suggestions" with | .arr a => a.toList | _ => []).map fun s =>
     s!"{str s "verdict"}: {str s "name"}\n  {str s "notation"}"
   write "ctl-mcp-suggest.tex" (listing (str sug "reading" ++ "\n\n" ++ "\n\n".intercalate sugRows))
-  let rulesAns ← tool "session_ctl" (ctl (withLean images [("faithful", Json.str "rules")]))
-  write "ctl-mcp-rules.tex" (transcript "session_ctl" (Json.mkObj [("lean", Json.str "protocol Images ..."), ("faithful", Json.str "rules")])
-    rulesAns ["verdict", "typestates", "lookahead", "deterministic", "ruleCount", "rules"] 400)
-  write "ctl-mcp-faithful.tex" (transcript "session_ctl" (Json.mkObj [("lean", Json.str "protocol Images ..."), ("faithful", Json.mkObj [("lean", Json.str "protocol Images ... (no NotFound branch)")])])
-    fc ["verdict", "method", "path", "protocolNext", "candidateNext", "reading"] 300)
   -- limits: a warning, not a wall (selfhost.mcp.limits), through the MCP dispatcher as a client calls it
   let viaMcp := fun (args : Json) => do
     let r ← LeanFM.MCP.dispatchJson (Json.mkObj [("jsonrpc", Json.str "2.0"), ("id", toJson (1 : Nat)), ("method", Json.str "tools/call"),
@@ -565,22 +544,10 @@ def main : IO Unit := do
   let everyEnd := Json.mkObj [("inevitably", Json.str "stop")]
   let lowArgs := Json.mkObj [("lean", Json.str "protocol PlaceOrder ..."), ("formula", everyEnd), ("limits", Json.mkObj [("states", toJson (5 : Nat))])]
   let low ← viaMcp ((withLean order [("formula", everyEnd), ("limits", Json.mkObj [("states", toJson (5 : Nat))])]))
-  let highArgs := Json.mkObj [("lean", Json.str "protocol PlaceOrder ..."), ("formula", everyEnd), ("limits", Json.mkObj [("states", toJson (40000 : Nat))])]
-  let high ← viaMcp ((withLean order [("formula", everyEnd), ("limits", Json.mkObj [("states", toJson (40000 : Nat))])]))
   write "ctl-mcp-limits-low.tex" (transcript "session_ctl" lowArgs low ["verdict", "reason"] 400)
-  write "ctl-mcp-limits-high.tex" (transcript "session_ctl" highArgs high ["verdict", "limitsApplied"] 300)
   let nx ← tool "session_next" (next (withLean order [("events", json% [{id: "e1", «from»: "Client", to: "Shop", label: "CreateOrder"}])]))
   write "ctl-mcp-next.tex" (transcript "session_next" (Json.mkObj [("lean", Json.str "protocol PlaceOrder ..."), ("events", json% [{id: "e1", «from»: "Client", to: "Shop", label: "CreateOrder"}])])
     nx ["verdict", "reading", "next", "mayEnd"])
-  let loopy := draftOf "{\"id\": \"loopy\", \"states\": [\"s0\", \"s1\", \"s2\"], \"initial\": \"s0\", \"terminals\": [\"s2\"], \"transitions\": [{\"src\": \"s0\", \"dst\": \"s1\", \"message\": \"a\"}, {\"src\": \"s1\", \"dst\": \"s0\", \"message\": \"b\"}, {\"src\": \"s1\", \"dst\": \"s2\", \"message\": \"c\"}]}"
-  let shared := "(and #1=(possibly (on c)) (always (implies (on a) #1#)))"
-  let cc ← tool "check_ctl" ((LeanFM.Logic.run LeanFM.LLMGenerated.Catalog.canonical "check_ctl" (Json.mkObj [("task", loopy), ("formula", Json.str shared)])).getD (.error "no tool"))
-  write "ctl-mcp-checkctl.tex" (transcript "check_ctl" (Json.mkObj [("task", loopy), ("formula", Json.str shared)]) cc ["verdict", "notation", "reading", "reachableNodes"])
-  write "ctl-mcp-conform.tex" (transcript "session_conform" (Json.mkObj [("lean", Json.str "protocol Images ..."), ("events", interleaved)])
-    ic ["verdict", "reading", "derivedSessions"] 200)
-  let api ← tool "session_openapi" (openapi (withLean images [("role", "Server")]))
-  write "ctl-mcp-openapi.tex" (transcript "session_openapi" (Json.mkObj [("lean", Json.str "protocol Images ..."), ("role", Json.str "Server")])
-    (api.setObjVal! "code" (Json.str ("\n".intercalate ((((str api "code").splitOn "\n").take 6) ++ ["..."])))) ["verdict", "reading", "language", "unrouted", "code"] 400)
   -- every tool leanfm-mcp lists, the project tools included (served only where ServerLogs.enabled is on)
   let wasEnabled ← LeanFM.ServerLogs.enabled.get
   LeanFM.ServerLogs.enabled.set true

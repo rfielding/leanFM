@@ -19,14 +19,32 @@ import (
 	"time"
 )
 
-func freeAddr(t *testing.T) string {
-	l, e := net.Listen("tcp", "127.0.0.1:0")
-	if e != nil {
-		t.Fatal(e)
+// listen opens addr, or fails the test saying why. A port that a stopped replica let go can be taken
+// for a moment by some other connection, so it tries for a second.
+func listen(t *testing.T, addr string) net.Listener {
+	deadline := time.Now().Add(time.Second)
+	for {
+		l, e := net.Listen("tcp", addr)
+		if e == nil {
+			return l
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(e)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	a := l.Addr().String()
-	l.Close()
-	return a
+}
+
+// replicaPorts opens a port for each of three replicas and keeps it open, so nothing else can take
+// it before the replica serves on it.
+func replicaPorts(t *testing.T) (map[string]string, map[string]net.Listener) {
+	peers, open := map[string]string{}, map[string]net.Listener{}
+	for i := 0; i < 3; i++ {
+		id := fmt.Sprintf("kv-%d", i)
+		open[id] = listen(t, "127.0.0.1:0")
+		peers[id] = open[id].Addr().String()
+	}
+	return peers, open
 }
 
 type cluster struct {
@@ -36,7 +54,9 @@ type cluster struct {
 	peers  map[string]string
 }
 
-func startCluster(t *testing.T, dirs []string, peers map[string]string) *cluster {
+// startCluster starts three replicas, each on its listener in open, or on its address in peers when
+// open has none for it (a restart).
+func startCluster(t *testing.T, dirs []string, peers map[string]string, open map[string]net.Listener) *cluster {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &cluster{cancel: cancel, dirs: dirs, peers: peers}
 	for i := 0; i < 3; i++ {
@@ -46,21 +66,11 @@ func startCluster(t *testing.T, dirs []string, peers map[string]string) *cluster
 			t.Fatal(e)
 		}
 		c.nodes = append(c.nodes, n)
-		go func() { _ = n.Serve(ctx) }()
-	}
-	deadline := time.Now().Add(2 * time.Second)
-	for _, a := range peers {
-		for {
-			conn, e := net.DialTimeout("tcp", a, 20*time.Millisecond)
-			if e == nil {
-				conn.Close()
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("replica %s did not start", a)
-			}
-			time.Sleep(10 * time.Millisecond)
+		ln := open[id]
+		if ln == nil {
+			ln = listen(t, peers[id])
 		}
+		go func() { _ = n.serve(ctx, ln) }()
 	}
 	for _, n := range c.nodes {
 		waitReady(t, n)
@@ -79,12 +89,8 @@ func waitReady(t *testing.T, n *Node) {
 	}
 }
 func newCluster(t *testing.T) *cluster {
-	peers := map[string]string{}
-	dirs := []string{t.TempDir(), t.TempDir(), t.TempDir()}
-	for i := 0; i < 3; i++ {
-		peers[fmt.Sprintf("kv-%d", i)] = freeAddr(t)
-	}
-	return startCluster(t, dirs, peers)
+	peers, open := replicaPorts(t)
+	return startCluster(t, []string{t.TempDir(), t.TempDir(), t.TempDir()}, peers, open)
 }
 
 // addrs are the replicas' addresses, kv-0 first: the order the web tier tries them in.
@@ -176,7 +182,7 @@ func TestOneDownStillWritesAndAllDownRecovers(t *testing.T) {
 	}
 	dirs, peers := c.dirs, c.peers
 	c.stop()
-	c2 := startCluster(t, dirs, peers)
+	c2 := startCluster(t, dirs, peers, nil)
 	defer c2.stop()
 	r, e := ClientList(ctx, c2.addrs(), "s", "after-restart")
 	if e != nil {
@@ -282,11 +288,8 @@ func TestWriteLogForQuorumWrite(t *testing.T) {
 		out = filepath.Join(t.TempDir(), "events.log")
 	}
 	os.Remove(out)
-	peers := map[string]string{}
+	peers, open := replicaPorts(t)
 	dirs := []string{t.TempDir(), t.TempDir(), t.TempDir()}
-	for i := 0; i < 3; i++ {
-		peers[fmt.Sprintf("kv-%d", i)] = freeAddr(t)
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var nodes []*Node
@@ -303,7 +306,7 @@ func TestWriteLogForQuorumWrite(t *testing.T) {
 		}
 		defer n.Close()
 		nodes = append(nodes, n)
-		go func() { _ = n.Serve(ctx) }()
+		go func() { _ = n.serve(ctx, open[id]) }()
 	}
 	web, e := trace.Open(out, "web-0")
 	if e != nil {
@@ -352,7 +355,8 @@ func TestWriteLogForQuorumWrite(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer again.Close()
-	go func() { _ = again.Serve(ctx) }()
+	back := listen(t, peers["kv-2"])
+	go func() { _ = again.serve(ctx, back) }()
 	waitReady(t, again)
 	got := again.Store.Snapshot()
 	for slot := uint64(1); slot <= 4; slot++ {

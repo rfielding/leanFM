@@ -590,7 +590,7 @@ make_scene("c8_realize", C8, "Chapter 8", "What a check means", "traces, inboxes
            "deployment can reach, and checks that every order of deliveries is one the protocol allows, and that nothing gets stuck.\n\n"
            "A buffer can make deadlocks a rendezvous rules out. Here one sender fills a one slot inbox first, and two roles wait for each "
            "other forever.",
-           [("src", "ctl-realizable-jam", "Jam (a source)"), ("fig", "pd-checker-model-Jam"), ("out", "ctl-realizable-jam-answer", "in the book")], split=0.45)
+           [("src", "ctl-realizable-jam", "Jam (a source)"), ("fig", "pd-projection-Jam"), ("out", "ctl-realizable-jam-answer", "in the book")], split=0.45)
 make_scene("c8_bisim", C8, "Chapter 8", "Faithful implementations", "bisimilar systems satisfy the same formulas",
            "An implementation is faithful when it allows exactly what the protocol allows at every state, no move more and no move less. "
            "The textbook word is bisimilar. A theorem by Browne, Clarke and Grumberg says bisimilar states satisfy the same C T L "

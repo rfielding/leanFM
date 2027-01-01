@@ -1,7 +1,7 @@
 \chapter{Start here}\label{ch:start}
 
-You are in Claude Desktop. This chapter goes once around the whole loop: get LeanFM, connect
-Claude to it, and design a small system with it. The rest of the book explains what happened.
+This chapter goes once around the loop: get LeanFM, connect Claude to it, design a small game, and
+check a program that plays it. The rest of the book explains what happened.
 
 \section{Get LeanFM}
 
@@ -13,71 +13,92 @@ cd leanFM
 make build
 \end{lstlisting}
 \texttt{./setup.sh} installs only what is missing, and asks for your password once if it needs
-system packages. Run it again whenever you like: when nothing is missing it says so. The first
-\texttt{make build} takes a few minutes, while Lean builds LeanFM. \texttt{./setup.sh all} also sets
-up what the book needs, and \texttt{make setup-help} writes a prompt for any assistant when setup
-cannot install something on your machine.
+system packages. The first \texttt{make build} takes a few minutes, while Lean builds LeanFM. If
+setup cannot install something on your machine, \texttt{make setup-help} writes a prompt for any
+assistant.
 
 \section{Connect Claude}
 
-In Claude Desktop's Code tab, open the \texttt{leanFM} folder. The folder's
-\texttt{.mcp.json} starts LeanFM's MCP server for Claude over standard input and output. For a Claude Desktop chat
-instead, run this once in the folder and restart Claude Desktop once:
+Claude reaches LeanFM through the Model Context Protocol, \defn{MCP}, which is how an assistant
+calls tools outside itself. It starts LeanFM's server, \texttt{leanfm-mcp}, and talks to it over
+standard input and output, so there is no address, port or key to set up. In Claude Desktop's Code
+tab, open the \texttt{leanFM} folder; its \texttt{.mcp.json} does the rest. For a Claude Desktop chat
+instead, run this once in the folder and restart Claude Desktop:
 \begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
 python3 scripts/claude_desktop_config.py --root "$PWD" --install
 \end{lstlisting}
-From then on, a rebuild takes effect at Claude's next request: the server answers through a copy
-of itself, started again whenever it is rebuilt.
-
-Now ask Claude:
+To see that it works, ask:
 \begin{quote}
-\emph{Find the LeanFM MCP server from this directory.}
+\emph{Introduce LeanFM.}
 \end{quote}
-Claude lists LeanFM's tools; \texttt{server\_info} names the commit the server was built from.
+Claude calls the tool \texttt{introduction}, which says what LeanFM is and what to call next.
 
-\section{Design TicTacToe}
+\section{Design a game}
 
 Ask:
 \begin{quote}
 \emph{Let's design a TicTacToe game with LeanFM.}
 \end{quote}
-Claude writes the game as a protocol: who sends what to whom, and in what order. Two players
-and a referee. X starts a game, the referee tells O it has joined, and then the players take
-turns through the referee until it announces the result:
+Claude writes the game as a protocol. X starts a game, a referee tells O, and the players take turns
+through the referee until it announces the result:
 \input{generated/ctl-tictactoe-draft.tex}
-LeanFM checks the text and draws it (Figure~\ref{fig:ttt}).
 
 \begin{figure}[ht]
 \centering
-\AccessibleFigure{Interaction diagram of TicTacToe. NewGame from X to Referee then Joined from Referee to O. Then a loop named Round. MoveX from X to Referee. Then either OTurn from Referee to O and MoveO from O to Referee and then either XTurn from Referee to X and the loop continues or Result from Referee to X and to O. Or Result from Referee to X and to O.}{\ThemedDiagram{width=.62\textwidth}{ctl-tictactoe}}
+\AccessibleFigure{Interaction diagram of TicTacToe. NewGame from X to Referee then Joined from Referee to O. Then a loop named Round. MoveX from X to Referee. Then either OTurn from Referee to O and MoveO from O to Referee and then either XTurn from Referee to X and the loop continues or Result from Referee to X and to O. Or Result from Referee to X and to O.}{\ThemedDiagram{width=.57\textwidth}{ctl-tictactoe}}
 \caption{The first draft of TicTacToe, as LeanFM draws it.}
 \label{fig:ttt}
 \end{figure}
 
-Then Claude asks the question every game must answer: does it always end? LeanFM says no, and
-shows the run that does not:
+Then Claude asks what every game must answer: does it always end? LeanFM says no, and shows a run
+that never does, a \defn{counterexample}:
 \ToolOutput{generated/ctl-tictactoe-draft-ends.tex}
-The players can trade moves forever. Nothing in the draft says the board fills up. But it
-does: nine squares, X first, so X moves at most five times. One phrase says that, and one
-block says what happens when a fifth round would go on:
-\input{generated/ctl-tictactoe.tex}
-\input{generated/pd-start-TicTacToe.tex}
-Now every requirement Claude wrote down is decided:
+The players can trade moves forever, because nothing in the draft says the board fills up. It has
+nine squares and X goes first, so X moves at most five times. The loop becomes \texttt{loop Round at
+most 5}, and a block at its end says what happens instead of a sixth round:
+\begin{lstlisting}[language=LeanFM,basicstyle=\ttfamily\footnotesize]
+-- from examples/sessions/TicTacToe.leanfm
+  } otherwise {
+    Result from Referee to X;
+    Result from Referee to O;
+  }
+\end{lstlisting}
+Now every requirement Claude wrote down holds:
 \begin{center}
 \ToolOutput{generated/ctl-tictactoe-checks.tex}
 \end{center}
 
-\section{Every thread runs its own copy of the protocol}
+\section{Watch it before it exists}
 
-A protocol is not one machine that every conversation shares. Each session, and each branch of a
-\texttt{parallel} block, runs its own copy, with its own place in it, so two threads of three steps
-are two machines of three states, not nine combinations. That is why LeanFM checks large systems in
-time that grows with the protocol, not with the threads running (Chapter~\ref{ch:constructs}). State
-many threads touch at once, such as a counter or a lock, is not a protocol: it belongs to the
-implementation, where it is checked (Part~\ref{part:lists}).
+There is no program yet, but the protocol already says what a game may look like. Ask Claude to play
+it, and LeanFM's viewer opens in the chat with games generated from the protocol alone.
+
+\begin{figure}[ht]
+\centering
+\AccessibleFigure{LeanFM's viewer showing ten simulated TicTacToe games: a row of sessions; the event log on the left with one event selected and shown as JSON; and on the right the events as arrows between X and O and the Referee; each numbered with its game.}{\ToolShot{.85\textwidth}{walk-animate.png}}
+\caption{Ten simulated games at once in LeanFM's viewer. Each arrow is a message, with the number of its game at the left.}
+\end{figure}
+
+\section{Check a program}
+
+Then the code. Claude writes the game in TypeScript and has the referee log every message. This is
+one move by X, with the reply of a program that plays O:
+
+\lstinputlisting[language=TypeScript,basicstyle=\ttfamily\footnotesize,firstline=33,lastline=44]{examples/tictactoe.ts}
+
+\begin{figure}[ht]
+\centering
+\AccessibleFigure{The TicTacToe page - X has won along the diagonal and beside the board the Referee's log lists thirteen events from NewGame to the two Results.}{\includegraphics[width=.9\textwidth]{generated/walk-game.png}}
+\caption{The program, played in a browser, with the referee's log beside the board.}
+\end{figure}
+
+LeanFM reads the log against the protocol:
+
+\ToolOutput{generated/walk-conform.tex}
 
 \section{What just happened}
 
-Claude wrote the protocol and the formulas, and LeanFM decided each one over every run the protocol
-allows; when one failed, the run it showed was the design mistake. None of it had to be trusted.
-If a team already writes Kiro or OpenSpec specs, Chapter~\ref{ch:specs} checks them the same way.
+Claude wrote the protocol, the claims and the program, and LeanFM checked each: the protocol over
+every game it allows, the program on a game it played. When a claim failed, the run LeanFM showed was
+the design mistake. Nothing Claude wrote had to be trusted. If your team already writes requirements
+in OpenSpec or EARS, Chapter~\ref{ch:specs} checks them the same way.

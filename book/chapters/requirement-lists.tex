@@ -1,111 +1,57 @@
 \chapter{Requirements and Implementations}\label{ch:lists}
 
-A project has an actual list of requirements, and a similar list for each of its
-implementations. Both are lists of things that convert to CTL. An entry that does not
-convert yet says so, the way \texttt{sorry} does in a Lean proof: the file still reads,
-the entry is counted and warned about, and nothing pretends it holds.
-This chapter follows one small shop from requirements to an implementation. Both files
-are in \texttt{examples/orders}, and every verdict below is LeanFM's.
+A project has a list of requirements, and each of its implementations has a list of its own. Every entry
+becomes CTL, or says that it does not yet. This chapter follows a small shop from the first list to the
+second. Its files are in \texttt{examples/orders}, and every verdict is LeanFM's.
 
 \section{What is required}
 
-A requirements file says what is required in two ways. First, by a protocol: the
-conversation the system must hold, message by message. This is PlaceOrder from
-Figure~\ref{fig:placeorder}, with the structures of its messages:
-
-\input{generated/req-orders-protocol.tex}
-\input{generated/pd-requirement-lists-PlaceOrder.tex}
-
-A client orders; the shop either quotes or says it is sold out; a quoted order is paid,
-the bank charges the card, and the client gets a receipt or a refusal. The payment must
-match the quote. Nothing else may happen, and every one of these paths must stay possible.
-
-Second, by properties the protocol's shape does not show at a glance. The file ends in a
-map that names every requirement and points at what it means:
+The shop's requirements file holds the protocol PlaceOrder (Figure~\ref{fig:placeorder}), and ends with
+a map from each requirement to what it means:
 
 \input{generated/req-orders-map.tex}
 
-Each entry converts to CTL and is decided. Here is what each one requires, as the CTL
-LeanFM writes for it and as LeanFM reads that formula back, with the verdict:
+An entry points at one of four things:
 
-\ToolOutput{generated/req-orders-explained.tex}
+\begin{itemize}
+\item a protocol, such as \texttt{PlaceOrder}: the conversation is exactly this one, which is what its
+  faithful rules say (Chapter~\ref{ch:faithful});
+\item a formula, with \texttt{P satisfies (\ldots)}, decided over the typestates of \texttt{P};
+\item a claim about measured values, with \texttt{signal (\ldots)} (Chapter~\ref{ch:measured});
+\item \texttt{sorry}: nothing yet.
+\end{itemize}
 
-A pointer is one of four kinds. \texttt{PlaceOrder satisfies ($\varphi$)} says what it reads:
-PlaceOrder satisfies $\varphi$. The keyword is the word, not the logician's $\models$; LeanFM
-refuses the symbol and names the word.
+LeanFM decides each entry and writes the formula back in CTL notation. It can say any formula in words as
+well, as the fifth answer does, so that a person sees what was really claimed:
 
-\begin{center}
-\begin{tabular}{@{}lp{.62\textwidth}@{}}
-\toprule
-pointer & converts to \\
-\midrule
-\texttt{P} & the faithful rules of protocol $P$ (Chapter~\ref{ch:faithful}): exactly $P$'s conversation \\
-\texttt{P satisfies ($\varphi$)} & $P$ satisfies $\varphi$: the formula, decided over the state graph of $P$ \\
-\texttt{signal ($\psi$)} & a claim $\psi$ about measured values, decided over samples (Section~\ref{sec:service-levels}) \\
-\texttt{sorry} & nothing yet \\
-\bottomrule
-\end{tabular}
-\end{center}
+\ToolOutput{generated/req-orders-decided.tex}
 
-A pointer to a protocol the file does not define is an error, not a sorry, as an
-unknown name is in Lean. A name appears once, and the map is the file's last item, so a
-reader always knows where the requirements are. The map changes no protocol.
+\subsection{Sorry}
 
-\section{Sorry}
+``Refunds within 30 days'' cannot be a formula yet, because PlaceOrder has no message for a refund.
+Written down as \texttt{sorry}, it stays on the list. A sorry is neither true nor false. Counted as true
+it would claim that an unwritten requirement is met, and counted as false that it is refuted. To remove
+it, add the refund and its deadline to the protocol, and write the formula.
 
-\texttt{sorry} is anything that does not convert to CTL yet. ``Refunds within 30 days''
-cannot: PlaceOrder has no refund message, so there is nothing for a formula to talk
-about. Writing the requirement down anyway, as a sorry, keeps it on the list.
+\section{What every answer assumes}
 
-A sorry is neither true nor false. Converting it to \emph{true} would count an unwritten
-requirement as met; converting it to \emph{false} would claim it is refuted. Like Lean's
-\texttt{sorry}, it is admitted and tracked: the check passes with a warning for each one,
-and in strict mode each one is an error. Removing a sorry means adding to the protocol, here
-a Refund message and a deadline, and replacing the sorry with a formula over it. A pointer
-to a kind with no transform yet, such as an SLA block, whose claims are probabilistic, is
-a sorry too.
+Every verdict rests on an assumption, which \texttt{session\_ctl} prints first: \emph{Assuming no message
+is lost and no role crashes}. An
+entry may drop an assumption, as in \texttt{PlaceOrder satisfies (possibly (on Receipt)) allowing
+(crashed Bank)}. LeanFM then adds the steps in which the bank crashes, wherever it still has a part to
+play. After such a step the bank sends nothing, and a message sent to it is lost. In the same way,
+\texttt{allowing (lost Charge)} lets that one message get lost, which ends the conversation.
 
-\subsection{What every answer assumes}
+So ``every payment is answered'' is disproved once the bank may crash, by the run that ends
+\texttt{Charge -> crashed Bank}. What helps is a plan: a branch in which the shop stops waiting after a
+deadline, and tells the client that it does not know. No role controls a crash, so no strategy
+(Section~\ref{sec:atl}) may count on one. Where the larger model cannot be built, LeanFM answers only
+what carries over. Dropping an assumption only adds runs, so a witness stays a witness and a
+counterexample stays a counterexample. Anything else is sorry, with the reason.
 
-Every CTL answer begins by saying what it assumed: \emph{Assuming no message is lost and no role
-crashes}. Message order is not among them. The protocol constrains it and the CTL checks it, step by
-step; messages on concurrent threads are ordered only by their causes.
-
-An entry may drop an assumption, as in \texttt{PlaceOrder satisfies (possibly (on Receipt)) allowing
-(crashed Bank)}. LeanFM then decides it over the model with the dropped steps added. A crash stops
-one role, as a crashed process's log simply ends while the others' logs go on. From every state where
-the bank still has a part to play, a step \texttt{crashed Bank} leads to a copy of the protocol in
-which the bank sends nothing, and a message sent to it is \texttt{lost}. A loss of \texttt{Charge}
-written as \texttt{allowing (lost Charge)} ends that conversation.
-
-So the guarantee that a payment is answered, \texttt{(always (implies (on Pay) (inevitably (or (on
-Receipt) (on PaymentDeclined)))))}, is disproved once the bank may crash, through the run that ends
-\texttt{Charge -> crashed Bank}. Naming the crash as an outcome does not help, since the bank may
-crash before the payment. A plan does: a branch of the shop's own, \texttt{NoAnswer at Shop} and then
-\texttt{Unknown} to the client after a deadline, makes the guarantee with \texttt{Unknown} hold. The
-same plan says nothing about a crash of the shop, which still leaves the client waiting.
-
-No role owns a crash, and none can count on one, so \texttt{(can (Shop) (eventually (crashed Bank)))}
-is disproved. The atoms \texttt{(crashed R)} and \texttt{(lost M)} are refused in an entry that does
-not drop them.
-
-The model cannot always be built. It may grow past its bounds, and a loss in a protocol of several
-threads would cut threads that go on without the lost message. There the default model's verdict
-carries where it must, since dropping an assumption only adds runs. A part that claims some run,
-proved by a finite witness, stays proved; a part that claims every run, disproved by a finite
-counterexample, stays disproved. Anything else is sorry, its CTL shown and the reason named.
-
-\subsection{Assumptions about which roles are down}
-
-The worked example \texttt{Supervised.leanfm} has two supervisors that watch each other. Dropping
-both, with \texttt{allowing (crashed SupA) (crashed SupB)}, is too much: both may be down at once,
-and nobody restarts \texttt{SupA}. An entry can add back a weaker assumption after its drops,
-\texttt{assuming (never (and (down SupA) (down SupB)))}: one supervisor is always up. The atom
-\texttt{(down R)} holds in every state after \texttt{R} has crashed, and the assumption keeps only
-the crash steps after which it still holds.
-
-An assumption can also be an entry of the list itself, so the list says what world its requirements
-hold in:
+An assumption can also be made weaker instead of dropped. In this example two supervisors restart each
+other, which works as long as they are never both down. The list says so in an entry of its own, and the
+entries over that protocol are decided under it:
 
 \begin{lstlisting}[language=LeanFM]
 -- from examples/sessions/Supervised.leanfm
@@ -117,71 +63,14 @@ requirements {
 }
 \end{lstlisting}
 
-Every \texttt{Supervised satisfies} entry of the list is then checked under the assumption, so the
-second entry is proved. The assumption itself is shown as assumed, neither proved nor sorry.
-
-\section{Service levels}\label{sec:service-levels}
-
-Most service levels are claims about measured values, not message order: throughput stays
-above a floor, a reading stays in a band. A requirement may be such a claim, in signal temporal
-logic, written in \texttt{check\_signal}'s words:
-
-\begin{lstlisting}[language=LeanFM]
--- from projects/IslandUploads/spec/IslandUploads.leanfm
-  "At any load the service moves at least 15 MB/s" => signal (always (above total 15000));
-  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => signal (throughout 8 (above total 25000)) from "6.5";
-\end{lstlisting}
-
-The claim is read when the file is read, so a claim that does not parse is refused at once.
-Alone it is sorry, with its claim shown. An implementation answers it with samples, a file under
-the project root that is a JSON array of samples or a log of event lines:
-
-\begin{lstlisting}[language=LeanFM]
--- from projects/IslandUploads/spec/Measured.leanfm
-implementation Measured of spec.IslandUploads {
-  "At any load the service moves at least 15 MB/s" => samples "reports/mcp/throughput-samples.json";
-  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => samples "reports/mcp/throughput-samples.json";
-  "At most 10 uploads are worked on at once" => samples "reports/mcp/load-samples.json";
-  "Every file is processed within 30 s of its upload starting, queue included" => samples "reports/mcp/latency-samples.json";
-}
-\end{lstlisting}
-
-\texttt{check\_signal} then decides the claim over those samples. It is tested when the claim
-holds and failing when it fails, naming the margin and the first failing sample, and never
-proved. An OpenSpec requirement with the same sentence is measured by the claim: its scenarios ask
-no question of which message they mean, and its EARS criterion names the claim. The samples need not be over
-time. Here they are IslandUploads's throughput by load, recovered from a busy log by
-\texttt{reduce\_run}, so the SLA says how the service behaves as uploads pile up.
-
-\subsection{An SLA over a fitted curve}
-
-A samples file is written by a script beside the specification, and nothing checks the script.
-An implementation may instead name the reduce program and the log it reads, so the derivation is
-part of the evidence and runs again with every check. LeanFM states its own throughput this way:
-
-\begin{lstlisting}[language=LeanFM]
--- from LeanFM/LLMGenerated/LeanFM.leanfm
-  FittedThroughput "From 8 calls at once the server answers at least 200 session_check calls per second on its fitted curve" => signal (always (above fitted 200)) from "8";
--- from LeanFM/LLMGenerated/LeanFMImplementation.leanfm
-  "From 8 calls at once the server answers at least 200 session_check calls per second on its fitted curve" => reduced "book/examples/usl-fitted.reduce" over "book/examples/leanfm-load-run.jsonl";
-\end{lstlisting}
-
-The program fits the Universal Scalability Law to LeanFM's server under load, as the gallery's
-program does, and its last output is the curve at 1 to 48 calls at once: a list of samples,
-each a list of pairs such as \texttt{("t" 8)} and \texttt{("fitted" 261.6)}. The claim is then
-decided over those samples as over a samples file. The bound is on the fitted curve, not on one
-measured point, so a noisy measurement at one load cannot pass or fail it alone. A program whose
-last output is not such a list is refused, naming the first bad sample.
+The assumption itself is shown as assumed, neither proved nor sorry.
 
 \section{An implementation}
 
-Some things belong in a specification but not in its requirements: behaviour no client
-can observe, and choices that are not behaviour at all, such as the language or the
-database. They go in an implementation, which names the requirements it implements. A
-project may have any number of implementations against the same requirements.
-
-The Go shop puts an API in front of a database. The database is invisible to the client,
-so its protocol, ShopImpl, lives in the implementation:
+What a client can observe belongs in the requirements. What it cannot, such as a database, and choices
+that are not behaviour at all, such as the language, belong in an \defn{implementation}, which names the
+requirements it implements. There may be any number of implementations of the same requirements. The Go
+shop puts an API in front of a database, so it has a protocol of its own, ShopImpl:
 
 \input{generated/req-shopimpl.tex}
 
@@ -191,250 +80,124 @@ so its protocol, ShopImpl, lives in the implementation:
 \label{fig:shopimpl}
 \end{figure}
 
-LeanFM's projection check shaped this protocol: a first version told the database about
-a payment only when the bank accepted it, and LeanFM refused it because the database could
-not tell which way the bank had decided. ReleaseStock is the fix.
-
-The implementation's block holds three kinds of entry:
+LeanFM's check shaped this protocol. In a first version the database heard of a payment only when the
+bank accepted it, and LeanFM refused: the database could not tell which way the bank had decided.
+ReleaseStock is the fix. The implementation's own list holds three kinds of entry:
 
 \input{generated/req-orders-impl.tex}
 
 \begin{description}
-\item[Evidence] for a requirement: \texttt{conform "log"} checks a run's log against the
-requirement's protocol (Chapter~\ref{ch:where}); \texttt{test "name"} names a test the
-project's checks run; \texttt{sorry} has none yet. A name the requirements do not have is
-an error.
-\item[Its own CTL], under new names: here, that stock is reserved before a quote and a
-payment recorded before the receipt. Both are about the database, which is why they are
-not requirements. \texttt{refines PlaceOrder by ShopImpl} decides every formula requirement
-over PlaceOrder again over ShopImpl, so the implementation may add messages but may not
-break what was required.
-\item[Hints] for whoever writes the code, often an LLM: the language, the database. A
-hint claims no behaviour, so it converts to \emph{true}, honestly, and never warns.
+\item[Evidence] for a requirement. \texttt{conform} checks a run's log against the requirement's
+protocol, \texttt{test} names a test, and \texttt{sorry} has nothing yet.
+\item[Claims of its own], about behaviour the client cannot see: here, that stock is reserved before a
+quote. With \texttt{refines}, every formula about PlaceOrder is decided again over ShopImpl. So an
+implementation may add messages, but may not break what was required.
+\item[Hints] for whoever writes the code, often an LLM. A hint claims nothing, so it never counts as
+shown or missing.
 \end{description}
 
-What each entry means and how it stands:
+\section{Five standings}\label{sec:standings}
 
-\ToolOutput{generated/req-orders-impl-explained.tex}
-
-\section{Where it runs}
-\label{sec:deployment}
-
-Where each role runs is a fact about the implementation too: the client cannot observe that the
-bank sits in another region. A \texttt{deployment} block after the protocol places each role of
-ShopImpl in a tree of islands, datacenters and machines, and gives it the interfaces messages
-arrive on:
-
-\input{generated/req-orders-deployment.tex}
-
-An interface has a scope and a kind. The scope says who may call it: \texttt{ingress} anyone,
-\texttt{peering} any island but not the outside, \texttt{internal} the same island,
-\texttt{local} the same machine. The kind is the stack it speaks, and
-\texttt{kind grpc refines http adds "deadline exceeded";} declares a new one
-(\texttt{examples/deployment/Telemetry.leanfm} does, with a sharded store). Neither word is
-reserved in Lean.
-
-Lean checks the block when the file compiles, and \texttt{session\_deployment} answers the same
-way: every role placed once, and every message arriving on an interface its sender can reach. A
-reply travels back over the link its request opened, by the rule that dashes replies in a
-sequence diagram, so the client needs no interface of its own. Each link then carries the
-conditions its kind and placement add (Figure~\ref{fig:deployment} draws them):
-
-\ToolOutput{generated/req-deployment-links.tex}
-
-\begin{figure}[ht]\centering
-\AccessibleFigure{Deployment view of ShopImpl. Client is outside. Api and Db are on machine m1 in datacenter dc1 of island us. Bank is in the replicated group ledger of island eu. Six numbered links: Client to Api over us.Api.ingress.https and hostile; Api to Db and its replies over us.Db.local.sql adding nothing; Api to Client as replies over the same https link; Api to Bank over eu.Bank.peering.api with partition; and Bank's replies over it.}{\ThemedDiagram{width=\textwidth}{req-deployment}}
-\caption{Production: where ShopImpl runs, each link with its interface and conditions.}
-\label{fig:deployment}
-\end{figure}
-
-The hostile link and the partition are not errors. They are what ShopImpl meets in this
-deployment, a request from anyone and a bank that may not answer, and they are reported for the
-implementation to handle. A message no interface lets through is an error. Leaving the bank only
-its internal interface:
-
-\ToolOutput{generated/req-deployment-refused.tex}
-
-Nothing in the protocol changed. A deployment adds no message and moves none; \texttt{choice},
-\texttt{parallel}, \texttt{include} and \texttt{sessions} mean what they meant, and a replicated
-group does not stand in for the messages of a replication protocol, which the protocol must
-still get right. So PlaceOrder says nothing about islands, and the same requirements can be met
-on one machine or across three regions.
-
-\section{Proved, tested, conjectured, sorry, failing}
-
-Every requirement has one of five standings, strongest first:
+Each requirement has a \defn{standing}, which says how well it is shown. There are five, strongest
+first:
 
 \begin{center}
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{.6\textwidth}l@{}}
 \toprule
-standing & what shows it & the check \\
+Standing & What shows it & In the check \\
 \midrule
-proved & its CTL holds over the protocol (and the implementation's run conforms) & ok \\
-tested & a run of the implementation meets it, as one run can & ok \\
-conjectured & an argument from a named assumption nobody has proved & warning \\
-sorry & nothing yet, or a run that does not show it yet & warning \\
-failing & disproved, or a run refutes it & error \\
+proved & its formula holds over the protocol, and the implementation's run conforms & passes \\
+tested & a run meets it, as far as one run can & passes \\
+conjectured & an argument from a named assumption that nobody has proved & warns \\
+sorry & nothing yet & warns \\
+failing & it is disproved, or a run refutes it & fails \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-A \emph{run} is a log that conforms to the requirement's protocol. Its roles need not be
-machines on a network: they can be components inside one binary. A unit test is a run of a
-protocol between the test and the component it tests. Because the requirement and the log
-format are the same for every implementation, the same test judges all of them, and an
-integration test ports from one implementation to the next. Which one a run is shows in the log:
-each event names the process that wrote it. A log one process wrote is a unit test, one that two or
-more wrote is an integration test, and the requirement tree says so beside the evidence.
+Here a run is a log that conforms to the requirement's protocol. Its roles need not be machines. They
+can be parts of one program, so a unit test is a run too. Each event names the process that wrote it, and
+LeanFM calls a log from one process a unit test and a log from several an integration test. The protocol
+and the log format are the same for every implementation, so one test judges them all.
 
-The two strongest standings are two CTL claims. A test of $p$ shows \textsf{someAlways}~$p$ (EG~$p$):
-there is a run on which $p$ held throughout. A Lean proof of $p$ shows \textsf{always}~$p$ (AG~$p$):
-on every run. That is the whole difference between tested and proved. It is also why a recorded run
-or a set of samples tests a requirement but never proves it. One claim a run does settle outright is
-\textsf{possibly}~$p$ (EF~$p$): a run that reaches $p$ is a witness, which is how a feature's
-trigger is shown possible.
+Tested and proved are two CTL claims. A test shows one run on which $p$ held throughout,
+\texttt{(someAlways p)}. A proof shows that $p$ holds on every run, \texttt{(always p)}.
 
-\subsection{Conjectured}
+\subsection{What one run can show}
 
-Some claims are argued but cannot be proved. A token can't be forged because discrete log is hard,
-yet nobody has proved that it is. An algorithm can be too large to check with the resources at hand,
-yet still be believed correct. Such a claim is not sorry, since there is an argument, and it is not
-proved, since the argument rests on something unproved. Its standing is \emph{conjectured}, and the
-answer names the assumption:
-\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
-"Tokens cannot be forged" => conjecture "HMAC-SHA256 cannot be forged without the key";
-\end{lstlisting}
-A conjecture can also be written in Lean, as an \texttt{axiom}, and a theorem proved from it. Lean's
-kernel checks the proof, and the build records the axioms each theorem rests on. A theorem that
-rests on any axiom beyond Lean's standard three (\texttt{propext}, \texttt{Classical.choice} and
-\texttt{Quot.sound}) stands conjectured, naming that axiom. So does a proof by
-\texttt{native\_decide}, which trusts the compiled code through \texttt{Lean.ofReduceBool}.
-A conjecture never hides a failure: a requirement disproved over its protocol is failing, whatever
-its evidence says.
-
-Since a run can show a \emph{possibly} and refute an \emph{always} but never the reverse, it gives
-four values, not two:
-
-\begin{center}
-\begin{tabular}{@{}ll@{}}
-\toprule
-value & meaning \\
-\midrule
-true & the run shows it \\
-presumably true & it holds so far \\
-presumably false & not shown yet \\
-false & the run refutes it; the shortest refuting prefix is the counterexample \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\texttt{and} takes the weaker value, \texttt{or} the stronger, and \texttt{not} turns the order
-around. At the end of a session that is still running, \texttt{eventually} is presumably false,
-since the answer may still come, and \texttt{always} presumably true. A complete session is the
-whole run, so there they are definite. A requirement is tested when its value is true or
-presumably true, and failing when it is false.
-
-The two implications from the Preface behave as they should. Here is RunCheck's judgement of a
-feature, a guarantee and a possibility on short runs:
+A run can show a \texttt{possibly} and refute an \texttt{always}, never the other way round. So judging a
+run gives one of four values: \emph{true}, the run shows it; \emph{presumably true}, it holds so far;
+\emph{presumably false}, it is not shown yet; and \emph{false}, the run refutes it. While a conversation
+is still going on, \texttt{eventually} is presumably false, since the answer may still come. A
+requirement is tested when its value is true or presumably true, and failing when it is false. Here are
+a feature, a guarantee and a possibility, each judged on short runs:
 
 \ToolOutput{generated/run-judgements.tex}
 
-The feature is not tested by a run with no Call, because \texttt{possibly (on Call)} is not
-shown. A complete run with a Call and no Answer refutes it. The counterexample is that whole run,
-since only its end shows that no Answer will come. The guarantee is tested by a run with no
-withdrawal, and the answer says its trigger never happened. One run with a refund shows the
-possibility; a run without one only fails to show it.
+A run with no Call does not test the feature, because its trigger never happened. It does test the
+guarantee when nothing is withdrawn, and the answer says why.
 
-\subsection{LeanFM's own runs}
+\subsection{Conjectured}
 
-{\sloppy A bare test name gives no run to judge, so it is sorry. LeanFM's own requirements stand on
-real runs of the current build: \texttt{make run-log-check} drives \texttt{leanfm-mcp} as an MCP
-client would, then opens LeanFM's viewer in a headless browser, and the runs it logs are the ones
-\texttt{LeanFMImplementation.leanfm} names with \texttt{conform}.\par}
+Some claims are argued but cannot be proved. A signature cannot be forged because a mathematical problem
+is hard, and nobody has proved that it is. Such an entry names what it rests on:
+\begin{lstlisting}[language={},basicstyle=\ttfamily\footnotesize]
+"Tokens cannot be forged" => conjecture "HMAC-SHA256 cannot be forged without the key";
+\end{lstlisting}
+A conjecture never hides a failure: a requirement disproved over its protocol is failing, whatever its
+evidence says.
 
-\section{Proved by Lean}
+\section{Proved in Lean}
 
-A Lean theorem shows a property of the code for every input, and Lean's kernel checks it. An
-implementation may name a theorem as evidence:
+A theorem in Lean shows a property of the code for every input, and an implementation can name one as
+evidence:
 
 \begin{lstlisting}[language=LeanFM]
 -- from LeanFM/LLMGenerated/LeanFMImplementation.leanfm
   "selfhost.requirements.standing" => proof "LeanFM.RunCheck.Proofs.standing_laws";
 \end{lstlisting}
 
-\texttt{make selfhost-check} asks the kernel which axioms each named theorem rests on and writes the
-answer to \texttt{proofs.json}, which the server only reads. A theorem resting on \texttt{sorryAx} is
-failing, one resting on an axiom beyond Lean's three is conjectured, and one the file does not list
-is sorry. A requirement no protocol states is written \texttt{sorry} in the map; when a theorem
-answers it, it stands proved in Lean, naming the theorem.
-LeanFM proves its own promises this way: the laws of the four run values above; that the
-translation from words never reads MAY as SHALL, a forbidden response as anything but a guarantee,
-or a deadline as something CTL alone proves; that the path checks refuse every escaping path; that
-the checker's 14 operators are exact over every finite model (Chapter~\ref{ch:deciding}); and that
-\texttt{check\_ctl} answers proved, disproved or vacuous only from a model it built whole, and
-resource-limit otherwise, so a cut search never proves.
+LeanFM asks Lean's proof checker what each theorem rests on. One that rests on \texttt{sorry} is failing.
+One that rests on an \defn{axiom}, a statement taken as true without proof, is conjectured, unless it is
+one of Lean's own three. LeanFM proves several of its own promises this way: that its checker of CTL is
+exact on every finite model, that a search cut short never answers \emph{proved}, and that translating a
+sentence never turns MAY into SHALL.
 
-The rest comes from Lean's types. A function with no IO in its type cannot read a file, the clock
-or the network unless it takes one of Lean's ways out, \texttt{unsafe} code or a binding to code
-outside Lean. An implementation may give \texttt{pure "Name"} or \texttt{readonly "Name"} as
-evidence, and \texttt{make selfhost-check} walks everything the function reaches in the built
-program and fails on any way out, or, for read-only, on any write or process. Submitted logic never
-runs as code, and the MCP server writes nothing: both are shown this way.
+Lean's types show more. A function whose type does not mention IO cannot read a file, the clock or the
+network, except through a few ways around the type that Lean offers. So \texttt{pure "Name"} is evidence
+as well, and \texttt{readonly "Name"}, which allows reading and nothing else. LeanFM walks everything the
+built function can reach and fails on any way around. That is how it shows that logic sent to it is
+never run as code, and that its server writes nothing.
 
-A requirement an implementation does not name counts as sorry for it. The shop:
+\section{Calling an API in order}
 
-\ToolOutput{generated/req-orders-summary.tex}
+Many an API has an order in which it may be called: open before read, and close at the end. That order is
+a protocol between the caller and the API. A protocol that calls the API says that it keeps to it, as
+LeanFM's own does for MCP: \texttt{LeanFMMcp follows McpGrammar as Host Server}. LeanFM checks that the
+messages between those two roles always form a conversation the API allows, with no call left unanswered
+and nothing left open. A failure names the shortest run that breaks it.
 
-\section{LeanFM's own lists}
+\section{The gate}
 
-{\sloppy LeanFM is specified the same way, in \texttt{LeanFM/LLMGenerated}. Its requirements
-map ends \texttt{LeanFM.leanfm}, over its own MCP protocol. Its implementation is
-\texttt{LeanFMImplementation.leanfm}. The clauses of \texttt{SelfHosting.lean}, which are
-still prose, join its list as sorry entries:\par}
-
-\ToolOutput{generated/req-leanfm-summary.tex}
-
-The table lists each requirement of \texttt{LeanFM.leanfm} by its short name and its sentence,
-with a mark for each kind of evidence that passes: its CTL decided over the protocol, a recorded run
-that conforms, and a Lean proof or a walk of the built code. The last column is the standing its
-implementation gives it. A requirement shown as sorry in the kind column does not convert to CTL,
-and still stands proved when a Lean proof answers it.
-
-\input{generated/req-leanfm-table.tex}
-
-\section{Following an API's grammar}
-
-Share memory by communicating goes down to the order in which an API may be called. The API's grammar
-is a session type between its caller and the API, and a protocol that calls it says so:
-\texttt{LeanFMMcp follows McpGrammar as Host Server}.
-
-The gate checks that in every run of the caller's protocol, the messages between those two roles form
-a sequence the grammar allows, and that wherever the protocol may stop, the grammar may stop too, so
-no call is left unanswered and no handle open. It explores the product of the two state graphs, at
-most the product of their sizes, and a failure names the shortest run that breaks it. LeanFM's own host
-follows MCP's grammar: initialize first, then the tool list, then calls each answered, and bye last.
-The messages a followed grammar names are no longer gaps: the grammar says what may follow each.
-
-\section{The gate and the viewers}
-
-\texttt{make requirements-check} converts and decides every entry. A failing entry fails
-it; each sorry is a warning, and with \texttt{STRICT=1} an error. It checks LeanFM's
-specification directory and, with \texttt{--files}, any other files, such as this
-chapter's example.
-
-Possible should mean handled. For each protocol a formula speaks of, the gate also lists the
-messages the protocol allows that no requirement names. LeanFM's own protocol allows
-\texttt{Close}, the view ending its browsing, and until a requirement says what follows it, the
-gate says so. These are warnings, never failures: the person decides which
-possibilities need a requirement. The protocol already says what may follow each one, its transition
-rule, so the gate offers that as EARS with the entry to paste, proved: for \texttt{Close}, WHEN
-\texttt{Close} is sent THE SYSTEM SHALL send \texttt{Done} next. The person accepts or corrects it;
-nothing enters the map without them. For LeanFM's own file the gate says:
+\texttt{make requirements-check} decides every entry of every list. This is the \defn{gate}: a failing
+entry stops it, and a sorry only warns, or stops it too with \texttt{STRICT=1}. It also asks about what
+nobody mentioned. For each protocol it lists the messages that may happen and that no requirement names:
 
 \ToolOutput{generated/req-handled.tex}
 
-The session view lists both lists under \emph{spec}, \emph{files \& sections}. Each entry
-opens in the viewer of its kind: a protocol in the protocol explorer, a formula in the CTL
-view with its witness or counterexample path, and a sorry, a hint or a piece of evidence as
-text. A new kind of entry brings its transform and its viewer; until it has a transform it
-is a sorry.
+These are warnings, because a person decides which of them need a requirement. For each one the gate
+offers a sentence the protocol already proves, such as WHEN \texttt{Close} is sent THE SYSTEM SHALL send
+\texttt{Done} next. Nothing enters the list until the person accepts or corrects it.
+
+\section{LeanFM's own lists}
+
+LeanFM is specified the same way, in \texttt{LeanFM/LLMGenerated}. Most of its requirements are still
+prose, so they count as sorry:
+
+\ToolOutput{generated/req-leanfm-summary.tex}
+
+The table counts the rest by how each is written and what shows it: a formula decided over the protocol, a
+recorded run that conforms, or a Lean proof. An entry whose kind is sorry has no formula, and stands proved
+only where a Lean proof answers it. LeanFM's viewer lists every entry with its evidence.
+
+\input{generated/req-leanfm-table.tex}

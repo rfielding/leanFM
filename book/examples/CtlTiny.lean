@@ -1,4 +1,4 @@
-/-! CTL in a page of Lean (the book's Chapter 4): the quantifier is the reducer, `and` for ∀ and
+/-! CTL in a page of Lean (the book's chapter on CTL): the quantifier is the reducer, `and` for ∀ and
 `or` for ∃, over the finite list of next states; one recursive `until` under either reducer; and
 every other word defined from it. Plain Lean, no LeanFM: `lean book/examples/CtlTiny.lean`, which
 `make check` runs, so every `#guard` below stays true. The book prints the part between the markers.
@@ -42,6 +42,7 @@ def allNext   : Pred → Pred := nextR andR
 def someNext  : Pred → Pred := nextR orR
 def allUntil  (a b : Pred) : Pred := untilR andR a b
 def someUntil (a b : Pred) : Pred := untilR orR a b
+-- @book end
 
 def possibly   (p : Pred) : Pred := someUntil tt p
 def inevitably (p : Pred) : Pred := allUntil tt p
@@ -62,7 +63,6 @@ def someUnless (a b : Pred) : Pred := neg (allUntil (neg b) (fun s => !a s && !b
 /-- map/reduce over a list of claims: and (map f xs), or (map f xs). -/
 def allOf (f : α → Pred) (xs : List α) : Pred := fun s => andR (xs.map (f · s))
 def anyOf (f : α → Pred) (xs : List α) : Pred := fun s => orR (xs.map (f · s))
--- @book end
 
 def a : Pred := fun s => s == "s0" || s == "s1"
 def b : Pred := fun s => s == "s3"
