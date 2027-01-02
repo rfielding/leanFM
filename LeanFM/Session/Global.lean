@@ -35,9 +35,20 @@ token`), so the interaction diagram shows how ids pass into the task (selfhost.s
 def Global.boxName (name : String) (binds : List (String × String)) : String :=
   if binds.isEmpty then name else s!"{name} with {Global.showBinds binds}"
 
+/-- What marks the box around the body of `accept until M { ... }` (selfhost.session.accept-until). -/
+def Global.untilMark : String := "\u0001until "
+
+/-- The name of that box, and the group the parser reads the block's body as. -/
+def Global.untilName (label : String) : String := Global.untilMark ++ label
+
+/-- The message whose sending ends the sessions of the block a box marks, or none. -/
+def Global.untilOf? (n : String) : Option String :=
+  if n.startsWith Global.untilMark then some (n.drop Global.untilMark.length).toString else none
+
 /-- The box of `group Name { ... }` (selfhost.session.group): a bracket around statements no
 cause links, drawn as a group frame. Its name is marked so it is never taken for an include. -/
-def Global.groupName (name : String) : String := "group " ++ name
+def Global.groupName (name : String) : String :=
+  if (Global.untilOf? name).isSome then name else "group " ++ name
 
 /-- The group a box brackets, or none when the box is an include. -/
 def Global.groupOf? (n : String) : Option String :=
@@ -551,8 +562,10 @@ partial def projectFrom [DecidableEq R] [ToString R] (r : R) (started : Bool) (g
   | .join n bs k => do pure (.join n (← bs.mapM (projectFrom r started)) (← projectFrom r started k))
   | .loop n b => do pure (.loop n (← projectFrom r started b))
   | .var n => pure (.var n)
+  -- an included protocol the role has no part in, and which only ends by going on to what follows
+  -- (a continue out of it counts as a part), is nothing to it: it need not follow the loops in there
+  | .box _ b k => if involves r b then projectFrom r started (andThen b k) else projectFrom r started k
   -- every instance is a fresh session: nobody has taken part in it yet
-  | .box _ b k => projectFrom r started (andThen b k)
   | .sessions b k => do
     let k' ← projectFrom r started k
     if involves r b then pure (.sessions (← projectFrom r false b) k') else pure k'
@@ -605,9 +618,106 @@ def project [DecidableEq R] [ToString R] (r : R) (g : Global R) : Except String 
       else
         throw s!"{r} serves sessions that it cannot tell apart from their first message"
 
+/-! ### Accept blocks that end (selfhost.session.accept-until) -/
+
+/-- The messages that end the sessions of an accept block with this body, and the body without the marks. -/
+partial def peel : Global R → List String × Global R
+  | .box n b .done => match Global.untilOf? n with
+    | some l => let (ls, g) := peel b; (l :: ls, g)
+    | none => ([], .box n b .done)
+  | g => ([], g)
+
+/-- A body marked as ended by each of `ls` that does not mark it already. -/
+def untilEach (ls : List String) (b : Global R) : Global R :=
+  let own := (peel b).1
+  (ls.filter (!own.contains ·)).foldr (fun l g => .box (Global.untilName l) g .done) b
+
+/-- The first messages `a` and `b` may exchange from here, whatever other roles do first, and whether
+the protocol can end without one. -/
+partial def firstBetween [BEq R] (a b : R) : Global R → List (Interaction R) × Bool
+  | .done => ([], true)
+  | .var _ => ([], false)
+  | .msg i k => if (i.src == a && i.dst == b) || (i.src == b && i.dst == a) then ([i], false) else firstBetween a b k
+  | .act _ _ k | .sessions _ k => firstBetween a b k
+  | .choice bs k => after ((bs.map (firstBetween a b)).any (·.2)) bs k
+  | .par bs k => after ((bs.map (firstBetween a b)).all (·.2)) bs k
+  | .join n bs k => after (((bs.map (firstBetween a b)).filter (·.2)).length ≥ n) bs k
+  | .loop _ b' => firstBetween a b b'
+  | .box _ b' k => firstBetween a b (andThen b' k)
+where
+  after (ends : Bool) (bs : List (Global R)) (k : Global R) : List (Interaction R) × Bool :=
+    let firsts := bs.flatMap fun x => (firstBetween a b x).1
+    if ends then let (more, e) := firstBetween a b k; (firsts ++ more, e) else (firsts, false)
+
+/-- Every accept block of `g` at any depth, outermost first: the messages that end its sessions, its
+own and those of the blocks around it, its body, and the conversations around it, innermost first. -/
+partial def nests (g : Global R) (untils : List String := []) (around : List (Global R) := []) :
+    List (List String × Global R × List (Global R)) :=
+  (nestedSessions g).flatMap fun b =>
+    let (ls, inner) := peel b
+    let ls := (ls ++ untils).eraseDups
+    (ls, inner, g :: around) :: nests inner ls (g :: around)
+
+/-- The loops a protocol continues into without entering them. -/
+partial def continues : Global R → List String
+  | .var n => [n]
+  | .msg _ k | .act _ _ k | .sessions _ k => continues k
+  | .choice bs k | .par bs k | .join _ bs k => bs.flatMap continues ++ continues k
+  | .loop n b => (continues b).filter (· != n)
+  | .box _ b k => continues b ++ continues k
+  | .done => []
+
+/-- Whether `g` can reach an accept block `l` ends after it has sent `l`. -/
+partial def reachedAfter (l : String) (loops : List (String × Global R)) (after : List (Global R)) : Global R → Bool
+  | .msg i k => (i.label == l && reaches [] (k :: after)) || reachedAfter l loops after k
+  | .act _ _ k | .sessions _ k => reachedAfter l loops after k
+  | .choice bs k | .par bs k | .join _ bs k => bs.any (reachedAfter l loops (k :: after)) || reachedAfter l loops after k
+  | .loop n b => reachedAfter l ((n, b) :: loops) after b
+  | .box _ b k => reachedAfter l loops (k :: after) b || reachedAfter l loops after k
+  | .var _ | .done => false
+where
+  reaches (seen : List String) (gs : List (Global R)) : Bool :=
+    gs.any (fun g => (nestedSessions g).any fun b => (peel b).1.contains l) ||
+      match (gs.flatMap continues).find? (fun n => !seen.contains n) with
+      | some n => reaches (n :: seen) ((loops.lookup n).toList ++ gs)
+      | none => false
+
+/-- What is wrong with the ending messages of accept blocks: each must be one the conversation around
+the block sends, and its sender must be able to know that nothing is on its way to it. -/
+def untilIssues [DecidableEq R] [ToString R] (g : Global R) : List String :=
+  let (body, whole) := match g with | .sessions b _ => ((peel b).2, (peel b).1) | other => (other, [])
+  let msgs := fun (x : Global R) => (steps (withoutNested x)).filterMap fun | .msg i => some i | .act .. => none
+  let conversations := body :: (nests body).map (·.2.1)
+  whole.map (fun l => s!"accept until {l}: an accept block a protocol begins with is read as the whole protocol, so no conversation around it sends {l}; write the message that opens the conversation before the block") ++
+  conversations.flatMap fun conv => (nestedSessions conv).flatMap fun b =>
+    let (ls, inner) := peel b
+    ls.flatMap fun l =>
+      let here := s!"accept until {l}: "
+      let ends := (msgs conv).filter (·.label == l)
+      match ends with
+      | [] => if (labels (withoutNested conv)).contains l
+          then [here ++ s!"{l} is an event at one role; name a message, which says between whom the sessions end"]
+          else [here ++ s!"the conversation around the block never sends {l}"]
+      | m :: more =>
+        let bodies := inner :: (nests inner).map (·.2.1)
+        let all := bodies.flatMap fun x => (steps x).filterMap fun | .msg i => some i | .act .. => none
+        let pair := all.filter fun i => (i.src == m.src && i.dst == m.dst) || (i.src == m.dst && i.dst == m.src)
+        let begins := bodies.flatMap fun x => (firstBetween m.src m.dst x).1
+        -- a message from the other role that answers nothing, or that starts a session, may be on its way
+        let own := (pair.filter fun i => i.src != m.src && (i.cause.isNone || begins.any (·.label == i.label))).map (·.label) |>.eraseDups
+        (if more.any fun i => i.src != m.src || i.dst != m.dst then
+          [here ++ s!"{l} is not always sent from {m.src} to {m.dst}, so it does not say between whom the sessions end"] else []) ++
+        (if (conversations.filter fun x => (labels (withoutNested x)).contains l).length > 1 then
+          [here ++ s!"another conversation also sends {l}, so it does not say which one's sessions end"] else []) ++
+        (if pair.isEmpty then [here ++ s!"it ends nothing: {m.src} and {m.dst} exchange no message in the block"] else []) ++
+        (if own.isEmpty then [] else
+          [here ++ s!"{m.src} sends {l}, but {m.dst} may send it {" or ".intercalate own} unasked in the block, so {m.src} cannot know that none is on its way; let {m.dst} send the message that ends them, or name what {" and ".intercalate own} answers as its cause"]) ++
+        (if reachedAfter l [] [] conv then
+          [here ++ s!"the conversation can reach the block again after {l}, but its sessions have ended for good"] else [])
+
 /-- Every issue of the core rules, for the given roles. -/
 def issues [DecidableEq R] [ToString R] (g : Global R) (roles : List R) : List String :=
-  (choiceIssues g ++ causeIssues g ++
+  (choiceIssues g ++ causeIssues g ++ untilIssues g ++
     roles.filterMap (fun r => match (project r g : Except String (Local R)) with | .error e => some e | .ok _ => none)).eraseDups
 
 /-! ## Bridge to the durable artifact format -/

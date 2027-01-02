@@ -15,11 +15,11 @@ enough (Section~\ref{thm:walk}).
 \paragraph{Splitting.}\label{prop:refine} Otherwise LeanFM puts the two state machines side by side and
 splits both into groups at once, as in Section~\ref{def:rounds}. The candidate is faithful exactly when
 the two starts end in one group. LeanFM's answers call this \texttt{refinement}. A round is one pass
-over the steps, and there is one more round than the lookahead, which is at most 6 in the protocols
-LeanFM carries. So this is a few passes too. The worst case, a protocol with a long hidden counter, is
+over the steps, and there is one more round than the largest lookahead of the two. In the protocols of
+Table~\ref{tab:corpus} that is at most 6. So this is a few passes too. The worst case, a protocol with a long hidden counter, is
 quadratic (a faster algorithm exists~\citep{paige1987three}).
 
-\paragraph{When they differ.} LeanFM reports the shortest way to a point where the two allow different
+\paragraph{When they differ.} LeanFM reports a way to a point where the two allow different
 messages. Here is a copy of Images that never answers 404:
 
 \ToolOutput{generated/ctl-images-no404.tex}
@@ -59,8 +59,8 @@ a reference repeats it:
 
 \section{Beyond CTL}
 
-Three families of words say things CTL cannot. Each costs one more pass over the steps, so checking
-stays linear.
+Three families of words go beyond the CTL of Chapter~\ref{ch:checker}. Each costs a few more passes
+over the steps, so checking stays linear.
 
 \subsection{What a role can force}\label{sec:atl}
 
@@ -121,14 +121,15 @@ this.
 \centering
 \ToolOutput{generated/ctl-corpus.tex}
 \caption{Protocols in this repository: threads, states before merging (nodes), typestates, lookahead,
-rules, and the typestates they would have as one interleaved machine.}
+rules, and the typestates they would have as one interleaved machine, when its states are within LeanFM's
+limit of 20,000.}
 \label{tab:corpus}
 \end{table}
 
 Most have lookahead $0$: the last message says where the conversation is. Ride, BoundedRide and
-UserLookup are examples; BoundedRide counts its attempts to find a driver, and pays for it in
-lookahead. The OAuth sign-in is Chapter~\ref{ch:oauth-example}. Maqam plays music, and its protocol
-runs six threads in every audio period. GoServer serves the game of Go. Three of these taught us
+UserLookup are examples of ordering a ride and looking up a user; BoundedRide counts its attempts to find a
+driver, and pays for it with a lookahead of 6. The OAuth sign-in is Chapter~\ref{ch:oauth-example}. Maqam is a program that plays music, and its
+protocol runs six threads. GoServer serves the game of Go. Three of these taught us
 something.
 
 \paragraph{LeanFM.} LeanFM is built with LeanFM, and its own protocol, between an assistant, the server
@@ -138,8 +139,9 @@ rules checked one at a time agree.
 
 \paragraph{IslandUploads: put the hidden state in the message.} IslandUploads stores files on islands
 that keep accepting writes while cut off from each other, and copy them across when the link is back.
-Each of its protocols is small. Its model of the whole system is not: with \texttt{PullAtoB}, which
-writes now sit on island B depends on everything before, and a formula can recover that only by looking
+Each of its protocols is small. Its model of the whole system is not: once
+island B has pulled A's writes (the message \texttt{PullAtoB}), which ones now sit on B depends on everything
+before, and a formula can recover that only by looking
 ahead. We measured what each remedy buys:
 
 \begin{center}
@@ -160,4 +162,5 @@ rule becomes one line. \emph{A protocol whose messages carry their place in it i
 exactly.}
 
 \paragraph{GoServer.} Its lobby, its games and their seats run side by side, so the cost of playing it as
-one machine is the cost of remembering all of them at once. As threads it is a third of the size.
+one machine is the cost of remembering all of them at once. As one machine it passes LeanFM's limit of 20,000 states, and as threads it has
+\input{generated/ctl-goserver-threads.tex}.

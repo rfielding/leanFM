@@ -67,7 +67,8 @@ protocol McpCall (Client, Server) {
 }
 
 /- MCP's grammar as the host calls it (clause selfhost.session.api-grammar): initialize first and
-   answered, then the tool list, then calls each answered before the next, and bye last. LeanFMMcp
+   answered, then the tool list, then calls each answered before the next, and bye last. It speaks
+   of one view at a time: the calls of two open views may overlap, which the check does not ask about. LeanFMMcp
    follows it as Host and Server, which the requirements below check. -/
 protocol McpGrammar (Host, Server) {
   i: Initialize from Host to Server;

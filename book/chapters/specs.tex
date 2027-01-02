@@ -65,7 +65,8 @@ decides each criterion:
 
 \ToolOutput{generated/kiro-check-shop.tex}
 
-Criterion 1.1 was not planted. It asks for a quote after every order, and the shop may answer that the
+LeanFM names the form of each sentence in brackets: \emph{event-driven} for WHEN, \emph{unwanted behavior} for
+IF. Criterion 1.1 was not planted. It asks for a quote after every order, and the shop may answer that the
 item is sold out. Apart from a disproved criterion, a finding can be a name that is no message of the
 protocol, or a task ticked as done whose criteria are not proved. The messages that no criterion names
 are only listed, as a hint at what the spec does not say.
@@ -86,8 +87,8 @@ A disproved requirement raises a question the verdict does not answer: could the
 behaving differently, or does the rest of the world defeat it? Name the roles that are the system, and
 LeanFM treats the criteria as a game. Wherever the system sends, it may choose which of its messages it
 keeps. The other roles, the \defn{environment}, keep all of theirs. The criteria can be met together
-when some choice makes them all hold. When none does, the answer names a \defn{core}: a smallest set of
-criteria that no choice satisfies.
+when some choice makes them all hold. When none does, the answer names a \defn{core}: a set of
+criteria that no choice satisfies, from which none can be left out.
 
 Here the Shop is the system, and the spec asks it both to quote every order and to answer every order
 with sold out:

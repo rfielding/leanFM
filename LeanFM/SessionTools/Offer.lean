@@ -20,18 +20,11 @@ def followsIn (edges : List (String × String × String)) (terminals : List Stri
   ((edges.filter fun (src, _, _) => targets.contains src).map (·.2.2) |>.eraseDups,
    targets.any terminals.contains)
 
-/-- A draft's steps (source, target, message) and its terminals. -/
-def draftSteps (d : Json) : List (String × String × String) × List String :=
-  let str (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
-  let arr (k : String) : List Json := match d.getObjVal? k with | .ok (.arr a) => a.toList | _ => []
-  ((arr "transitions").map fun t => (str t "src", str t "dst", str t "message"), (arr "terminals").filterMap (·.getStr?.toOption))
-
-/-- What may follow each of `ls` in protocol `p`: from its draft when one is given (wholeDraft, whose
-steps are the state graph's), else from its state graph, built once. -/
-def followsAll (p : Protocol) (ls : List String) (draft : Option (Thunk (Except String (Json × Nat))) := none) : List (String × (List String × Bool)) :=
-  let steps : Option (List (String × String × String) × List String) := match draft with
-    | some t => (t.get.toOption).map (draftSteps ·.1)
-    | none => (p.global.stateGraph.toOption).map fun sg => (sg.edges.map fun (a, b, n) => (a, b, n.label), sg.terminals)
+/-- What may follow each of `ls` in its own thread of protocol `p`: read where each accept block's session
+is played in place, since anything may come between when it runs beside the rest. -/
+def followsAll (p : Protocol) (ls : List String) : List (String × (List String × Bool)) :=
+  let steps : Option (List (String × String × String) × List String) :=
+    (p.global.stateGraphInPlace.toOption).map fun sg => (sg.edges.map fun (a, b, n) => (a, b, n.label), sg.terminals)
   match steps with
   | some (es, ts) => ls.map fun l => (l, followsIn es ts l)
   | none => ls.map fun l => (l, ([], false))
@@ -60,7 +53,7 @@ batches. -/
 def offersOf (p : Protocol) (ls : List String) (draft : Option (Thunk (Except String (Json × Nat))) := none) : List (String × (List String × Bool) × Option (String × String)) :=
   -- every label the protocol has, its included protocols' too, so the reading drops none
   let labels := p.global.labels.eraseDups
-  let follows := followsAll p ls draft
+  let follows := followsAll p ls
   let candidates : List (String × List (String × String)) := follows.map fun (l, (next, mayStop)) =>
     if next.isEmpty || mayStop then (l, []) else
     let alts := " or ".intercalate (next.map fun m => s!"`{m}`")

@@ -11,7 +11,7 @@ a map from each requirement to what it means:
 
 \input{generated/req-orders-map.tex}
 
-An entry points at one of four things:
+An entry most often points at one of four things (Chapter~\ref{ch:reference} lists the rest):
 
 \begin{itemize}
 \item a protocol, such as \texttt{PlaceOrder}: the conversation is exactly this one, which is what its
@@ -40,14 +40,15 @@ is lost and no role crashes}. An
 entry may drop an assumption, as in \texttt{PlaceOrder satisfies (possibly (on Receipt)) allowing
 (crashed Bank)}. LeanFM then adds the steps in which the bank crashes, wherever it still has a part to
 play. After such a step the bank sends nothing, and a message sent to it is lost. In the same way,
-\texttt{allowing (lost Charge)} lets that one message get lost, which ends the conversation.
+\texttt{allowing (lost Charge)} lets that one message get lost, and the conversation waits for it
+forever.
 
 So ``every payment is answered'' is disproved once the bank may crash, by the run that ends
 \texttt{Charge -> crashed Bank}. What helps is a plan: a branch in which the shop stops waiting after a
 deadline, and tells the client that it does not know. No role controls a crash, so no strategy
 (Section~\ref{sec:atl}) may count on one. Where the larger model cannot be built, LeanFM answers only
-what carries over. Dropping an assumption only adds runs, so a witness stays a witness and a
-counterexample stays a counterexample. Anything else is sorry, with the reason.
+what carries over. Dropping an assumption only adds runs, so a path that reached what was asked still does, and a path that broke a claim by reaching something
+still breaks it. Anything else is sorry, with the reason.
 
 An assumption can also be made weaker instead of dropped. In this example two supervisors restart each
 other, which works as long as they are never both down. The list says so in an entry of its own, and the
@@ -88,8 +89,9 @@ ReleaseStock is the fix. The implementation's own list holds three kinds of entr
 
 \begin{description}
 \item[Evidence] for a requirement. \texttt{conform} checks a run's log against the requirement's
-protocol, \texttt{test} names a test, and \texttt{sorry} has nothing yet.
-\item[Claims of its own], about behaviour the client cannot see: here, that stock is reserved before a
+protocol, \texttt{test} names a test, which counts once a log of its run is given, and \texttt{sorry} has
+nothing yet.
+\item[Claims of its own,] about behaviour the client cannot see: here, that stock is reserved before a
 quote. With \texttt{refines}, every formula about PlaceOrder is decided again over ShopImpl. So an
 implementation may add messages, but may not break what was required.
 \item[Hints] for whoever writes the code, often an LLM. A hint claims nothing, so it never counts as
@@ -116,8 +118,7 @@ failing & it is disproved, or a run refutes it & fails \\
 \end{center}
 
 Here a run is a log that conforms to the requirement's protocol. Its roles need not be machines. They
-can be parts of one program, so a unit test is a run too. Each event names the process that wrote it, and
-LeanFM calls a log from one process a unit test and a log from several an integration test. The protocol
+can be parts of one program, so a unit test is a run too. Each event may name the process that wrote it, and LeanFM calls a log from one process a unit test and a log from several an integration test. The protocol
 and the log format are the same for every implementation, so one test judges them all.
 
 Tested and proved are two CTL claims. A test shows one run on which $p$ held throughout,
@@ -166,8 +167,8 @@ sentence never turns MAY into SHALL.
 Lean's types show more. A function whose type does not mention IO cannot read a file, the clock or the
 network, except through a few ways around the type that Lean offers. So \texttt{pure "Name"} is evidence
 as well, and \texttt{readonly "Name"}, which allows reading and nothing else. LeanFM walks everything the
-built function can reach and fails on any way around. That is how it shows that logic sent to it is
-never run as code, and that its server writes nothing.
+built function can reach and fails on any way around that is not declared. That is how it shows that logic
+sent to it is never run as code, and that its server writes nothing but its own numbering of the diagrams.
 
 \section{Calling an API in order}
 
@@ -175,19 +176,21 @@ Many an API has an order in which it may be called: open before read, and close 
 a protocol between the caller and the API. A protocol that calls the API says that it keeps to it, as
 LeanFM's own does for MCP: \texttt{LeanFMMcp follows McpGrammar as Host Server}. LeanFM checks that the
 messages between those two roles always form a conversation the API allows, with no call left unanswered
-and nothing left open. A failure names the shortest run that breaks it.
+and nothing left open. It follows one session at a time, and does not ask whether calls of two sessions may
+overlap. A failure names the shortest run that breaks it.
 
 \section{The gate}
 
 \texttt{make requirements-check} decides every entry of every list. This is the \defn{gate}: a failing
 entry stops it, and a sorry only warns, or stops it too with \texttt{STRICT=1}. It also asks about what
-nobody mentioned. For each protocol it lists the messages that may happen and that no requirement names:
+nobody mentioned. For each protocol with a formula in LeanFM's own lists and the shop's, it lists the
+messages that may happen and that no requirement names:
 
 \ToolOutput{generated/req-handled.tex}
 
-These are warnings, because a person decides which of them need a requirement. For each one the gate
-offers a sentence the protocol already proves, such as WHEN \texttt{Close} is sent THE SYSTEM SHALL send
-\texttt{Done} next. Nothing enters the list until the person accepts or corrects it.
+These are warnings, because a person decides which of them need a requirement. Where it can, the gate
+offers a sentence the protocol already proves, such as WHEN \texttt{ReadPage} is sent THE SYSTEM SHALL send
+\texttt{Items} next. Nothing enters the list until the person accepts or corrects it.
 
 \section{LeanFM's own lists}
 

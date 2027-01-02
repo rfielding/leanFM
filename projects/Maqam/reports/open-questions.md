@@ -23,7 +23,7 @@ Each line is a requirement that does not convert to CTL yet: the next conversati
 
 ## Possible, and named by no scenario: what must follow each?
 
-- `Position` The protocol lets Shown follow it. Offered, proved over MaqamLive: WHEN `Position` is sent THE SYSTEM SHALL send `Shown` next (stronglyImplies (on Position) (allNext (on Shown)))
+- `Position` The protocol lets Phrase or Shown follow it.
 - `ReadOrWrite` The protocol lets Done or Failed follow it. Offered, proved over MaqamLive: WHEN `ReadOrWrite` is sent THE SYSTEM SHALL send `Done` or `Failed` next (stronglyImplies (on ReadOrWrite) (allNext (or (on Done) (on Failed))))
 - `Failed` The protocol lets LoadFailed follow it. Offered, proved over MaqamLive: WHEN `Failed` is sent THE SYSTEM SHALL send `LoadFailed` next (stronglyImplies (on Failed) (allNext (on LoadFailed)))
 - `Render` The protocol lets Encode follow it. Offered, proved over MaqamLive: WHEN `Render` is sent THE SYSTEM SHALL send `Encode` next (stronglyImplies (on Render) (allNext (on Encode)))

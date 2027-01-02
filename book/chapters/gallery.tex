@@ -1,6 +1,6 @@
 \chapter{Gallery}\label{ch:gallery}
 
-This chapter shows every kind of picture LeanFM draws, each beside its source and the call that draws it. They
+This chapter shows the main kinds of picture LeanFM draws, each beside its source and the call that draws it. They
 are drawn from LeanFM's own specification, or from recordings of LeanFM at work, and none is drawn by hand.
 Each section stands alone, so skip to the picture you need.
 
@@ -25,8 +25,8 @@ message that its \texttt{cause} names.
 
 \subsection{The state machine}
 
-The same file gives each role's state machine. Each box is named by what just happened, and the role may stop
-in the box with the heavy border.
+The same file gives each role's state machine. Each box is named by what just happened, and in this drawing the role
+may stop in the box with the heavy border.
 
 \ToolOutput{generated/gallery-machine-call.tex}
 
@@ -52,7 +52,7 @@ only one path, so every probability here is 1.
 \section{Charts from a run}
 
 \texttt{reduce\_run} computes charts from a recorded run (Section~\ref{sec:reduce}). The run here is a
-conversation between LeanFM's viewer and its server. One program draws all six kinds of chart:
+conversation between LeanFM's viewer and its server. One program draws six kinds of chart, and Section~\ref{sec:usl} shows a seventh:
 
 \ToolOutput{generated/gallery-program.tex}
 
@@ -134,8 +134,8 @@ In the program, \texttt{(inFlight e)} is how many calls were open when \texttt{e
 \caption{\texttt{usl}: throughput by calls at once, with the fitted curve.}
 \end{figure}
 
-The fit is \input{generated/gallery-usl-fit.tex}. A peak beyond the data is a guess, and the chart says so. The
-clients saw less:
+The fit is \input{generated/gallery-usl-fit.tex}. A peak beyond the data is a guess, and the chart says so. From 8 clients on, they
+saw less:
 
 \input{generated/load-run-clients.tex}
 

@@ -18,24 +18,29 @@ def find (j : Json) (id : String) : Json := ((props j).find? (str · "id" == id)
 -- LeanFM's own protocol as View: every global state followed, each satisfies entry over LeanFMMcp listed
 def leanfm : String := include_str "../../LeanFM/LLMGenerated/LeanFM.leanfm"
 def view : Json := tsOf leanfm 0 "View"
-#guard str (view.getObjValD "walk") "reading" |>.startsWith "LeanFMMcp's 107 global states walked with View's typestate: 107 followed."
-#guard (props view).size == 9
--- the reading says why a rule about what comes first may not hold from later states
-#guard str (view.getObjValD "walk") "reading" |>.endsWith "can hold at the first state yet not from later ones"
--- the session can always end: proved, and it holds from every state View rests in, drawn as holds
-#guard (find view "The session can always end").getObjValD "verdict" == Json.bool true
-#guard str (find view "The session can always end") "reading" == "The session can always end: holds from 6 of the 6 states View rests in"
-#guard (str (find view "The session can always end") "svg").contains "· holds<"
--- a feature written with leadsTo needs its trigger still possible: once View has closed, it no longer holds
-#guard str (find view "Every page the view asks for is shown or refused") "reading" |>.endsWith "holds from 4 of the 6 states View rests in"
 -- every drawing keeps the plain drawing's layout: the start box at one place
 def startAt (svg : String) : String :=
   ((((svg.splitOn ">start").headD "").splitOn "<rect x=\"").getLastD "").splitOn "\"" |>.headD ""
-#guard startAt (str view "svg") == startAt (str (find view "The session can always end") "svg")
+-- (one evaluation of the view for every check of it: its verdicts take the protocol's whole model)
+def viewChecks (view : Json) : List (String × Bool) :=
+  let walk := str (view.getObjValD "walk") "reading"
+  let canEnd := find view "The session can always end"
+  [ ("every state is followed", walk.startsWith "LeanFMMcp's 107 global states walked with View's typestate: 107 followed; each accept block's session is played once")
+  , ("every entry is listed", (props view).size == 9)
+    -- the reading says why a rule about what comes first may not hold from later states
+  , ("the reading says what a mark means", walk.endsWith "can hold at the first state yet not from later ones")
+    -- the session can always end: proved, and it holds from every state View rests in, drawn as holds
+  , ("can end is proved", canEnd.getObjValD "verdict" == Json.bool true)
+  , ("can end holds everywhere", str canEnd "reading" == "The session can always end: holds from 6 of the 6 states View rests in")
+  , ("can end is drawn", (str canEnd "svg").contains "· holds<")
+    -- a feature written with leadsTo needs its trigger still possible: once View has closed, it no longer holds
+  , ("a page is shown or refused", (str (find view "Every page the view asks for is shown or refused") "reading").endsWith "holds from 4 of the 6 states View rests in")
+  , ("one layout", startAt (str view "svg") == startAt (str canEnd "svg"))
+  , ("no entry over another protocol", (props view).all fun p => !(str p "id").startsWith "A launched server") ]
+#guard (viewChecks view).filter (!·.2) |>.isEmpty
 
 -- negative: a part that is not a whole protocol offers no properties; an entry over another protocol is not listed
 #guard props (tsOf leanfm 1 "Host") == #[] && (tsOf leanfm 1 "Host").getObjValD "walk" == Json.null
-#guard (props view).all fun p => !(str p "id").startsWith "A launched server"
 
 -- an included protocol's part: its own entries, read on the part as the file includes it; the
 -- includer's are not listed there, nor a choice's inside it

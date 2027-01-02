@@ -25,6 +25,7 @@ FORMULA is an s-expression, such as "(always (implies (on Ask) (inevitably (on A
 Atoms: (on M), the message M has just been delivered; stop, the session may stop here; start, no
 message yet; (state M) and (state M stop); violated, the step just taken was marked breach.
 """
+import functools
 import json
 import os
 import sys
@@ -34,6 +35,7 @@ sys.setrecursionlimit(20000)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, "session_ctl_cases.json")
+UNTIL = "\u0001until "  # marks the body of an accept block that a message ends
 MAX_STATES = 20000
 
 
@@ -271,6 +273,9 @@ def read_stmt(r):
     if w in ("parallel", "par") and r.is_sym("{", 1):
         r.take()
         return ("par", read_branches(r, "and"))
+    if w == "accept" and r.is_word("until", 1):
+        r.take(); r.take()
+        return ("sessions", [("group", UNTIL + r.ident("the message that ends the sessions"), read_block(r))])
     if w == "accept" and r.is_word("by", 1):
         r.take(); r.take(); r.ident("a session key")
         return ("sessions", read_block(r))
@@ -488,7 +493,7 @@ def unroll(body):
 
 
 # ---------------------------------------------------------------------------------------------
-# Global types (LeanFM.Session.Global), as immutable tuples
+# Global types (LeanFM.Session.Global), as immutable tuples; UNTIL marks the body of accept until M
 # ---------------------------------------------------------------------------------------------
 #   ("done",)   ("msg", (id, label, src, dst, cause), breach, k)   ("act", role, label, k)
 #   ("choice", (branches), k)   ("par", (branches), k)   ("join", n, (branches), k)
@@ -496,6 +501,69 @@ def unroll(body):
 
 DONE = ("done",)
 REENTRY = "\u0001reentry"
+
+
+def peel(b):
+    """The messages that end the sessions of an accept block with this body, and the body unmarked."""
+    ls = ()
+    while b[0] == "box" and b[3] == DONE and b[1].startswith(UNTIL):
+        ls, b = ls + (b[1][len(UNTIL):],), b[2]
+    return ls, b
+
+
+def until_each(ls, b):
+    """A body marked as ended by each of ls that does not mark it already."""
+    own = peel(b)[0]
+    for l in reversed([x for x in ls if x not in own]):
+        b = ("box", UNTIL + l, b, DONE)
+    return b
+
+
+def until_labels(g):
+    """Every message that ends the sessions of some accept block of g."""
+    k = g[0]
+    if k in ("done", "var"):
+        return set()
+    if k in ("msg", "act"):
+        return until_labels(g[3])
+    if k == "loop":
+        return until_labels(g[2])
+    if k == "sessions":
+        return until_labels(g[1]) | until_labels(g[2])
+    if k == "box":
+        here = {g[1][len(UNTIL):]} if g[1].startswith(UNTIL) else set()
+        return here | until_labels(g[2]) | until_labels(g[3])
+    bs, rest = (g[2], g[3]) if k == "join" else (g[1], g[2])
+    return set().union(*[until_labels(b) for b in bs], until_labels(rest))
+
+
+def first_between(a, b, g):
+    """The first messages a and b may exchange from here, each (sender, whether it names a cause), and
+    whether the protocol can end without one (Global.firstBetween)."""
+    k = g[0]
+    if k == "done":
+        return [], True
+    if k == "var":
+        return [], False
+    if k == "msg":
+        _, _, src, dst, cause = g[1]
+        return ([(src, cause is not None)], False) if {src, dst} == {a, b} and src != dst else first_between(a, b, g[3])
+    if k == "act":
+        return first_between(a, b, g[3])
+    if k == "sessions":
+        return first_between(a, b, g[2])
+    if k == "loop":
+        return first_between(a, b, g[2])
+    if k == "box":
+        return first_between(a, b, and_then(g[2], g[3]))
+    bs, rest = (g[2], g[3]) if k == "join" else (g[1], g[2])
+    each = [first_between(a, b, x) for x in bs]
+    done = sum(1 for _, e in each if e)
+    firsts = [x for f, _ in each for x in f]
+    if done >= {"choice": 1, "par": len(bs)}.get(k, g[1]):
+        more, e = first_between(a, b, rest)
+        return firsts + more, e
+    return firsts, False
 
 
 def and_then(f, g):
@@ -582,7 +650,7 @@ def build(protos, main_index):
         if k == "sessions":
             return ("sessions", go(s[1], rename, loops, inside, path), nxt())
         if k == "group":
-            return ("box", "group " + s[1], go(s[2], rename, loops, inside, path), nxt())
+            return ("box", s[1] if s[1].startswith(UNTIL) else "group " + s[1], go(s[2], rename, loops, inside, path), nxt())
         if k == "incl":
             d = latest(s[1])
             if d is None:
@@ -664,7 +732,14 @@ def lookup(bind, x):
     return None
 
 
-def next_of(bind, g, fuel=32):
+def come_round(g, inside):
+    """Whether the box g is a continue back to a loop entered with no event since: `inside` holds the
+    labels of those. Only a continue carries the re-entry mark, so an inner loop of the same label,
+    which carries none, is entered as the new loop it is."""
+    return g[1] == REENTRY and g[2][0] == "loop" and g[2][1] in inside
+
+
+def next_of(bind, g, fuel=32, inside=()):
     """The steps allowed next: (label, src, dst, is_act, cause event, breach)."""
     k = g[0]
     if k == "msg":
@@ -673,31 +748,54 @@ def next_of(bind, g, fuel=32):
     if k == "act":
         return [(g[2], g[1], g[1], True, None, False)]
     if k == "choice":
-        out = [s for b in g[1] for s in next_of(bind, b, fuel)]
-        return out + (next_of(bind, g[2], fuel) if any(nullable(b) for b in g[1]) else [])
+        out = [s for b in g[1] for s in next_of(bind, b, fuel, inside)]
+        return out + (next_of(bind, g[2], fuel, inside) if any(nullable(b) for b in g[1]) else [])
     if k == "par":
-        out = [s for b in g[1] for s in next_of(bind, b, fuel)]
-        return out + (next_of(bind, g[2], fuel) if all(nullable(b) for b in g[1]) else [])
+        out = [s for b in g[1] for s in next_of(bind, b, fuel, inside)]
+        return out + (next_of(bind, g[2], fuel, inside) if all(nullable(b) for b in g[1]) else [])
     if k == "join":
-        out = [s for b in g[2] for s in next_of(bind, b, fuel)]
+        out = [s for b in g[2] for s in next_of(bind, b, fuel, inside)]
         done = sum(1 for b in g[2] if nullable(b)) >= g[1]
-        return out + (next_of(bind, g[3], fuel) if done else [])
+        return out + (next_of(bind, g[3], fuel, inside) if done else [])
     if k == "loop":
-        return [] if fuel == 0 else next_of(bind, subst(g[1], g, g[2]), fuel - 1)
+        if fuel == 0:
+            return []
+        return next_of(bind, subst(g[1], g, g[2]), fuel - 1, inside + (g[1],))
     if k == "sessions":
-        return next_of(bind, g[2], fuel)
+        return next_of(bind, g[2], fuel, inside)
+    if k == "box" and come_round(g, inside):
+        return []  # it offers nothing it did not offer when it was entered
     if k == "box":
         return next_of(bind, and_then(g[2], g[3]), fuel)
     return []
 
 
-def step(e, g, bind, fuel=64):
-    """The states (residual, bindings) after the event e = (label, src, dst, is_act, cause, id)."""
+def passed(g):
+    """The accept blocks passed when g ends here without another event."""
+    k = g[0]
+    if k == "sessions":
+        return (g[1],) + passed(g[2])
+    if k == "choice":
+        return tuple(x for b in g[1] if nullable(b) for x in passed(b)) + passed(g[2])
+    if k == "par":
+        return tuple(x for b in g[1] for x in passed(b)) + passed(g[2])
+    if k == "join":
+        return tuple(x for b in g[2] if nullable(b) for x in passed(b)) + passed(g[3])
+    if k == "loop":
+        return passed(g[2])
+    if k == "box":
+        return passed(g[2]) + passed(g[3])
+    return ()
+
+
+def step(e, g, bind, fuel=64, inside=(), opened=()):
+    """The states (residual, bindings, accept blocks passed on the way) after the event
+    e = (label, src, dst, is_act, cause, id)."""
     label, src, dst, is_act, cause, eid = e
     k = g[0]
 
-    def go(h):
-        return step(e, h, bind, fuel)
+    def go(h, more=()):
+        return step(e, h, bind, fuel, inside, opened + tuple(more))
     if k in ("done", "var"):
         return []
     if k == "msg":
@@ -705,53 +803,212 @@ def step(e, g, bind, fuel=64):
         ok = c is None or (lookup(bind, c) is not None and cause == lookup(bind, c))
         if not is_act and l == label and s == src and d == dst and ok:
             nb = (((mid, eid),) + tuple(p for p in bind if p[0] != mid)) if mid else bind
-            return [(g[3], nb)]
+            return [(g[3], nb, opened)]
         return []
     if k == "act":
-        return [(g[3], bind)] if is_act and g[2] == label and g[1] == src else []
+        return [(g[3], bind, opened)] if is_act and g[2] == label and g[1] == src else []
     if k == "choice":
         return [r for b in g[1] for r in go(and_then(b, g[2]))]
     if k == "par":
         bs = g[1]
-        moves = [(("par", bs[:i] + (r,) + bs[i + 1:], g[2]), nb)
-                 for i in range(len(bs)) for (r, nb) in go(bs[i])]
-        return moves + (go(g[2]) if all(nullable(b) for b in bs) else [])
+        moves = [(("par", bs[:i] + (r,) + bs[i + 1:], g[2]), nb, op)
+                 for i in range(len(bs)) for (r, nb, op) in go(bs[i])]
+        done = all(nullable(b) for b in bs)
+        return moves + (go(g[2], [x for b in bs for x in passed(b)]) if done else [])
     if k == "join":
         n, bs, kk = g[1], g[2], g[3]
-        moves = [(("join", n, bs[:i] + (r,) + bs[i + 1:], kk), nb)
-                 for i in range(len(bs)) for (r, nb) in go(bs[i])]
+        moves = [(("join", n, bs[:i] + (r,) + bs[i + 1:], kk), nb, op)
+                 for i in range(len(bs)) for (r, nb, op) in go(bs[i])]
         # once n branches are done, what follows runs beside the branches still going
-        fired = []
-        if sum(1 for b in bs if nullable(b)) >= n:
-            fired = go(("par", (kk,) + tuple(b for b in bs if not nullable(b)), DONE))
-        return moves + fired
+        ended = [b for b in bs if nullable(b)]
+        if len(ended) < n:
+            return moves
+        rest = ("par", (kk,) + tuple(b for b in bs if not nullable(b)), DONE)
+        return moves + go(rest, [x for b in ended for x in passed(b)])
     if k == "loop":
-        return [] if fuel == 0 else step(e, subst(g[1], g, g[2]), bind, fuel - 1)
+        if fuel == 0:
+            return []
+        return step(e, subst(g[1], g, g[2]), bind, fuel - 1, inside + (g[1],), opened)
     if k == "sessions":
-        return go(g[2])
+        return go(g[2], [g[1]])
+    if k == "box" and come_round(g, inside):
+        return []  # it offers nothing it did not offer when it was entered
     if k == "box":
         return go(and_then(g[2], g[3]))
     raise AssertionError(k)
 
 
-def inline_nested(g):
-    """Nested accept blocks played once, in place."""
+def startable(g, fuel=32, inside=()):
+    """The accept blocks a session can start here with no event of its own: (body, what is left of g)."""
+    k = g[0]
+
+    def go(h):
+        return startable(h, fuel, inside)
+    if k == "sessions":
+        return [(g[1], g[2])] + [(c, ("sessions", g[1], r)) for c, r in go(g[2])]
+    if k == "choice":
+        return [x for b in g[1] for x in go(and_then(b, g[2]))]
+    if k == "par":
+        bs = g[1]
+        out = [(c, ("par", bs[:i] + (r,) + bs[i + 1:], g[2])) for i in range(len(bs)) for c, r in go(bs[i])]
+        return out + (go(g[2]) if all(nullable(b) for b in bs) else [])
+    if k == "join":
+        n, bs, kk = g[1], g[2], g[3]
+        out = [(c, ("join", n, bs[:i] + (r,) + bs[i + 1:], kk)) for i in range(len(bs)) for c, r in go(bs[i])]
+        if sum(1 for b in bs if nullable(b)) >= n:
+            out += go(("par", (kk,) + tuple(b for b in bs if not nullable(b)), DONE))
+        return out
+    if k == "loop":
+        if fuel == 0:
+            return []
+        return startable(subst(g[1], g, g[2]), fuel - 1, inside + (g[1],))
+    if k == "box" and come_round(g, inside):
+        return []  # it offers nothing it did not offer when it was entered
+    if k == "box":
+        return go(and_then(g[2], g[3]))
+    return []
+
+
+def causes_in(g):
+    """The ids the messages of g name as their causes."""
     k = g[0]
     if k == "msg":
-        return ("msg", g[1], g[2], inline_nested(g[3]))
+        return ({g[1][4]} if g[1][4] else set()) | causes_in(g[3])
     if k == "act":
-        return ("act", g[1], g[2], inline_nested(g[3]))
+        return causes_in(g[3])
     if k in ("choice", "par"):
-        return (k, tuple(inline_nested(b) for b in g[1]), inline_nested(g[2]))
+        return set().union(*[causes_in(b) for b in g[1]], causes_in(g[2]))
     if k == "join":
-        return (k, g[1], tuple(inline_nested(b) for b in g[2]), inline_nested(g[3]))
+        return set().union(*[causes_in(b) for b in g[2]], causes_in(g[3]))
     if k == "loop":
-        return ("loop", g[1], inline_nested(g[2]))
+        return causes_in(g[2])
     if k == "sessions":
-        return and_then(inline_nested(g[1]), inline_nested(g[2]))
+        return causes_in(g[1]) | causes_in(g[2])
     if k == "box":
-        return ("box", g[1], inline_nested(g[2]), inline_nested(g[3]))
-    return g
+        return causes_in(g[2]) | causes_in(g[3])
+    return set()
+
+
+class World:
+    """A conversation with its accept blocks' sessions (LeanFM.Session.Conform.World): its own state,
+    the sessions running beside it, the blocks passed but not started, and the blocks started. Nothing
+    waits for a session, none has to start, and each block's runs at most once. Blocks are known by
+    their bodies' names."""
+
+    def __init__(self, main, kids=None, waiting=None, used=frozenset(), enders=frozenset(), ended=()):
+        self.main, self.kids, self.waiting, self.used = main, kids or {}, waiting or {}, used
+        # the labels that end some block's sessions, and those sent so far: (label, its two roles)
+        self.enders, self.ended = enders, ended
+
+    def made(self, **change):
+        now = {"main": self.main, "kids": self.kids, "waiting": self.waiting, "used": self.used,
+               "enders": self.enders, "ended": self.ended}
+        return World(**{**now, **change})
+
+    def over(self, untils):
+        return any(l in untils for l, _ in self.ended)
+
+    def allowed(self, untils, s):
+        """No message passes between the two roles a session has ended for."""
+        return s[3] or not any(l in untils and {s[1], s[2]} == pair for l, pair in self.ended)
+
+    def ready(self, s):
+        """A message that ends sessions waits until its sender is owed no answer in any of them."""
+        if s[3] or s[0] not in self.enders:
+            return True
+        for st in self.kids.values():
+            if s[0] in untils_of(st):
+                firsts, ends = first_between(s[1], s[2], st[0])
+                if not ends and any(src == s[2] and caused for src, caused in firsts):
+                    return False
+        return True
+
+    def moves(self, st):
+        return any(self.allowed(untils_of(st), s) for s in next_of(st[1], st[0])) or \
+            (not self.over(untils_of(st)) and bool(startable(st[0])))
+
+    def finish(self, s):
+        """After a step that ends sessions: those with no step left, and the blocks waiting, are dropped."""
+        if s[3] or s[0] not in self.enders or self.over((s[0],)):
+            return self
+        w = self.made(ended=tuple(sorted(self.ended + ((s[0], frozenset((s[1], s[2]))),), key=lambda x: x[0])))
+        return w.made(waiting={n: v for n, v in w.waiting.items() if not w.over(peel(v[0])[0])},
+                      kids={n: st for n, st in w.kids.items() if not w.over(untils_of(st)) or w.moves(st)})
+
+    def with_main(self, st):
+        return self.made(main=st)
+
+    def opening(self, blocks, bind, untils=()):
+        waiting = dict(self.waiting)
+        for b in blocks:
+            b = until_each(untils, b)
+            n = state_key(b)
+            if n not in self.used and n not in waiting and not self.over(peel(b)[0]):
+                cs = causes_in(b)
+                waiting[n] = (b, tuple(x for x in bind if x[0] in cs))
+        return self.made(waiting=waiting)
+
+    def settle(self, st):
+        """A loop that only serves sessions never leaves its place: its blocks are waiting already."""
+        here = state_key(st[0])
+        return self.opening([b for b, rest in startable(st[0]) if state_key(rest) == here], st[1], untils_of(st))
+
+    def begun(self, n):
+        return self.made(waiting={m: v for m, v in self.waiting.items() if m != n}, used=self.used | {n})
+
+    def with_kid(self, n, st):
+        kids = {m: v for m, v in self.kids.items() if m != n}
+        if not ((nullable(st[0]) or self.over(untils_of(st))) and not self.moves(st)):
+            kids[n] = st
+        return self.made(kids=kids)
+
+    def key(self):
+        def name(st):
+            return (state_key(st[0]), frozenset(a for a, _ in st[1]))
+        return (name(self.main), frozenset((n, name(st)) for n, st in self.kids.items()),
+                frozenset((n, frozenset(a for a, _ in v[1])) for n, v in self.waiting.items()), self.used,
+                frozenset(l for l, _ in self.ended))
+
+    def may_stop(self):
+        return nullable(self.main[0]) and all(nullable(st[0]) for st in self.kids.values())
+
+    def steps(self, eid, st, put):
+        """Every step of the conversation or session at st; put writes it back into a world."""
+        g, bind, untils = st[0], st[1], untils_of(st)
+        out, keys = [], set()
+        for s in next_of(bind, g):
+            if s[:5] in keys or not (self.allowed(untils, s) and self.ready(s)):
+                continue
+            keys.add(s[:5])
+            for g2, b2, opened in step((s[0], s[1], s[2], s[3], s[4], eid), g, bind):
+                now = (g2, b2, untils)
+                out.append((s, put(self, now).finish(s).opening(opened, b2, untils).settle(now)))
+        for b, rest in startable(g):
+            b = until_each(untils, b)
+            n = state_key(b)
+            if n not in self.used and n not in self.waiting and not self.over(peel(b)[0]):
+                kid = self.opening([b], bind).waiting[n]
+                out += put(self, (rest, bind, untils)).begun(n).steps(eid, fresh(kid), lambda w, x, n=n: w.with_kid(n, x))
+        return out
+
+    def next(self, eid):
+        out = self.steps(eid, self.main, World.with_main)
+        for n, st in self.kids.items():
+            out += self.steps(eid, st, lambda w, x, n=n: w.with_kid(n, x))
+        for n, kid in self.waiting.items():
+            out += self.begun(n).steps(eid, fresh(kid), lambda w, x, n=n: w.with_kid(n, x))
+        return out
+
+
+def untils_of(st):
+    """The messages that end a session: a state is (residual, bindings, those messages)."""
+    return st[2] if len(st) > 2 else ()
+
+
+def fresh(kid):
+    """A session of a waiting block, at its start."""
+    untils, g = peel(kid[0])
+    return (g, kid[1], untils)
 
 
 def state_key(g):
@@ -781,40 +1038,30 @@ def state_key(g):
 
 
 def state_graph(g, max_states=MAX_STATES):
-    """One session as a state graph: states s0, s1, ... in order of discovery, the states where the
-    session may stop, and each step (src, dst, (label, src role, dst role, is_act, cause, breach))."""
+    """One conversation as a state graph, its accept blocks' sessions beside it: states s0, s1, ...
+    in order of discovery, the states where it may stop, and each step (src, dst, (label, src role, dst role, is_act, cause, breach))."""
     body = g[1] if g[0] == "sessions" else g
-    body = inline_nested(body)
-    start = (body, ())
-    names = {(state_key(body), frozenset()): 0}
-    queue, head, fresh = [start], 0, 0
+    first = World((body, ()), enders=frozenset(until_labels(body))).settle((body, ()))
+    names = {first.key(): 0}
+    queue, head = [first], 0
     edges, seen, terminals = [], set(), []
     while head < len(queue):
-        gg, bind = queue[head]
-        src = head
+        world, src = queue[head], head
         head += 1
-        if nullable(gg):
+        if world.may_stop():
             terminals.append(src)
-        steps_here, keys = [], set()
-        for s in next_of(bind, gg):
-            if s[:5] not in keys:
-                keys.add(s[:5])
-                steps_here.append(s)
-        for s in steps_here:
-            fresh += 1
-            e = (s[0], s[1], s[2], s[3], s[4], f"g{fresh}")
-            for (g2, b2) in step(e, gg, bind):
-                key = (state_key(g2), frozenset(a for a, _ in b2))
-                if key not in names:
-                    if len(names) >= max_states:
-                        raise Refused(f"more than {max_states} protocol states; the property was not checked")
-                    names[key] = len(names)
-                    queue.append((g2, b2))
-                dst = names[key]
-                ek = (src, dst) + s[:5]
-                if ek not in seen:
-                    seen.add(ek)
-                    edges.append((src, dst, s))
+        for s, after in world.next(f"g{head}"):
+            key = after.key()
+            if key not in names:
+                if len(names) >= max_states:
+                    raise Refused(f"more than {max_states} protocol states; the property was not checked")
+                names[key] = len(names)
+                queue.append(after)
+            dst = names[key]
+            ek = (src, dst) + s[:5]
+            if ek not in seen:
+                seen.add(ek)
+                edges.append((src, dst, s))
     return {"states": len(names), "terminals": terminals, "edges": edges}
 
 
@@ -838,9 +1085,10 @@ class Model:
             state = self.nodes[i][0]
             outs = by_src.get(state, [])
             nxt, labs = [], []
-            if state in terminals or not outs:
+            stop = state in terminals or not outs
+            if stop:
                 nxt, labs = [i], [None]  # stutters on itself, keeping the message that reached it
-            else:
+            if outs:  # where it may stop, stopping is one of the steps, beside the others
                 for dst, s in outs:
                     node = (dst, s[0], bool(s[5]))
                     if node not in index:
@@ -849,7 +1097,7 @@ class Model:
                         index[node] = len(self.nodes)
                         self.nodes.append(node)
                     j = index[node]
-                    if j not in nxt:
+                    if j not in (nxt[1:] if stop else nxt):
                         nxt.append(j)
                         labs.append(s[0])
             self.succ.append(nxt)
@@ -860,6 +1108,12 @@ class Model:
 
     def size(self):
         return len(self.nodes)
+
+
+@functools.lru_cache(maxsize=8)
+def model_of(g):
+    """The checker model of a protocol, built once for the questions asked of it in a row."""
+    return Model(state_graph(g))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1371,7 +1625,7 @@ def compile_rules(m):
 
 def compile_protocol(text, protocol_name=None):
     name, g = protocol_of(text, protocol_name)
-    m = Model(state_graph(g))
+    m = model_of(g)
     rules = compile_rules(m)
     for r in rules:
         if 0 not in sat(m, core(r["formula"])):
@@ -1493,23 +1747,60 @@ def owner(name, g, f):
     ls = on_labels(f)
     if not ls:
         return None
-    holders = [t for t in ts if any(l in own_labels(t[1]) for l in ls)]
+    ends = {t[0]: ended_by(t) for t in ts}
+    writes = {t[0]: own_labels(t[1]) | set(ends[t[0]]) for t in ts}
+    holders = [t for t in ts if any(l in writes[t[0]] for l in ls)]
     if len(holders) != 1:
         return None
     t = holders[0]
-    if not all(l in own_labels(t[1]) for l in ls):
+    if not all(l in writes[t[0]] for l in ls):
         return None
     for body, label in t[2]:
-        if 0 not in sat(Model(state_graph(body)), core(("EF", ("on", label)))):
+        if 0 not in sat(model_of(body), core(("EF", ("on", label)))):
             return None
+    if ends[t[0]]:
+        # a session a message can end is never decided as if none could (Threads.deciding)
+        return (t[0], cut(g, ends[t[0]], t[1]), t[2])
     return t
+
+
+def ended_by(t):
+    """The messages that end a thread's session: its own block's and those of the blocks around it."""
+    return tuple(dict.fromkeys(peel(t[1])[0] + tuple(l for b, _ in t[2] for l in peel(b)[0])))
+
+
+def cut(g, ls, body):
+    """A session beside any number of the messages that can end it (Threads.cut)."""
+    sent = {}
+
+    def walk(h):
+        k = h[0]
+        if k == "msg":
+            if h[1][1] in ls:
+                sent.setdefault(h[1][1], (None, h[1][1], h[1][2], h[1][3], None))
+            walk(h[3])
+        elif k == "act":
+            walk(h[3])
+        elif k == "loop":
+            walk(h[2])
+        elif k == "sessions":
+            walk(h[1]); walk(h[2])
+        elif k == "box":
+            walk(h[2]); walk(h[3])
+        elif k in ("choice", "par", "join"):
+            for b in (h[2] if k == "join" else h[1]):
+                walk(b)
+            walk(h[3] if k == "join" else h[2])
+    walk(g)
+    ends = ("loop", "(ends)", ("choice", tuple(("msg", i, False, ("var", "(ends)")) for i in sent.values()) + (DONE,), DONE))
+    return ("par", (("sessions", until_each(ls, body), DONE), ends), DONE)
 
 
 def check_text(text, formula, protocol_name=None):
     name, g = protocol_of(text, protocol_name)
     f = parse_formula(formula)
     t = owner(name, g, f)
-    m = Model(state_graph(t[1] if t else g))
+    m = model_of(t[1] if t else g)
     answer = check(m, f)
     answer["protocol"] = name
     if t:

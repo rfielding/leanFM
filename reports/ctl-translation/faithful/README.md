@@ -156,9 +156,11 @@ a step to the wrong next state, a wrong message. The checker evaluates truth set
 as a formula the walk would cost O(rules × nodes). Seen as rules indexed by the typestate they speak
 about, it costs O(edges). That is what replaying a log against the protocol already does.
 
-Also observed: the checker's model drops the outgoing steps of a terminal state, keeping only the
-stutter. No protocol here has a terminal state with next steps, so nothing is affected today. But a
-session that "may end or carry on" would be checked as if it ended.
+In the checker's model a state where the session may stop has a step to itself beside its other steps, so
+a session that may end or carry on is checked as both. The node counts above are of each protocol with the
+session of every nested `accept` block played once in place (`Global.stateGraphInPlace`). `session_ctl`
+decides over those sessions running beside the rest, each at most once or never
+(`selfhost.session.accept-beside`), which has more nodes.
 
 ## Running it
 

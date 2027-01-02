@@ -48,8 +48,8 @@ inductive Step (handler : Bank → Nat → Nat → Bank) : World → World → P
 \end{lstlisting}
 
 In TLA+ these steps are written by hand, failures included, and nothing ties them to the protocol a team
-has drawn. Here \texttt{send} and \texttt{receive} are the protocol's Charge, so the actors can only do
-what the protocol allows. \texttt{duplicate} and \texttt{lose} come from the deployment: a network link may
+has drawn. Here \texttt{send} and \texttt{receive} are the protocol's Charge and its answer. This small
+world leaves out the order before a Charge, so it allows a little more than the protocol does. \texttt{duplicate} and \texttt{lose} come from the deployment: a network link may
 deliver a message twice, or close before it arrives (Chapter~\ref{ch:transports}).
 
 \section{One requirement, three levels of evidence}\label{sec:actors-evidence}
@@ -117,6 +117,6 @@ measure that every step makes smaller until it does.
 
 \texttt{ActorShop.lean} is written by hand, and \texttt{make check} checks it. LeanFM is meant to generate
 its steps from the protocol and the deployment, and to report for each requirement the level its evidence
-has reached. That is the proposed requirement \texttt{selfhost.actors.generated}. Nor is there a fair
-comparison with TLA+ yet, with one well-known specification written both ways. PaxosKV, one of the projects
-in this repository, would be a good one.
+has reached. That is the proposed requirement \texttt{selfhost.actors.generated}. For a comparison with TLA+, PaxosKV, one of the projects
+in this repository, has the voting at the heart of Paxos written both ways, in
+\texttt{spec/tla/Voting.tla} and \texttt{spec/Voting.lean}.

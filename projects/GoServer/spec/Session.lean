@@ -701,7 +701,8 @@ enters a room (a rejected entry ends their part too: the server ends their sign-
 browser polls it. In the room they create rooms and chat; enter another room (a rejected one ends their part, as the first does);
 start a game, which runs as a session of its own beside the lobby; or pick a game (one that exists:
 its id a live game minted), open its move notices, and take part in it, also beside the lobby; or sign out, which ends
-their session. -/
+their session and, for them, every request and game beside the lobby: the browser signs out once every request it
+has open is answered, and asks nothing after. A game they created goes on for the others. -/
 protocol GoServer (Person, Server, Bot, Watcher) {
   accept {
     -- a refused sign-in ends the person's part: the browser starts again, as a new connection
@@ -712,7 +713,7 @@ protocol GoServer (Person, Server, Bot, Watcher) {
       choice {
         a: RoomEntered from Server to Person cause e status 200 where a.roomId = e.roomId;
         parallel {
-          accept { include ListGamesP Person Server with sessionId = s.sessionId; }
+          accept until SignOut { include ListGamesP Person Server with sessionId = s.sessionId; }
         } and {
           loop Lobby {
             choice {
@@ -731,14 +732,14 @@ protocol GoServer (Person, Server, Bot, Watcher) {
                 RequestRejected from Server to Person cause r status 200;
               }
             } or {
-              accept { include GameP Person Server Bot Watcher with sessionId = s.sessionId; }
+              accept until SignOut { include GameP Person Server Bot Watcher with sessionId = s.sessionId; }
               continue Lobby;
             } or {
               j: JoinGame from Person to Server route "POST /api/join_game";
               choice {
                 GameJoined from Server to Person cause j status 200;
                 include WatchGameP Person Server with sessionId = s.sessionId, gameId = j.gameId;
-                accept { include SeatP Person Server Watcher with sessionId = s.sessionId, gameId = j.gameId; }
+                accept until SignOut { include SeatP Person Server Watcher with sessionId = s.sessionId, gameId = j.gameId; }
                 continue Lobby;
               } or {
                 RequestRejected from Server to Person cause j status 200;

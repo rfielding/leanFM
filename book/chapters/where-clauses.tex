@@ -148,8 +148,8 @@ LeanFM works it out from the protocol. Here are two image requests, interleaved,
 
 The causes are enough here. In general a cause joins an answer to its request, and a field marked as an
 identity joins the messages that carry its value. \texttt{Fresh String} creates an id and
-\texttt{Link String} repeats one created earlier. Two messages are never joined because their values
-happen to be equal; only the protocol's marks join them.
+\texttt{Link String} repeats one created earlier. A condition such as \texttt{b.item == a.item} joins them too. Two messages are never joined because their
+values happen to be equal; only what the protocol says joins them.
 
 Many real logs have no causes either, but repeat a request's id in its answer. \texttt{requestId : Echo
 Nat} on the answer says so: the field repeats the field of that name in the message it answers.
@@ -161,13 +161,13 @@ the log names no cause. When two requests carry the same id, it picks neither an
 In GoServer a person signs in, which creates a session. A game is \texttt{given sessionId}, the
 person's, so it is a \emph{child} of that session. A seat at a game is \texttt{given sessionId gameId}.
 It belongs to two sessions, the person's and the game's, neither the parent of the other, so it is a
-\emph{join}. LeanFM reads this shape from the protocol alone. Here it is on a real log of two people
-playing, which carries no session ids:
+\emph{join}. LeanFM reads this shape from the protocol alone. Here it is on a log of two people playing,
+whose events do not say which session they belong to:
 
 \ToolOutput{generated/ctl-goserver-conform.tex}
 
-\texttt{i1} and \texttt{i2} are the two sign-ins and \texttt{c1} the game the first person created.
-Each seat and each request after it joins a person and the game.
+\texttt{i1} and \texttt{i2} are the two sign-ins. \texttt{c1} is the game, a child of the first person's
+session. Each seat joins a person and the game.
 
 \section{Order and values}
 
@@ -176,6 +176,7 @@ Image follows a GetImage, not which image. A condition is checked on values inst
 of a program. Where a condition picks a branch, as \texttt{where o.total >= 100} would, CTL keeps both
 branches possible and the diagram shows the condition on the branch.
 
-There is one value worth adding to messages for the sake of the order. A message that points to the one
-before it in its own session, its \defn{prev}, says where it stands in the conversation, so that place
-never has to be worked out from what comes later. Chapter~\ref{ch:constructs} shows what that saves.
+There is one value worth adding to messages for the sake of the order. A message can point to the last
+one its sender sent in the session, its \defn{prev}. That says where it stands in the
+conversation, so the place never has to be worked out from what comes later. Chapter~\ref{ch:deciding}
+shows what that saves.

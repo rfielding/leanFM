@@ -146,7 +146,7 @@ def Global.reviewAll (g : Global String) (roles : List String) (maxStates : Nat 
       (c.responses.filter (·.status.isNone)).map fun r =>
         { kind := "http", message := s!"{r.label} answers {c.request.label} ({c.request.route.getD ""}) without a status",
           suggestion := s!"Add the status it means, such as `status 200`, to {r.label}." : Finding }
-  let (graphLoops, notChecked) := match g.stateGraph maxStates with
+  let (graphLoops, notChecked) := match g.stateGraphInPlace maxStates with -- a trap is some thread's own trap
     | .ok graph => (neverEnds graph, [])
     | .error why => ([], [s!"liveness (whether every session can end): {why}"])
   let loops := graphLoops.map fun path =>

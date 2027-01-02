@@ -14,8 +14,8 @@ LeanFM turns a protocol into a state machine in three steps.
   what remains of the conversation, and each message that may come next is a step to what remains
   after it.
 \item \textbf{Labels.} Each state shows two things: the message that led to it, and whether the
-  conversation may stop there. A formula reads nothing else directly, and writes them $\on{M}$ and
-  $\mathsf{stop}$. A state where the conversation may stop also steps to itself. So every path goes
+  conversation may stop there. The formulas of this chapter read nothing else, and write them $\on{M}$ and
+  $\mathsf{stop}$. A state where the conversation may stop also has a step to itself, beside any others. So every path goes
   on forever, and ``always'' means something at the end too.
 \item \textbf{Merge.} States that nobody could tell apart, by their labels now or by anything that
   can happen later, become one. What is left are the typestates.
@@ -100,13 +100,13 @@ Q(a until b)            b, else a and Q next (Q(a until b)); b must come
 
 A state has finitely many next states, so $\forall$ is \texttt{and} over a list and $\exists$ is
 \texttt{or} over a list. The core of the logic is then a few lines of Lean. They come from
-\texttt{book/examples/CtlTiny.lean}, which defines the other words too and tests each one:
+\texttt{book/examples/CtlTiny.lean}, which defines most of the other words too and tests them:
 
 \input{generated/ctl-lean-core.tex}
 
 A future that comes back to a state already on its path, without reaching \texttt{b}, could go round
 forever, so \texttt{untilR} answers false there. LeanFM reads formulas written in any of these words,
-and \texttt{explain\_formula} unfolds one all the way down.
+and \texttt{explain\_formula} unfolds one into CTL's own operators.
 
 \section{Checking is filling in a truth table}
 
@@ -159,7 +159,7 @@ are only two shapes to look for:
 Shape & What it shows & Which claims \\
 \midrule
 a path to a state & $b$ is reached while $a$ holds & proves \texttt{possibly} and \texttt{someUntil};
-refutes \texttt{always} and \texttt{never} \\
+refutes \texttt{always}, \texttt{never} and \texttt{allUntil} \\
 a path into a loop & $p$ holds forever & proves \texttt{someAlways}; refutes \texttt{inevitably},
 \texttt{leadsTo} and \texttt{allUntil} \\
 \bottomrule

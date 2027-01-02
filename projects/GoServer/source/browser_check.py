@@ -155,7 +155,16 @@ def main():
         secret='browser pass 42'; second='browser pass 43'
         def form(session, fields, form_sel):
             evaluate(session, '{'+''.join(q(k)+'.value='+json.dumps(v)+';' for k,v in fields.items())+q(form_sel)+'.requestSubmit()}')
+        # signing out waits for every open request and sends nothing after (accept until SignOut): answers
+        # are held back 400 ms, and the page notes each request's start and answer where a reload keeps them
+        evaluate(bob,"""{const real=window.fetch,note=x=>localStorage.setItem('asked',(localStorage.getItem('asked')||'')+x+' ');
+          window.fetch=async(u,o)=>{const a=String(u).split('/').pop();note('>'+a);const r=await real(u,o);await new Promise(d=>setTimeout(d,400));note('<'+a);return r}}""")
+        wait(bob,"(localStorage.getItem('asked')||'').trim().split(' ').pop().startsWith('>')")
         click(bob,'.sign-out'); wait(bob,"!!"+q('.session-form'))
+        asked=evaluate(bob,"{const s=localStorage.getItem('asked');localStorage.removeItem('asked');s}").split()
+        out=asked.index('>sign_out'); before=asked[:out]
+        assert out>=2 and sum(x[0]=='>' for x in before)==sum(x[0]=='<' for x in before), ('a request was still open at sign-out',asked)
+        assert not [x for x in asked[out+1:] if x[0]=='>'], ('asked after signing out',asked)
         assert evaluate(bob, q('.identity')+".value==='browser-bob'")
         form(bob,{'.password':secret,'.password-again':'different pass'},'.session-form')
         wait(bob,text('.feedback')+".includes('passwords differ')")

@@ -49,8 +49,8 @@ the same CTL formulas make the same moves.
 
 So no formula tells apart two systems that make the same moves, and the best a translation into CTL
 can do is pin down a protocol's moves. A system that makes exactly the moves of a protocol is
-\defn{faithful} to it. Since claims read only messages, a claim proved of the protocol then holds of
-every faithful implementation, in whatever language it is written.
+\defn{faithful} to it. A claim built from \texttt{(on M)} and \texttt{stop} that is proved of the protocol then
+holds of every faithful implementation, in whatever language it is written.
 
 \section{Typestates, by splitting}
 
@@ -157,8 +157,8 @@ system can make (the $\mathsf{someNext}$ parts). So paired states make the same 
 \end{proof}
 
 \begin{corollary}[Nothing in CTL does better]\label{cor:best}
-No set of CTL formulas tells more systems apart from the protocol than its faithful rules do, and every
-CTL formula true of the protocol is true of every system that satisfies them.
+No set of CTL formulas over \texttt{(on M)} and \texttt{stop} tells more systems apart from the protocol than its faithful rules do, and every
+such formula true of the protocol is true of every system that satisfies them.
 \end{corollary}
 
 \begin{proof}

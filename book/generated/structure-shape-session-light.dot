@@ -11,7 +11,7 @@ subgraph level_1 { rank=same; "level 1" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Session.Attack" [label="Attack
 ≈500 lines", fillcolor="#bfdbfe"];
   "LeanFM.Session.Global" [label="Global
-≈700 lines", fillcolor="#bfdbfe"];
+≈800 lines", fillcolor="#bfdbfe"];
   "LeanFM.Signal" [label="Signal
 ≈500 lines", fillcolor="#bfdbfe"];
 }
@@ -19,7 +19,7 @@ subgraph level_2 { rank=same; "level 2" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Logic" [label="Logic
 ≈4400 lines", fillcolor="#bfdbfe"];
   "LeanFM.Session.Conform" [label="Conform
-≈600 lines", fillcolor="#bfdbfe"];
+≈800 lines", fillcolor="#bfdbfe"];
   "LeanFM.Session.Diagram" [label="Diagram
 ≈800 lines", fillcolor="#bfdbfe"];
   "LeanFM.Session.Outline" [label="Outline
@@ -43,7 +43,7 @@ subgraph level_5 { rank=same; "level 5" [shape=plaintext, style="", fontcolor="#
   "LeanFM.Session.Generative" [label="Generative
 ≈400 lines", fillcolor="#bfdbfe"];
   "LeanFM.SessionCtl" [label="SessionCtl
-≈1300 lines", fillcolor="#bfdbfe"];
+≈1600 lines", fillcolor="#bfdbfe"];
 }
 subgraph level_6 { rank=same; "level 6" [shape=plaintext, style="", fontcolor="#000000", fontsize=15];
   "LeanFM.Session.Syntax" [label="Syntax

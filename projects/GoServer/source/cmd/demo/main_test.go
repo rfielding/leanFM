@@ -504,8 +504,8 @@ func TestSessionTypeNamesThePersonsSession(t *testing.T) {
 			t.Fatalf("%s must be included with sessionId", p)
 		}
 	}
-	if !regexp.MustCompile(`accept \{ include GameP Person Server Bot Watcher with sessionId(?: = [\w.]+)?; \}`).MatchString(text) {
-		t.Fatal("a game must run in an accept block, given the creator's sessionId")
+	if !regexp.MustCompile(`accept until SignOut \{ include GameP Person Server Bot Watcher with sessionId(?: = [\w.]+)?; \}`).MatchString(text) {
+		t.Fatal("a game must run in an accept block that SignOut ends, given the creator's sessionId")
 	}
 }
 

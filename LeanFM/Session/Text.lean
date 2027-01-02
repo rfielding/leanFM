@@ -424,7 +424,7 @@ partial def escapes (bound : List String) : List Stmt → Option String
 partial def groupNames : List Stmt → List String
   | [] => []
   | s :: rest => (match s with
-    | .group n b => n :: groupNames b
+    | .group n b => (if (Global.untilOf? n).isSome then [] else [n]) ++ groupNames b
     | .timed _ m | .valued _ m => groupNames [m]
     | .weighted _ _ _ bs | .choice bs | .par bs | .join _ bs => bs.flatMap groupNames
     | .loop _ b | .sessions b => groupNames b
@@ -831,6 +831,8 @@ partial def stmt (depth : Nat) (stx : Syntax) : R Stmt := do
   | `LeanFM.Session.Grammar.rec => return .loop (← name stx[1] "a loop name") (← block depth stx[2])
   | `LeanFM.Session.Grammar.bounded => boundedStmt depth stx
   | `LeanFM.Session.Grammar.sessions => return .sessions (← block depth stx[1])
+  | `LeanFM.Session.Grammar.sessionsUntil =>
+    return .sessions [.group (Global.untilName (← name stx[2] "the message that ends the sessions")) (← block depth stx[3])]
   | `LeanFM.Session.Grammar.keyed => keyedStmt depth stx
   | `LeanFM.Session.Grammar.group => groupStmt depth stx
   | `LeanFM.Session.Grammar.cont => return .cont (← name stx[1] "a loop name")
@@ -1452,7 +1454,7 @@ partial def build (c : Ctx) (ss : List Stmt) (i : Nat := 0) : B (Global String) 
       if !rest.isEmpty then bfail here s!"continue {name} must be the last statement of its block"
       return .var name
     | .sessions body => return .sessions (← deeper here body) (← next ())
-    | .group name body => return .box (Global.groupName name) (← deeper { here with group := some name } body) (← next ())
+    | .group name body => return .box (Global.groupName name) (← deeper { here with group := if (Global.untilOf? name).isSome then here.group else some name } body) (← next ())
     | .incl name args binds =>
       let some d := latest c.defs name
         | bfail here s!"include {name}: no protocol {name} is defined before this one"
@@ -1995,6 +1997,9 @@ partial def writeStmt (ind : String) : Stmt → List String
   | .join k bs => writeBranches ind s!"join {k} of" "and" bs
   | .loop n body => [ind ++ "loop " ++ showIdent n ++ " {"] ++ writeStmts (ind ++ "  ") body ++ [ind ++ "}"]
   | .cont n => [ind ++ "continue " ++ showIdent n ++ ";"]
+  | .sessions [.group n body] => match Global.untilOf? n with
+    | some l => [ind ++ "accept until " ++ showIdent l ++ " {"] ++ writeStmts (ind ++ "  ") body ++ [ind ++ "}"]
+    | none => [ind ++ "accept {"] ++ writeStmts (ind ++ "  ") [.group n body] ++ [ind ++ "}"]
   | .sessions body => [ind ++ "accept {"] ++ writeStmts (ind ++ "  ") body ++ [ind ++ "}"]
   | .group n body => [ind ++ "group " ++ showIdent n ++ " {"] ++ writeStmts (ind ++ "  ") body ++ [ind ++ "}"]
   | .incl n args binds => [ind ++ "include " ++ showIdent n ++ String.join (args.map (" " ++ showIdent ·)) ++

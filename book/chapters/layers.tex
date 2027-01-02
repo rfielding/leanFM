@@ -36,6 +36,9 @@ payment was declined. This is PlaceOrder:
 \label{fig:placeorder}
 \end{figure}
 
+In the diagram a dashed arrow answers the message its \texttt{cause} names, and a solid one starts something
+new.
+
 Each \texttt{structure} says what a message carries. Client, Shop and Bank are \defn[role]{roles}:
 parts in the conversation, not machines. \texttt{choice} is where the conversation branches,
 \texttt{cause} names the message that this one answers, and \texttt{where} ties the values of two
@@ -70,7 +73,7 @@ Construct & What it orders & In CTL \\
 \texttt{;} & one message after another & every next moment is that message \\
 \texttt{cause o} & sent because \texttt{o} arrived & \texttt{o} came before \\
 \texttt{choice \{\dots\} or \{\dots\}} & a branch the sender picks & some next moment, for each branch \\
-\texttt{where \dots} & the values of messages & nothing: checked on the values \\
+\texttt{where \dots} & the values of messages & no order: checked on the values \\
 \texttt{route}, \texttt{status} & how a message maps onto HTTP & nothing: the shape of the call \\
 \bottomrule
 \end{tabular}
@@ -86,9 +89,9 @@ protocol, its \defn{projection}, is the contract that role's code is written aga
 \section{Layer 3: requirements}\label{sec:layer-requirements}
 
 A specification is a protocol and the claims it must keep. Claims read only what can be seen on the
-wire: \texttt{(on M)}; \texttt{stop}, the conversation may end here; \texttt{(secret)}, the message
-carries a secret. So the same claim is decided over every future of the design, and judges a log
-from production, which is one future that happened. Here are three claims in one formula. Every order
+wire: \texttt{(on M)}, and \texttt{stop}, the conversation may end here. So the same claim is decided over
+every future of the design, and judges a log from production, which is one future that happened. A claim
+may also say \texttt{(secret)}, the message carries a secret, which is decided on the design only. Here are three claims in one formula. Every order
 is answered before the conversation ends, no receipt comes without a charge, and a receipt can
 actually happen:
 
@@ -104,9 +107,10 @@ The third claim keeps the second from being vacuous: a shop that never sends a r
 the second for free.
 
 Most teams write requirements in prose, and LeanFM turns two kinds of structured prose into CTL.
-\defn{OpenSpec} writes scenarios: WHEN this happens THEN that follows. \defn{EARS} writes sentences:
+\defn{OpenSpec} writes scenarios: WHEN this happens THEN that follows. \defn{EARS}, the Easy Approach to
+Requirements Syntax, writes sentences:
 WHEN this happens, or IF this unwanted thing happens, THE SYSTEM SHALL do that. A WHEN becomes a
-feature and an IF a guarantee, so an author picks the right implication without knowing CTL. A
+feature, and an IF or a SHALL NOT a guarantee, so an author picks the right implication without knowing CTL. A
 sentence LeanFM cannot translate is \defn[sorry]{\texttt{sorry}}, Lean's word for \emph{not shown
 yet}: counted and listed, never assumed. Part~\ref{part:lists} is about such lists of requirements.
 

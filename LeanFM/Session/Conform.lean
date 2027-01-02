@@ -84,6 +84,12 @@ structure State where
   bind : List (String × String)
   /-- conditions that could not be decided on the way here: (event id, why); not part of the key -/
   unchecked : List (String × String) := []
+  /-- when asked for, the accept blocks passed on the way here, each with the bindings at it: the
+  state graph starts their sessions beside this one; not part of the key -/
+  opened : Option (List (Global String × List (String × String))) := none
+  /-- the messages that end this session (selfhost.session.accept-until); its block's, so not part of
+  the key -/
+  untils : List String := []
   deriving Inhabited
 
 partial def subst (n : String) (body : Global String) : Global String → Global String
@@ -110,6 +116,20 @@ partial def nullable : Global String → Bool
   | .loop _ b => nullable b
   | .sessions _ k => nullable k
   | .box _ b k => nullable b && nullable k
+
+/-- The accept blocks passed when `g` ends here without another event. -/
+partial def passed : Global String → List (Global String)
+  | .sessions b k => b :: passed k
+  | .choice bs k => (bs.filter nullable).flatMap passed ++ passed k
+  | .par bs k => bs.flatMap passed ++ passed k
+  | .join _ bs k => (bs.filter nullable).flatMap passed ++ passed k
+  | .loop _ b => passed b
+  | .box _ b k => passed b ++ passed k
+  | _ => []
+
+/-- A state that has also passed the accept blocks of `gs`, when it records them. -/
+def State.pass (s : State) (gs : List (Global String)) : State :=
+  { s with opened := s.opened.map fun os => gs.flatMap (fun g => (passed g).map (·, s.bind)) ++ os }
 
 /-- A text key for a state, to drop duplicates. -/
 partial def key : Global String → String
@@ -228,6 +248,13 @@ def graphMaxStates : Nat := 20000
 
 def stateKey (s : State) : String := key s.g ++ "|" ++ toString (s.bind.map fun (a, b) => a ++ "=" ++ b)
 
+/-- Whether `box m b` is a `continue` back to a loop entered with no event since, whose labels `inside`
+holds: it offers nothing it did not offer then. Only a `continue` carries the re-entry mark, so an
+inner loop of the same label is entered as the new loop it is. -/
+def comeRound (inside : List String) (m : String) : Global String → Bool
+  | .loop n _ => m == Global.reentryName && inside.contains n
+  | _ => false
+
 /-- What the protocol allows next, for messages. -/
 partial def heads (fuel : Nat := 32) : Global String → List String
   | .msg i _ => [s!"{i.label} from {i.src} to {i.dst}"]
@@ -243,7 +270,8 @@ partial def heads (fuel : Nat := 32) : Global String → List String
 /-- The states after one event. With `ignoreCause`, causes are not compared (used only to say
 whether an event fits apart from its cause). -/
 partial def step (e : LogEvent) (fuel : Nat) (ignoreCause : Bool) (s : State)
-    (look : String → Option (List (String × Where.Value)) := fun _ => none) (ignoreGuard : Bool := true) : List State :=
+    (look : String → Option (List (String × Where.Value)) := fun _ => none) (ignoreGuard : Bool := true)
+    (inside : List String := []) : List State :=
   let causeOk (c : Option String) : Bool :=
     match c with
     | none => true
@@ -252,7 +280,7 @@ partial def step (e : LogEvent) (fuel : Nat) (ignoreCause : Bool) (s : State)
       | none => false
   let bindId (id : Option String) : List (String × String) :=
     match id with | some x => (x, e.id) :: s.bind.filter (·.1 != x) | none => s.bind
-  let go := fun st => step e fuel ignoreCause st look ignoreGuard
+  let go := fun st => step e fuel ignoreCause st look ignoreGuard inside
   match s.g with
   | .done | .var _ => []
   | .msg i k =>
@@ -287,17 +315,19 @@ partial def step (e : LogEvent) (fuel : Nat) (ignoreCause : Bool) (s : State)
   | .par bs k =>
     let moves := (List.range bs.length).flatMap fun idx =>
       (go { s with g := bs[idx]! }).map fun r => { r with g := .par (bs.set idx r.g) k }
-    moves ++ (if bs.all nullable then go { s with g := k } else [])
+    moves ++ (if bs.all nullable then go { s.pass bs with g := k } else [])
   | .join n bs k =>
     let moves := (List.range bs.length).flatMap fun idx =>
       (go { s with g := bs[idx]! }).map fun r => { r with g := .join n (bs.set idx r.g) k }
     -- once n branches are done, what follows runs beside the branches still going: nothing cancels
     let fired := if (bs.filter nullable).length ≥ n
-      then go { s with g := .par (k :: bs.filter (!nullable ·)) .done } else []
+      then go { s.pass (bs.filter nullable) with g := .par (k :: bs.filter (!nullable ·)) .done } else []
     moves ++ fired
-  | .loop n b => if fuel == 0 then [] else step e (fuel - 1) ignoreCause { s with g := subst n (.loop n b) b } look ignoreGuard
-  | .sessions _ k => go { s with g := k }  -- nested instances belong to other session ids
-  | .box _ b k => go { s with g := Global.andThen b k }
+  | .loop n b => if fuel == 0 then [] else
+      step e (fuel - 1) ignoreCause { s with g := subst n (.loop n b) b } look ignoreGuard (n :: inside)
+  -- nested instances belong to other session ids: the block is passed, and recorded when asked for
+  | .sessions b k => go { s with g := k, opened := s.opened.map ((b, s.bind) :: ·) }
+  | .box m b k => if comeRound inside m b then [] else go { s with g := Global.andThen b k }
 
 /-- The where conditions of the messages at the head of `g` that `e` matches by label, roles and
 cause: the guards that turned it away when nothing else matched. -/
@@ -345,7 +375,7 @@ structure SessionResult where
   deriving Repr
 
 def checkSession (g : Global String) (sid : String) (evs : List LogEvent) (allowIncomplete : Bool)
-    (maxStates : Nat := maxStates) : SessionResult := Id.run do
+    (maxStates : Nat := maxStates) (cutOff : State → Bool := fun _ => false) : SessionResult := Id.run do
   let mut states : List State := [{ g, bind := [] }]
   -- a set of the ids seen, a map of each event's fields, and states numbered: each step costs what
   -- it adds, not the run so far (selfhost.session.long-protocols)
@@ -388,7 +418,7 @@ def checkSession (g : Global String) (sid : String) (evs : List LogEvent) (allow
     states := next
     seen := seen.insert e.id
     count := count + 1
-  let complete := states.any (nullable ·.g)
+  let complete := states.any fun st => nullable st.g || cutOff st
   let unchecked := ((states.find? (nullable ·.g)).getD (states.headD default)).unchecked
   if complete || allowIncomplete then
     return { session := sid, events := count, complete, problem := none, unchecked }
@@ -424,16 +454,19 @@ so representing groups changes no typestate and no verdict (selfhost.session.gro
 instance : BEq NextStep where
   beq a b := a.label == b.label && a.src == b.src && a.dst == b.dst && a.isAct == b.isAct && a.cause == b.cause
 
-/-- The steps a protocol state allows next, with causes resolved through the run's bindings. -/
-partial def nextOf (bind : List (String × String)) (fuel : Nat := 32) : Global String → List NextStep
+/-- The steps a protocol state allows next, with causes resolved through the run's bindings. `inside`
+holds the loops entered with no event since: coming round to one again offers nothing new. -/
+partial def nextOf (bind : List (String × String)) (fuel : Nat := 32) (g : Global String) (inside : List String := []) : List NextStep :=
+  let go := fun g => nextOf bind fuel g inside
+  match g with
   | .msg i _ => [{ label := i.label, src := i.src, dst := i.dst, cause := i.cause.bind (fun y => bind.lookup y), group := i.group, breach := i.breach, verifiedReceiver := i.verifiedReceiver, verifiedSender := i.verifiedSender, onNet := i.onNet, sealed := i.sealed }]
   | .act r l _ => [{ label := l, src := r, dst := r, isAct := true }]
-  | .choice bs k => bs.flatMap (nextOf bind fuel) ++ (if bs.any nullable then nextOf bind fuel k else [])
-  | .par bs k => bs.flatMap (nextOf bind fuel) ++ (if bs.all nullable then nextOf bind fuel k else [])
-  | .join n bs k => bs.flatMap (nextOf bind fuel) ++ (if (bs.filter nullable).length ≥ n then nextOf bind fuel k else [])
-  | .loop n b => if fuel == 0 then [] else nextOf bind (fuel - 1) (subst n (.loop n b) b)
-  | .sessions _ k => nextOf bind fuel k
-  | .box _ b k => nextOf bind fuel (Global.andThen b k)
+  | .choice bs k => bs.flatMap go ++ (if bs.any nullable then go k else [])
+  | .par bs k => bs.flatMap go ++ (if bs.all nullable then go k else [])
+  | .join n bs k => bs.flatMap go ++ (if (bs.filter nullable).length ≥ n then go k else [])
+  | .loop n b => if fuel == 0 then [] else nextOf bind (fuel - 1) (subst n (.loop n b) b) (n :: inside)
+  | .sessions _ k => go k
+  | .box m b k => if comeRound inside m b then [] else go (Global.andThen b k)
   | .var _ | .done => []
 
 /-- Nested `accept` blocks taken as one instance each, in place. -/
@@ -484,9 +517,188 @@ def Global.nextOwn (g : Global String) (log : List LogEvent) : Except String (Li
   let states ← Conform.statesAfter g log
   return (states.flatMap fun st => Conform.nextOf st.bind 32 st.g).eraseDups
 
-/-- One session of a protocol as a state graph, for temporal properties: the states conformance
-explores (residual global types with their bindings, nested `accept` played once in place), every
-step between them, and the states where the session may stop. At most `maxNodes` states. -/
+namespace Conform
+
+/-- The accept blocks a session can start here without another event of its own: each block's body,
+and what is left of `g` once it has started. A block inside a choice's branch takes that branch. -/
+partial def startable (fuel : Nat) (g : Global String) (inside : List String := []) : List (Global String × Global String) :=
+  let startable := fun fuel g => startable fuel g inside
+  match g with
+  | .sessions b k => (b, k) :: (startable fuel k).map fun (c, k') => (c, .sessions b k')
+  | .choice bs k => bs.flatMap fun b => startable fuel (Global.andThen b k)
+  | .par bs k =>
+    ((List.range bs.length).flatMap fun i => (startable fuel bs[i]!).map fun (c, b') => (c, .par (bs.set i b') k)) ++
+      (if bs.all nullable then startable fuel k else [])
+  | .join n bs k =>
+    ((List.range bs.length).flatMap fun i => (startable fuel bs[i]!).map fun (c, b') => (c, .join n (bs.set i b') k)) ++
+      (if (bs.filter nullable).length ≥ n then startable fuel (.par (k :: bs.filter (!nullable ·)) .done) else [])
+  | .loop n b => if fuel == 0 then [] else
+      Conform.startable (fuel - 1) (subst n (.loop n b) b) (n :: inside)
+  | .box m b k => if comeRound inside m b then [] else startable fuel (Global.andThen b k)
+  | _ => []
+
+/-- The ids the messages of `g` name as their causes. -/
+partial def causesIn : Global String → List String
+  | .msg i k => i.cause.toList ++ causesIn k
+  | .act _ _ k => causesIn k
+  | .choice bs k | .par bs k | .join _ bs k => bs.flatMap causesIn ++ causesIn k
+  | .loop _ b => causesIn b
+  | .sessions b k | .box _ b k => causesIn b ++ causesIn k
+  | .var _ | .done => []
+
+/-- A conversation with the sessions of its accept blocks: its own state, the sessions running beside
+it, the blocks it has passed whose session has not started, and the blocks whose session has. A block
+is known by its body's number. Nothing waits for a session, and none has to start; each block's runs
+at most once. -/
+structure World where
+  main : State
+  /-- the labels that end some block's sessions, and those sent so far, each with its two roles
+  (selfhost.session.accept-until) -/
+  enders : List String := []
+  ended : List (String × String × String) := []
+  kids : List (Nat × State) := []
+  waiting : List (Nat × Global String × List (String × String)) := []
+  used : List Nat := []
+  deriving Inhabited
+
+/-- Whether a message between `a` and `b` is a message between `c` and `d`, either way. -/
+def samePair (a b c d : String) : Bool := (a == c && b == d) || (a == d && b == c)
+
+/-- Whether `b` owes `a` an answer at `g`: the next message between them is one of `b`'s that names a
+cause, and the session cannot stop without one. -/
+def owes (a b : String) (g : Global String) : Bool :=
+  let (firsts, ends) := Global.firstBetween a b g
+  !ends && firsts.any fun i => i.src == b && i.cause.isSome
+
+/-- Whether a message has ended the sessions these labels end. -/
+def World.over (w : World) (untils : List String) : Bool := w.ended.any fun (l, _, _) => untils.contains l
+
+/-- Whether the end of a session leaves it this step: none between the two roles it ended for. -/
+def World.allowed (w : World) (st : State) (n : NextStep) : Bool :=
+  n.isAct || !(w.ended.any fun (l, a, b) => st.untils.contains l && samePair n.src n.dst a b)
+
+/-- Whether this step may come now: a message that ends sessions waits until its sender is owed no
+answer in any of them. -/
+def World.ready (w : World) (n : NextStep) : Bool :=
+  n.isAct || !w.enders.contains n.label ||
+    w.kids.all fun (_, st) => !(st.untils.contains n.label && owes n.src n.dst st.g)
+
+/-- Whether a session has any step left. -/
+def World.moves (w : World) (st : State) : Bool :=
+  (nextOf st.bind 32 st.g).any (w.allowed st) || (!w.over st.untils && !(startable 32 st.g).isEmpty)
+
+/-- The world after a step: when it ends sessions, those with no step left are dropped, and so are the
+blocks still waiting to start one. -/
+def World.finish (w : World) (n : NextStep) : World :=
+  if n.isAct || !w.enders.contains n.label || w.ended.any (·.1 == n.label) then w else
+    let w := { w with ended := ((n.label, n.src, n.dst) :: w.ended).mergeSort (fun a b => a.1 ≤ b.1) }
+    { w with waiting := w.waiting.filter fun (_, b, _) => !w.over (Global.peel b).1
+             kids := w.kids.filter fun (_, st) => !w.over st.untils || w.moves st }
+
+/-- The world with the blocks a step passed now waiting, each once; `untils` are the messages that end
+the session that passed them, which end theirs too. -/
+def World.opening (w : World) (it : Interner) (os : List (Global String × List (String × String))) (untils : List String := []) : Interner × World :=
+  os.foldl (fun (it, w) (b, bind) =>
+    let b := Global.untilEach untils b
+    let (it, n) := it.number b
+    if w.over (Global.peel b).1 || w.used.contains n || w.waiting.any (·.1 == n) then (it, w) else
+      -- of the names bound so far, a session can only answer those its messages name as a cause
+      let causes := causesIn b
+      (it, { w with waiting := (w.waiting ++ [(n, b, bind.filter (causes.contains ·.1))]).mergeSort (fun a b => a.1 ≤ b.1) })) (it, w)
+
+/-- The world with the blocks `p` can pass and come back to where it is now waiting: a loop that only
+serves sessions never leaves its place, so passing them is no step of its own. -/
+def World.settle (w : World) (it : Interner) (p : State) : Interner × World := Id.run do
+  let mut it := it
+  let (it', here) := it.number p.g
+  it := it'
+  let mut back : List (Global String × List (String × String)) := []
+  for (b, g') in startable 32 p.g do
+    let (it', n) := it.number g'
+    it := it'
+    if n == here then back := back ++ [(b, p.bind)]
+  return w.opening it back p.untils
+
+/-- A world's name: its conversation's as before, then its sessions and blocks, if it has any. -/
+def World.name (w : World) (it : Interner) : Interner × String :=
+  let (it, m) := it.stateName w.main
+  if w.kids.isEmpty && w.waiting.isEmpty && w.used.isEmpty && w.ended.isEmpty then (it, m) else
+    let (it, ks) := w.kids.foldl (fun (it, ks) (n, st) => let (it, k) := it.stateName st; (it, ks ++ [s!"{n}:{k}"])) (it, [])
+    (it, s!"{m};{ks};{w.waiting.map fun (n, _, b) => (n, b.map Prod.fst)};{w.used}" ++ (if w.ended.isEmpty then "" else s!";{w.ended.map (·.1)}"))
+
+/-- The conversation and every session running beside it may stop here. -/
+def World.mayStop (w : World) : Bool := nullable w.main.g && w.kids.all (nullable ·.2.g)
+
+/-- Every step of one conversation or session at `p`, with the world it leads to; `put` writes the
+conversation back. Starting an accept block's session is its first step. -/
+partial def World.steps (id : String) (it : Interner) (w : World) (p : State) (put : World → State → World) :
+    Interner × List (NextStep × World) := Id.run do
+  let mut it := it
+  let mut out : Array (NextStep × World) := #[]
+  for n in (nextOf p.bind 32 p.g).eraseDups do
+    if !(w.allowed p n && w.ready n) then continue
+    let e : LogEvent := { id, src := n.src, dst := n.dst, label := n.label, cause := n.cause, isAct := n.isAct }
+    for st in step e 64 false { p with opened := some [] } do
+      let st' := { st with opened := none }
+      let (it', w') := ((put w st').finish n).opening it (st.opened.getD []).reverse p.untils
+      let (it', w') := w'.settle it' st'
+      it := it'
+      out := out.push (n, w')
+  for (b, g') in startable 32 p.g do
+    let b := Global.untilEach p.untils b
+    if w.over (Global.peel b).1 then continue
+    let (it', w') := w.opening it [(b, p.bind)]
+    it := it'
+    let (it', n) := it.number b
+    it := it'
+    -- a block already waiting is started from there
+    if !w.used.contains n && !w.waiting.any (·.1 == n) then
+      if let some (_, _, bind) := w'.waiting.find? (·.1 == n) then
+        let (it', more) := World.steps id it (begun (put w' { p with g := g' }) n) (fresh b bind) (kid n)
+        it := it'
+        out := out ++ more
+  return (it, out.toList)
+where
+  /-- block n's session has started -/
+  begun (w : World) (n : Nat) : World :=
+    { w with waiting := w.waiting.filter (·.1 != n), used := (n :: w.used).mergeSort (· ≤ ·) }
+  /-- a session of the block with this body, at its start -/
+  fresh (b : Global String) (bind : List (String × String)) : State :=
+    let (untils, g) := Global.peel b
+    { g, bind, untils }
+  /-- session n is now at `st`; one with nothing left to do is dropped -/
+  kid (n : Nat) (w : World) (st : State) : World :=
+    let rest := w.kids.filter (·.1 != n)
+    if (nullable st.g || w.over st.untils) && !w.moves st then { w with kids := rest }
+    else { w with kids := ((n, st) :: rest).mergeSort (fun a b => a.1 ≤ b.1) }
+
+/-- Every step of a world: its conversation's, its sessions', and the first of each waiting block's. -/
+def World.next (id : String) (it : Interner) (w : World) : Interner × List (NextStep × World) := Id.run do
+  let (it, out) := World.steps id it w w.main fun w st => { w with main := st }
+  let mut it := it
+  let mut out := out
+  for (n, st) in w.kids do
+    let (it', more) := World.steps id it w st (World.steps.kid n)
+    it := it'
+    out := out ++ more
+  for (n, b, bind) in w.waiting do
+    let (it', more) := World.steps id it (World.steps.begun w n) (World.steps.fresh b bind) (World.steps.kid n)
+    it := it'
+    out := out ++ more
+  return (it, out)
+
+/-- The world a conversation starts in. -/
+def World.start (body : Global String) : Interner × World :=
+  let first : State := { g := body, bind := [] }
+  ({ main := first, enders := ((Global.nests body).flatMap (·.1)).eraseDups } : World).settle {} first
+
+end Conform
+
+/-- One conversation of a protocol as a state graph, for temporal properties: the states conformance
+explores (residual global types with their bindings), every step between them, and the states where
+it may stop. The session of a nested `accept` block runs beside the conversation once the
+conversation has reached the block, at most once, or never (`Conform.World`), as conformance lets it.
+At most `maxNodes` states. -/
 structure StateGraph where
   states    : List String
   terminals : List String
@@ -494,14 +706,14 @@ structure StateGraph where
   edges     : List (String × String × Conform.NextStep)
 
 def Global.stateGraph (g : Global String) (maxNodes : Nat := Conform.graphMaxStates) : Except String StateGraph := Id.run do
-  let body := Conform.inlineNested (match g with | .sessions b _ => b | other => other)
+  let body := match g with | .sessions b _ => b | other => other
   -- hash maps and an array queue: the search is linear in states and steps, so the bound can be large
-  let start : Conform.State := { g := body, bind := [] }
+  let (it, start) := Conform.World.start body
   -- states named by number, not by their residual's text (selfhost.session.long-protocols)
-  let (it0, startName) := ({} : Conform.Interner).stateName start
+  let (it0, startName) := start.name it
   let mut it := it0
   let mut names : Std.HashMap String Nat := (({} : Std.HashMap String Nat).insert startName 0)
-  let mut queue : Array Conform.State := #[start]
+  let mut queue : Array Conform.World := #[start]
   let mut head := 0
   let mut seen : Std.HashSet (Nat × Nat × String) := {}
   let mut edges : Array (String × String × Conform.NextStep) := #[]
@@ -512,12 +724,12 @@ def Global.stateGraph (g : Global String) (maxNodes : Nat := Conform.graphMaxSta
     let srcN := head
     head := head + 1
     let src := s!"s{srcN}"
-    if Conform.nullable st.g then terminals := terminals.push src
-    for n in (Conform.nextOf st.bind 32 st.g).eraseDups do
-      fresh := fresh + 1
-      let e : LogEvent := { id := s!"g{fresh}", src := n.src, dst := n.dst, label := n.label, cause := n.cause, isAct := n.isAct }
-      for st' in Conform.step e 64 false st do
-        let (it', k) := it.stateName st'
+    if st.mayStop then terminals := terminals.push src
+    fresh := fresh + 1
+    let (it', nexts) := st.next s!"g{fresh}" it
+    it := it'
+    for (n, st') in nexts do
+        let (it', k) := st'.name it
         it := it'
         let dstN ← match names.get? k with
           | some d => pure d
@@ -534,6 +746,19 @@ def Global.stateGraph (g : Global String) (maxNodes : Nat := Conform.graphMaxSta
           edges := edges.push (src, s!"s{dstN}", n)
   return .ok { states := (List.range names.size).map (s!"s{·}"), terminals := terminals.toList, edges := edges.toList }
 
+/-- The state graph with the session of each accept block played once, where the block stands: smaller,
+for questions that do not turn on what else may happen meanwhile (what may follow a message in its own
+thread, whether some thread has a trap, where one role rests). Not for a verdict about the whole
+conversation, in which those sessions are optional and run beside the rest: `stateGraph` answers those. -/
+def Global.stateGraphInPlace (g : Global String) (maxNodes : Nat := Conform.graphMaxStates) : Except String StateGraph :=
+  (Conform.inlineNested g).stateGraph maxNodes
+
+/-- The labels one conversation can start with. -/
+def Global.firstLabels (g : Global String) : List String :=
+  let body := match g with | .sessions b _ => b | other => other
+  let (it, start) := Conform.World.start body
+  ((start.next "g" it).2.map (·.1.label)).eraseDups
+
 /-- The bodies of the accept blocks nested in `g` at any depth, outermost first: the scopes a child
 session can be replayed against (selfhost.session.identity.children). -/
 partial def Global.allNestedSessions (g : Global String) : List (Global String) :=
@@ -546,25 +771,74 @@ def Conform.problemAt (evs : List LogEvent) (r : Conform.SessionResult) : Nat :=
   | some (id, _) => (evs.findIdx? (·.id == id)).getD evs.length
   | none => evs.length
 
+/-- A session of a block that ends, held to its end (selfhost.session.accept-until). `m` is the event
+that ended it; `log` is the whole log in the order its links give. -/
+def Conform.endedBy (body : Global String) (sid : String) (log : List LogEvent) (m : LogEvent)
+    (r : Conform.SessionResult) (allowIncomplete : Bool) (maxStates : Nat) : Conform.SessionResult := Id.run do
+  let at_ := (log.findIdx? (·.id == m.id)).getD log.length
+  let before := (log.take at_).filter (·.session == sid)
+  let after := (log.drop at_).filter (·.session == sid)
+  let whole := before ++ after
+  let pair := fun (e : LogEvent) => !e.isAct && Conform.samePair e.src e.dst m.src m.dst
+  let states := (Conform.statesAfter body before).toOption.getD []
+  let bad := fun (e : String) (why : String) => { r with complete := false, problem := some (e, why) }
+  if before.isEmpty then
+    if let some e := after.head? then
+      return bad e.id s!"{e.label} starts a session after {m.label} (event {m.id}), which ended the block's sessions: none starts after it"
+  if let some e := after.find? pair then
+    return bad e.id <| s!"{e.label} from {e.src} to {e.dst} comes after {m.label} (event {m.id}), which ended this session between {m.src} and {m.dst}" ++
+      (if e.src == m.dst && e.cause.isSome then s!"; {m.src} sends {m.label} only when it is owed no answer" else "")
+  if !states.isEmpty && states.all fun st => Conform.owes m.src m.dst st.g then
+    return bad m.id s!"{m.src} sends {m.label} while {m.dst} still owes it an answer in session {sid}"
+  if r.problem.isNone && r.complete then return r
+  -- what is left can no longer come: the session was cut off, and is complete
+  return Conform.checkSession body sid whole allowIncomplete maxStates fun st =>
+    (Conform.nextOf st.bind 32 st.g).all fun n => !n.isAct && Conform.samePair n.src n.dst m.src m.dst
+
 /-- Check a log against the protocol, session by session, in the order sessions first appear.
 With `accept { body }` at the top, each session is checked against the body, or, when it does
 not fit the body, against an `accept` block nested in it (a service's own session); a session
 that fits none is reported against the one it fits longest. -/
 def Global.conforms (g : Global String) (log : List LogEvent) (allowIncomplete := false)
-    (maxStates : Nat := Conform.maxStates) : List Conform.SessionResult :=
+    (maxStates : Nat := Conform.maxStates) (parentsOf : String → List String := fun _ => []) : List Conform.SessionResult :=
   let body := match g with | .sessions b _ => b | other => other
   -- a session of a nested accept block (a service's own session) is checked against that block
-  let nested := Global.allNestedSessions body
+  let nested := Global.nests body
   let ids := (log.map (·.session)).eraseDups
-  ids.map fun sid =>
+  let ends := nested.any fun (ls, _, _) => !ls.isEmpty
+  let found := ids.map fun sid =>
     let evs := log.filter (·.session == sid)
     let top := Conform.checkSession body sid evs allowIncomplete maxStates
-    if top.problem.isNone then top else
-      let tries := nested.map fun b => Conform.checkSession b sid evs allowIncomplete maxStates
-      match tries.find? (·.problem.isNone) with
-      | some r => r
+    if top.problem.isNone then (sid, top, none) else
+      let tries := nested.map fun (ls, b, around) => (Conform.checkSession b sid evs allowIncomplete maxStates, some (ls, b, around))
+      match tries.find? (·.1.problem.isNone) with
+      | some (r, n) => (sid, r, n)
       -- none fits: the one it fits longest names where the session went wrong, the top on a tie
-      | none => tries.foldl (fun best r =>
-          if Conform.problemAt evs r > Conform.problemAt evs best then r else best) top
+      | none =>
+        let (r, n) := tries.foldl (fun best r =>
+          if Conform.problemAt evs r.1 > Conform.problemAt evs best.1 then r else best) (top, none)
+        (sid, r, n)
+  if !ends then found.map fun (_, r, _) => r else
+  let bodyOf := fun (sid : String) => match found.find? (·.1 == sid) with
+    | some (_, _, some (_, b, _)) => b
+    | _ => body
+  found.map fun (sid, r, n) => match n with
+    | none => r
+    | some (ls, b, around) =>
+      if ls.isEmpty then r else
+      -- the conversation a session belongs to: a parent that is one of the conversations around its
+      -- block, or a parent's parent through such a one, never through a session it only joins
+      let rec conversations (fuel : Nat) (s : String) : List String := match fuel with
+        | 0 => []
+        | fuel + 1 => ((parentsOf s).filter fun q => q != s && around.any (Conform.key · == Conform.key (bodyOf q))).flatMap
+            fun q => q :: conversations fuel q
+      let mine := (conversations (around.length + 1) sid).eraseDups
+      let sent := log.filter fun e => !e.isAct && ls.contains e.label
+      match sent.find? (mine.contains ·.session) with
+      | some m => Conform.endedBy b sid log m r allowIncomplete maxStates
+      | none => if !mine.isEmpty then r else match sent.head? with
+        | none => r
+        | some m => { r with unchecked := r.unchecked ++
+            [(m.id, s!"the log does not say whose session {sid} is, so whether {m.label} ended it was not checked")] }
 
 end LeanFM.Session

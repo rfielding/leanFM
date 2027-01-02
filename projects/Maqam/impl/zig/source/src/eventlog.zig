@@ -199,9 +199,9 @@ test "only declared fields, escaped, and secrets redacted" {
 test "derived sessions and causes" {
     var buf: [512]u8 = undefined;
     var w: std.Io.Writer = .fixed(&buf);
-    try writeEvent(&w, 9, 3, 2, "App", "Audio", "Phrase", 7, &.{ .{ .name = "id", .value = "4" }, .{ .name = "source", .value = "d bay" } });
+    try writeEvent(&w, 9, 3, 2, "Audio", "App", "Position", 7, &.{});
     try std.testing.expectEqualStrings(
-        "{\"ts\":\"9\",\"session\":\"3.2\",\"from\":\"App\",\"to\":\"Audio\",\"label\":\"Phrase\",\"cause\":\"7\",\"fields\":{\"id\":\"4\",\"source\":\"d bay\"}}\n",
+        "{\"ts\":\"9\",\"session\":\"3.2\",\"from\":\"Audio\",\"to\":\"App\",\"label\":\"Position\",\"cause\":\"7\",\"fields\":{}}\n",
         w.buffered(),
     );
 }

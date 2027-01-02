@@ -13,6 +13,7 @@ import LeanFM.Session.Proto
 import LeanFM.SessionCtl.SpecCheck
 import LeanFM.SessionCtl.Faithful
 import LeanFM.SessionCtl.Threads
+import LeanFM.SessionCtl.Quiet
 import LeanFM.SessionCtl.Suggest
 import LeanFM.Session.LogSessions
 import LeanFM.Session.Actors
@@ -227,6 +228,7 @@ partial def steps (c : Ctx) (js : List Json) (index : Nat := 0) : P (Global Stri
         return .var name
     | "accept" =>
         let body ← nested c (← stepList c j "accept") "accept"
+        let body := match ← optString c j "until" with | some l => .box (Global.untilName l) body .done | none => body
         return .sessions body (← next ())
     | "include" =>
         let name ← reqString c j "include"
@@ -317,7 +319,9 @@ partial def stmt (roles : List String) (j : Json) : W Stmt := do
     return .join (v.getNat?.toOption.getD 1) (← branchesOf roles j "of")
   if let some n := str j "loop" then return .loop n (← listOf roles j "steps")
   if let some n := str j "continue" then return .cont n
-  if (j.getObjVal? "accept").isOk then return .sessions (← listOf roles j "accept")
+  if (j.getObjVal? "accept").isOk then
+    let body ← listOf roles j "accept"
+    return .sessions (match str j "until" with | some l => [.group (Global.untilName l) body] | none => body)
   if let some n := str j "include" then
     -- an included protocol becomes a protocol of its own over the same roles, written before
     let body ← listOf roles j "steps"
@@ -1930,9 +1934,7 @@ def conformEvents (args : Json) : Except String Json := do
     throw "name a session on every event or on none: with none, LeanFM derives the sessions from causes and the declared session key"
   let logKeys := p.keys.map fun (x, f) =>
     ({ labels := (p.global.messages.filter (·.id == some x)).map (·.label), field := f } : LogSessions.Key)
-  let starts := match p.global.stateGraph (CallLimits.get args "states") with
-    | .ok g => ((g.edges.filter (·.1 == "s0")).map (·.2.2.label)).eraseDups
-    | .error _ => p.global.messages.map (·.label)
+  let starts := p.global.firstLabels
   -- Fresh and Link fields name sessions; a session that allows no further step has freed its value
   -- (selfhost.session.identity.checks)
   -- a Link an include renames (token bound to sid) names the session that minted sid
@@ -1976,10 +1978,15 @@ def conformEvents (args : Json) : Except String Json := do
     | none => []
   -- each session is checked against the version its events name (selfhost.session.versions)
   let versionIssues := versionProblems p evs
-  let results := if p.versions.isEmpty then p.global.conforms (Actors.linearize evs) allowIncomplete (LeanFM.CallLimits.get args "conformStates")
+  -- each session's parents, by the names its events carry, for blocks that end (selfhost.session.accept-until)
+  let nameOf := fun (s : LogSessions.Session) => (s.events[0]?.bind (evs[·]?)).map (·.session)
+  let parents : List (String × List String) := derived.sessions.toList.filterMap fun s => (nameOf s).map fun n =>
+    (n, s.parents.filterMap fun q => (derived.sessions.find? (·.name == q)).bind nameOf)
+  let parentsOf := fun (sid : String) => ((parents.filter (·.1 == sid)).flatMap (·.2)).eraseDups
+  let results := if p.versions.isEmpty then p.global.conforms (Actors.linearize evs) allowIncomplete (LeanFM.CallLimits.get args "conformStates") parentsOf
     else p.versions.flatMap fun (v, _, g) =>
       let mine := evs.filter fun e => e.version == some v
-      if mine.isEmpty then [] else g.conforms (Actors.linearize mine) allowIncomplete (LeanFM.CallLimits.get args "conformStates")
+      if mine.isEmpty then [] else g.conforms (Actors.linearize mine) allowIncomplete (LeanFM.CallLimits.get args "conformStates") parentsOf
   -- a keyed session's events all carry its key's value as their session (selfhost.session.envelope)
   let keyProblems := p.keys.flatMap fun (x, f) =>
     let labels := (p.global.messages.filter (·.id == some x)).map (·.label)
@@ -2469,7 +2476,7 @@ def ctlDropping (args : Json) (crashed lost : List String) (assume : String := "
   -- a formula one thread owns is decided over that thread's machine, the crash steps added there
   -- not when a message may be lost: a thread's own machine shows a block of other threads as one
   -- step, so a loss inside it, which may keep the block from finishing, would not be seen
-  let owner := if lost.isEmpty then SessionCtl.Threads.ownerOfDropping (SessionCtl.Threads.threads p.name p.global) formula crashed b else none
+  let owner := if lost.isEmpty then SessionCtl.Threads.ownerOfDropping (SessionCtl.Threads.deciding p.global (SessionCtl.Threads.threads p.name p.global)) formula crashed b else none
   let (name, g) := match owner with | some th => (th.name, th.body) | none => (p.name, p.global)
   let (d, n) ← (g.losing lost).draft name secretsOf b.maxDraftStates wheresOf
   let answer ← SessionCtl.checkFormulaOn name (SessionCtl.withDrops d crashed allowed) n formula b
@@ -2512,7 +2519,7 @@ def dropsOf (p : Protocol) (args : Json) : Except String (Option (List String ×
 /-- A CTL formula over one session of the protocol: the protocol's state graph handed to the
 logic tools' checker as an inline task, so `{"on": "Charge"}` holds in the state a Charge has
 just reached, and the answer carries a witness or counterexample path. -/
-def ctl (args : Json) : Except String Json := do
+def ctlOne (args : Json) : Except String Json := do
   let p ← parseProtocol args
   if let .ok formula := args.getObjVal? "formula" then whereUnits p formula (SessionCtl.sessionBoundsOf args)
   if let some (crashed, lost) ← dropsOf p args then
@@ -2534,7 +2541,10 @@ def ctl (args : Json) : Except String Json := do
     -- (selfhost.session.threads-compose, proved for any number of threads), the product never built
     let mut brokenThread : Option String := none
     if let some claim := (if threads.length > 1 then SessionCtl.Threads.composedClaim formula b else none) then
-      let answers ← threads.mapM fun th => do pure (th, ← th.body.checkFormula th.name formula secretsOf b wheresOf)
+      -- a session a message can end is decided both as if none came and with it able to come at any step
+      -- (selfhost.session.accept-until): the theorem is about threads that share nothing, so it is not named then
+      let ended := SessionCtl.Threads.cut p.global threads
+      let answers ← (threads ++ ended).mapM fun th => do pure (th, ← th.body.checkFormula th.name formula secretsOf b wheresOf)
       let verdictOf := fun (a : Json) => (a.getObjValAs? String "verdict").toOption.getD ""
       let statesOf := fun (a : Json) => (a.getObjValAs? Nat "states").toOption.getD 0
       match answers.find? fun (_, a) => verdictOf a != "proved" with
@@ -2543,13 +2553,16 @@ def ctl (args : Json) : Except String Json := do
         let total := answers.foldl (fun n (_, a) => n + statesOf a) 0
         let rows := answers.map fun (th, a) => Json.mkObj [("name", Json.str th.name), ("states", toJson (statesOf a)), ("verdict", Json.str (verdictOf a))]
         let first := (answers.head?.map (·.2)).getD (Json.mkObj [])
+        let why := if ended.isEmpty then
+            s!"and threads that share no state {claim} together exactly when each can alone, for any number of threads ({SessionCtl.Threads.compositionTheorem})"
+          else s!"and so can each session that a message ends, with that message able to come at any step: the sessions can finish first, and then the conversation around them"
         return first.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
           |>.setObjVal! "verdict" (Json.str "proved") |>.setObjVal! "states" (toJson total)
           |>.setObjVal! "thread" Json.null |>.setObjVal! "threads" (Json.arr rows.toArray)
-          |>.setObjVal! "theorem" (Json.str SessionCtl.Threads.compositionTheorem) |>.setObjVal! "evidence" Json.null
+          |>.setObjVal! "theorem" (if ended.isEmpty then Json.str SessionCtl.Threads.compositionTheorem else Json.null) |>.setObjVal! "evidence" Json.null
           |>.setObjVal! "path" (Json.arr #[]) |>.setObjVal! "report" (Json.str "")
-          |>.setObjVal! "reading" (Json.str s!"{LeanFM.Logic.Assumptions.sentence}{p.name} {claim}: each of its {threads.length} threads {claim} on its own machine ({", ".intercalate (answers.map fun (th, a) => s!"{th.name}: {statesOf a} states")}; {total} in all), and threads that share no state {claim} together exactly when each can alone, for any number of threads ({SessionCtl.Threads.compositionTheorem}); the interleaved product was not built")
-    match SessionCtl.Threads.ownerOf threads formula b with
+          |>.setObjVal! "reading" (Json.str s!"{LeanFM.Logic.Assumptions.sentence}{p.name} {claim}: each of its {threads.length} threads {claim} on its own machine ({", ".intercalate (answers.map fun (th, a) => s!"{th.name}: {statesOf a} states")}; {total} in all), {why}; the interleaved product was not built")
+    match SessionCtl.Threads.ownerOf (SessionCtl.Threads.deciding p.global threads) formula b with
     | some th =>
       -- every message the formula names is one thread's: decided over that thread's own machine
       -- (selfhost.session.threads), on(M) its last message and stop where it may end
@@ -2557,30 +2570,19 @@ def ctl (args : Json) : Except String Json := do
       let reading := (answer.getObjValAs? String "reading").toOption.getD ""
       return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
         |>.setObjVal! "thread" (Json.str th.name)
-        |>.setObjVal! "reading" (Json.str (s!"{reading} (decided over the own machine of thread {th.name}: " ++
-          (if threads.length == 2 then "the protocol's other thread cannot" else s!"the protocol's other {threads.length - 1} threads cannot") ++
-          " change what it may do next)"))
+        |>.setObjVal! "reading" (Json.str (reading ++ th.alone threads.length))
     | none =>
       -- the same check as a Lean Spec's properties (Spec.check): one checker, one answer
-      let answer ← p.global.checkFormula p.name formula secretsOf b wheresOf
-      let answer := answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
+      let named := fun (a : Json) => a.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
+      -- a model over its bound: the question may not need the accept blocks it does not name
+      let answer ← match p.global.checkFormula p.name formula secretsOf b wheresOf with
+        | .ok a => pure (named a)
+        | .error e => return named (← SessionCtl.Quiet.orElse p.global p.name formula b e)
       if threads.length ≤ 1 then return answer
       -- several threads, or none named: the interleaved model, which says what its order means
       return interleavedAnswer threads.length answer brokenThread
   | .error _ =>
-    -- no formula: properties built from this protocol, each decided (selfhost.session.properties)
-    let ss ← p.global.suggestions p.name p.roles secretsOf (SessionCtl.sessionBoundsOf args)
-    let rows := ss.map fun (n, f, a) => match a with
-      | .ok ans =>
-        let get := fun (k : String) => (ans.getObjValAs? String k).toOption.getD ""
-        Json.mkObj [("name", Json.str n), ("formula", f), ("notation", Json.str (get "notation")),
-          ("verdict", Json.str (get "verdict")), ("reading", Json.str (get "reading")), ("report", Json.str (get "report"))]
-      | .error e => Json.mkObj [("name", Json.str n), ("formula", f), ("verdict", "not checked"), ("reading", Json.str e)]
-    let proved := (rows.filter fun r => (r.getObjValAs? String "verdict").toOption == some "proved").length
-    return fitTo args <| Json.mkObj
-      [ ("tool", "session_ctl"), ("verdict", "suggested")
-      , ("reading", Json.str s!"{p.name}: {rows.length} properties suggested from the protocol, {proved} proved; pass one as formula to decide it with its path")
-      , ("suggestions", Json.arr rows.toArray), ("name", Json.str p.name), ("lean", Json.str p.lean) ]
+    throw "session_ctl decides a formula; without one it suggests some (ctl)"
 
 /-- Several formulas over one protocol, as ctl decides each, with the interleaved state graph built once
 for every formula that needs it (no single thread owns it and it is not composed from the threads), so a
@@ -2602,7 +2604,7 @@ def ctlMany (args : Json) (formulas : List String) (draft : Option (Thunk (Excep
         | some e => .error e
         | none => (by_.lookup f).getD (.error "not decided")
     answer <|
-    let threads := SessionCtl.Threads.threads p.name p.global
+    let threads := SessionCtl.Threads.deciding p.global (SessionCtl.Threads.threads p.name p.global)
     let interleaved (f : String) : Bool :=
       threads.length > 1 && (SessionCtl.Threads.ownerOf threads (Json.str f) b).isNone &&
         !SessionCtl.Threads.alwaysCanEnd (Json.str f) b
@@ -2630,12 +2632,10 @@ def ctlMany (args : Json) (formulas : List String) (draft : Option (Thunk (Excep
               let reading := (answer.getObjValAs? String "reading").toOption.getD ""
               answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
                 |>.setObjVal! "thread" (Json.str th.name)
-                |>.setObjVal! "reading" (Json.str (s!"{reading} (decided over the own machine of thread {th.name}: " ++
-                  (if threads.length == 2 then "the protocol's other thread cannot" else s!"the protocol's other {threads.length - 1} threads cannot") ++
-                  " change what it may do next)")))
+                |>.setObjVal! "reading" (Json.str (reading ++ th.alone threads.length)))
     let alone (f : String) : Except String Json := match owned.lookup f with
       | some a => a
-      | none => ctl (args.setObjVal! "formula" (Json.str f))
+      | none => ctlOne (args.setObjVal! "formula" (Json.str f))
     -- a protocol of one thread: ctl decides every formula over the protocol's own machine, built here once
     if threads.length ≤ 1 && !(args.getObjVal? "allowing").isOk && !(args.getObjVal? "faithful").isOk && formulas.length > 1 then
       match whole () with
@@ -2645,7 +2645,9 @@ def ctlMany (args : Json) (formulas : List String) (draft : Option (Thunk (Excep
     else
     if !(formulas.any interleaved) then formulas.map alone else
     match whole () with
-    | .error e => formulas.map fun f => if interleaved f then .error e else alone f
+    | .error e => formulas.map fun f => if !interleaved f then alone f else
+        (SessionCtl.Quiet.orElse p.global p.name (Json.str f) b e).map fun a =>
+          a.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
     | .ok (d, n) =>
       -- the interleaved formulas decided over one checker model, built once
       let shared := formulas.filter interleaved
@@ -2657,6 +2659,27 @@ def ctlMany (args : Json) (formulas : List String) (draft : Option (Thunk (Excep
       return answer.setObjVal! "tool" (Json.str "session_ctl") |>.setObjVal! "lean" (Json.str p.lean)
         |>.setObjVal! "thread" Json.null
         |>.setObjVal! "reading" (Json.str s!"{reading} (decided over the interleavings of the protocol's {threads.length} threads: an order between threads is an order of interleavings no participant observes; ask a question across threads of their causes)")
+
+/-- session_ctl: a formula decided (ctlOne), or, with none, properties built from this protocol
+(selfhost.session.properties), each decided exactly as the same formula asked for alone. -/
+def ctl (args : Json) : Except String Json := do
+  if ["formula", "faithful", "refines", "allowing"].any fun k => (args.getObjVal? k).isOk then return ← ctlOne args
+  let p ← parseProtocol args
+  let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
+  let b := SessionCtl.sessionBoundsOf args
+  let ps ← p.global.suggest p.roles secretsOf b.maxDraftStates
+  let texts ← ps.mapM fun (_, f) => do return (LeanFM.Logic.Dag.ofFormula (← LeanFM.Logic.parseShared f b)).toSexpr
+  let rows := (ps.zip (ctlMany args texts)).map fun ((n, f), a) => match a with
+    | .ok ans =>
+      let get := fun (k : String) => (ans.getObjValAs? String k).toOption.getD ""
+      Json.mkObj [("name", Json.str n), ("formula", f), ("notation", Json.str (get "notation")),
+        ("verdict", Json.str (get "verdict")), ("reading", Json.str (get "reading")), ("report", Json.str (get "report"))]
+    | .error e => Json.mkObj [("name", Json.str n), ("formula", f), ("verdict", "not checked"), ("reading", Json.str e)]
+  let proved := (rows.filter fun r => (r.getObjValAs? String "verdict").toOption == some "proved").length
+  return fitTo args <| Json.mkObj
+    [ ("tool", "session_ctl"), ("verdict", "suggested")
+    , ("reading", Json.str s!"{p.name}: {rows.length} properties suggested from the protocol, {proved} proved; pass one as formula to decide it with its path")
+    , ("suggestions", Json.arr rows.toArray), ("name", Json.str p.name), ("lean", Json.str p.lean) ]
 
 /-- The whole protocol's draft exactly as ctlMany builds it for these arguments (its where conjuncts
 and secrets), not yet built: several batches over one protocol (openspec_check's scenarios and its
@@ -2675,7 +2698,7 @@ def ctlDraft (args : Json) : Except String (Option (Json × Nat)) := do
   let p ← parseProtocol args
   -- a formula one thread owns is decided over that thread's machine, not this graph
   if let some formula := (args.getObjVal? "formula").toOption then
-    let ts := SessionCtl.Threads.threads p.name p.global
+    let ts := SessionCtl.Threads.deciding p.global (SessionCtl.Threads.threads p.name p.global)
     if (SessionCtl.Threads.ownerOf ts formula (SessionCtl.sessionBoundsOf args)).isSome then
       return none
     -- composed from the threads' own machines (selfhost.session.threads-compose); ctl builds the product
@@ -2685,7 +2708,8 @@ def ctlDraft (args : Json) : Except String (Option (Json × Nat)) := do
   let secretsOf := fun (label : String) => Session.Types.secretPaths p.types label
   let table := conjunctTable p
   let wheresOf := conjunctsAt table
-  return some (← p.global.draft p.name secretsOf (SessionCtl.sessionBoundsOf args).maxDraftStates wheresOf)
+  -- a graph over its bound is left to ctl, which may not need all of it (SessionCtl.Quiet)
+  return (p.global.draft p.name secretsOf (SessionCtl.sessionBoundsOf args).maxDraftStates wheresOf).toOption
 
 /-- session_ctl over a state graph already built for this call's protocol, or computed afresh. -/
 def ctlWith (args : Json) (pre : Option (Json × Nat)) : Except String Json := do
@@ -4115,6 +4139,7 @@ protocol PlaceOrder (Client, Shop, Bank) {
 | `join 2 of { ... } and { ... } and { ... }` | what follows waits for any 2 branches |
 | `loop Loop { ... continue Loop; }` | a loop; `continue` is the last statement of its block |
 | `accept { ... }` | any number of independent instances, as a server handles requests; nested inside a protocol, a role that appears only in such blocks is a service that handles each one on its own |
+| `accept until SignOut { ... }` | an accept block whose sessions end when the conversation around it sends `SignOut`: its sender sends it only when it is owed no answer in any of them, and after it those two roles exchange nothing more there and no session starts; what the sessions do among other roles goes on, and blocks nested in the block end with it. Name a message sent by the role that starts every exchange between the two in the block, since only that role knows that nothing is on its way |
 | `include Replicate Primary R1 R2 R3;` | an earlier protocol in the same text, roles renamed in order, drawn as a ref frame |
 | `group Request { ... }` | a named bracket around steps no cause links (the frames of one HTTP message, a handshake), for people only: every check sees the steps in place; drawn as a group frame that folds to one arrow when its steps are between two roles, and only where no `parallel`, `join` or `accept` encloses it (there its steps interleave with others, so it stays open); a `continue` may not leave it, and each group's name is used once per protocol |
 
@@ -4159,7 +4184,7 @@ the same protocol written as text. `types` declares the message types:
 `[{\"name\": \"Pay\", \"fields\": [\"amount : Nat\"]}]`. Each step is an object with exactly one kind key: `msg` (with `from`,
 `to`, and optional `id`, `cause`, `route`, `status`, `where`), `event` (with `at`), `choice` and
 `parallel` (arrays of branches, each an array of steps), `join` (a number, with `of`), `loop` (with
-`steps`), `continue`, `accept` (an array of steps) and `include` (with `steps`):
+`steps`), `continue`, `accept` (an array of steps, with an optional `until` naming the message that ends them) and `include` (with `steps`):
 
 ```json
 {\"name\": \"PlaceOrder\", \"roles\": [\"Client\", \"Shop\", \"Bank\"],

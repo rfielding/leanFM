@@ -268,8 +268,8 @@ fn runRender(gpa: Allocator, io: std.Io, env: *const std.process.Environ.Map, ar
         if (session.load(gpa, text, .{})) |loaded_const| {
             var loaded = loaded_const;
             defer loaded.deinit(gpa);
-            if (loaded == .ok) for (loaded.ok.phrases, 1..) |_, k| {
-                _ = log.emit(sid, @intCast(k), "App", "Audio", "Resync", null, &.{});
+            if (loaded == .ok) for (loaded.ok.phrases) |_| {
+                _ = log.emit(sid, 0, "App", "Audio", "Resync", null, &.{});
             };
         } else |_| {}
     }

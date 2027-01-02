@@ -291,7 +291,7 @@
     ],
     [
      "(possibly (and (on X) (someNext (on Y))))",
-     "disproved"
+     "proved"
     ],
     [
      "(stronglyImplies (on X) (possibly (on Y)))",
@@ -303,7 +303,7 @@
     ],
     [
      "(final X)",
-     "proved"
+     "disproved"
     ],
     [
      "{\"AG\": {\"implies\": [{\"on\": \"X\"}, {\"EF\": {\"on\": \"Y\"}}]}}",
@@ -367,7 +367,7 @@
     ],
     [
      "(final Y)",
-     "proved"
+     "disproved"
     ],
     [
      "{\"AG\": {\"implies\": [{\"on\": \"Y\"}, {\"EF\": {\"on\": \"Ask\"}}]}}",
@@ -2525,7 +2525,7 @@
     ],
     [
      "(always (implies stop (allNext stop)))",
-     "proved"
+     "disproved"
     ],
     [
      "(possibly violated)",
@@ -2557,7 +2557,7 @@
     ],
     [
      "(leadsTo (on Register) (on Send))",
-     "proved"
+     "disproved"
     ],
     [
      "(precedes (on Register) (on Send))",
@@ -2597,7 +2597,7 @@
     ],
     [
      "(always (implies (on Register) (allUntil (not stop) (on Send))))",
-     "proved"
+     "disproved"
     ],
     [
      "(final Register)",
@@ -2637,7 +2637,7 @@
     ],
     [
      "(allUnless (not stop) (on Send))",
-     "proved"
+     "disproved"
     ],
     [
      "(someUnless (not (on Sent)) (on Send))",
@@ -2685,11 +2685,11 @@
     ],
     [
      "(leadsTo (on Sent) (on Welcome))",
-     "proved"
+     "disproved"
     ],
     [
      "(precedes (on Sent) (on Welcome))",
-     "proved"
+     "disproved"
     ],
     [
      "(someNext (on Sent))",
@@ -2701,7 +2701,7 @@
     ],
     [
      "(allUnless (not stop) (on Sent))",
-     "proved"
+     "disproved"
     ],
     [
      "(someUnless (not (on Welcome)) (on Sent))",
@@ -2713,7 +2713,7 @@
     ],
     [
      "(possibly (state Sent stop))",
-     "disproved"
+     "proved"
     ],
     [
      "(possibly (and (on Sent) (someNext (on Welcome))))",
@@ -2721,11 +2721,11 @@
     ],
     [
      "(stronglyImplies (on Sent) (possibly (on Welcome)))",
-     "proved"
+     "disproved"
     ],
     [
      "(always (implies (on Sent) (allUntil (not stop) (on Welcome))))",
-     "proved"
+     "disproved"
     ],
     [
      "(final Sent)",
@@ -2733,7 +2733,7 @@
     ],
     [
      "{\"AG\": {\"implies\": [{\"on\": \"Sent\"}, {\"EF\": {\"on\": \"Welcome\"}}]}}",
-     "proved"
+     "disproved"
     ],
     [
      "(possibly (on Welcome))",
@@ -2793,7 +2793,7 @@
     ],
     [
      "(final Welcome)",
-     "proved"
+     "disproved"
     ],
     [
      "{\"AG\": {\"implies\": [{\"on\": \"Welcome\"}, {\"EF\": {\"on\": \"Register\"}}]}}",
@@ -2805,7 +2805,7 @@
     ],
     [
      "(follows (on Register) (on Send))",
-     "proved"
+     "disproved"
     ],
     [
      "(transition start Register)",
@@ -2821,11 +2821,11 @@
     ],
     [
      "(transition Register Send)",
-     "proved"
+     "disproved"
     ],
     [
      "(transition Send Sent)",
-     "proved"
+     "disproved"
     ],
     [
      "(transition Sent (Welcome stop))",
@@ -9853,7 +9853,7 @@
     ],
     [
      "(always (implies stop (allNext stop)))",
-     "proved"
+     "disproved"
     ],
     [
      "(possibly violated)",
@@ -10249,7 +10249,7 @@
     ],
     [
      "(final ByeDone)",
-     "proved"
+     "disproved"
     ],
     [
      "{\"AG\": {\"implies\": [{\"on\": \"ByeDone\"}, {\"EF\": {\"on\": \"Initialize\"}}]}}",
@@ -10273,6 +10273,1422 @@
     ],
     [
      "(and #1=(possibly (on Initialize)) (or #1# stop))",
+     "proved"
+    ]
+   ]
+  },
+  {
+   "name": "until-shop",
+   "lean": "protocol Shop (C, S, B) {\n  Login from C to S;\n  accept until Logout {\n    o: Order from C to S;\n    m: Made from S to C cause o;\n    Pack from S to B cause o;\n  }\n  Logout from C to S;\n  Bye from S to C;\n}",
+   "formulas": [
+    [
+     "(always (possibly stop))",
+     "proved"
+    ],
+    [
+     "(precedes (on Login) (on Order))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Login) (on Order))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Login) (never (on Order)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Login) (on Made))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Login) (on Made))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Login) (never (on Made)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Login) (on Pack))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Login) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Login) (never (on Pack)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Login) (on Logout))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Login) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Login) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Login) (on Bye))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Login) (on Bye))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Login) (never (on Bye)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Order) (on Login))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Order) (on Login))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Order) (never (on Login)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Order) (on Made))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Order) (on Made))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Order) (never (on Made)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Order) (on Pack))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Order) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Order) (never (on Pack)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Order) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Order) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Order) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Order) (on Bye))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Order) (on Bye))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Order) (never (on Bye)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Made) (on Login))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Made) (on Login))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Made) (never (on Login)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Made) (on Order))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Made) (on Order))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Made) (never (on Order)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Made) (on Pack))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Made) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Made) (never (on Pack)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Made) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Made) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Made) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Made) (on Bye))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Made) (on Bye))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Made) (never (on Bye)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Pack) (on Login))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Pack) (on Login))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Pack) (never (on Login)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Pack) (on Order))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Pack) (on Order))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Pack) (never (on Order)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Pack) (on Made))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Pack) (on Made))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Pack) (never (on Made)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Pack) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Pack) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Pack) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Pack) (on Bye))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Pack) (on Bye))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Pack) (never (on Bye)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Logout) (on Login))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Login))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Login)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Logout) (on Order))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Order))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Order)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Logout) (on Made))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Made))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Made)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Logout) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Pack)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Logout) (on Bye))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Bye))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Bye)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Bye) (on Login))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Bye) (on Login))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Bye) (never (on Login)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Bye) (on Order))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Bye) (on Order))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Bye) (never (on Order)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Bye) (on Made))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Bye) (on Made))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Bye) (never (on Made)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Bye) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Bye) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Bye) (never (on Pack)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Bye) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Bye) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Bye) (never (on Logout)))",
+     "proved"
+    ],
+    [
+     "(possibly (on Login))",
+     "proved"
+    ],
+    [
+     "(possibly (on Order))",
+     "proved"
+    ],
+    [
+     "(possibly (on Made))",
+     "proved"
+    ],
+    [
+     "(possibly (on Pack))",
+     "proved"
+    ],
+    [
+     "(possibly (on Logout))",
+     "proved"
+    ],
+    [
+     "(possibly (on Bye))",
+     "proved"
+    ],
+    [
+     "(inevitably (on Login))",
+     "proved"
+    ],
+    [
+     "(inevitably (on Order))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Made))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Pack))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Logout))",
+     "proved"
+    ],
+    [
+     "(inevitably (on Bye))",
+     "proved"
+    ]
+   ]
+  },
+  {
+   "name": "until-chat",
+   "lean": "protocol Chat (C, S) {\n  Login from C to S;\n  accept until Logout {\n    a: Open from C to S;\n    Opened from S to C cause a;\n    Close from C to S;\n  }\n  Logout from C to S;\n}",
+   "formulas": [
+    [
+     "(always (possibly stop))",
+     "proved"
+    ],
+    [
+     "(precedes (on Login) (on Open))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Login) (on Open))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Login) (never (on Open)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Login) (on Opened))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Login) (on Opened))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Login) (never (on Opened)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Login) (on Close))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Login) (on Close))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Login) (never (on Close)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Login) (on Logout))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Login) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Login) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Open) (on Login))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Open) (on Login))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Open) (never (on Login)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Open) (on Opened))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Open) (on Opened))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Open) (never (on Opened)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Open) (on Close))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Open) (on Close))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Open) (never (on Close)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Open) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Open) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Open) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Opened) (on Login))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Opened) (on Login))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Opened) (never (on Login)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Opened) (on Open))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Opened) (on Open))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Opened) (never (on Open)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Opened) (on Close))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Opened) (on Close))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Opened) (never (on Close)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Opened) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Opened) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Opened) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Close) (on Login))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Close) (on Login))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Close) (never (on Login)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Close) (on Open))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Close) (on Open))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Close) (never (on Open)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Close) (on Opened))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Close) (on Opened))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Close) (never (on Opened)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Close) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Close) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Close) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Logout) (on Login))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Login))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Login)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Logout) (on Open))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Open))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Open)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Logout) (on Opened))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Opened))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Opened)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Logout) (on Close))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Close))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Close)))",
+     "proved"
+    ],
+    [
+     "(possibly (on Login))",
+     "proved"
+    ],
+    [
+     "(possibly (on Open))",
+     "proved"
+    ],
+    [
+     "(possibly (on Opened))",
+     "proved"
+    ],
+    [
+     "(possibly (on Close))",
+     "proved"
+    ],
+    [
+     "(possibly (on Logout))",
+     "proved"
+    ],
+    [
+     "(inevitably (on Login))",
+     "proved"
+    ],
+    [
+     "(inevitably (on Open))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Opened))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Close))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Logout))",
+     "proved"
+    ]
+   ]
+  },
+  {
+   "name": "until-nested",
+   "lean": "protocol Rooms (C, S) {\n  Login from C to S;\n  accept until Logout {\n    j: Join from C to S;\n    Joined from S to C cause j;\n    accept {\n      p: Play from C to S;\n      Played from S to C cause p;\n    }\n  }\n  Logout from C to S;\n}",
+   "formulas": [
+    [
+     "(always (possibly stop))",
+     "proved"
+    ],
+    [
+     "(precedes (on Join) (on Joined))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Join) (on Joined))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Join) (never (on Joined)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Join) (on Play))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Join) (on Play))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Join) (never (on Play)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Join) (on Played))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Join) (on Played))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Join) (never (on Played)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Join) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Join) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Join) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Joined) (on Join))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Joined) (on Join))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Joined) (never (on Join)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Joined) (on Play))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Joined) (on Play))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Joined) (never (on Play)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Joined) (on Played))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Joined) (on Played))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Joined) (never (on Played)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Joined) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Joined) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Joined) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Play) (on Join))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Play) (on Join))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Play) (never (on Join)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Play) (on Joined))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Play) (on Joined))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Play) (never (on Joined)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Play) (on Played))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Play) (on Played))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Play) (never (on Played)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Play) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Play) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Play) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Played) (on Join))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Played) (on Join))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Played) (never (on Join)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Played) (on Joined))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Played) (on Joined))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Played) (never (on Joined)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Played) (on Play))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Played) (on Play))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Played) (never (on Play)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Played) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Played) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Played) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Logout) (on Join))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Join))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Join)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Logout) (on Joined))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Joined))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Joined)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Logout) (on Play))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Play))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Play)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Logout) (on Played))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Played))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Played)))",
+     "proved"
+    ],
+    [
+     "(possibly (on Join))",
+     "proved"
+    ],
+    [
+     "(possibly (on Joined))",
+     "proved"
+    ],
+    [
+     "(possibly (on Play))",
+     "proved"
+    ],
+    [
+     "(possibly (on Played))",
+     "proved"
+    ],
+    [
+     "(possibly (on Logout))",
+     "proved"
+    ],
+    [
+     "(inevitably (on Join))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Joined))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Play))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Played))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Logout))",
+     "proved"
+    ]
+   ]
+  },
+  {
+   "name": "until-two",
+   "lean": "protocol W (C, S, B) {\n  Hello from C to S;\n  accept until Logout { o: Order from C to S; Made from S to C cause o; Pack from S to B cause o; }\n  accept { q: Ask from C to S; Told from S to C cause q; }\n  Logout from C to S;\n  Bye from S to C;\n}",
+   "formulas": [
+    [
+     "(always (possibly stop))",
+     "proved"
+    ],
+    [
+     "(precedes (on Order) (on Made))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Order) (on Made))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Order) (never (on Made)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Order) (on Pack))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Order) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Order) (never (on Pack)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Order) (on Ask))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Order) (on Ask))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Order) (never (on Ask)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Order) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Order) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Order) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Order) (on Bye))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Order) (on Bye))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Order) (never (on Bye)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Made) (on Order))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Made) (on Order))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Made) (never (on Order)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Made) (on Pack))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Made) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Made) (never (on Pack)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Made) (on Ask))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Made) (on Ask))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Made) (never (on Ask)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Made) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Made) (on Logout))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Made) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Made) (on Bye))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Made) (on Bye))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Made) (never (on Bye)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Pack) (on Order))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Pack) (on Order))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Pack) (never (on Order)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Pack) (on Made))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Pack) (on Made))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Pack) (never (on Made)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Pack) (on Ask))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Pack) (on Ask))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Pack) (never (on Ask)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Pack) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Pack) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Pack) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Pack) (on Bye))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Pack) (on Bye))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Pack) (never (on Bye)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Ask) (on Order))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Ask) (on Order))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Ask) (never (on Order)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Ask) (on Made))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Ask) (on Made))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Ask) (never (on Made)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Ask) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Ask) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Ask) (never (on Pack)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Ask) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Ask) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Ask) (never (on Logout)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Ask) (on Bye))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Ask) (on Bye))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Ask) (never (on Bye)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Logout) (on Order))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Order))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Order)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Logout) (on Made))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Made))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Made)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Logout) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Pack)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Logout) (on Ask))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Ask))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Ask)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Logout) (on Bye))",
+     "proved"
+    ],
+    [
+     "(leadsTo (on Logout) (on Bye))",
+     "proved"
+    ],
+    [
+     "(stronglyImplies (on Logout) (never (on Bye)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Bye) (on Order))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Bye) (on Order))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Bye) (never (on Order)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Bye) (on Made))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Bye) (on Made))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Bye) (never (on Made)))",
+     "proved"
+    ],
+    [
+     "(precedes (on Bye) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Bye) (on Pack))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Bye) (never (on Pack)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Bye) (on Ask))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Bye) (on Ask))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Bye) (never (on Ask)))",
+     "disproved"
+    ],
+    [
+     "(precedes (on Bye) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(leadsTo (on Bye) (on Logout))",
+     "disproved"
+    ],
+    [
+     "(stronglyImplies (on Bye) (never (on Logout)))",
+     "proved"
+    ],
+    [
+     "(possibly (on Order))",
+     "proved"
+    ],
+    [
+     "(possibly (on Made))",
+     "proved"
+    ],
+    [
+     "(possibly (on Pack))",
+     "proved"
+    ],
+    [
+     "(possibly (on Ask))",
+     "proved"
+    ],
+    [
+     "(possibly (on Logout))",
+     "proved"
+    ],
+    [
+     "(possibly (on Bye))",
+     "proved"
+    ],
+    [
+     "(inevitably (on Order))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Made))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Pack))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Ask))",
+     "disproved"
+    ],
+    [
+     "(inevitably (on Logout))",
+     "proved"
+    ],
+    [
+     "(inevitably (on Bye))",
      "proved"
     ]
    ]

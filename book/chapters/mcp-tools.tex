@@ -66,13 +66,14 @@ A requirement has to be about something that can be seen. \texttt{classify\_requ
 
 \section{When an answer stops at a limit}
 
-Every bound on LeanFM's work has a name, such as \texttt{states} for the states it explores and
+The bounds on LeanFM's work have names, such as \texttt{states} for the states it explores and
 \texttt{logEvents} for the length of a log. An answer that stops at one says so, and how to raise it. Here
 the limit is set absurdly low:
 
 \ToolOutput{generated/ctl-mcp-limits-low.tex}
 
-Every tool takes \texttt{limits}, for that call only, up to a ceiling the operator sets.
+Every tool that explores or reads at length takes \texttt{limits}, for that call only, up to a ceiling the
+operator sets.
 
 \section{How much money did we make?}\label{sec:reduce}
 

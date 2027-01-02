@@ -18,8 +18,9 @@ structure Failure where
 order) in `main`. Answers the failure, if any, and how many product states were explored. -/
 def check (main api : Global String) (apiRoles playedBy : List String) (maxStates : Nat := Conform.graphMaxStates) :
     Except String (Option Failure × Nat) := do
-  let mg ← main.stateGraph maxStates
-  let ag ← api.stateGraph maxStates
+  -- each accept block's session where its block stands: overlapping calls of different sessions are not compared
+  let mg ← main.stateGraphInPlace maxStates
+  let ag ← api.stateGraphInPlace maxStates
   let roleOf : List (String × String) := playedBy.zip apiRoles  -- main role ↦ api role
   let relevant (n : Conform.NextStep) : Option (String × String) :=
     if n.isAct then none else

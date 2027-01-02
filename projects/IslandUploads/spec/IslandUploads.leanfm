@@ -287,7 +287,7 @@ requirements {
   -- the SLA, as STL over the throughput-by-load curve recovered from a busy log (spec/throughput.reduce):
   -- t is the load, in uploads in flight, and total the kB/s of every task together
   "At any load the service moves at least 15 MB/s" => signal (always (above total 15000));
-  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => signal (throughout 8 (above total 25000)) from "6.5";
+  "From 7 to 14 uploads in flight it moves at least 25 MB/s" => signal (throughout 8 (above total 25000)) from "6.5";
   -- the curve peaks near 10 uploads in flight and falls after (crosstalk), so the shard admits at most
   -- 10 and the rest wait for UploadStarted; t is seconds from the day's first event
   "At most 10 uploads are worked on at once" => signal (always (below load 10));

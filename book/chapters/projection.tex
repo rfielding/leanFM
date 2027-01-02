@@ -19,7 +19,7 @@ conversation may end without a word to it.
 
 \section{When nobody can tell}
 
-\texttt{session\_check} refuses two kinds of protocol, and names the problem.
+\texttt{session\_check} names these two problems, among others.
 
 \paragraph{No one decides.} If two roles start the branches of a choice, nothing stops both from
 acting at once, and what happens may be in neither branch.
@@ -30,15 +30,16 @@ acting at once, and what happens may be in neither branch.
 
 \paragraph{Someone cannot tell.} A role that behaves differently in two branches must receive
 something that tells it which one was taken. A role that has not taken part yet may be left out, as
-PlaceOrder's bank is when the item is sold out, but one that has may not. Here the bank should expect a capture in one branch and
+PlaceOrder's bank is when the item is sold out. One that has is waiting for something, and must be told. Here
+the bank should expect a capture in one branch and
 nothing in the other, and no message says which.
 
 \input{generated/ctl-blind.tex}
 \ToolOutput{generated/ctl-blind-issues.tex}
 \input{generated/pd-projection-Blind.tex}
 
-\noindent A protocol with neither fault is \defn{well-formed}. Every other check comes after this one,
-since no set of separate programs can follow a protocol that is not.
+\noindent A protocol with neither fault is \defn{well-formed}. Check this first, since
+separate programs cannot be relied on to follow a protocol that is not.
 
 \section{When nobody can keep the order}\label{sec:realizable}
 
@@ -51,12 +52,12 @@ and B do, so nothing makes Y wait for X:
 
 \texttt{session\_realizable} finds this by running the roles' parts side by side, as separate programs
 would run, and comparing every order of messages they can produce with the protocol. A protocol is
-\defn{realizable} when none of those orders breaks it and no role waits forever.
+\defn{realizable} when none of those orders breaks it and the roles never all get stuck.
 
 The answer depends on buffers. Each role has an \defn{inbox}, where messages wait until the role takes
 them, oldest first. Its size is written where the role is named, as in \texttt{B[1]}. Without one the
 size is 0, and a send waits until the receiver takes the message. A buffer can cause a \defn{deadlock},
-in which every role waits for another. Here B must take X and then Y, but C can fill B's only place
+in which roles wait for each other and nothing more can happen. Here B must take X and then Y, but C can fill B's only place
 with Y first:
 
 \input{generated/ctl-realizable-jam.tex}
@@ -64,4 +65,5 @@ with Y first:
 \input{generated/pd-projection-Jam.tex}
 
 With no buffer the same protocol is realizable, since C cannot hand Y over until B takes it. Inbox
-sizes change this one answer, and no other in this book.
+sizes change this answer and the estimate of load (Chapter~\ref{ch:protocol-view}), and no other in this
+book.

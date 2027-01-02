@@ -93,10 +93,17 @@ same time. Each is a conversation of its own, and their messages may interleave 
 \texttt{accept \{ \ldots\ \}} marks a block that may run any number of times beside the rest, each run a
 session of its own: a lobby where any number of games go on at once.
 
+Those sessions may outlast the steps written after the block. When a message should end them, name it:
+\texttt{accept until SignOut \{ \ldots\ \}}. A person sends \texttt{SignOut} only once every request they
+have open in the block is answered. After it, that person and the server exchange nothing more there,
+and no session starts. Steps between other roles go on: a game they created continues for the others.
+LeanFM refuses the block when the server could send the person something unasked, since the person
+could not know that it was still on its way.
+
 \section{Including one protocol in another}\label{sec:include}
 
 \texttt{include} builds a protocol from smaller ones. It means \emph{paste the other protocol's body
-here}, with its roles, and the fields it was promised, renamed to the includer's. Here a customer logs
+here}, with its roles renamed to the includer's and each field it was promised equal to the one passed. Here a customer logs
 in to a site, places an order and logs out, and placing the order is a protocol of its own:
 
 \input{generated/ctl-include.tex}
@@ -116,10 +123,10 @@ new: \texttt{Fresh} marks a value its message creates, and \texttt{Link} one tha
 created (Section~\ref{sec:identity}).
 
 LeanFM checks the call as a compiler checks a function call: every promised field is passed, once,
-from a message already sent, with the same type. Compared with the same site written out by hand, it
-finds the two equal, by the check of Chapter~\ref{ch:faithful}. Inside \texttt{accept}, one login can
+from a message written earlier in the protocol, with the same type. Compared with the same site written out
+by hand, it finds the same order of messages, by the check of Chapter~\ref{ch:faithful}. Inside \texttt{accept}, one login can
 place any number of orders, each its own session. GoServer, this repository's server for the game of
-Go, is built this way: its lobby includes games, and a game includes seats.
+Go, is built this way: its lobby includes games and seats.
 
 \section{The rest of the language}
 

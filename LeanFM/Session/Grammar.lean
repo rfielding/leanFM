@@ -205,6 +205,9 @@ def bounded (st : Parser) : Parser := node `LeanFM.Session.Grammar.bounded
   (atomic ((W "loop" <|> W "rec") >> identP >> W "at") >> W "most" >> numLitP >> block st >> optionalP (W "otherwise" >> block st))
 def sessions (st : Parser) : Parser := node `LeanFM.Session.Grammar.sessions
   (atomic (W "accept" >> lookahead "{") >> block st)
+/-- `accept until M { ... }` (selfhost.session.accept-until). -/
+def sessionsUntil (st : Parser) : Parser := node `LeanFM.Session.Grammar.sessionsUntil
+  (atomic (W "accept" >> W "until") >> identP >> block st)
 def keyed (st : Parser) : Parser := node `LeanFM.Session.Grammar.keyed
   (atomic (W "accept" >> W "by") >> identP >> block st)
 /-- `group Name { ... }`: a bracket for people (selfhost.session.group). -/
@@ -226,7 +229,7 @@ def accrue : Parser := node `LeanFM.Session.Grammar.accrue
 
 /-- Every statement form, the recursive ones over `st`; keyword forms first, messages last. -/
 def alternatives (st : Parser) : Parser :=
-  clock <|> obligation <|> accrue <|> declared st <|> choice st <|> par st <|> keyed st <|> sessions st <|>
+  clock <|> obligation <|> accrue <|> declared st <|> choice st <|> par st <|> keyed st <|> sessionsUntil st <|> sessions st <|>
   join st <|> bounded st <|> recP st <|> group st <|> cont <|> incl <|> event <|> msg
 
 /-- One statement. -/

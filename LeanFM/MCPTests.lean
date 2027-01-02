@@ -564,13 +564,16 @@ def projectViewTests : IO Unit := do
   let spxBad ← osCall "{\"dir\":\"examples/spxa-sync\",\"file\":\"examples/spxa-sync/Sync.leanfm\",\"terms\":{\"attempt to reconnect\":\"Redial\"}}"
   expect "a term naming no message of the protocol is a finding, and the terms argument wins over the file"
     (spxBad.contains "term \\\"attempt to reconnect\\\" names Redial, which is no message of Sync")
-  -- the projects go through OpenSpec too: each area over the protocol it is named for, every translated scenario proved
-  for (proj, file, counts) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 8 proved; 0 findings"),
-                               ("IslandUploads", "spec/IslandUploads.leanfm", "43 scenarios, 42 proved; 0 findings"),
-                               ("GoServer", "spec/GoServer.leanfm", "63 scenarios, 62 proved; 0 findings"),
-                               ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 23 proved; 0 findings")] do
+  -- the projects go through OpenSpec too: each area over the protocol it is named for.
+  -- GoServer says that nothing is asked after sign-out: its accept blocks end there
+  -- (selfhost.session.accept-until), so that scenario is proved
+  for (proj, file, counts, disproved) in [("PaxosKV", "spec/PaxosKV.leanfm", "12 scenarios, 8 proved; 0 findings", ([] : List String)),
+                               ("IslandUploads", "spec/IslandUploads.leanfm", "43 scenarios, 42 proved; 0 findings", []),
+                               ("GoServer", "spec/GoServer.leanfm", "63 scenarios, 62 proved; 0 findings", []),
+                               ("Maqam", "spec/Maqam.leanfm", "34 scenarios, 23 proved; 0 findings", [])] do
     let r ← osCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
-    expect s!"openspec_check over {proj}'s openspec: {counts}, nothing disproved" (r.contains counts && !r.contains "disproved")
+    let named := if disproved.isEmpty then !r.contains "disproved" else r.contains "disproved" && disproved.all (r.contains ·)
+    expect s!"openspec_check over {proj}'s openspec: {counts}, disproved: {if disproved.isEmpty then "nothing" else ", ".intercalate disproved}" (r.contains counts && named)
     if proj == "IslandUploads" then
       -- a requirement the file restates as a signal claim is measured (selfhost.requirements.openspec.measured)
       expect "openspec_check measures service-level by its signal claim: verdict measured, no question asked of it, its EARS says measured; Process's scenarios are decided as before"
@@ -642,7 +645,7 @@ def projectViewTests : IO Unit := do
                                ("GoServer", "spec/GoServer.leanfm", "63 criteria, 62 proved; 0 findings"),
                                ("Maqam", "spec/Maqam.leanfm", "34 criteria, 23 proved; 0 findings")] do
     let r ← kiroCall ("{\"project\":\"" ++ proj ++ "\",\"file\":\"" ++ file ++ "\"}")
-    expect s!"kiro_check over {proj}'s kept EARS: {counts}, as openspec_check over its OpenSpec" (r.contains counts && !r.contains "disproved")
+    expect s!"kiro_check over {proj}'s kept EARS: {counts}, as openspec_check over its OpenSpec" (r.contains counts && (counts.endsWith "0 findings" == !r.contains "disproved"))
   let kiroSync ← kiroCall "{\"dir\":\"examples/spxa-sync/.kiro/specs\",\"file\":\"examples/spxa-sync/Sync.leanfm\"}"
   expect "kiro_check finds two EARS criteria that contradict in words, a WHEN feature and an IF guarantee with one trigger"
     (kiroSync.contains "sync: criterion 1.1 and criterion 2.1 contradict: when the connection drops unexpectedly")
@@ -882,8 +885,8 @@ def goServerLogsTests : IO Unit := do
   let joins := fun (r : Json) => r.compress.contains "\"fields\":{" && r.compress.contains "\"label\":\"JoinGame\""
   -- the first seed past the six whose run joins a game, when none of the six does
   let joined := (withFields.find? joins).orElse fun _ =>
-    ((List.range 40).map (· + 7)).findSome? fun s => let r := goEvents s; if joins r then some r else none
-  let some run := joined | throw (IO.userError "no simulated GoServer run with contents joins a game (seeds 1 to 46)")
+    ((List.range 400).map (· + 7)).findSome? fun s => let r := goEvents s; if joins r then some r else none
+  let some run := joined | throw (IO.userError "no simulated GoServer run with contents joins a game (seeds 1 to 406)")
   let evs := (run.getArr?.toOption.getD #[]).map fun e =>
     if (e.getObjValAs? String "label").toOption == some "JoinGame" then
       e.setObjVal! "fields" ((e.getObjValD "fields").setObjVal! "gameId" (Json.str "no-such-game"))
@@ -896,15 +899,13 @@ def goServerLogsTests : IO Unit := do
 open LeanFM.SessionCtl.FaithfulTests in
 /-- The faithful checks of LeanFM's own protocol that are too slow as #guards (selfhost.session.faithful),
 over FaithfulTests' draft, rules and broken copies, compiled here: every rule is proved by
-session_ctl's checker over the protocol, and on every broken copy the walk says faithful exactly
+session_ctl's checker over the draft, and on every broken copy the walk says faithful exactly
 when the CTL checker proves every rule (as #guards, 18 s). -/
 def faithfulTests : IO Unit := do
   let rs := LeanFM.SessionCtl.Faithful.rules ts
   unless rs.length == 36 do throw (IO.userError s!"faithful rules of LeanFM's draft: expected 36, got {rs.length}")
-  for (name, f) in rs do
-    let v := str (ctl [("formula", Json.str (LeanFM.Logic.Dag.ofFormula f).toSexpr)]) "verdict"
-    unless v == "proved" do throw (IO.userError s!"faithful rule {name} over LeanFM's protocol: {v}")
-  IO.println s!"ok: every one of the {rs.length} faithful rules of LeanFM's draft is proved by session_ctl"
+  unless rulesHold draft do throw (IO.userError "a faithful rule of LeanFM's draft is not proved over that draft")
+  IO.println s!"ok: every one of the {rs.length} faithful rules of LeanFM's draft is proved by session_ctl's checker"
   let differ := mutants.filter fun d => walkSays d != rulesHold d
   unless differ.isEmpty do
     throw (IO.userError s!"the walk and the CTL checker disagree on {differ.length} of {mutants.length} broken copies")
@@ -1431,18 +1432,17 @@ def main : IO Unit := do
   expect "MCP session_actor of GoServer's Server serves 18 routes within the result limit, naming what it left out" (srv.body.contains "serves 18 routes" && srv.body.contains "the same document is in openapiYaml" && compactReply srv.body == srv.body)
   let rv ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":56,\"method\":\"tools/call\",\"params\":{\"name\":\"session_review\",\"arguments\":{\"example\":\"goserver\"}}}"
   expect "MCP session_review of GoServer checks HTTP and liveness over its whole state graph: clean" (rv.body.contains "\"verdict\":\"clean\"" && rv.body.contains "HTTP from 19 routed requests, liveness" && !rv.body.contains "not checked")
-  -- GoServer's properties are decided, not skipped: its state graph is 15295 states (each game, seat and polled list played once in place) once a state is
-  -- keyed by the set of names it bound (keyed by their order it looked unbounded)
+  -- GoServer's properties are decided, not skipped: its whole state graph passes the states limit, so a
+  -- question no one thread answers is decided on smaller models (selfhost.session.accept-beside)
   let gEf ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":57,\"method\":\"tools/call\",\"params\":{\"name\":\"session_ctl\",\"arguments\":{\"example\":\"goserver\",\"formula\":{\"EF\":{\"on\":\"PlayMove\"}}}}}"
   -- PlayMove is a message of one thread, the session of a seat's moves, so it is decided over that
-  -- thread's own machine (selfhost.session.threads), not the 15295 states of every thread interleaved
-  expect "MCP session_ctl proves PlayMove can happen in GoServer over its own thread's 12 states (a seat's request, one of five kinds), with a witness" (gEf.body.contains "\"verdict\":\"proved\"" && gEf.body.contains "\"states\":12" && gEf.body.contains "\"thread\":\"GoServer / accept / branch 2 / block 2 accept / accept\"" && gEf.body.contains "witness: PlayMove")
+  -- thread's own machine (selfhost.session.threads), not over every thread interleaved
+  expect "MCP session_ctl proves PlayMove can happen in GoServer over its own thread's 11 states (a seat's request, one of five kinds, which SignOut may end), with a witness" (gEf.body.contains "\"verdict\":\"proved\"" && gEf.body.contains "\"states\":11" && gEf.body.contains "except by SignOut" && gEf.body.contains "\"thread\":\"GoServer / accept / branch 2 / block 2 accept / accept, ended by SignOut\"" && gEf.body.contains "witness: PlayMove")
   expect "MCP session_ctl answers the formula in CTL notation" (gEf.body.contains "\"notation\":\"possibly PlayMove\"")
   let afStart ← IO.monoMsNow
   let gAf ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":58,\"method\":\"tools/call\",\"params\":{\"name\":\"session_ctl\",\"arguments\":{\"example\":\"goserver\",\"formula\":{\"AF\":{\"on\":\"PlayMove\"}}}}}"
   let afMs := (← IO.monoMsNow) - afStart
-  -- the checker model is built in linear time (selfhost.session.ctl-scale): 38,922 nodes took 14.4 s
-  -- while the walk copied its state on every step, and well under a second since
+  -- the checker model is built in linear time (selfhost.session.ctl-scale), and the search stops at its limit
   expect s!"MCP session_ctl decides GoServer's AF over all its threads interleaved in under 5 s (took {afMs} ms)" (afMs < 5000)
   expect "MCP session_ctl disproves that PlayMove always happens in GoServer, with a counterexample that loops" (gAf.body.contains "\"verdict\":\"disproved\"" && gAf.body.contains "counterexample:" && gAf.body.contains "then repeats from")
   let exBad ← dispatch "{\"jsonrpc\":\"2.0\",\"id\":42,\"method\":\"tools/call\",\"params\":{\"name\":\"session_check\",\"arguments\":{\"example\":\"../../etc/passwd\"}}}"

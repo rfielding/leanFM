@@ -39,8 +39,11 @@ open Suggest in
 /-- The suggested properties of one session of the protocol, named, at most `maxSuggestions`. -/
 def _root_.LeanFM.Session.Global.suggest (g : Global String) (roles : List String) (secretsOf : String → List String := fun _ => [])
     (maxStates : Nat := Conform.graphMaxStates) : Except String (List (String × Json)) := do
-  let graph ← g.stateGraph maxStates
-  let firsts := ((graph.edges.filter (·.1 == "s0")).map (·.2.2.label)).eraseDups
+  -- the first steps and every step: from the state graph, or from the text when it passes its bound
+  let firsts := g.firstLabels
+  let steps : List Conform.NextStep := match g.stateGraph maxStates with
+    | .ok graph => graph.edges.map (·.2.2)
+    | .error _ => g.messages.map fun i => { label := i.label, src := i.src, dst := i.dst }
   let base : List (String × Json) :=
     [ ("Every session can still end from every state it reaches (no trap)", one "AG" (one "EF" (Json.str "stop")))
     , ("Every session ends (no path runs forever)", one "AF" (Json.str "stop"))
@@ -48,7 +51,7 @@ def _root_.LeanFM.Session.Global.suggest (g : Global String) (roles : List Strin
     (if firsts.isEmpty then [] else
       [(s!"Every session starts with {" or ".intercalate firsts}", one "AX" (anyOf firsts))])
   -- secrets: only when the protocol declares secret fields on some message it sends
-  let carrying := (graph.edges.filter fun (_, _, n) => !n.isAct && !(secretsOf n.label).isEmpty).map (·.2.2)
+  let carrying := steps.filter fun n => !n.isAct && !(secretsOf n.label).isEmpty
   let secretOnes : List (String × Json) :=
     if carrying.isEmpty then [] else
       let receivers := (carrying.map (·.dst)).eraseDups
@@ -75,14 +78,5 @@ def _root_.LeanFM.Session.Global.suggest (g : Global String) (roles : List Strin
     , (s!"No {" or ".intercalate rs} before a {q}",
         one "not" (two "EU" (one "not" (after q)) answered)) ]
   return (base ++ secretOnes ++ callOnes).take maxSuggestions
-
-/-- Every suggestion decided over one built graph: name, formula and the checker's answer (its
-verdict, reading, notation and path), or the error that formula gave. -/
-def _root_.LeanFM.Session.Global.suggestions (g : Global String) (name : String) (roles : List String)
-    (secretsOf : String → List String := fun _ => []) (b : LeanFM.Logic.Bounds := sessionBounds) :
-    Except String (List (String × Json × Except String Json)) := do
-  let ps ← g.suggest roles secretsOf b.maxDraftStates
-  let answers ← g.checkFormulas name (ps.map (·.2)) secretsOf b
-  return (ps.zip answers).map fun ((n, f), a) => (n, f, a)
 
 end LeanFM.SessionCtl

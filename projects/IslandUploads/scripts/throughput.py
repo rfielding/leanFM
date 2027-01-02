@@ -32,7 +32,7 @@ LOAD_CLAIM = "(always (below load 10))"
 # the SLA, as STL over the throughput-by-load curve (t is the load, in uploads in flight)
 CLAIMS = [
     ("At any load the service moves at least 15 MB/s", "(always (above total 15000))", None),
-    ("From 5 to 16 uploads in flight it moves at least 25 MB/s", "(throughout 8 (above total 25000))", 6.5),
+    ("From 7 to 14 uploads in flight it moves at least 25 MB/s", "(throughout 8 (above total 25000))", 6.5),
 ]
 
 

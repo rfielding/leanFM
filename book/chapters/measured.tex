@@ -55,7 +55,7 @@ readings where it fails in red, and the dispenser's runs as ticks.}
 \end{figure}
 
 The afternoon sun on day 2 took the cage 1.1 degrees over. On day 3 the dispenser stuck once and ran 25
-minutes late. The water held. The webcam claim fails only at the very end, because the log stops during
+minutes after the bowl fell below 20 grams, 15 past the limit. The water held. The webcam claim fails only at the very end, because the log stops during
 the guinea pigs' quietest hour, and the two-hour window runs past it. \texttt{check\_signal} counts such
 moments (\ToolOutput{generated/sig-cut.tex} here) and does not guess what came next. Each word of a claim
 is one pass over the readings, so this check is linear too. Textbooks call such claims Signal Temporal
@@ -69,7 +69,7 @@ A service level, such as a floor on throughput, is a claim of this kind. A requi
 \begin{lstlisting}[language=LeanFM]
 -- from projects/IslandUploads/spec/IslandUploads.leanfm
   "At any load the service moves at least 15 MB/s" => signal (always (above total 15000));
-  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => signal (throughout 8 (above total 25000)) from "6.5";
+  "From 7 to 14 uploads in flight it moves at least 25 MB/s" => signal (throughout 8 (above total 25000)) from "6.5";
 \end{lstlisting}
 
 An implementation answers with its measurements, in a file:
@@ -78,14 +78,14 @@ An implementation answers with its measurements, in a file:
 -- from projects/IslandUploads/spec/Measured.leanfm
 implementation Measured of spec.IslandUploads {
   "At any load the service moves at least 15 MB/s" => samples "reports/mcp/throughput-samples.json";
-  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => samples "reports/mcp/throughput-samples.json";
+  "From 7 to 14 uploads in flight it moves at least 25 MB/s" => samples "reports/mcp/throughput-samples.json";
   "At most 10 uploads are worked on at once" => samples "reports/mcp/load-samples.json";
   "Every file is processed within 30 s of its upload starting, queue included" => samples "reports/mcp/latency-samples.json";
 }
 \end{lstlisting}
 
 The requirement is tested when the claim holds over the samples, and failing when it does not. It is
-never proved, since samples show only what was measured. They need not be over time: here the claims run
+never proved, since samples show only what was measured. They need not be over time: here two of the claims run
 over the number of uploads at once, so they say how the service behaves as uploads pile up.
 
 \subsection{A curve instead of points}

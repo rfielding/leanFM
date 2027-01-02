@@ -561,6 +561,9 @@ partial def draw [DecidableEq R] [ToString R] (roles : List R) (d : Nat) :
       let caption := match (← get).keys.find? (ids.contains ·.1) with
         | some (x, f) => s!"one session per {x}.{f}"
         | none => "one session per request"
+      -- what ends them (selfhost.session.accept-until)
+      let (untils, body) := Global.peel body
+      let caption := caption ++ String.join (untils.map (s!", until {·}"))
       let top ← frameTop roles.length d "accept" caption
       let fid ← newFrame
       let saved ← enterScope fid

@@ -8,7 +8,7 @@ and the latency of the design, which admits at most 10 uploads at once, from its
 spec/latency.reduce, t in seconds. One recorded run tests a signal requirement; it never proves one. -/
 implementation Measured of spec.IslandUploads {
   "At any load the service moves at least 15 MB/s" => samples "reports/mcp/throughput-samples.json";
-  "From 5 to 16 uploads in flight it moves at least 25 MB/s" => samples "reports/mcp/throughput-samples.json";
+  "From 7 to 14 uploads in flight it moves at least 25 MB/s" => samples "reports/mcp/throughput-samples.json";
   "At most 10 uploads are worked on at once" => samples "reports/mcp/load-samples.json";
   "Every file is processed within 30 s of its upload starting, queue included" => samples "reports/mcp/latency-samples.json";
 }

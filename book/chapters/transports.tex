@@ -35,7 +35,8 @@ is open to anyone, \texttt{peering} to all our islands, \texttt{internal} to its
 
 LeanFM checks that every role is placed once, and that every message arrives through an interface its
 sender can reach. A reply travels back on the connection its request opened, so the Client needs no
-interface. A message that no interface lets through is an error. This is the answer when the Ledger's
+interface. A role that declares no interface can be reached from anywhere. A message that no
+interface lets through is an error. This is the answer when the Ledger's
 queue is \texttt{local} instead of \texttt{internal}:
 
 \ToolOutput{generated/transport-refused.tex}
@@ -64,7 +65,7 @@ name:
 \toprule
 Link & \texttt{(onNet)} & \texttt{(sealed)} & Verified \\
 \midrule
-any kind, on one machine & no & no & both, by the machine itself \\
+any kind, on one machine & no & as its kind says & both, by the machine itself \\
 \texttt{ingressHttps}, receiver \texttt{tls} & yes & yes & the receiver \\
 \texttt{ingressHttps}, receiver \texttt{mtls} & yes & yes & both \\
 \texttt{http}, \texttt{ingressHttp}, \texttt{api} & yes & no & neither \\
@@ -105,7 +106,7 @@ The Ledger's queue is \texttt{internal}, yet the table calls it readable. It run
 A queue between machines also has a third party, the \defn{broker}, which stores the message until the
 receiver takes it. The broker is not a role, and the protocol does not change. But a \texttt{\_secr}
 field in Record would be reported twice: it crosses the network readable, and it rests at the broker.
-Moving the Ledger onto \texttt{m1} with a \texttt{local} queue removes both findings. Two parts are not
+Moving the Ledger onto \texttt{m1} with a \texttt{local} queue removes both. Two parts are not
 built yet. A deployment cannot say that a broker is trusted, and LeanFM's search for attacks
 (\texttt{check\_protocol}) does not count the broker among the attackers.
 

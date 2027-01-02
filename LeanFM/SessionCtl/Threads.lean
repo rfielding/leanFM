@@ -22,6 +22,8 @@ structure Thread where
   /-- How the thread is started: each ancestor thread's body with the fork step that starts the next,
   the protocol's own first; empty for the protocol's own thread. -/
   forks : List (Global String × String) := []
+  /-- the messages that can end its session, which its body then holds (`cut`) -/
+  endedBy : List String := []
 
 /-- The role a fork step is written at: no participant, since the step only stands for the block. -/
 def forkRole : String := "(fork)"
@@ -71,6 +73,32 @@ partial def threadsFrom (name : String) (g : Global String) (forks : List (Globa
     threadsFrom (child j i sess) b (forks ++ [(body, forkLabel sess (j + 1))]))
 
 partial def threads (name : String) (g : Global String) : List Thread := threadsFrom name g []
+
+/-- Steps that send the messages labelled `ls` of `g`, any number of times: the conversation around an
+accept block as the block's sessions see it (selfhost.session.accept-until). -/
+def enders (g : Global String) (ls : List String) : Global String :=
+  let sent := (g.steps.filterMap fun | .msg i => if ls.contains i.label then some i else none | .act .. => none)
+  let once := sent.foldl (fun acc i => if acc.any (fun (x : Interaction String) => x.label == i.label) then acc else acc ++ [i]) []
+  .loop "(ends)" (.choice (once.map (fun i => .msg { src := i.src, dst := i.dst, label := i.label } (.var "(ends)")) ++ [.done]) .done)
+
+/-- The threads that are sessions a message ends, their own blocks and those around them counted, each
+with that message able to come: its machine beside `enders`. -/
+def cut (g : Global String) (ts : List Thread) : List Thread := ts.filterMap fun t =>
+  let ls := ((Global.peel t.body).1 ++ t.forks.flatMap fun (x, _) => (Global.peel x).1).eraseDups
+  if ls.isEmpty then none else
+    some { t with endedBy := ls, name := s!"{t.name}, ended by {" or ".intercalate ls}", body := .par [.sessions (Global.untilEach ls t.body) .done, enders g ls] .done }
+
+/-- Why a thread's own machine answers for the whole protocol, of `count` threads. -/
+def Thread.alone (t : Thread) (count : Nat) : String :=
+  s!" (decided over the own machine of thread {t.name}: " ++
+    (if count == 2 then "the protocol's other thread cannot" else s!"the protocol's other {count - 1} threads cannot") ++
+    " change what it may do next" ++
+    (if t.endedBy.isEmpty then "" else s!" except by {" or ".intercalate t.endedBy}, which may come at any step of this machine") ++ ")"
+
+/-- The threads as verdicts are decided over them: one a message can end is never decided as if none could. -/
+def deciding (g : Global String) (ts : List Thread) : List Thread :=
+  let ended := cut g ts
+  ts.map fun t => (ended.find? fun e => e.forks.length == t.forks.length && e.name.startsWith (t.name ++ ", ended by ")).getD t
 
 /-- Whether the thread is ever started: in each ancestor thread its fork step can happen. A thread
 that is never started has no runs, so its own machine says nothing about what may happen. -/

@@ -104,4 +104,49 @@ def noRefusal : Global Role := ConcurrentNoRefusal .client .shop .bank .warehous
   some "send Pay to Shop;\noffer {\n  receive Receipt from Shop;\n} or {\n  receive Refused from Shop;\n}"
 #guard noRefusal.issues roles == ["Client cannot tell which branch Bank chose"]
 
+/-- As many jobs as a request needs, or none: a loop between the shop and the warehouse alone. -/
+protocol JobsP (Shop, Warehouse) {
+  loop Jobs {
+    choice {
+      Job from Shop to Warehouse;
+      continue Jobs;
+    } or {
+    }
+  }
+}
+
+/-- The client takes no part in the included loop, so it need not tell its rounds apart: it waits
+for the answer, whatever goes on in there. -/
+protocol IncludedLoop (Client, Shop, Warehouse) {
+  loop Live {
+    q: Ask from Client to Shop;
+    choice {
+      include JobsP Shop Warehouse;
+      Answer from Shop to Client cause q;
+      continue Live;
+    } or {
+      Refused from Shop to Client cause q;
+    }
+  }
+}
+
+/-- The same loop, whose end tells the client nothing in one branch: still rejected. -/
+protocol IncludedLoopSilent (Client, Shop, Warehouse) {
+  loop Live {
+    q: Ask from Client to Shop;
+    choice {
+      include JobsP Shop Warehouse;
+      Done from Shop to Warehouse;
+    } or {
+      Refused from Shop to Client cause q;
+    }
+  }
+}
+
+def roles3 : List Role := [.client, .shop, .warehouse]
+#guard (IncludedLoop Role.client .shop .warehouse).issues roles3 == []
+#guard ((IncludedLoop Role.client .shop .warehouse).project Role.client).toOption.map Local.render ==
+  some "loop Live {\n  send Ask to Shop;\n  offer {\n    receive Answer from Shop;\n    continue Live;\n  } or {\n    receive Refused from Shop;\n  }\n}"
+#guard (IncludedLoopSilent Role.client .shop .warehouse).issues roles3 == ["Client cannot tell which branch Shop chose"]
+
 end LeanFM.Session.ProjectionTests

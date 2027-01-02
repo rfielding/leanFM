@@ -133,9 +133,10 @@ def visit (b : Board k) (col : Cell k) : Nat → Nat → Nat → Search → Sear
 \item Each player's losses grow by exactly the stones of theirs that left the board.
 \end{itemize}
 
-The second law rules out rules by which no move can be played, which would keep all the others for free.
-The laws hold for a board whose border is intact: with a stone stored on the border, a move could capture
-it. Lean found that case, because the proof would not go through without it.
+The second law rules out rules by which no legal move leads anywhere, which would keep all the others for
+free. The laws are about a board that play can reach: its border is intact, its groups have liberties, and it
+counts one number of losses for each player. With a stone stored on the border, a move could capture it. Lean
+found that case, because the proof would not go through without it.
 
 TLA+'s deepest idea is \defn{refinement}: a detailed system implements an abstract one when each of its
 steps, read through a mapping, is a step of the abstract one. In Lean this is a structure of three facts:
@@ -150,8 +151,9 @@ structure Refines {E : Type} (abs : E → State n (k + 1)) (init : E) (step : E 
 \end{lstlisting}
 
 \noindent The middle fact matters. Without it, an engine that accepts no move at all would refine anything.
-GoServer's engine is written in Go, and it is not proved to refine these rules. Its logs are checked
-against \texttt{Plays} instead.
+Lean proves that the search for captured stones, as GoServer's engine does it, gives the rules' answer. The
+engine itself is written in Go and is not proved. Checking its logs against \texttt{Plays} is proposed, and
+not built.
 
 \section{Exploring, as TLC does}
 
@@ -208,29 +210,31 @@ what does not change & listed with \texttt{UNCHANGED} & kept by \texttt{handler}
 the whole system & \texttt{Next}, any step of any thread & one handler for each message, in the protocol's order \\
 a move must be possible & a deadlock, if TLC finds one & a law, proved \\
 the invariant & checked by TLC on small boards & proved for every board size \\
-code meets its specification & a refinement mapping & \texttt{Refines}, checked on logs \\
+code meets its specification & a refinement mapping & \texttt{Refines}, proved of an engine in Lean \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 One Lean file is run on small cases, proved for every case, and read by LeanFM's other tools. What TLA+ has
-that this does not is TLC, which explores a small model faster than Lean does.
+that this does not is TLC, which explores a large model faster than Lean does. On a model of a few thousand
+states Lean is the faster one, since TLC takes most of a second to start.
 
 \section{The TLA+ examples, written in Lean}\label{sec:tla-corpus}
 
 The TLA+ project keeps a collection of specifications, from mutual exclusion to
 Paxos.\footnote{\url{github.com/tlaplus/Examples}} \texttt{examples/tla} carries them over to Lean: 70
-files, with 141 models. LeanFM's own search finds the same number of distinct states as TLC on every one.
+files, with 141 models. LeanFM's own search finds the same number of distinct states as TLC wherever
+TLC's count is recorded, and breaks the same properties.
 
 Proofs go further. In 58 files, what TLC checks at a few fixed sizes is proved for every state that can be
-reached, and mostly for every size. Sixteen of them use the tactic \texttt{houdini}, which is given many
+reached, and mostly for every size. Some use the tactic \texttt{houdini}, which is given many
 candidate invariants and keeps the ones that hold together. One proof showed that a property TLC reports
 as passing is vacuous, because the outcome it is about never happens.
 
 \section{PRISM's models, written in Lean}\label{sec:prism-corpus}
 
 \defn{PRISM} asks a different question: how likely something is, or how long it takes on average. Its
-benchmark suite is carried over in \texttt{examples/prism}, 25 families with 219
+benchmark suite is carried over in \texttt{examples/prism}, 25 families of
 models.\footnote{\url{github.com/prismmodelchecker/prism-benchmarks}} LeanFM's own checker finds the same
 numbers of states and transitions as PRISM, and the published values.
 

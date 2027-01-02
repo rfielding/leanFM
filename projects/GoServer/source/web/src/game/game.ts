@@ -7,7 +7,7 @@
 // One open game: the N-Player Go Lab game tree driven by server state. The main line mirrors
 // GameState.moves (server nodes). Variations and local searches are client-only nodes
 // (local = true) that are never sent to the server. One controller per open game tab.
-import {api, auth, feedback, nextID} from '../api';
+import {api, ask, auth, feedback, nextID} from '../api';
 import {beep, moveSound} from './sound';
 import {COLS, PLAYERS} from './draw';
 
@@ -50,7 +50,7 @@ export class GameCtl {
     const ctl = new AbortController(); this.watchAbort = ctl;
     void (async () => {
       try {
-        const res = await fetch('./api/watch_game', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId: auth.session, gameId: this.gameId, requestId: nextID()}), signal: ctl.signal});
+        const res = await ask('watch_game', {sessionId: auth.session, gameId: this.gameId, requestId: nextID()}, async r => r, ctl);
         // a rejection is JSON, not a stream: polling carries on, and the stream is tried again later
         if (!res.ok || !res.body || !(res.headers.get('Content-Type') || '').startsWith('text/event-stream')) return;
         const reader = res.body.getReader(), dec = new TextDecoder();

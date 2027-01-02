@@ -20,18 +20,19 @@ that holds it, the arrow keys move between parts, and the path at the top says w
 
 A small circle in the margin marks a message that no requirement names. Selecting it shows the question to
 settle: what must follow this message? Where the protocol already proves an answer, the view offers it as a
-sentence in EARS, to accept or to correct. The tool \texttt{protocol\_view} opens the view in the chat. \texttt{make serve} opens the same view in a
-browser, at \texttt{http://127.0.0.1:8080/view}.
+sentence in EARS, to accept or to correct. The tool \texttt{protocol\_view} opens the view in
+a chat that can show it, such as Claude's desktop app. \texttt{make serve} opens the same view in a
+browser, at \texttt{http://127.0.0.1:8080/view?view=protocol}.
 
 \section{Numbered diagrams}
 
-Every drawing has a number, and the agent is told it too. So a person can say ``go back to diagram 188, it
-needs a case for an error''. The same part keeps its number, even after a restart, and a new part gets the
-next one.
+Every drawing in this view has a number, and the agent is told it too. So a person can say ``go back to diagram 188, it
+needs a case for an error''. The same part of a project's file keeps its number, even after a restart, and a new part gets
+the next one.
 
 The tool \texttt{diagram} answers what a number stands for now: the file, the lines, and the part drawn again
-from the text as it is today. It finds the part by its path and not by its line numbers, so an edit
-elsewhere does not lose it. It also says whether the text has changed since the drawing, or that the part
+from the text as it is today. It finds the part by its path, such as branch 1 of the Shop's choice, and not by its line
+numbers, so an edit elsewhere does not lose it. Adding a branch to a choice on that path does. It also says whether the text has changed since the drawing, or that the part
 is gone.
 
 \section{Possible, simulated, actual}

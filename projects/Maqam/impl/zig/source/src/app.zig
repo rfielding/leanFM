@@ -18,8 +18,9 @@
 //! one interaction of MaqamLive's Live loop. Its first message decides the branch: Prompt (an LLM
 //! request that was sent), Session (save / load), Record (a recording that was started), Fetch (a
 //! NAM download that was started), Quit, or else Command with Shown / Rejected at its end. Every
-//! audio command sent inside an interaction is one derived session ("<id>.<k>"): Phrase in an edit
-//! (with Position from Audio to App when Shared.phrase_starts next advances, polled in `tick`),
+//! audio command sent inside an interaction is a message of that interaction, in the order sent and
+//! before its answer to the Performer: Phrase in an edit (its Position, from Audio to App when
+//! Shared.phrase_starts next advances, polled in `tick`, is a derived session "<id>.<k>"),
 //! Resync in a load, Apply in an LLM edit or its rollback, NamModel after a download, Stop on
 //! quit. Worker results are logged when `tick` receives them (Saved / RenderFailed, Commands /
 //! Answer / LlmFailed, Model + CacheWrite + Cached / DownloadFailed) with the protocol's causes.
@@ -798,11 +799,10 @@ pub const App = struct {
     }
 
     /// Sends one command to the audio side (waiting for room, freeing garbage meanwhile), logging
-    /// it as a derived session of the current interaction.
+    /// it as a message of the current interaction.
     fn sendAudio(self: *App, cmd: AudioCmd) Allocator.Error!void {
         self.ensureEdit();
         if (self.cur) |*c| if (c.audio_label) |label| if (self.log.enabled()) {
-            c.sub += 1;
             var idbuf: [24]u8 = undefined;
             var fields: [2]Field = undefined;
             var n: usize = 0;
@@ -832,8 +832,9 @@ pub const App = struct {
                     n = 1;
                 },
             }
-            _ = self.log.emit(c.session, c.sub, "App", "Audio", label, null, fields[0..n]);
+            _ = self.log.emit(c.session, 0, "App", "Audio", label, null, fields[0..n]);
             if (std.mem.eql(u8, label, "Phrase")) {
+                c.sub += 1;
                 if (self.pending_positions.items.len >= max_pending_positions) _ = self.pending_positions.orderedRemove(0);
                 try self.pending_positions.append(self.gpa, .{ .session = c.session, .sub = c.sub });
             }
@@ -1458,9 +1459,7 @@ pub const App = struct {
             .quit => {
                 self.should_quit = true;
                 if (self.beginBranch(.quit, "Quit", &.{}, "Stop")) {
-                    const c = &self.cur.?;
-                    c.sub += 1;
-                    _ = self.log.emit(c.session, c.sub, "App", "Audio", "Stop", null, &.{});
+                    _ = self.log.emit(self.cur.?.session, 0, "App", "Audio", "Stop", null, &.{});
                 }
             },
             .help => self.show_help = true,
@@ -6708,12 +6707,12 @@ test "the event log records an edit interaction with phrase sessions and positio
     defer r.gpa.free(log);
     const expected = [_][]const u8{
         "\"session\":\"1\",\"from\":\"Performer\",\"to\":\"App\",\"label\":\"Command\",\"cause\":null,\"fields\":{\"line\":\"d bayati 4444\"}",
-        "\"session\":\"1.1\",\"from\":\"App\",\"to\":\"Audio\",\"label\":\"Phrase\",\"cause\":null,\"fields\":{\"id\":\"0\",\"source\":\"d bayati 4444\"}",
+        "\"session\":\"1\",\"from\":\"App\",\"to\":\"Audio\",\"label\":\"Phrase\",\"cause\":null,\"fields\":{\"id\":\"0\",\"source\":\"d bayati 4444\"}",
         "\"session\":\"1\",\"from\":\"App\",\"to\":\"Performer\",\"label\":\"Shown\"",
         "\"session\":\"1.1\",\"from\":\"Audio\",\"to\":\"App\",\"label\":\"Position\"",
         "\"session\":\"2\",\"from\":\"App\",\"to\":\"Performer\",\"label\":\"Rejected\"",
         "\"session\":\"3\",\"from\":\"Performer\",\"to\":\"App\",\"label\":\"Quit\"",
-        "\"session\":\"3.1\",\"from\":\"App\",\"to\":\"Audio\",\"label\":\"Stop\"",
+        "\"session\":\"3\",\"from\":\"App\",\"to\":\"Audio\",\"label\":\"Stop\"",
     };
     var at: usize = 0;
     for (expected) |e| {

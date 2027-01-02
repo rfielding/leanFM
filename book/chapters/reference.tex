@@ -22,10 +22,14 @@ Form & Meaning \\
 \texttt{loop L at most N \{ ... \} otherwise \{ ... \}} & a bounded loop, unrolled when read \\
 \texttt{parallel \{ ... \} and \{ ... \}} & interleaved branches \\
 \texttt{accept \{ ... \}}, \texttt{accept by a.f \{ ... \}} & a block run as any number of sessions, optionally keyed \\
+\texttt{accept until M \{ ... \}} & the same, until the conversation around it sends \texttt{M}, which ends them for \texttt{M}'s two roles \\
 \texttt{include P A B with x, y;} & play \texttt{P} in place with roles and fields bound \\
-\texttt{Fresh T}, \texttt{Link T}, \texttt{Ref T}; \texttt{Header}, \texttt{PathParam}, \texttt{QueryParam} & identity marks on field types \\
+\texttt{Fresh T}, \texttt{Link T}, \texttt{Ref T}, \texttt{Echo T} & an id made here, which names a new session; an id made earlier, whose session this message takes part in; one it only names; a field repeated from the message this one answers \\
+\texttt{Header T}, \texttt{PathParam T}, \texttt{QueryParam T} & where HTTP carries the field \\
 \texttt{Measure "s" Nat}, \texttt{Point "ms" Nat}; \texttt{300 "s"}; \texttt{conv(10, sec, msec)} & an amount, a place on a scale; a number with its unit; a conversion (Section~\ref{sec:units}) \\
 field names ending \texttt{\_secr} & secrets \\
+\texttt{B[1]} as a role & an inbox that holds one message (Section~\ref{sec:realizable}) \\
+\texttt{group G \{ ... \}} & steps drawn as one frame; it changes nothing else \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -41,16 +45,19 @@ constants & \texttt{true}, \texttt{false} & \texttt{true}, \texttt{false} \\
 on delivery of M & \texttt{\{"on": "M"\}} & \texttt{(on M)} \\
 may stop & \texttt{"stop"} & \texttt{stop} \\
 secret carried & \texttt{\{"secret": \{"to": "Log"\}\}} & \texttt{(secret to Log)} \\
-state of a draft & \texttt{\{"at": "s"\}} & \texttt{(at s)} \\
+state of a state machine given by hand &  \texttt{\{"at": "s"\}} & \texttt{(at s)} \\
 Boolean & \texttt{not}, \texttt{and}, \texttt{or}, \texttt{implies} & the same, prefix \\
-non-vacuous always & \texttt{\{"stronglyImplies": [a, b]\}} & \texttt{(stronglyImplies a b)} \\
+always if \texttt{a} then \texttt{b}, and \texttt{a} can happen & \texttt{\{"stronglyImplies": [a, b]\}} & \texttt{(stronglyImplies a b)} \\
+the same, and \texttt{a} need not happen & \texttt{\{"weaklyImplies": [a, b]\}} & \texttt{(weaklyImplies a b)} \\
+\texttt{a} is always followed by \texttt{b} & \texttt{\{"leadsTo": [a, b]\}} & \texttt{(leadsTo a b)} \\
+no \texttt{b} before an \texttt{a} & \texttt{\{"precedes": [a, b]\}} & \texttt{(precedes a b)} \\
 next step & \texttt{someNext}, \texttt{allNext} (EX, AX) & \texttt{(allNext f)} \\
 eventually & \texttt{possibly}, \texttt{inevitably} (EF, AF) & \texttt{(inevitably f)} \\
 from here on & \texttt{always}, \texttt{someAlways}, \texttt{never} (AG, EG, AG not) & \texttt{(always f)} \\
 until, unless & \texttt{\{"allUntil": [a, b]\}}, \texttt{someUntil}, \texttt{allUnless}, \texttt{someUnless} (AU, EU, AW, EW) & \texttt{(allUntil a b)} \\
 strategy (ATL) & \texttt{\{"can": \{"roles": ["Shop"], "never": f\}\}}; also \texttt{next}, \texttt{eventually}, \texttt{always}, \texttt{until} & \texttt{(can (Shop) (never f))} \\
 knowledge & \texttt{\{"knowsThat": \{"role": "Shop", "that": f\}\}} & \texttt{(knowsThat Shop f)} \\
-breach, deontic & \texttt{"violated"}, \texttt{\{"permitted": f\}}, \texttt{forbidden}, \texttt{obliged} & \texttt{violated}, \texttt{(obliged f)} \\
+promise broken, and what is allowed, banned or owed &  \texttt{"violated"}, \texttt{\{"permitted": f\}}, \texttt{forbidden}, \texttt{obliged} & \texttt{violated}, \texttt{(obliged f)} \\
 shared part & --- & \texttt{\#1=f} \ldots\ \texttt{\#1\#} \\
 \bottomrule
 \end{tabular}
@@ -68,12 +75,12 @@ on a cycle between families, and on an import from a layer (the colour) to a lat
 
 \begin{figure}[htbp]
 \centering
-\AccessibleFigure{The families of LeanFM's code of 300 lines or more in rows by sink level: Server and McpServer at the top; then MCP and the project and session tools; then the specification and Logic and Session; and Protocol and Artifacts and Signal and ServerLogs and Reduce on level 1.}{\ThemedDiagramBare{width=\textwidth}{structure-shape}}
+\AccessibleFigure{The families of LeanFM's code of 300 lines or more in rows by sink level: Server at the top; then MCP and the project and session tools; then the specification and Logic; then Session with ServerLogs and Render; and Protocol and Artifacts and Signal and Reduce on level 1.}{\ThemedDiagramBare{width=\textwidth}{structure-shape}}
 \caption{The whole code by sink level: families of 300 lines or more, implied arrows left out (\texttt{make structure-book}).}
 \end{figure}
 
 \begin{figure}[htbp]
 \centering
-\AccessibleFigure{The Session family opened into its modules of 400 lines or more in rows by sink level: SessionTools at the top; SessionCtl and the specification in the middle; Text and Conform and Logic below them; Global and Types near the bottom.}{\ThemedDiagramBare{width=\textwidth}{structure-shape-session}}
+\AccessibleFigure{The Session family opened into its modules of 400 lines or more in rows by sink level: MCP at the top and SessionTools below it; SessionCtl and the specification in the middle; Text and Conform and Logic below them; Global and Types near the bottom.}{\ThemedDiagramBare{width=\textwidth}{structure-shape-session}}
 \caption{The session family opened (\texttt{-{}-focus LeanFM.Session.}): modules of 400 lines or more, named without their \texttt{Session.} prefix.}
 \end{figure}

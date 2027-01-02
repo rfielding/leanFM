@@ -478,14 +478,17 @@ def main : IO Unit := do
     , ("Ride (examples)", "examples/sessions/Ride.leanfm"), ("BoundedRide (examples)", "examples/sessions/BoundedRide.leanfm")
     , ("UserLookup (examples)", "examples/sessions/UserLookup.leanfm"), ("OAuth sign-in", "examples/oauth/SessionType.leanfm")
     , ("LeanFM's own MCP protocol", "LeanFM/LLMGenerated/LeanFM.leanfm"), ("IslandUploads Socket", "reports/ctl-translation/faithful/islanduploads.leanfm")
-    , ("Maqam audio period", "projects/Maqam/spec/Maqam.leanfm"), ("GoServer", "projects/GoServer/source/cmd/demo/static/session/goserver.leanfm") ]
+    , ("Maqam's live app", "projects/Maqam/spec/Maqam.leanfm"), ("GoServer", "projects/GoServer/source/cmd/demo/static/session/goserver.leanfm") ]
   let mut rows : Array String := #[]
   for (name, path) in corpus do
     let text ← IO.FS.readFile path
-    let (_, t) ← typestatesOf text
     -- each thread its own machine (selfhost.session.threads), as session_ctl counts them; the last
-    -- column is what the interleaved product of every thread would have
+    -- column is what the interleaved product of every thread would have, when it fits the states limit
     let p ← IO.ofExcept (parseProtocol (Json.mkObj [("lean", Json.str text)]))
+    let whole : Option Typestates ← match p.global.draft p.name with
+      | .ok (d, _) => do pure (some (typestates (← IO.ofExcept (modelOfDraft d))))
+      | .error _ => pure none
+    let wholeCell := match whole with | some t => toString t.count | none => "over the limit"
     let threads := LeanFM.SessionCtl.Threads.threads p.name p.global
     let per ← threads.mapM fun th => do pure (← IO.ofExcept (th.typestates LeanFM.SessionCtl.sessionBounds))
     let nodes := per.foldl (fun n x => n + x.graph.size) 0
@@ -497,8 +500,10 @@ def main : IO Unit := do
     if name == "GoServer" || path == "LeanFM/LLMGenerated/LeanFM.leanfm" then
       let short := if name == "GoServer" then "goserver" else "leanfm"
       write s!"ctl-{short}-threads.tex" s!"{count} typestates in {threads.length} machines\\unskip"
-      write s!"ctl-{short}-product.tex" s!"{t.count} typestates and lookahead ${t.lookahead}$\\unskip"
-    rows := rows.push s!"{tex name} & {threads.length} & {nodes} & {count} & {look} & {ruleN} & {if det then "yes" else "no"} & {t.count} \\\\"
+      write s!"ctl-{short}-product.tex" ((match whole with
+        | some t => s!"{t.count} typestates"
+        | none => "more states than LeanFM's limit of 20,000") ++ "\\unskip")
+    rows := rows.push s!"{tex name} & {threads.length} & {nodes} & {count} & {look} & {ruleN} & {if det then "yes" else "no"} & {wholeCell} \\\\"
   -- eight columns fit the text width only small and with narrower gaps (scripts/book_overfull_check.py)
   write "ctl-corpus.tex" ("{\\small\\setlength{\\tabcolsep}{3.5pt}\\begin{tabular}{@{}lrrrrrlr@{}}\n\\toprule\nProtocol & Threads & Nodes & Typestates & Lookahead & Rules & Deterministic & Interleaved \\\\\n\\midrule\n" ++ "\n".intercalate rows.toList ++ "\n\\bottomrule\n\\end{tabular}}\n")
   -- the other timed runs (selfhost.session.ctl-ratio), one line each, from their committed results

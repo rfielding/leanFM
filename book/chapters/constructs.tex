@@ -13,7 +13,7 @@ Section~\ref{def:det}).}
 \label{tab:constructs}
 \end{table}
 
-A sequence adds one typestate for each message, and a choice one for each branch. A loop adds nothing
+A sequence adds one typestate for each message, and a choice those of its branches. A loop adds nothing
 to its body, since the next round comes back to the same typestates. A \texttt{cause} adds nothing to
 the order either: it says which request an answer answers, which matters in logs. That leaves the two
 constructs with a cost of their own, the bounded loop and the parallel branch.
@@ -38,8 +38,8 @@ grows by a few lines a step:
 
 \ToolOutput{generated/ctl-retry-sizes.tex}
 
-A counter up to $c$ costs a lookahead of about $c$. Putting the number of the try in the message brings
-it back to $0$.
+A counter up to $c$ costs a lookahead of about $c$. Giving each try a message name of its own brings
+it back to $0$. A number in a field would not, since typestates see only names.
 
 \section{Parallel branches: costs that add}\label{sec:costs}
 
@@ -57,10 +57,11 @@ themselves.}
 
 Both has threads of 2, 3 and 3 typestates, 8 in all. Played as one machine it would have 13, because a
 state of that machine records where \emph{every} branch is. With $b$ branches of $t$ typestates each,
-the threads cost $b \times t$ and the single machine about $t^b$. Each run of an \texttt{accept} block
-is a thread as well. GoServer, where games, seats and requests all go on at once, has
-\input{generated/ctl-goserver-threads.tex}. Played as one machine it has
-\input{generated/ctl-goserver-product.tex}.
+the threads cost $b \times t$ and the single machine about $t^b$. Each session of an \texttt{accept}
+block is a thread as well. It may start once the conversation has reached the block, or never, and nothing
+waits for it. LeanFM's own protocol has
+\input{generated/ctl-leanfm-threads.tex}. Played as one machine it would have
+\input{generated/ctl-leanfm-product.tex}.
 
 \subsection{Share memory by communicating}
 
@@ -114,7 +115,7 @@ one arrow, but only where nothing else can come between its messages.
 
 Typestates are \defn{deterministic} when, from any typestate, a given message leads to only one. Then
 where a conversation is depends only on where it was and which message came, so a message that points to
-the one before it, its \texttt{prev}, is enough to follow the conversation forward. Every protocol in
+its sender's message before it, its \texttt{prev}, is enough to follow the conversation forward. Every protocol in
 Table~\ref{tab:corpus} is deterministic, thread by thread.
 
 The same idea compares a whole candidate system with the protocol in one pass. Walk the candidate from

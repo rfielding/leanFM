@@ -607,7 +607,7 @@ def typestateProperties (args : Json) (p : Protocol) (name : String) (global : G
   if mine.isEmpty then return (Json.null, [])
   let b := SessionCtl.sessionBoundsOf args
   let cap := LeanFM.CallLimits.get args "typestateStates"
-  let .ok graph := global.stateGraph (min cap b.maxDraftStates)
+  let .ok graph := global.stateGraphInPlace (min cap b.maxDraftStates)
     | return (Json.mkObj [("note", Json.str s!"{name} has more than {min cap b.maxDraftStates} global states, so its requirements are not read on the typestate; {LeanFM.CallLimits.raise "typestateStates" cap}")], [])
   let .ok l := global.project role | return (Json.null, [])
   let (start, methods) := l.machine
@@ -617,7 +617,7 @@ def typestateProperties (args : Json) (p : Protocol) (name : String) (global : G
     let draft := graph.draft name (fun lab => Session.Types.secretPaths p.types lab) (conjunctsAt (conjunctTable p))
     let total := graph.states.length
     let note := Json.mkObj [("states", toJson total), ("followed", toJson (total - w.unfollowed)),
-      ("reading", Json.str s!"{name}'s {total} global states walked with {role}'s typestate: {total - w.unfollowed} followed{if w.unfollowed == 0 then "" else s!", {w.unfollowed} not followed and counted at no state"}. A verdict is the requirement's truth at the first state; a mark says whether it holds from the global states where {role} rests in that state, as if the session began there, so a rule about what must come first can hold at the first state yet not from later ones")]
+      ("reading", Json.str s!"{name}'s {total} global states walked with {role}'s typestate: {total - w.unfollowed} followed{if w.unfollowed == 0 then "" else s!", {w.unfollowed} not followed and counted at no state"}{if global.allNestedSessions.isEmpty then "" else "; each accept block's session is played once, where the block stands"}. A verdict is session_ctl's over the whole protocol; a mark says whether it holds from the global states where {role} rests in that state, as if the session began there, so a rule about what must come first can hold at the first state yet not from later ones")]
     -- one checker model for every entry
     let .ok (states, truths) := LeanFM.Logic.truthByNodeMany draft (mine.map fun (_, φ) => Json.str φ) b
       | return (note.setObjVal! "note" (Json.str s!"{name}'s checker model is larger than its bounds"), [])
@@ -627,7 +627,9 @@ def typestateProperties (args : Json) (p : Protocol) (name : String) (global : G
       for st in w.resting.getD states[i]! [] do
         restsAt := restsAt.insert st ((restsAt.getD st #[]).push i)
     let restsOf := restsAt
-    let props := (mine.zip truths).filterMap fun ((id, φ), t) =>
+    -- the verdict is session_ctl's, in whose model the accept blocks' sessions are optional
+    let verdicts := if global.allNestedSessions.isEmpty then [] else verdictsOver { p with name, global } (mine.map (·.2)) |>.map (·.2)
+    let props := ((mine.zip truths).zip ((verdicts.map some) ++ List.replicate mine.length none)).filterMap fun (((id, φ), t), v) =>
       match t with
       | .error _ => none
       | .ok sat =>
@@ -635,7 +637,7 @@ def typestateProperties (args : Json) (p : Protocol) (name : String) (global : G
           let ns := restsOf.getD st #[]
           ((ns.filter fun i => sat[i]?.getD false).size, ns.size)
         some (Json.mkObj [("id", Json.str id), ("meaning", Json.str id), ("text", Json.str φ),
-          ("verdict", Json.bool (sat[0]?.getD false)), ("expect", Json.bool true)], markOf)
+          ("verdict", Json.bool (match v with | some v => v == "proved" | none => sat[0]?.getD false)), ("expect", Json.bool true)], markOf)
     return (note, props)
 
 /-- The selected part's typestate for `role`, when the call names one

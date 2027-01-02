@@ -46,9 +46,32 @@ export function sessionLost(notice = auth.claimed ? 'Your session ended (the app
   location.reload();
 }
 
+// Signing out ends every request beside the lobby (GoServer's protocol, accept until SignOut): the
+// browser sends sign_out once each request it has open is answered, and sends nothing after it.
+const SIGN_OUT_WAIT_MS = 5000;
+let leaving = false;
+const open = new Map<Promise<unknown>, AbortController>();
+
+// A request of the signed-in person, open until `read` has its answer. Once they are signing out it is
+// never sent, and the page reloads before anyone could miss its answer.
+export function ask<T>(action: string, body: Record<string, unknown>, read: (r: Response) => Promise<T>, ctl = new AbortController()): Promise<T> {
+  if (leaving) return new Promise<T>(() => {});
+  const answer = fetch('./api/' + action, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), signal: ctl.signal}).then(read);
+  open.set(answer, ctl);
+  const closed = () => { open.delete(answer); };
+  answer.then(closed, closed);
+  return answer;
+}
+
+// Waits for the open requests; one still unanswered after the limit is given up, as a lost connection is.
+async function finishRequests() {
+  const all = Promise.allSettled([...open.keys()]);
+  const late = setTimeout(() => open.forEach(ctl => ctl.abort()), SIGN_OUT_WAIT_MS);
+  await all; clearTimeout(late);
+}
+
 export async function api(action: string, payload: Record<string, unknown> = {}): Promise<any> {
-  const response = await fetch('./api/' + action, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sessionId: auth.session, ...payload})});
-  const result = await response.json();
+  const {response, result} = await ask(action, {sessionId: auth.session, ...payload}, async r => ({response: r, result: await r.json()}));
   if (result.code === 'unauthorized' && auth.session) sessionLost();
   // a rejected room ends the sign-in on the server (GoServer's protocol), so the browser signs in again
   if (action === 'enter_room' && result.code === 'not_found' && auth.session) sessionLost('That room no longer exists, so your session ended. Sign in again to continue.');
@@ -91,6 +114,9 @@ export async function releaseName(identity: string, password: string) {
   await post('release_name', {identity, password});
 }
 export async function signOut() {
+  if (leaving) return;
+  leaving = true;
+  await finishRequests();
   try { await post('sign_out', {sessionId: auth.session}); } catch { /* the session may already be gone */ }
   storage.setItem('goserver:session', ''); storage.setItem('goserver:lastName', auth.identity);
   storage.setItem('goserver:notice', 'Signed out. Enter a name to continue.');

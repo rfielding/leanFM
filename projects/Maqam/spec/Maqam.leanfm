@@ -4,7 +4,8 @@ import LeanFM.Session.Syntax
     engineering"). The Performer types command lines into the App (the TUI and main thread);
     the App owns the authoritative timeline and sends AudioCmd values on a bounded channel
     (512) to the Audio callback, which sequences, synthesizes and mixes in real time and never
-    answers on that channel: it publishes position and meters through atomics, which the App
+    answers on that channel, so an answer to the Performer follows every audio command of its
+    request (the included protocols below): it publishes position and meters through atomics, which the App
     reads every frame (Position). Recording, LLM requests, NAM downloads and TONE3000 login
     each run on their own worker thread and answer the App on a bounded(1) channel, so the TUI
     and the audio never wait for them. Disk is the working directory (sessions, .nam cache,
@@ -34,13 +35,59 @@ structure Fetch where
   url : String
   name : String
 
+/-- The audio commands of one edit: as many as it needs, or none. The App sends them in order on one
+channel. The position of each comes back whenever the audio has played it, and nothing waits for it. -/
+protocol PhrasesP (App, Audio) {
+  loop Tell {
+    choice {
+      Phrase from App to Audio;
+      accept { Position from Audio to App; }
+      continue Tell;
+    } or {
+    }
+  }
+}
+
+/-- The audio commands of a load, one for each timeline entry and setting. -/
+protocol ResyncP (App, Audio) {
+  loop Entries {
+    choice {
+      Resync from App to Audio;
+      continue Entries;
+    } or {
+    }
+  }
+}
+
+/-- The audio commands of an LLM edit, those that undo it when it is rolled back included. -/
+protocol ApplyP (App, Audio) {
+  loop Edits {
+    choice {
+      Apply from App to Audio;
+      continue Edits;
+    } or {
+    }
+  }
+}
+
+/-- The capture, given to the audio when the download is also to be loaded. -/
+protocol NamModelP (App, Audio) {
+  loop Models {
+    choice {
+      NamModel from App to Audio;
+      continue Models;
+    } or {
+    }
+  }
+}
+
 protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
   loop Live {
     choice {
       -- a timeline edit: the App updates its timeline first, then tells the audio
       c: Command from Performer to App;
       choice {
-        accept { Phrase from App to Audio; Position from Audio to App; }
+        include PhrasesP App Audio;
         Shown from App to Performer cause c;
         continue Live;
       } or {
@@ -53,7 +100,7 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
       w: ReadOrWrite from App to Disk cause s;
       choice {
         Done from Disk to App cause w;
-        accept { Resync from App to Audio; }
+        include ResyncP App Audio;
         Loaded from App to Performer cause s;
         continue Live;
       } or {
@@ -85,8 +132,8 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
       q: Ask from App to Llm cause p;
       choice {
         Commands from Llm to App cause q;
+        include ApplyP App Audio;
         choice {
-          accept { Apply from App to Audio; }
           Applied from App to Performer cause p;
           continue Live;
         } or {
@@ -110,7 +157,7 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
         Model from Web to App cause g;
         k: CacheWrite from App to Disk cause n;
         Cached from Disk to App cause k;
-        accept { NamModel from App to Audio; }
+        include NamModelP App Audio;
         NamLoaded from App to Performer cause n;
         continue Live;
       } or {
@@ -120,14 +167,14 @@ protocol MaqamLive (Performer, App, Audio, Recorder, Ffmpeg, Llm, Web, Disk) {
       }
     } or {
       Quit from Performer to App;
-      accept { Stop from App to Audio; }
+      Stop from App to Audio;
     }
   }
 }
 
 /- The requirements over MaqamLive that convert to CTL, each decided by LeanFM (session_ctl), none
    vacuous. They hold under LeanFM's default assumptions: no message is lost
-   and no thread crashes; message order is the protocol's, its threads interleaving freely. The live loop runs until the performer quits, so "is answered" is the
+   and no thread crashes; message order is the protocol's. The live loop runs until the performer quits, so "is answered" is the
    weak form: no stop before the answer. The sorry entries are claims about values, files,
    blocking or failures (spec/Requirements.lean), which are not message order. -/
 -- These requirements restate, by their sentences (openspec_check checks it), their source, the OpenSpec in openspec/specs/maqam-live (and audio-period, from AudioPeriod.leanfm), each scenario decided over the protocol

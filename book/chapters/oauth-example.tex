@@ -34,8 +34,8 @@ requests to the app, and \texttt{state} is what ties them together.
 \end{figure}
 
 The conditions say which values must come back: the same \texttt{state}, and exactly the code the provider
-issued. The password, the verifier and the access token are secrets, so no condition reads them and no
-log carries them. Most failures are answered too, such as a denied sign-in or a bad code.
+issued. The password, the verifier and the access token are secrets, so this protocol puts them in no condition and
+its logs leave them out. Most failures are answered too, such as a denied sign-in or a bad code.
 
 \section{A forged callback}
 
@@ -71,5 +71,5 @@ that the protocol does not allow there gives \texttt{none}:
 Some choices belong to an implementation: that every route uses HTTPS, how the app stores the sign-ins
 that are still open, and how the challenge is computed. \texttt{examples/oauth/Implementation.lean}
 records them with their reasons. One rule cannot be written in the protocol at all: that the verifier
-hashes to the challenge. It is a computation on secrets, and no condition reads a secret. What an attacker
+hashes to the challenge. A condition compares values, adds and multiplies them, but has no hash function. What an attacker
 could learn is a different question, which LeanFM's \texttt{check\_protocol} searches.

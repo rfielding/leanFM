@@ -81,8 +81,8 @@ def boundsJson (b : Bounds := bounds) : Json :=
     , ("maxTruthBytes", toJson b.maxTruthBytes) ]
 
 def terminalConvention : String :=
-  "Terminal states, and non-terminal states with no outgoing transition (reported as deadlocks), " ++
-  "repeat forever: they stutter on themselves, keeping the message that reached them, so every path is infinite. " ++
+  "A terminal state, where the conversation may stop, and a state with no outgoing transition (reported as a deadlock) " ++
+  "may repeat forever, keeping the message that reached it, so every path is infinite; a terminal state's other transitions remain possible. " ++
   "on(m), on delivery of m, holds in the state reached by delivering m, until the next message; stop holds where the conversation may stop; the initial state has no message."
 
 /-- The words renamed to say what they mean, old to new, for every reference an agent reads
@@ -1879,6 +1879,7 @@ def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.ru
     fuel := fuel - 1
     let n := nodes[i]!
     let outs := (bySrc.getD n.state #[]).toList
+    -- where the conversation may stop, stopping is one of the steps, beside any others
     let stutter := terminals.contains n.state || outs.isEmpty
     let mut next : Array Nat := #[]
     let mut own : Array (List String) := #[]
@@ -1887,7 +1888,7 @@ def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.ru
       next := #[i]
       own := #[[]]
       sees := #[[]]
-    else
+    do
       for tr in outs do
         let claims := match tr.claim with
           | some c => if n.claims.contains c then n.claims else (c :: n.claims).mergeSort (· ≤ ·)
@@ -1901,7 +1902,8 @@ def buildModelRaw (t : TaskModel) (b : Bounds := bounds) : Option Model := Id.ru
         let k := nodeKey m
         match index.get? k with
         | some j =>
-          match next.idxOf? j with
+          -- a step back to the same node is a step, not the stop beside it
+          match (next.zipIdx.find? fun (x, q) => x == j && !(stutter && q == 0)).map (·.2) with
           | some q =>
             own := own.modify q (fun os => (tr.sender.toList ++ os).eraseDups)
             sees := sees.modify q (fun os => (tr.sender.toList ++ tr.receiver.toList ++ os).eraseDups)
@@ -2870,18 +2872,19 @@ partial def evidence (m : Model) (i : Nat) (holds : Bool) (f : Formula) (bd : Bo
   let fairAll : Array Bool := match fair with
     | some (bs, ps) => Model.fairFrom m (m.all true) bs ps
     | none => m.all true
-  let goalOf := fun (goal : Formula) (v : Nat) => get (sat goal) v && get fairAll v
+  -- the nodes where the goal holds, as a set: worked out once for a search, not at every node it visits
+  let goalSet := fun (goal : Formula) => (sat goal).zipWith (· && ·) fairAll
   let reach := fun (goal : Formula) (kind : String) =>
-    (m.bfs i (fun _ => true) (goalOf goal)).map fun p => { kind, path := p }
+    (m.bfs i (fun _ => true) (get (goalSet goal))).map fun p => { kind, path := p }
   let reachThrough := fun (a b : Formula) (kind : String) =>
-    (m.bfs i (get (sat a)) (goalOf b)).map fun p => { kind, path := p }
+    (m.bfs i (get (sat a)) (get (goalSet b))).map fun p => { kind, path := p }
   let loop := fun (region : Formula) (kind : String) =>
     let found := match fair with
       | some (bs, ps) => m.fairLasso i (sat region) bs ps
       | none => m.lasso i (sat (.eg region))
     found.map fun (p, k) => { kind, path := p, loopStart := some k }
   let step := fun (goal : Formula) (kind : String) =>
-    ((m.succ[i]?.getD #[]).find? (goalOf goal)).map fun j => { kind, path := [i, j] }
+    ((m.succ[i]?.getD #[]).find? (get (goalSet goal))).map fun j => { kind, path := [i, j] }
   let ordLt := fun (ord : Array (Option Nat)) (a b : Nat) => match ord[a]?.join, ord[b]?.join with
     | some x, some y => x < y | _, _ => false
   let inOrd := fun (ord : Array (Option Nat)) (a : Nat) => (ord[a]?.join).isSome
@@ -3072,7 +3075,7 @@ def lints (f : Formula) (sentence : Option String) : List String :=
       ["EF AG p: some path reaches a point after which p holds on every continuation. If you meant that p always holds, use AG p."]
     else []
   let nextOnTerminal := if f.anyPart (fun | .ex _ | .ax _ => true | _ => false) then
-      ["EX/AX at a terminal state look at the same state again, because terminal states stutter."]
+      ["EX/AX at a terminal state look at the same state again, beside its other steps, because the conversation may stop there."]
     else []
   let words := match sentence with
     | some s => (s.toLower.splitOn " ").map (fun (w : String) => String.ofList (w.toList.filter Char.isAlphanum))

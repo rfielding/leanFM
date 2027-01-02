@@ -21,28 +21,30 @@ def str (r : Except String Json) (k : String) : String :=
 def nat (r : Except String Json) (k : String) : Nat :=
   match r with | .ok j => (j.getObjValAs? Nat k).toOption.getD 0 | .error _ => 0
 
-def rulesAnswer := ctl [("faithful", Json.str "rules")]
-#guard str rulesAnswer "verdict" == "rules"
 -- LeanFM's protocol is six threads (its own and five accept blocks), each its own machine
 -- (selfhost.session.threads): 45 typestates in all, lookahead 0, one rule for each and a start rule per thread
-#guard nat rulesAnswer "typestates" == 45
-#guard nat rulesAnswer "lookahead" == 0
-#guard nat rulesAnswer "ruleCount" == 51
-#guard match rulesAnswer with
+-- (one evaluation for every check: the answer also counts the threads' product, 41,665 typestates)
+def rulesHolds (r : Except String Json) : Bool :=
+  str r "verdict" == "rules" && nat r "typestates" == 45 && nat r "lookahead" == 0 && nat r "ruleCount" == 51 &&
+  nat r "interleavedTypestates" == 41665 &&
+  match r with
   | .ok j => ((j.getObjValD "threads").getArr?.toOption.map (·.size)) == some 6
   | .error _ => false
+#guard rulesHolds (ctl [("faithful", Json.str "rules")])
 
-/-- The protocol's draft, and its typestates. -/
+/-- A flat draft to break: the protocol with its accept blocks played in place, and its typestates.
+(With their sessions beside it, selfhost.session.accept-beside, each of the copies below would have
+12,756 states.) -/
 def draft : Json := Id.run do
   match LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str leanfmText)]) with
-  | .ok p => match p.global.draft p.name with
+  | .ok p => match (Conform.inlineNested p.global).draft p.name with
     | .ok (d, _) => return d
     | .error _ => return Json.null
   | .error _ => return Json.null
 def spec : LGraph := (modelOfDraft draft).toOption.getD default
 def ts : Typestates := typestates spec
 
--- every faithful rule is proved by session_ctl's checker over the protocol itself: LeanFM/MCPTests.lean
+-- every faithful rule is proved by session_ctl's checker over that draft: LeanFM/MCPTests.lean
 -- checks it compiled, as a #guard took 15 s
 
 /-- The faithful rules decided by the CTL checker over a draft: the reference the walk must agree with. -/
@@ -88,10 +90,17 @@ def walkSays (d : Json) : Bool := match modelOfDraft d with
   | .error _ => true
 
 -- the protocol is faithful to itself, by the walk; a dropped branch is reported with where it differs
-#guard str (ctl [("faithful", Json.mkObj [("task", draft)])]) "verdict" == "faithful"
-#guard str (ctl [("faithful", Json.mkObj [("task", draft)])]) "method" == "walk"
-#guard str (ctl [("faithful", Json.mkObj [("lean", Json.str leanfmText)])]) "verdict" == "faithful"
-def dropped := ctl [("faithful", Json.mkObj [("task", withTransitions (transitions.eraseIdxIfInBounds 3))])]
+def quote : String := "protocol Quote (A, B) {\n  q: Ask from A to B;\n  choice {\n    Price from B to A cause q;\n    Accept from A to B;\n  } or {\n    Refused from B to A cause q;\n  }\n}"
+def quoted (args : List (String × Json)) : Except String Json :=
+  (LeanFM.SessionTools.run "session_ctl" (Json.mkObj (("lean", Json.str quote) :: args))).getD (.error "no tool")
+def quoteDraft : Json := match LeanFM.SessionTools.parseProtocol (Json.mkObj [("lean", Json.str quote)]) with
+  | .ok p => ((p.global.draft p.name).toOption.map (·.1)).getD Json.null
+  | .error _ => Json.null
+#guard str (quoted [("faithful", Json.mkObj [("task", quoteDraft)])]) "verdict" == "faithful"
+#guard str (quoted [("faithful", Json.mkObj [("task", quoteDraft)])]) "method" == "walk"
+#guard str (quoted [("faithful", Json.mkObj [("lean", Json.str quote)])]) "verdict" == "faithful"
+def dropped := quoted [("faithful", Json.mkObj [("task", quoteDraft.setObjVal! "transitions"
+  (Json.arr (((quoteDraft.getObjValD "transitions").getArr?.toOption.getD #[]).eraseIdxIfInBounds 2)))])]
 #guard str dropped "verdict" == "unfaithful"
 #guard (str dropped "reading").length > 0 && ((str dropped "reading").splitOn "the protocol allows").length > 1
 

@@ -21,7 +21,9 @@ to another session's event; a session never contains a message its protocol does
 never unrolls without bound (each loop has a fuel of repetitions, renewed each time the loop is
 entered); a run never stops at a loop whose fuel is spent while a branch could leave it (once the
 fuel is spent, a choice takes a branch that leaves the loop when there is one, so the run goes on to
-the rest of the protocol).
+the rest of the protocol); a session that a message has ended never exchanges another message between
+that message's two roles, and that message never comes while an answer is owed to its sender
+(selfhost.session.accept-until).
 -/
 
 namespace LeanFM.Session
@@ -66,6 +68,11 @@ structure Thread (R : Type) where
   /-- Events its next event must follow besides the roles' own timelines: the ends of the branches
   of a join it continues. -/
   after   : List Nat := []
+  /-- The messages that end this thread's session, each with the session that sends it
+  (selfhost.session.accept-until). -/
+  untils  : List (String × Nat) := []
+  /-- How often the thread's next message, one that ends sessions, was held back for an answer owed. -/
+  held    : Nat := 0
 
 instance : Inhabited (Thread R) := ⟨{ session := 0, g := .done, env := [], join := none, start := 0, fuel := 0 }⟩
 
@@ -83,6 +90,7 @@ structure Join (R : Type) where
   fuel    : Nat
   fuels   : List (String × Nat) := []
   ends    : List Nat := []
+  untils  : List (String × Nat) := []
 
 structure St (R : Type) where
   seed     : Nat
@@ -98,6 +106,8 @@ structure St (R : Type) where
   /-- measured branch weights, label to count (selfhost.session.load): a choice takes a branch with
   weight one more than its first label's count; empty, every branch is equally likely -/
   weights  : List (String × Nat) := []
+  /-- the messages that have ended sessions: label, the session that sent it, its two roles -/
+  ended    : List ((String × Nat) × R × R) := []
 
 abbrev M (R : Type) := StateM (St R)
 
@@ -153,9 +163,35 @@ def finish (t : Thread R) : M R Unit := do
   if jn.done ≥ jn.need && !jn.fired then
     set { s with joins := s.joins.set! j { jn with fired := true } }
     spawn { session := jn.session, g := jn.k, env := jn.env, join := jn.parent, start := s.clock,
-            fuel := jn.fuel, fuels := jn.fuels, after := jn.ends.eraseDups }
+            fuel := jn.fuel, fuels := jn.fuels, after := jn.ends.eraseDups, untils := jn.untils }
   else
     set { s with joins := s.joins.set! j jn }
+
+/-- Whether a message between `a` and `b` can no longer come in a session these messages end. -/
+def isCut [DecidableEq R] (s : St R) (untils : List (String × Nat)) (a b : R) : Bool :=
+  s.ended.any fun (m, c, d) => untils.contains m && ((a == c && b == d) || (a == d && b == c))
+
+/-- Whether the next step of `g` is a message that can no longer come. -/
+partial def cutHead [DecidableEq R] (s : St R) (untils : List (String × Nat)) : Global R → Bool
+  | .msg i _ => isCut s untils i.src i.dst
+  | .box _ b _ | .loop _ b => cutHead s untils b
+  | .choice bs _ => !bs.isEmpty && bs.all (cutHead s untils)
+  | _ => false
+
+/-- A thread whose next message can no longer come stops there. What follows it in its session never
+comes; the conversation that started the session waits for it no longer. -/
+partial def cutThread (t : Thread R) : M R Unit := do
+  let some j := t.join | pure ()
+  let some jn := (← get).joins[j]? | pure ()
+  if jn.session == t.session then cutThread { t with join := jn.parent } else finish t
+
+/-- Whether `dst` owes `src` an answer in a session that `label`, sent by session `n`, ends. -/
+def owed [DecidableEq R] (s : St R) (label : String) (n : Nat) (src dst : R) : Bool :=
+  let owes := fun (g : Global R) =>
+    let (firsts, ends) := Global.firstBetween src dst g
+    !ends && firsts.any fun i => i.src == dst && i.cause.isSome
+  (s.threads.any fun t => t.untils.contains (label, n) && owes t.g) ||
+    (!s.threads.isEmpty && s.joins.any fun j => !j.fired && j.untils.contains (label, n) && owes j.k)
 
 /-- Whether a run of `g` can end, or go on past it, without repeating a loop named in `spent`;
 `after` says whether what follows `g` can (a choice's continuation is asked once, not per branch:
@@ -195,9 +231,20 @@ def pick (bs : List (Global R)) : M R Nat := do
 
 /-- Advance a thread to its next event, or to its end. Returns true when it emitted an event. -/
 partial def step [DecidableEq R] [ToString R] (instances spread : Nat) (t : Thread R) : M R Bool := do
+  let now ← get
+  -- a session not begun when a message ended its block never starts
+  if (now.ended.any fun (m, _) => t.untils.contains m) && !(now.last.any (·.1.1 == t.session)) then
+    cutThread t; return false
   match t.g with
   | .done => finish t; return false
   | .msg i k =>
+      if isCut now t.untils i.src i.dst then cutThread t; return false
+      let ends := (now.threads.any (·.untils.contains (i.label, t.session))) || now.joins.any (·.untils.contains (i.label, t.session))
+      -- a message that ends sessions waits until its sender is owed no answer in any of them
+      if ends && t.held < 100000 && owed now i.label t.session i.src i.dst then
+        spawn { t with start := now.clock + 1, held := t.held + 1 }
+        return false
+      if ends then modify fun s => { s with ended := ((i.label, t.session), i.src, i.dst) :: s.ended }
       let id ← emit t.session t.after i.src i.dst i.label i.id i.cause i.route i.status false i.group
       spawn { t with g := k, lastEv := some id, after := [] }
       return true
@@ -211,6 +258,9 @@ partial def step [DecidableEq R] [ToString R] (instances spread : Nat) (t : Thre
       let after := leaves spent k
       let open_ := if spent.isEmpty then bs else bs.filter (leavesThen spent after)
       let opts := if open_.isEmpty then bs else open_
+      -- and a branch that begins with a message that can no longer come is not taken when another can be
+      let can := opts.filter (!cutHead now t.untils ·)
+      let opts := if can.isEmpty then opts else can
       let i ← pick opts
       -- the branch taken, then what follows the choice
       step instances spread { t with g := Global.andThen (opts.getD i .done) k }
@@ -224,22 +274,31 @@ partial def step [DecidableEq R] [ToString R] (instances spread : Nat) (t : Thre
   | .par bs k | .join _ bs k =>
       let need := match t.g with | .join n _ _ => n | _ => bs.length
       let j ← newJoin { need, done := 0, fired := false, k, session := t.session, env := t.env,
-                        parent := t.join, fuel := t.fuel, fuels := t.fuels }
+                        parent := t.join, fuel := t.fuel, fuels := t.fuels, untils := t.untils }
       if bs.isEmpty then finish { t with join := some j }
       let s ← get
       for b in bs do
         spawn { t with g := b, join := some j, start := s.clock, lastEv := none, after := t.ends }
       return false
   | .sessions b k =>
+      let (ls, b) := Global.peel b
+      let untils := ls.map (·, t.session) ++ t.untils
+      -- the block starts no session once a message has ended it
+      let instances := if now.ended.any fun (m, _) => untils.contains m then 0 else instances
       let j ← newJoin { need := instances, done := 0, fired := false, k, session := t.session,
-                        env := t.env, parent := t.join, fuel := t.fuel, fuels := t.fuels }
-      if instances == 0 then finish { t with join := some j }
+                        env := t.env, parent := t.join, fuel := t.fuel, fuels := t.fuels, untils := t.untils }
+      -- a block that a message ends may outlast what follows it: half the time the conversation goes on
+      -- beside its sessions, so that message may cut them short; otherwise it stays until they finish
+      let beside ← if ls.isEmpty then pure false else (· == 0) <$> rand 2
+      if instances == 0 || beside then
+        modify fun s => { s with joins := s.joins.modify j ({ · with need := 0 }) }
+        finish { t with join := some j }
       for _ in [0:instances] do
         let delay ← rand (spread + 1)
         let s ← get
         set { s with sessions := s.sessions + 1, parents := (s.sessions, t.session) :: s.parents }
         spawn { t with session := s.sessions, g := b, join := some j, start := s.clock + delay,
-                       lastEv := none, after := [] }
+                       lastEv := none, after := [], untils }
       return false
 
 /-- Run until no thread is left or `maxEvents` events have happened. -/
